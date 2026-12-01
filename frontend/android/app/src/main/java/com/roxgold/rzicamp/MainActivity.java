@@ -10,6 +10,7 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         // Plugins locaux : à enregistrer AVANT super.onCreate (création du pont Capacitor).
         registerPlugin(ImpressionPlugin.class);
+        registerPlugin(NatifPlugin.class);
         super.onCreate(savedInstanceState);
     }
 }

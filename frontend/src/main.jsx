@@ -6,10 +6,13 @@ import './index.css'
 import './theme.css'
 import { initI18n, i18nPret } from './i18n'
 import { confirmerInterface, demarrerMisesAJour } from './utils/miseAJourAppli'
+import { installerTelechargementsNatifs } from './utils/fichiersNatifs'
 
 // Appli installée : confirme TOUT DE SUITE que cette interface démarre (sinon le module de mise à
 // jour revient à la version précédente), puis cherche une interface plus récente sur le serveur.
 confirmerInterface()
+// Appli installée : exports CSV / PDF / JMP… -> menu « Partager » du téléphone (sinon rien ne se passe)
+installerTelechargementsNatifs()
 
 initI18n()
 

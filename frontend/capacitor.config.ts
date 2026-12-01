@@ -23,6 +23,10 @@ const config: CapacitorConfig = {
       resetWhenUpdate: true,     // nouvelle version Play Store / App Store installée : repartir de son interface
       appReadyTimeout: 15000,    // sans confirmation de démarrage en 15 s : retour à l'interface précédente
     },
+    // Notifications push natives (Firebase) : affichées aussi quand l'appli est ouverte (iOS).
+    PushNotifications: {
+      presentationOptions: ['badge', 'sound', 'alert'],
+    },
     StatusBar: {
       style: 'DARK',
       backgroundColor: '#0F2A5C',
