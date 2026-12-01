@@ -127,6 +127,11 @@ def _boucle_planificateur():
             appliquer_voyages_du_jour()
         except Exception:
             pass
+        try:
+            from accounts.sauvegardes_views import alerter_si_sauvegarde_en_retard
+            alerter_si_sauvegarde_en_retard()
+        except Exception:
+            pass
         _time.sleep(60)
 
 

@@ -47,6 +47,10 @@ services:
       # (le systeme de fichiers du conteneur backend n'est pas persistant
       # par defaut).
       - media_data:/app/media
+      # Sauvegardes (lecture seule) + dossier de contrôle (état, demande « Sauvegarder
+      # maintenant ») : écran Diagnostic → Sauvegardes, accounts/sauvegardes_views.py
+      - ./backups:/sauvegardes:ro
+      - ./backups/controle:/sauvegardes/controle
     # PAS de "ports:" ici volontairement : le frontend proxie deja /api/ et
     # /ws/ vers ce conteneur EN INTERNE via le reseau Docker (voir
     # nginx.conf, proxy_pass http://backend:8000). Publier "8001:8000" sur
@@ -91,6 +95,29 @@ services:
     depends_on:
       - backend
     mem_limit: 100m
+    restart: unless-stopped
+
+  # Sauvegarde AUTOMATIQUE (sans cron) : base + photos/vidéos + .env chaque jour à 2 h,
+  # au démarrage si la dernière a plus de 26 h, ou à la demande depuis l'appli.
+  # Fichiers dans ./backups, restaurables par deploy/restore.sh. Voir deploy/BACKUP.md.
+  sauvegarde:
+    image: postgres:15
+    entrypoint: ["bash", "/scripts/sauvegarde-auto.sh"]
+    environment:
+      PGHOST: db
+      PGUSER: rzi
+      PGDATABASE: rzi_camp
+      PGPASSWORD: ${POSTGRES_PASSWORD:?La variable POSTGRES_PASSWORD doit être définie dans .env}
+      HEURE_SAUVEGARDE: "02"
+      RETENTION_JOURS: "30"
+    volumes:
+      - ./backups:/backups
+      - media_data:/media:ro
+      - ./.env:/config/.env:ro
+      - ./deploy/sauvegarde-auto.sh:/scripts/sauvegarde-auto.sh:ro
+    depends_on:
+      - db
+    mem_limit: 300m
     restart: unless-stopped
 
 volumes:

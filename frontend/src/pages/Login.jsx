@@ -364,7 +364,9 @@ export default function Login() {
           </div>
 
           {mode === 'password' && (
-          <div key="pwd" className="lg-monte lg-echange" style={{ '--d':3, display:'flex', flexDirection:'column', gap:16 }}>
+          <form key="pwd" name="connexion" method="post" action="#" noValidate
+            onSubmit={e=>{ e.preventDefault(); doLogin() }}
+            className="lg-monte lg-echange" style={{ '--d':3, display:'flex', flexDirection:'column', gap:16 }}>
             <div>
               <label style={{ display:'block', fontSize:11, fontWeight:700,
                 color:'rgba(255,255,255,.5)', marginBottom:8, letterSpacing:1, textTransform:'uppercase' }}>
@@ -372,7 +374,7 @@ export default function Login() {
               </label>
               <input
                 value={username} onChange={e=>setUsername(e.target.value)}
-                onKeyDown={e=>e.key==='Enter'&&doLogin()}
+                id="username" name="username" autoCapitalize="none" autoCorrect="off" spellCheck={false}
                 placeholder="Votre identifiant"
                 autoComplete="username"
                 style={{ width:'100%', background:'rgba(255,255,255,.06)',
@@ -395,7 +397,7 @@ export default function Login() {
                 <input
                   type={showPwd ? 'text' : 'password'}
                   value={password} onChange={e=>setPassword(e.target.value)}
-                  onKeyDown={e=>e.key==='Enter'&&doLogin()}
+                  id="password" name="password"
                   placeholder="••••••••"
                   autoComplete="current-password"
                   style={{ width:'100%', background:'rgba(255,255,255,.06)',
@@ -416,7 +418,7 @@ export default function Login() {
               </div>
             </div>
 
-            <button onClick={doLogin} disabled={loading} className="lg-btn"
+            <button type="submit" disabled={loading} className="lg-btn"
               style={{ width:'100%', background: loading ? 'rgba(240,165,0,.5)' : '#f0a500',
                 color:'#000', border:'none', borderRadius:10, padding:14,
                 fontSize:15, fontWeight:800, cursor: loading ? 'not-allowed' : 'pointer',
@@ -431,7 +433,7 @@ export default function Login() {
                 cursor:'pointer', fontSize:12, padding:'4px 0', textDecoration:'underline' }}>
               Mot de passe oublié ?
             </button>
-          </div>
+          </form>
           )}
 
           {mode === 'otp' && (
