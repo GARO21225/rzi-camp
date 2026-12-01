@@ -23,7 +23,20 @@ ALLOWED_ORIGINS = {
     "http://localhost:3000",
     "http://127.0.0.1:5173",
     "https://127.0.0.1:5173",
+    # Nom de domaine (accès normal depuis un navigateur)
+    "https://app.roxgold-sitelife.com:5173",
+    "https://app.roxgold-sitelife.com",
+    # APPLI INSTALLÉE (Capacitor) : la WebView se présente avec ces origines. Sans elles, la
+    # vérification préalable (OPTIONS) partait vers Django sans en-têtes CORS : la WebView
+    # n'envoyait jamais le POST de connexion et l'écran affichait « mot de passe incorrect »
+    # (constaté le 01/12/2026 sur l'APK signée : OPTIONS 200 dans les logs, aucun POST).
+    "https://localhost",      # Android (androidScheme https, par défaut)
+    "http://localhost",       # Android (ancien androidScheme http)
+    "capacitor://localhost",  # iOS
+    "ionic://localhost",      # iOS (anciennes versions)
 }
+# + les origines déclarées dans .env (CORS_ALLOWED_ORIGINS), comme settings.py
+ALLOWED_ORIGINS |= {o.strip() for o in os.environ.get("CORS_ALLOWED_ORIGINS", "").split(",") if o.strip()}
 
 
 class CORSMiddleware:

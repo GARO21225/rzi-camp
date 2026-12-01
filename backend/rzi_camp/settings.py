@@ -123,7 +123,7 @@ CORS_ALLOWED_ORIGINS = [
         'CORS_ALLOWED_ORIGINS',
         'https://204.168.229.74:5173,https://app.roxgold-sitelife.com:5173,http://localhost:5173,http://localhost:3000'
     ).split(',') if o
-]
+] + ['https://localhost', 'http://localhost', 'capacitor://localhost', 'ionic://localhost']  # appli installée (Capacitor)
 CORS_ALLOW_CREDENTIALS = True
 CORS_ALLOW_METHODS = [
     'DELETE', 'GET', 'OPTIONS', 'PATCH', 'POST', 'PUT',
