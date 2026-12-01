@@ -1,0 +1,42 @@
+name: Android — créer la clé de signature (une seule fois)
+
+# Crée la clé d'upload Play Store SANS aucun outil sur un PC.
+# Prérequis : le secret ANDROID_KEY_PASSWORD (mot de passe long, inventé par vous) dans
+# GitHub → Settings → Secrets and variables → Actions.
+# Le dépôt est PUBLIC : la clé n'apparaît jamais en clair. Elle est chiffrée (AES-256) avec ce
+# mot de passe ; le fichier chiffré produit est à coller dans le secret ANDROID_KEYSTORE_ENC.
+
+on:
+  workflow_dispatch:
+
+jobs:
+  cle:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Générer et chiffrer la clé
+        env:
+          PW: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ ${#PW} -lt 16 ]; then echo "::error::Secret ANDROID_KEY_PASSWORD absent ou trop court (16 caractères minimum)."; exit 1; fi
+          mkdir -p sortie
+          keytool -genkeypair -keystore rzi-upload.jks -storetype PKCS12 -alias rzi -keyalg RSA -keysize 2048 \
+            -validity 10000 -storepass "$PW" -keypass "$PW" -dname "CN=Roxgold SiteLife, O=Roxgold Sango, C=CI" -noprompt
+          openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:PW -in rzi-upload.jks | base64 -w0 > sortie/ANDROID_KEYSTORE_ENC.txt
+          rm -f rzi-upload.jks
+          cat > sortie/LISEZ-MOI.txt <<'TXT'
+          1. Ouvrez ANDROID_KEYSTORE_ENC.txt, copiez TOUT son contenu (une seule longue ligne).
+          2. GitHub -> Settings -> Secrets and variables -> Actions -> New repository secret
+             Nom : ANDROID_KEYSTORE_ENC   Valeur : le contenu copié.
+          3. GARDEZ ce fichier ET votre mot de passe ANDROID_KEY_PASSWORD en lieu sûr (sauvegarde de la clé).
+             Sans eux, plus aucune mise à jour de l'application ne pourra être signée.
+          4. Ne relancez PAS ce workflow ensuite : il créerait une AUTRE clé.
+          TXT
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cle-android-chiffree
+          path: sortie/
+          retention-days: 7

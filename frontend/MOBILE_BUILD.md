@@ -10,6 +10,13 @@ Textes et visuels des fiches : `store-assets/` (voir `FICHES-STORES.md`).
 4. Notifications push natives (app fermée) : code prêt mais inactif tant que Firebase n'est pas configuré (voir CLAUDE.md, « Push natif »). Sans Firebase, l'app fonctionne : notifications dans l'app (cloche) uniquement. Pour la 1re version Play, on peut publier sans.
 5. Le serveur doit être déployé depuis `main` AVANT de tester l'app : l'app embarque l'interface, mais parle à l'API du serveur.
 
+## 1bis. Android SANS PC (construction sur GitHub) — méthode recommandée
+Aucun outil à installer : tout se fait dans le navigateur, sur github.com/GARO21225/rzi-camp.
+1. Settings → Secrets and variables → Actions → New repository secret : `ANDROID_KEY_PASSWORD` = un mot de passe long (20+ caractères) inventé et NOTÉ en lieu sûr.
+2. Actions → « Android — créer la clé de signature » → Run workflow (UNE seule fois). Télécharger l'artefact `cle-android-chiffree`, copier le contenu de `ANDROID_KEYSTORE_ENC.txt` dans un nouveau secret `ANDROID_KEYSTORE_ENC`. Garder ce fichier + le mot de passe (sauvegarde de la clé).
+3. Actions → « Android — construire l'application » → Run workflow (numéro de version, ex. 1.0.0). L'artefact contient `app-debug.apk` (test sur téléphone) et `app-release.aab` (Play Console). versionCode = numéro d'exécution, toujours croissant.
+Le dépôt est public : la clé n'est jamais stockée en clair (chiffrée AES-256, mot de passe en secret GitHub).
+
 ## 1. Android — Google Play
 1. Compte Play Console (25 $ une fois). Compte organisation (D-U-N-S) = pas de test fermé 12 testeurs / 14 jours.
 2. Générer la clé d'upload (une seule fois, à sauvegarder hors dépôt !) :
