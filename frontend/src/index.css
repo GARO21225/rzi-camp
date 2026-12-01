@@ -315,7 +315,7 @@ input, select, textarea {
 
 /* ── Safe area pour mobiles (notch) ── */
 @supports (padding: env(safe-area-inset-bottom)) {
-  .bottom-safe { padding-bottom: env(safe-area-inset-bottom); }
+  .bottom-safe { padding-bottom: var(--zone-bas); }
 }
 
 /* ── Print ── */
@@ -849,7 +849,7 @@ input:focus, select:focus, textarea:focus {
 /* ── Barre d'onglets flottante ── */
 .bottom-tab-bar {
   position: fixed; z-index: 100; left: 12px; right: 12px;
-  bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  bottom: calc(12px + var(--zone-bas));
   height: 66px; padding: 0 6px; display: flex; align-items: stretch;
   background: #0A1A3A;
   border: 1px solid rgba(227,178,60,.18); border-radius: 24px;
@@ -977,7 +977,7 @@ input:focus, select:focus, textarea:focus {
 
 .md-pied {
   flex-shrink: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 10px;
-  padding: 10px 14px calc(14px + env(safe-area-inset-bottom, 0px));
+  padding: 10px 14px calc(14px + var(--zone-bas));
   background: #fff; border-top: 1px solid rgba(15,26,46,.08);
 }
 .md-action {
@@ -1003,6 +1003,6 @@ input:focus, select:focus, textarea:focus {
 
 /* L'invitation « Installer l'application » se pose AU-DESSUS de la barre
    d'onglets au lieu de la recouvrir (elle bloquait la navigation). */
-body:has(.bottom-tab-bar) .pwa-invite { bottom: calc(92px + env(safe-area-inset-bottom, 0px)) !important; }
+body:has(.bottom-tab-bar) .pwa-invite { bottom: calc(92px + var(--zone-bas)) !important; }
 /* Libellé de l'onglet central : jamais tronqué (« Résidences », « Conduite ») */
 .tb-centre .tb-label { overflow: visible; max-width: none; letter-spacing: 0; }

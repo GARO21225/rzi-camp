@@ -702,7 +702,7 @@ export default function Layout() {
               </div>
               <div style={{ fontSize: 9.5, color: '#64748B', fontFamily: 'var(--font-mono)', marginTop: 3 }}>build {typeof __BUILD_ID__ !== 'undefined' ? __BUILD_ID__ : 'dev'}</div>
             </div>
-            <div style={{ padding: 8, paddingBottom: isMobile ? 'calc(100px + env(safe-area-inset-bottom, 0px))' : 8, flex: 1 }}>
+            <div style={{ padding: 8, paddingBottom: isMobile ? 'calc(100px + var(--zone-bas))' : 8, flex: 1 }}>
               {(() => {
                 let currentGroup = null
                 return nav.map((item, i) => {
@@ -762,7 +762,7 @@ export default function Layout() {
           </nav>
         )}
 
-        <main className="main-scroll" style={{ flex:1, minWidth:0, background: 'var(--rzc-fond-app, #f1f5f9)', overflowY:'auto', paddingBottom: isMobile ? 'calc(100px + env(safe-area-inset-bottom, 0px))' : 0 }}>
+        <main className="main-scroll" style={{ flex:1, minWidth:0, background: 'var(--rzc-fond-app, #f1f5f9)', overflowY:'auto', paddingBottom: isMobile ? 'calc(100px + var(--zone-bas))' : 0 }}>
             {/* Sur l'accueil résident, la bannière est placée sous le hero (par l'écran lui-même) */}
             {location.pathname !== '/accueil' && <MonDepartBanner role={role} isMobile={isMobile} />}
             {!accesPret

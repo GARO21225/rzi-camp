@@ -265,7 +265,7 @@ export default function Evenements() {
           apparaître pour les autres rôles sous peine de mener à un 403). */}
       {isMobile && isAdmin && (
         <button onClick={()=>setModal(true)} aria-label="Créer un événement"
-          style={{ position:'fixed', right:16, bottom:'calc(98px + env(safe-area-inset-bottom, 0px))',
+          style={{ position:'fixed', right:16, bottom:'calc(98px + var(--zone-bas))',
             width:54, height:54, borderRadius:27, background:'#C9972B', border:'none',
             boxShadow:'0 6px 16px rgba(201,151,43,.4)', display:'flex', alignItems:'center', justifyContent:'center',
             cursor:'pointer', zIndex:90 }}>

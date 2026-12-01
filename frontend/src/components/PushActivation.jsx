@@ -33,7 +33,7 @@ export default function PushActivation() {
   const plusTard = () => { try { localStorage.setItem('rzi_push_masque', String(Date.now() + 3 * 864e5)) } catch { /* ignore */ } ; setEtat('cache') }
 
   if (etat === 'cache') return null
-  const base = { position: 'fixed', left: 12, right: 12, bottom: 'calc(12px + env(safe-area-inset-bottom))', zIndex: 9000, maxWidth: 520, margin: '0 auto',
+  const base = { position: 'fixed', left: 12, right: 12, bottom: 'calc(12px + var(--zone-bas))', zIndex: 9000, maxWidth: 520, margin: '0 auto',
     background: '#0f2a5c', color: '#fff', borderRadius: 16, padding: '14px 16px', boxShadow: '0 12px 32px rgba(15,23,42,.4)', display: 'flex', gap: 12, alignItems: 'center', border: '1px solid rgba(201,151,43,.5)' }
   const msg = etat === 'ios'
     ? "Sur iPhone : touchez Partager puis « Sur l'écran d'accueil », ouvrez l'app depuis l'icône, puis activez les notifications."
