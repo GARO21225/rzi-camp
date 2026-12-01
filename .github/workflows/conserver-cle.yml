@@ -1,0 +1,31 @@
+name: Android — conserver la clé chiffrée
+
+# Republie chaque mois la clé de signature CHIFFRÉE (artefact « cle-android-chiffree », 90 jours)
+# pour qu'elle n'expire jamais, même sans nouvelle construction. Elle reste chiffrée (AES-256,
+# mot de passe ANDROID_KEY_PASSWORD) : ce workflow ne la déchiffre pas.
+on:
+  schedule:
+    - cron: "17 3 1 * *"   # le 1er de chaque mois
+  workflow_dispatch:
+
+permissions:
+  actions: read
+
+jobs:
+  conserver:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Récupérer la plus récente
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ID=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=cle-android-chiffree&per_page=20" \
+                 --jq '[.artifacts[] | select(.expired == false)] | sort_by(.created_at) | last | .workflow_run.id // empty')
+          if [ -z "$ID" ]; then echo "::error::Aucune clé chiffrée disponible : restaurer depuis la sauvegarde du zip cle-android-chiffree."; exit 1; fi
+          gh run download "$ID" -R "$GITHUB_REPOSITORY" -n cle-android-chiffree -D cle
+          head -c 10 cle/ANDROID_KEYSTORE_ENC.txt | grep -q '^U2FsdGVkX1' || { echo "::error::Fichier inattendu."; exit 1; }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cle-android-chiffree
+          path: cle/
+          retention-days: 90

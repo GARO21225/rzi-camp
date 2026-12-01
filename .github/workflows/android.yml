@@ -48,28 +48,29 @@ jobs:
       - run: npm ci
       - name: Interface web embarquée + synchronisation Capacitor
         run: npm run build:mobile
-      - name: Clé chiffrée produite par « créer la clé de signature » (secours)
-        # Si le secret ANDROID_KEYSTORE_ENC est mal recopié, on reprend le fichier d'origine
-        # (artefact de android-cle.yml, gardé 7 jours) : aucun copier-coller nécessaire.
+      - name: Clé chiffrée conservée par GitHub (sans copier-coller)
+        # La clé chiffrée (artefact « cle-android-chiffree ») est republiée par chaque construction
+        # et chaque mois par conserver-cle.yml : elle n'expire jamais. On prend la plus récente.
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          ID=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/android-cle.yml/runs?status=success&per_page=1" --jq '.workflow_runs[0].id')
+          ID=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=cle-android-chiffree&per_page=20" \
+                 --jq '[.artifacts[] | select(.expired == false)] | sort_by(.created_at) | last | .workflow_run.id // empty')
           [ -n "$ID" ] && gh run download "$ID" -R "$GITHUB_REPOSITORY" -n cle-android-chiffree -D "$RUNNER_TEMP/cle-origine" \
-            && echo "Clé chiffrée d'origine récupérée (exécution $ID)." || echo "Pas de clé d'origine disponible (artefact expiré ?)."
+            && echo "Clé chiffrée récupérée (exécution $ID)." || echo "Pas de clé chiffrée conservée disponible."
       - name: Clé de signature (si configurée)
         env:
           PW: ${{ secrets.ANDROID_KEY_PASSWORD }}
           ENC: ${{ secrets.ANDROID_KEYSTORE_ENC }}
         run: |
-          if [ -n "$PW" ] && [ -n "$ENC" ]; then
+          if [ -n "$PW" ] && { [ -n "$ENC" ] || [ -s "$RUNNER_TEMP/cle-origine/ANDROID_KEYSTORE_ENC.txt" ]; }; then
             # Copier-coller depuis Windows / le Bloc-notes : espaces, tabulations, retours chariot et
             # sauts de ligne parasites dans le secret -> « base64: invalid input ». On les retire.
             printf '%s' "$ENC" | tr -d ' \t\r\n' > "$RUNNER_TEMP/cle.b64"
             ORIGINE="$RUNNER_TEMP/cle-origine/ANDROID_KEYSTORE_ENC.txt"
             if ! head -c 10 "$RUNNER_TEMP/cle.b64" | grep -q '^U2FsdGVkX1' && [ -s "$ORIGINE" ]; then
-              echo "::warning::Le secret ANDROID_KEYSTORE_ENC n'est pas le bon texte : utilisation du fichier d'origine produit par « créer la clé de signature ». Corrigez le secret avant l'expiration de cet artefact (7 jours après sa création)."
+              echo "Secret ANDROID_KEYSTORE_ENC inutilisable : clé chiffrée conservée par GitHub utilisée."
               tr -d ' \t\r\n' < "$ORIGINE" > "$RUNNER_TEMP/cle.b64"
             fi
             if ! base64 -d "$RUNNER_TEMP/cle.b64" > "$RUNNER_TEMP/cle.enc" 2>/dev/null; then
@@ -83,6 +84,8 @@ jobs:
             if ! openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass env:PW -in "$RUNNER_TEMP/cle.enc" -out "$RUNNER_TEMP/rzi-upload.jks" 2>/dev/null; then
               echo "::error::Impossible de déchiffrer la clé : ANDROID_KEY_PASSWORD n'est pas le mot de passe utilisé lors de « créer la clé de signature » (ou ANDROID_KEYSTORE_ENC est incomplet)."; exit 1
             fi
+            # Republie la clé chiffrée (90 jours, renouvelée à chaque construction) : plus jamais perdue
+            mkdir -p "$RUNNER_TEMP/cle-a-conserver" && cp "$RUNNER_TEMP/cle.b64" "$RUNNER_TEMP/cle-a-conserver/ANDROID_KEYSTORE_ENC.txt"
             rm -f "$RUNNER_TEMP/cle.b64" "$RUNNER_TEMP/cle.enc"
             keytool -list -keystore "$RUNNER_TEMP/rzi-upload.jks" -storepass "$PW" -alias rzi > /dev/null \
               || { echo "::error::Clé déchiffrée mais illisible avec ce mot de passe."; exit 1; }
@@ -92,10 +95,24 @@ jobs:
           else
             echo "::warning::Secrets de signature absents : le .aab ne sera PAS signé (refusé par le Play Store). L'APK de test reste utilisable."
           fi
+      - name: Conserver la clé chiffrée (90 jours, renouvelée à chaque construction)
+        if: env.SIGNE == '1'
+        uses: actions/upload-artifact@v4
+        with:
+          name: cle-android-chiffree
+          path: ${{ runner.temp }}/cle-a-conserver/
+          retention-days: 90
       - name: Firebase (notifications push, si configuré)
         env:
           GS: ${{ secrets.GOOGLE_SERVICES_JSON }}
+          ENC: ${{ secrets.ANDROID_KEYSTORE_ENC }}
         run: |
+          # Le contenu de google-services.json a pu être collé par erreur dans ANDROID_KEYSTORE_ENC :
+          # on le reconnaît (JSON avec le package de l'appli) et on l'utilise.
+          if [ -z "$GS" ] && printf '%s' "$ENC" | node -e "let d='';process.stdin.on('data',c=>d+=c).on('end',()=>{try{const j=JSON.parse(d);process.exit(j.client.some(c=>c.client_info.android_client_info.package_name==='com.roxgold.rzicamp')?0:1)}catch{process.exit(1)}})"; then
+            echo "google-services.json trouvé dans le secret ANDROID_KEYSTORE_ENC : utilisé pour Firebase."
+            GS="$ENC"
+          fi
           if [ -n "$GS" ]; then
             printf '%s' "$GS" > android/app/google-services.json
             node -e "const j=require('./android/app/google-services.json'); if(!j.client.some(c=>c.client_info.android_client_info.package_name==='com.roxgold.rzicamp')) { console.error('google-services.json ne contient pas com.roxgold.rzicamp'); process.exit(1) }"
@@ -136,4 +153,4 @@ jobs:
           echo "::notice::Lien de téléchargement : https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/RoxgoldSiteLife.apk"
       - name: Ne pas laisser la clé sur la machine
         if: always()
-        run: rm -rf "$RUNNER_TEMP/rzi-upload.jks" "$RUNNER_TEMP/cle-origine" android/keystore.properties android/app/google-services.json
+        run: rm -rf "$RUNNER_TEMP/rzi-upload.jks" "$RUNNER_TEMP/cle-origine" "$RUNNER_TEMP/cle-a-conserver" android/keystore.properties android/app/google-services.json
