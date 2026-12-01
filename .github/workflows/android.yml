@@ -1,0 +1,67 @@
+name: Android — construire l'application
+
+# Construit l'application Android sur les serveurs GitHub (Java + SDK Android déjà fournis) :
+#  - app-debug.apk   : à installer sur un téléphone pour tester ;
+#  - app-release.aab : à téléverser sur la Play Console (signé si les secrets sont configurés).
+# versionCode = numéro d'exécution du workflow (toujours croissant, comme l'exige le Play Store).
+# Secrets (facultatifs pour un simple test) : ANDROID_KEY_PASSWORD, ANDROID_KEYSTORE_ENC (voir android-cle.yml).
+
+on:
+  workflow_dispatch:
+    inputs:
+      version_name:
+        description: "Numéro de version affiché (ex. 1.0.0)"
+        required: true
+        default: "1.0.0"
+  pull_request:
+    paths: ["frontend/android/**", "frontend/capacitor.config.ts"]
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: android-actions/setup-android@v3
+      - run: npm ci
+      - name: Interface web embarquée + synchronisation Capacitor
+        run: npm run build:mobile
+      - name: Clé de signature (si configurée)
+        env:
+          PW: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ENC: ${{ secrets.ANDROID_KEYSTORE_ENC }}
+        run: |
+          if [ -n "$PW" ] && [ -n "$ENC" ]; then
+            echo "$ENC" | base64 -d | openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass env:PW -out "$RUNNER_TEMP/rzi-upload.jks"
+            printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=rzi\nkeyPassword=%s\n' "$RUNNER_TEMP/rzi-upload.jks" "$PW" "$PW" > android/keystore.properties
+            echo "Clé de signature chargée : le .aab sera signé."
+          else
+            echo "::warning::Secrets de signature absents : le .aab ne sera PAS signé (refusé par le Play Store). L'APK de test reste utilisable."
+          fi
+      - name: Compiler (APK de test + AAB Play Store)
+        working-directory: frontend/android
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleDebug bundleRelease \
+            -PversionCode=${{ github.run_number }} -PversionName=${{ inputs.version_name || '0.0.0-test' }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: roxgold-sitelife-v${{ inputs.version_name || 'test' }}-build${{ github.run_number }}
+          path: |
+            frontend/android/app/build/outputs/apk/debug/app-debug.apk
+            frontend/android/app/build/outputs/bundle/release/app-release.aab
+          retention-days: 30
+      - name: Ne pas laisser la clé sur la machine
+        if: always()
+        run: rm -f "$RUNNER_TEMP/rzi-upload.jks" android/keystore.properties
