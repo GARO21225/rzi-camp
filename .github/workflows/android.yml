@@ -52,6 +52,17 @@ jobs:
           else
             echo "::warning::Secrets de signature absents : le .aab ne sera PAS signé (refusé par le Play Store). L'APK de test reste utilisable."
           fi
+      - name: Firebase (notifications push, si configuré)
+        env:
+          GS: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -n "$GS" ]; then
+            printf '%s' "$GS" > android/app/google-services.json
+            node -e "const j=require('./android/app/google-services.json'); if(!j.client.some(c=>c.client_info.android_client_info.package_name==='com.roxgold.rzicamp')) { console.error('google-services.json ne contient pas com.roxgold.rzicamp'); process.exit(1) }"
+            echo "Firebase configuré : notifications push actives dans cette version."
+          else
+            echo "::warning::Secret GOOGLE_SERVICES_JSON absent : pas de notifications push natives (l'appli fonctionne sans)."
+          fi
       - name: Compiler (APK de test + AAB Play Store)
         working-directory: frontend/android
         run: |
@@ -67,4 +78,4 @@ jobs:
           retention-days: 30
       - name: Ne pas laisser la clé sur la machine
         if: always()
-        run: rm -f "$RUNNER_TEMP/rzi-upload.jks" android/keystore.properties
+        run: rm -f "$RUNNER_TEMP/rzi-upload.jks" android/keystore.properties android/app/google-services.json

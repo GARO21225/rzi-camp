@@ -17,6 +17,19 @@ Aucun outil à installer : tout se fait dans le navigateur, sur github.com/GARO2
 3. Actions → « Android — construire l'application » → Run workflow (numéro de version, ex. 1.0.0). L'artefact contient `app-debug.apk` (test sur téléphone) et `app-release.aab` (Play Console). versionCode = numéro d'exécution, toujours croissant.
 Le dépôt est public : la clé n'est jamais stockée en clair (chiffrée AES-256, mot de passe en secret GitHub).
 
+## 1ter. Notifications push (Firebase) — à faire UNE fois, par Edgar
+Sans Firebase, l'appli fonctionne mais ne reçoit rien quand elle est fermée (la cloche marche dans l'appli).
+1. https://console.firebase.google.com → « Ajouter un projet » (nom : Roxgold SiteLife ; Google Analytics : non).
+2. Dans le projet → icône Android → nom du package **`com.roxgold.rzicamp`** → Enregistrer → **télécharger `google-services.json`** (ignorer les étapes « SDK »).
+3. GitHub → dépôt rzi-camp → Settings → Secrets and variables → Actions → New repository secret :
+   nom **`GOOGLE_SERVICES_JSON`**, valeur = TOUT le contenu du fichier google-services.json.
+4. Firebase → ⚙️ Paramètres du projet → Comptes de service → **Générer une nouvelle clé privée** (fichier .json).
+5. Sur le serveur : `nano /opt/stacks/rzi-camp/.env` → ajouter UNE ligne
+   `FCM_SERVICE_ACCOUNT_JSON=` suivie du contenu du fichier, **sur une seule ligne** (copier le fichier tel quel, sans retour à la ligne),
+   puis `docker compose up -d backend`.
+6. Relancer « Android — construire l'application » (nouvel APK / AAB) : les notifications sont actives dans cette version.
+Sécurité : la clé privée du point 4 ne va QUE dans .env du serveur (jamais dans GitHub ni dans le dépôt).
+
 ## 1. Android — Google Play
 1. Compte Play Console (25 $ une fois). Compte organisation (D-U-N-S) = pas de test fermé 12 testeurs / 14 jours.
 2. Générer la clé d'upload (une seule fois, à sauvegarder hors dépôt !) :

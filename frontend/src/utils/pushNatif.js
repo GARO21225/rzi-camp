@@ -13,8 +13,17 @@ let brancheEcoute = false
 // FCM arrive de façon asynchrone via l'événement 'registration', jamais en retour direct de register().
 export async function activerPushNatif() {
   if (!pushNatifSupporte()) return false
+  const { Capacitor, registerPlugin } = await import('@capacitor/core')
+  // Android : sans Firebase configuré dans l'APK (google-services.json), register() fait PLANTER
+  // l'application. Le module natif « Natif » (NatifPlugin.java) dit si Firebase est présent ;
+  // une APK trop ancienne pour l'avoir n'active donc jamais le push natif.
+  if (Capacitor.getPlatform() === 'android') {
+    if (!Capacitor.isPluginAvailable('Natif')) return false
+    const infos = await registerPlugin('Natif').infos().catch(() => null)
+    if (!infos?.firebase) return false
+  }
+  if (!Capacitor.isPluginAvailable('PushNotifications')) return false
   const { PushNotifications } = await import('@capacitor/push-notifications')
-  const { Capacitor } = await import('@capacitor/core')
   let etat = await PushNotifications.checkPermissions()
   if (etat.receive !== 'granted') etat = await PushNotifications.requestPermissions()
   if (etat.receive !== 'granted') return false
