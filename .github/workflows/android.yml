@@ -56,7 +56,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           ID=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=cle-android-chiffree&per_page=20" \
-                 --jq '[.artifacts[] | select(.expired == false)] | sort_by(.created_at) | last | .workflow_run.id // empty')
+                 --jq '[.artifacts[] | select(.expired == false and .workflow_run.id != null)] | sort_by(.created_at) | last | .workflow_run.id // empty')
           [ -n "$ID" ] && gh run download "$ID" -R "$GITHUB_REPOSITORY" -n cle-android-chiffree -D "$RUNNER_TEMP/cle-origine" \
             && echo "Clé chiffrée récupérée (exécution $ID)." || echo "Pas de clé chiffrée conservée disponible."
       - name: Clé de signature (si configurée)
