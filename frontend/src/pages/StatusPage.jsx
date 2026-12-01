@@ -10,7 +10,7 @@ const Ligne = ({ label, ok, children }) => (
   </div>
 )
 
-const taille = o => o > 1048576 ? `${(o / 1048576).toFixed(1)} Mo` : `${Math.max(1, Math.round(o / 1024))} Ko`
+const taille = o => o > 1073741824 ? `${(o / 1073741824).toFixed(1)} Go` : o > 1048576 ? `${(o / 1048576).toFixed(1)} Mo` : `${Math.max(1, Math.round(o / 1024))} Ko`
 const quand = iso => new Date(iso).toLocaleString('fr-FR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
 
 // Sauvegardes automatiques (service « sauvegarde » du serveur, deploy/sauvegarde-auto.sh)
@@ -25,6 +25,7 @@ function CarteSauvegardes() {
   const titre = e.erreur ? '❌ État des sauvegardes indisponible'
     : !e.installe ? '⚠️ Sauvegarde automatique non installée'
     : e.statut === 'erreur' ? `❌ Dernière tentative échouée : ${e.message}`
+    : e.disque_faible ? `⚠️ Disque du serveur presque plein (${taille(e.disque_libre)} libres)`
     : e.alerte ? `⚠️ Aucune sauvegarde depuis ${e.age_heures ?? '?'} h`
     : `✅ Dernière sauvegarde il y a ${e.age_heures < 1 ? "moins d'une heure" : `${Math.round(e.age_heures)} h`}`
   const demander = () => sauvegardesAPI.maintenant()
@@ -38,7 +39,9 @@ function CarteSauvegardes() {
       <div style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 10 }}>
         <div style={{ fontWeight: 800, fontSize: 14, color: e.alerte || e.erreur ? '#991b1b' : '#166534' }}>{titre}</div>
         {e.installe && <div style={{ fontSize: 12.5, color: 'var(--rzc-text-3)' }}>
-          Chaque jour à {e.heure_quotidienne || '02:00'} (heure du serveur) · base, photos/vidéos et clé secrète · gardées {e.retention_jours || 30} jours · {liste.length} sauvegarde(s) disponible(s)
+          Chaque jour à {e.heure_quotidienne || '02:00'} (heure du serveur) · base, photos/vidéos et clé secrète.
+          Conservation : toutes celles des {e.retention_jours || 30} derniers jours, puis <b>une par mois, pour toujours</b>
+          · {e.nombre_total ?? liste.length} sauvegarde(s) au total{e.disque_total ? ` · disque : ${taille(e.disque_libre)} libres sur ${taille(e.disque_total)}` : ''}
         </div>}
         {!e.installe && !e.erreur && <div style={{ fontSize: 12.5, color: '#991b1b' }}>
           Sur le serveur : <code>cd /opt/stacks/rzi-camp && git pull && docker compose up -d</code> (démarre le service « sauvegarde »).

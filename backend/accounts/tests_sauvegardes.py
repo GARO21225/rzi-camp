@@ -46,6 +46,16 @@ class SauvegardesTests(TestCase):
         self._etat(heures=40)
         self.assertTrue(self.c.get("/api/sauvegardes/").data["alerte"])
 
+    def test_disque_presque_plein_en_alerte(self):
+        self._etat(heures=1)
+        f = self.d / "controle" / "etat.json"
+        e = json.loads(f.read_text())
+        e.update(disque_libre=1024 ** 3, disque_total=40 * 1024 ** 3)
+        f.write_text(json.dumps(e))
+        r = self.c.get("/api/sauvegardes/")
+        self.assertTrue(r.data["disque_faible"])
+        self.assertTrue(r.data["alerte"])
+
     def test_demande_immediate(self):
         self._etat()
         self.assertEqual(self.c.post("/api/sauvegardes/").status_code, 202)
@@ -75,5 +85,5 @@ class AlerteSauvegardeTests(SauvegardesTests):
         self._etat(heures=40)
         self.assertTrue(alerter_si_sauvegarde_en_retard())
         self.assertFalse(alerter_si_sauvegarde_en_retard())   # déjà prévenu aujourd'hui
-        self.assertEqual(SimpleNotification.objects.filter(titre__contains="Sauvegarde").count(), 1)
-        self.assertEqual(SimpleNotification.objects.get(titre__contains="Sauvegarde").user, self.admin)
+        self.assertEqual(SimpleNotification.objects.filter(titre__contains="Sauvegardes du serveur").count(), 1)
+        self.assertEqual(SimpleNotification.objects.get(titre__contains="Sauvegardes du serveur").user, self.admin)

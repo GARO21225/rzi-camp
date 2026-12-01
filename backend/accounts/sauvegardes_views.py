@@ -48,8 +48,10 @@ def etat_sauvegardes():
             age_h = round((datetime.now(tz.utc) - derniere).total_seconds() / 3600, 1)
         except Exception:
             pass
-    alerte = etat.get("statut") == "erreur" or age_h is None or age_h > AGE_MAX_H
-    return {**etat, "installe": True, "age_heures": age_h, "alerte": alerte,
+    libre, total = etat.get("disque_libre") or 0, etat.get("disque_total") or 0
+    disque_faible = bool(total) and (libre < 2 * 1024 ** 3 or libre < total * 0.10)
+    alerte = etat.get("statut") == "erreur" or age_h is None or age_h > AGE_MAX_H or disque_faible
+    return {**etat, "installe": True, "age_heures": age_h, "alerte": alerte, "disque_faible": disque_faible,
             "demande_en_cours": (d / "controle" / "demande").exists()}
 
 
@@ -98,9 +100,14 @@ def alerter_si_sauvegarde_en_retard():
     if not cache.add(cle, 1, 26 * 3600):
         return False
     from evenements.models import SimpleNotification
-    detail = (f"Dernière tentative échouée : {e.get('message')}" if e.get("statut") == "erreur"
-              else f"Aucune sauvegarde depuis {e.get('age_heures') or '?'} h.")
+    if e.get("statut") == "erreur":
+        detail = f"Dernière tentative échouée : {e.get('message')}"
+    elif e.get("disque_faible"):
+        go = round((e.get("disque_libre") or 0) / 1024 ** 3, 1)
+        detail = f"Disque du serveur presque plein ({go} Go libres) : les sauvegardes risquent d'échouer."
+    else:
+        detail = f"Aucune sauvegarde depuis {e.get('age_heures') or '?'} h."
     for u in User.objects.filter(is_active=True).filter(Q(is_staff=True) | Q(is_superuser=True) | Q(profile__role="admin")).distinct():
-        SimpleNotification.objects.create(user=u, titre="💾 Sauvegarde du serveur en retard", type_notif="alerte",
+        SimpleNotification.objects.create(user=u, titre="💾 Sauvegardes du serveur : action requise", type_notif="alerte",
                                           message=f"{detail} Voir Diagnostic → Sauvegardes automatiques.")
     return True
