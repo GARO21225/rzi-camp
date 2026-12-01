@@ -53,7 +53,18 @@ jobs:
           ENC: ${{ secrets.ANDROID_KEYSTORE_ENC }}
         run: |
           if [ -n "$PW" ] && [ -n "$ENC" ]; then
-            echo "$ENC" | base64 -d | openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass env:PW -out "$RUNNER_TEMP/rzi-upload.jks"
+            # Copier-coller depuis Windows / le Bloc-notes : espaces, tabulations, retours chariot et
+            # sauts de ligne parasites dans le secret -> « base64: invalid input ». On les retire.
+            printf '%s' "$ENC" | tr -d ' \t\r\n' > "$RUNNER_TEMP/cle.b64"
+            if ! base64 -d "$RUNNER_TEMP/cle.b64" > "$RUNNER_TEMP/cle.enc" 2>/dev/null; then
+              echo "::error::Le secret ANDROID_KEYSTORE_ENC n'est pas le contenu de ANDROID_KEYSTORE_ENC.txt (caractères invalides). Recopiez TOUT le contenu de ce fichier dans le secret."; exit 1
+            fi
+            if ! openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass env:PW -in "$RUNNER_TEMP/cle.enc" -out "$RUNNER_TEMP/rzi-upload.jks" 2>/dev/null; then
+              echo "::error::Impossible de déchiffrer la clé : ANDROID_KEY_PASSWORD n'est pas le mot de passe utilisé lors de « créer la clé de signature » (ou ANDROID_KEYSTORE_ENC est incomplet)."; exit 1
+            fi
+            rm -f "$RUNNER_TEMP/cle.b64" "$RUNNER_TEMP/cle.enc"
+            keytool -list -keystore "$RUNNER_TEMP/rzi-upload.jks" -storepass "$PW" -alias rzi > /dev/null \
+              || { echo "::error::Clé déchiffrée mais illisible avec ce mot de passe."; exit 1; }
             printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=rzi\nkeyPassword=%s\n' "$RUNNER_TEMP/rzi-upload.jks" "$PW" "$PW" > android/keystore.properties
             echo "Clé de signature chargée : le .aab et l'APK de distribution seront signés."
             echo "SIGNE=1" >> "$GITHUB_ENV"
