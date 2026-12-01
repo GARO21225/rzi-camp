@@ -3,6 +3,8 @@ import { useStore } from '../store'
 import { password as pwdAPI, personnel as personnelAPI } from '../api'
 import ChoixLangue from '../components/ChoixLangue'
 import { biometrie, authentifier, verrouActive, activerVerrou, vibrer } from '../utils/natif'
+import { activerPushNatif, journalPush, LIBELLES_PUSH, pushNatifSupporte } from '../utils/pushNatif'
+import { pushAPI } from '../api'
 
 // ─── Config rôles ────────────────────────────────────────────────
 const ROLES = {
@@ -60,6 +62,36 @@ function PwdField({ label, value, onChange, onEnter }) {
 }
 
 // ─── Composant principal ──────────────────────────────────────────
+// Diagnostic des notifications (appli installée) : dit à quelle étape l'inscription s'arrête,
+// relance l'inscription et envoie une notification de test.
+function CarteNotifications() {
+  const [etape, setEtape] = useState(journalPush.etape)
+  const [detail, setDetail] = useState(journalPush.detail)
+  const [msg, setMsg] = useState('')
+  useEffect(() => {
+    const id = setInterval(() => { setEtape(journalPush.etape); setDetail(journalPush.detail) }, 700)
+    return () => clearInterval(id)
+  }, [])
+  const relancer = () => { setMsg(''); activerPushNatif().catch(e => setMsg(e?.message || 'Erreur')) }
+  const tester = () => pushAPI.test()
+    .then(() => setMsg('Test envoyé : fermez l\'appli, la notification doit arriver dans les secondes qui suivent.'))
+    .catch(e => setMsg(e?.response?.data?.error || 'Aucun appareil inscrit pour ce compte.'))
+  if (!pushNatifSupporte()) return null
+  const ok = etape === 'inscrit'
+  return (
+    <div style={{ background:'var(--rzc-white)', border:`1px solid ${ok ? '#86efac' : '#e2e8f0'}`, borderRadius:16, padding:'16px 20px', marginBottom:14, boxShadow:'0 2px 12px rgba(30,58,138,.07)' }}>
+      <div style={{ fontWeight:700, fontSize:15, color:'var(--rzc-navy)', marginBottom:6 }}>🔔 Notifications du téléphone</div>
+      <div style={{ fontSize:13, fontWeight:600, color: ok ? '#166534' : '#92400e' }}>{LIBELLES_PUSH[etape] || etape}</div>
+      {detail && <div style={{ fontSize:11.5, color:'var(--rzc-text-3)', marginTop:4, wordBreak:'break-word' }}>Détail : {detail}</div>}
+      <div style={{ display:'flex', gap:8, marginTop:12, flexWrap:'wrap' }}>
+        <button onClick={relancer} style={{ background:'#0f2a5c', color:'#fff', border:'none', borderRadius:10, padding:'9px 14px', fontWeight:700, fontSize:13, cursor:'pointer' }}>🔄 Réessayer l&apos;inscription</button>
+        <button onClick={tester} style={{ background:'#f0a500', color:'#000', border:'none', borderRadius:10, padding:'9px 14px', fontWeight:700, fontSize:13, cursor:'pointer' }}>📨 Envoyer un test</button>
+      </div>
+      {msg && <div style={{ fontSize:12.5, color:'var(--rzc-text-3)', marginTop:8 }}>{msg}</div>}
+    </div>
+  )
+}
+
 export default function MonCompte() {
   const { user, logout } = useStore()
   const role = (user?.is_staff || user?.is_superuser) ? 'admin' : (user?.profile?.role || 'agent')
@@ -206,6 +238,8 @@ export default function MonCompte() {
           </div>
         </div>
       )}
+
+      {tab === 'securite' && <CarteNotifications />}
 
       {/* ══ ONGLET SÉCURITÉ : déverrouillage par empreinte / visage (appli installée) ══ */}
       {tab === 'securite' && bio.disponible && (
