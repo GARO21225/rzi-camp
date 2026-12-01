@@ -122,6 +122,17 @@ function Lettres({ texte, debut = 0 }) {
   )
 }
 
+// Message qui dit la VRAIE cause (avant : « mot de passe incorrect » même quand le serveur
+// était injoignable ou en erreur, ce qui égarait le diagnostic).
+export function messageErreurConnexion(e) {
+  const st = e?.response?.status
+  const d = e?.response?.data
+  if (!e?.response) return "Serveur injoignable : vérifiez la connexion internet du téléphone (Wi-Fi / données), puis réessayez. Si le problème continue, prévenez l'administrateur."
+  if (st >= 500) return `Le serveur a rencontré une erreur (code ${st}). Réessayez dans un instant ; si cela continue, prévenez l'administrateur.`
+  if (st === 429) return 'Trop de tentatives : patientez quelques minutes avant de réessayer.'
+  return d?.detail || d?.non_field_errors?.[0] || d?.error || 'Identifiant ou mot de passe incorrect'
+}
+
 export default function Login() {
   const nomApp = useAppName()
   const navigate   = useNavigate()
@@ -151,7 +162,7 @@ export default function Login() {
       sessionStorage.setItem('just_logged_in', '1')
       navigate('/')
     } catch(e) {
-      setError(e.response?.data?.detail || e.response?.data?.non_field_errors?.[0] || 'Identifiant ou mot de passe incorrect')
+      setError(messageErreurConnexion(e))
     } finally { setLoading(false) }
   }
 
