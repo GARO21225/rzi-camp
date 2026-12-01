@@ -20,7 +20,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           ID=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=cle-android-chiffree&per_page=20" \
-                 --jq '[.artifacts[] | select(.expired == false)] | sort_by(.created_at) | last | .workflow_run.id // empty')
+                 --jq '[.artifacts[] | select(.expired == false and .workflow_run.id != null)] | sort_by(.created_at) | last | .workflow_run.id // empty')
           if [ -z "$ID" ]; then echo "::error::Aucune clé chiffrée disponible : restaurer depuis la sauvegarde du zip cle-android-chiffree."; exit 1; fi
           gh run download "$ID" -R "$GITHUB_REPOSITORY" -n cle-android-chiffree -D cle
           head -c 10 cle/ANDROID_KEYSTORE_ENC.txt | grep -q '^U2FsdGVkX1' || { echo "::error::Fichier inattendu."; exit 1; }
