@@ -53,6 +53,10 @@ def liste_parametres(request):
         'canal_otp': ('sms', "Canal d'envoi du code OTP : sms, whatsapp ou email"),
         'whatsapp_provider': ('auto', "Fournisseur pour le canal WhatsApp spécifiquement : meta (API WhatsApp Business officielle) — vide/auto désactive le canal WhatsApp"),
         'whatsapp_notif_plaintes': ('oui', "Copie WhatsApp des notifications de plaintes (admins, occupant, personne affectée) — oui/non, nécessite whatsapp_provider=meta"),
+        'whatsapp_notif_maintenance': ('oui', "Copie WhatsApp des notifications maintenance (incidents, tâches assignées) — oui/non, nécessite whatsapp_provider=meta"),
+        'whatsapp_notif_voyages': ('oui', "Copie WhatsApp des notifications voyages / convois — oui/non, nécessite whatsapp_provider=meta"),
+        'whatsapp_notif_alertes': ('oui', "Copie WhatsApp des notifications d'alerte de la cloche — oui/non, nécessite whatsapp_provider=meta"),
+        'whatsapp_notif_autres': ('non', "Copie WhatsApp de toutes les autres notifications de la cloche — oui/non (coût Meta par message), nécessite whatsapp_provider=meta"),
         # Canal EMAIL (ajouté suite à l'échec de livraison SMS constaté en
         # production — HSMS accepte le numéro mais l'opérateur mobile ne
         # remet pas toujours le SMS au terminal). Resend est le seul

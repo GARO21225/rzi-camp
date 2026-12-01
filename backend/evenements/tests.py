@@ -154,3 +154,54 @@ class WebPushTests(TestCase):
         raw = push._unb64u(sig)
         cle = ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP256R1(), push._unb64u(pub))
         cle.verify(encode_dss_signature(int.from_bytes(raw[:32], "big"), int.from_bytes(raw[32:], "big")), f"{e}.{c}".encode(), ec.ECDSA(hashes.SHA256()))
+
+
+class RelaisWhatsappNotificationsTests(TestCase):
+    """Copie WhatsApp des notifications de la cloche, par catégorie (Paramétrage)."""
+
+    def setUp(self):
+        from django.contrib.auth.models import User
+        from residences.models import Personnel
+        from accounts.models import Parametre
+        self.u = User.objects.create_user("tech_wa", password="x")
+        Personnel.objects.create(nom="KONE", prenom="AWA", societe="ROXGOLD", user=self.u,
+                                 telephone="0701234567", numero_whatsapp="0709999999")
+        Parametre.objects.update_or_create(cle="whatsapp_provider", defaults={"valeur": "meta"})
+
+    def _envois(self, **kw):
+        from unittest import mock
+        from evenements.models import SimpleNotification
+        with mock.patch("accounts.notifications._en_arriere_plan") as bg:
+            SimpleNotification.objects.create(user=self.u, **kw)
+        return bg.call_args_list
+
+    def test_maintenance_relayee_sur_le_numero_whatsapp(self):
+        appels = self._envois(titre="🔧 Tâche assignée — incident #3", message="Fuite · R12", type_notif="info")
+        self.assertEqual(len(appels), 1)
+        self.assertEqual(appels[0].args[1], ["0709999999"])
+        self.assertIn("Tâche assignée", appels[0].args[2])
+
+    def test_categorie_autres_coupee_par_defaut(self):
+        self.assertEqual(self._envois(titre="👋 Bienvenue", message="x", type_notif="info"), [])
+
+    def test_interrupteur_maintenance_non(self):
+        from accounts.models import Parametre
+        Parametre.objects.update_or_create(cle="whatsapp_notif_maintenance", defaults={"valeur": "non"})
+        self.assertEqual(self._envois(titre="🔧 Incident #4 — Clim", message="x", type_notif="info"), [])
+
+    def test_rien_sans_meta(self):
+        from accounts.models import Parametre
+        Parametre.objects.filter(cle="whatsapp_provider").update(valeur="auto")
+        self.assertEqual(self._envois(titre="🔧 Incident #5", message="x", type_notif="alerte"), [])
+
+    def test_pas_de_doublon_pour_les_plaintes(self):
+        from accounts.notifications import sans_relais_whatsapp
+        with sans_relais_whatsapp():
+            self.assertEqual(self._envois(titre="Nouvelle plainte", message="x", type_notif="alerte"), [])
+
+    def test_categories(self):
+        from accounts.notifications import categorie_whatsapp as c
+        self.assertEqual(c("✅ Voyage validé", "voyage"), "voyages")
+        self.assertEqual(c("📅 Convoi R1 replanifié", "info"), "voyages")
+        self.assertEqual(c("⚠️ Conflit résidence", "alerte"), "alertes")
+        self.assertEqual(c("💬 Maintenance — Clim", "info"), "maintenance")

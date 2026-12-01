@@ -11,6 +11,9 @@ def push_notification(sender, instance, created, **kwargs):
         from .push import envoyer
         urgent = instance.type_notif == "alerte"
         envoyer([instance.user_id], instance.titre, instance.message, "/", urgent, tag=f"notif-{instance.pk}")
+        # Copie WhatsApp selon la catégorie (maintenance, voyages, alertes…) — no-op si non configuré
+        from accounts.notifications import relayer_notification_whatsapp
+        relayer_notification_whatsapp(instance)
 
 
 @receiver(post_save, sender=AlerteCampus)
