@@ -4,6 +4,7 @@ import { useStore } from '../store'
 import { auth } from '../api'
 import { useAppName } from '../hooks/useAppName'
 import ChoixLangue from '../components/ChoixLangue'
+import { URL_APK_ANDROID, estNavigateurAndroid } from '../utils/appliAndroid'
 
 function ForgotModal({ onClose }) {
   const [step, setStep] = useState('request')
@@ -491,6 +492,15 @@ export default function Login() {
               </>
             )}
           </div>
+          )}
+
+          {estNavigateurAndroid() && (
+            <a href={URL_APK_ANDROID} rel="noopener"
+              style={{ display:'block', marginTop:24, textAlign:'center', fontSize:13, fontWeight:700,
+                color:'#f0a500', border:'1.5px solid rgba(240,165,0,.4)', borderRadius:10, padding:'11px 14px',
+                textDecoration:'none' }}>
+              📱 Télécharger l'application Android
+            </a>
           )}
 
           <div style={{ marginTop:32, textAlign:'center', fontSize:11,
