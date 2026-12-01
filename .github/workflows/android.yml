@@ -22,6 +22,7 @@ on:
 
 permissions:
   contents: write   # publier la Release (distribution directe de l'APK)
+  actions: read     # relire la clé chiffrée produite par « créer la clé de signature »
 
 jobs:
   android:
@@ -47,6 +48,16 @@ jobs:
       - run: npm ci
       - name: Interface web embarquée + synchronisation Capacitor
         run: npm run build:mobile
+      - name: Clé chiffrée produite par « créer la clé de signature » (secours)
+        # Si le secret ANDROID_KEYSTORE_ENC est mal recopié, on reprend le fichier d'origine
+        # (artefact de android-cle.yml, gardé 7 jours) : aucun copier-coller nécessaire.
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ID=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/android-cle.yml/runs?status=success&per_page=1" --jq '.workflow_runs[0].id')
+          [ -n "$ID" ] && gh run download "$ID" -R "$GITHUB_REPOSITORY" -n cle-android-chiffree -D "$RUNNER_TEMP/cle-origine" \
+            && echo "Clé chiffrée d'origine récupérée (exécution $ID)." || echo "Pas de clé d'origine disponible (artefact expiré ?)."
       - name: Clé de signature (si configurée)
         env:
           PW: ${{ secrets.ANDROID_KEY_PASSWORD }}
@@ -56,6 +67,11 @@ jobs:
             # Copier-coller depuis Windows / le Bloc-notes : espaces, tabulations, retours chariot et
             # sauts de ligne parasites dans le secret -> « base64: invalid input ». On les retire.
             printf '%s' "$ENC" | tr -d ' \t\r\n' > "$RUNNER_TEMP/cle.b64"
+            ORIGINE="$RUNNER_TEMP/cle-origine/ANDROID_KEYSTORE_ENC.txt"
+            if ! head -c 10 "$RUNNER_TEMP/cle.b64" | grep -q '^U2FsdGVkX1' && [ -s "$ORIGINE" ]; then
+              echo "::warning::Le secret ANDROID_KEYSTORE_ENC n'est pas le bon texte : utilisation du fichier d'origine produit par « créer la clé de signature ». Corrigez le secret avant l'expiration de cet artefact (7 jours après sa création)."
+              tr -d ' \t\r\n' < "$ORIGINE" > "$RUNNER_TEMP/cle.b64"
+            fi
             if ! base64 -d "$RUNNER_TEMP/cle.b64" > "$RUNNER_TEMP/cle.enc" 2>/dev/null; then
               # Diagnostic sans rien révéler : un contenu correct commence TOUJOURS par « U2FsdGVkX1 »
               # (= « Salted__ » d'openssl, identique pour tout le monde) et fait ~3 600 caractères.
@@ -120,4 +136,4 @@ jobs:
           echo "::notice::Lien de téléchargement : https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/RoxgoldSiteLife.apk"
       - name: Ne pas laisser la clé sur la machine
         if: always()
-        run: rm -f "$RUNNER_TEMP/rzi-upload.jks" android/keystore.properties android/app/google-services.json
+        run: rm -rf "$RUNNER_TEMP/rzi-upload.jks" "$RUNNER_TEMP/cle-origine" android/keystore.properties android/app/google-services.json
