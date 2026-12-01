@@ -15,6 +15,14 @@ const config: CapacitorConfig = {
       androidScaleType: 'CENTER_CROP',
       showSpinner: false,
     },
+    // Mise à jour de l'interface depuis NOTRE serveur (src/utils/miseAJourAppli.js) : mode manuel,
+    // aucun contact avec les serveurs Capgo (pas de vérification automatique, pas de statistiques).
+    CapacitorUpdater: {
+      autoUpdate: false,
+      statsUrl: '',
+      resetWhenUpdate: true,     // nouvelle version Play Store / App Store installée : repartir de son interface
+      appReadyTimeout: 15000,    // sans confirmation de démarrage en 15 s : retour à l'interface précédente
+    },
     StatusBar: {
       style: 'DARK',
       backgroundColor: '#0F2A5C',
