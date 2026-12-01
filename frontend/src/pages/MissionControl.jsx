@@ -1634,7 +1634,7 @@ export default function MissionControl() {
             {/* FAB "+" — créer une rotation, comme sur la maquette validée */}
             {isMobile && isAdmin && (
               <button aria-label="Organiser une rotation" onClick={()=>setShowCreate('rotation')}
-                style={{position:'fixed',right:16,bottom:'calc(98px + env(safe-area-inset-bottom, 0px))',
+                style={{position:'fixed',right:16,bottom:'calc(98px + var(--zone-bas))',
                   width:54,height:54,borderRadius:27,background:C.accent,border:'none',
                   boxShadow:'0 6px 16px rgba(201,151,43,.4)',display:'flex',alignItems:'center',
                   justifyContent:'center',cursor:'pointer',zIndex:90}}>

@@ -1532,7 +1532,7 @@ export default function Boutique({ embedded = false } = {}) {
                 comportement et style inchangés (colonne de droite classique). */}
             {(!isMobile || panier.length>0) && (
             <div style={isMobile ? {
-                position:'fixed', left:12, right:12, bottom:'calc(98px + env(safe-area-inset-bottom, 0px))',
+                position:'fixed', left:12, right:12, bottom:'calc(98px + var(--zone-bas))',
                 maxWidth:'calc(100vw - 24px)', boxSizing:'border-box',
                 maxHeight:'72vh', overflowY:'auto', overflowX:'hidden', background:'var(--rzc-white)', borderRadius:18,
                 border:'1px solid #e2e8f0', boxShadow:'0 -8px 28px rgba(15,26,46,.22)', zIndex:90,

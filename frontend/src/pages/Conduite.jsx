@@ -133,7 +133,7 @@ function ModalArret({ convoi, onClose, onValider, typeInitial }) {
 
   return (
     <div onClick={onClose} style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,.6)', backdropFilter: 'blur(4px)', zIndex: 2000, display: 'flex', alignItems: 'flex-end', justifyContent: 'center' }}>
-      <div onClick={e => e.stopPropagation()} style={{ background: '#fff', borderRadius: '16px 16px 0 0', width: '100%', maxWidth: 520, maxHeight: '88dvh', overflowY: 'auto', padding: '18px 16px calc(18px + env(safe-area-inset-bottom, 0px))' }}>
+      <div onClick={e => e.stopPropagation()} style={{ background: '#fff', borderRadius: '16px 16px 0 0', width: '100%', maxWidth: 520, maxHeight: '88dvh', overflowY: 'auto', padding: '18px 16px calc(18px + var(--zone-bas))' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
           <div style={{ fontWeight: 800, fontSize: 18, color: '#0F1A2E' }}>Signaler un arrêt</div>
           <button onClick={onClose} style={{ background: '#f1f5f9', border: 'none', borderRadius: 10, width: 36, height: 36, fontSize: 16, cursor: 'pointer' }}>✕</button>
