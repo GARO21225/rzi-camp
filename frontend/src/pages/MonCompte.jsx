@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react'
 import { useStore } from '../store'
 import { password as pwdAPI, personnel as personnelAPI } from '../api'
 import ChoixLangue from '../components/ChoixLangue'
+import { biometrie, authentifier, verrouActive, activerVerrou, vibrer } from '../utils/natif'
 
 // ─── Config rôles ────────────────────────────────────────────────
 const ROLES = {
@@ -65,6 +66,13 @@ export default function MonCompte() {
   const roleInfo = ROLES[role] || ROLES.agent
 
   const [tab, setTab]       = useState('profil')
+  const [bio, setBio]       = useState({ disponible: false })
+  const [verrou, setVerrou] = useState(verrouActive())
+  useEffect(() => { biometrie().then(setBio) }, [])
+  const basculerVerrou = async () => {
+    if (!verrou && !(await authentifier('Activer le déverrouillage SiteLife'))) return
+    activerVerrou(!verrou); setVerrou(!verrou); vibrer('succes')
+  }
   const [myPerso, setMyPerso] = useState(null)
 
   // Sécurité
@@ -196,6 +204,25 @@ export default function MonCompte() {
               🔐 Modifier mon mot de passe →
             </button>
           </div>
+        </div>
+      )}
+
+      {/* ══ ONGLET SÉCURITÉ : déverrouillage par empreinte / visage (appli installée) ══ */}
+      {tab === 'securite' && bio.disponible && (
+        <div style={{ background:'var(--rzc-white)', border:'1px solid #e2e8f0', borderRadius:16, padding:'16px 20px', marginBottom:14,
+          display:'flex', alignItems:'center', gap:14, boxShadow:'0 2px 12px rgba(30,58,138,.07)' }}>
+          <div style={{ fontSize:30 }}>{bio.type === 'visage' ? '🙂' : bio.type === 'code' ? '🔢' : '👆'}</div>
+          <div style={{ flex:1, minWidth:0 }}>
+            <div style={{ fontWeight:700, fontSize:15, color:'var(--rzc-navy)' }}>
+              Déverrouiller avec {bio.type === 'visage' ? 'le visage' : bio.type === 'code' ? 'le code du téléphone' : "l'empreinte"}
+            </div>
+            <div style={{ fontSize:12, color:'var(--rzc-text-3)' }}>Demandé à l'ouverture et après 2 minutes hors de l'appli.</div>
+          </div>
+          <button role="switch" aria-checked={verrou} onClick={basculerVerrou}
+            style={{ width:52, height:30, borderRadius:99, border:'none', cursor:'pointer', position:'relative', flexShrink:0,
+              background: verrou ? '#16a34a' : '#cbd5e1', transition:'background .2s' }}>
+            <span style={{ position:'absolute', top:3, left: verrou ? 25 : 3, width:24, height:24, borderRadius:'50%', background:'#fff', transition:'left .2s' }} />
+          </button>
         </div>
       )}
 

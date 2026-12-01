@@ -4,4 +4,12 @@
     <string name="title_activity_main">Roxgold SiteLife</string>
     <string name="package_name">com.roxgold.rzicamp</string>
     <string name="custom_url_scheme">com.roxgold.rzicamp</string>
+    <string name="raccourci_sos">SOS</string>
+    <string name="raccourci_sos_long">SOS – demander de l\'aide</string>
+    <string name="raccourci_panne">Signaler</string>
+    <string name="raccourci_panne_long">Signaler une panne</string>
+    <string name="raccourci_voyage">Mon voyage</string>
+    <string name="raccourci_voyage_long">Mon voyage / convoi</string>
+    <string name="raccourci_compte">Mon compte</string>
+    <string name="raccourci_compte_long">Mon compte</string>
 </resources>

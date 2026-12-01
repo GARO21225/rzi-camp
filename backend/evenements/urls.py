@@ -1,7 +1,7 @@
 from rest_framework.routers import DefaultRouter
 from .views import EvenementViewSet,NotificationViewSet,AlerteViewSet,GroupeDiffusionViewSet
 from django.urls import path
-from . import push_views
+from . import push_views, sos_views
 router=DefaultRouter()
 router.register("evenements",EvenementViewSet,basename="evenement")
 router.register("notifications",NotificationViewSet)
@@ -14,4 +14,6 @@ urlpatterns=router.urls + [
     path("push/test/", push_views.push_test),
     path("push/token-natif/", push_views.push_token_natif_enregistrer),
     path("push/token-natif/retirer/", push_views.push_token_natif_retirer),
+    path("sos/", sos_views.sos),
+    path("sos/<int:pk>/prise-en-charge/", sos_views.sos_prendre_en_charge),
 ]

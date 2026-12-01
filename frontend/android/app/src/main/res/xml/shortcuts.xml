@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Raccourcis affichés par un appui long sur l'icône de l'appli (Android 7.1+).
+     Chaque raccourci ouvre un lien sitelife://<écran>, routé dans l'appli par src/utils/natif.js. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="sos" android:enabled="true" android:icon="@drawable/raccourci_sos"
+        android:shortcutShortLabel="@string/raccourci_sos" android:shortcutLongLabel="@string/raccourci_sos_long">
+        <intent android:action="android.intent.action.VIEW" android:data="sitelife://sos"
+            android:targetPackage="com.roxgold.rzicamp" android:targetClass="com.roxgold.rzicamp.MainActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="panne" android:enabled="true" android:icon="@drawable/raccourci_panne"
+        android:shortcutShortLabel="@string/raccourci_panne" android:shortcutLongLabel="@string/raccourci_panne_long">
+        <intent android:action="android.intent.action.VIEW" android:data="sitelife://plaintes"
+            android:targetPackage="com.roxgold.rzicamp" android:targetClass="com.roxgold.rzicamp.MainActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="voyage" android:enabled="true" android:icon="@drawable/raccourci_voyage"
+        android:shortcutShortLabel="@string/raccourci_voyage" android:shortcutLongLabel="@string/raccourci_voyage_long">
+        <intent android:action="android.intent.action.VIEW" android:data="sitelife://voyages"
+            android:targetPackage="com.roxgold.rzicamp" android:targetClass="com.roxgold.rzicamp.MainActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="compte" android:enabled="true" android:icon="@drawable/raccourci_compte"
+        android:shortcutShortLabel="@string/raccourci_compte" android:shortcutLongLabel="@string/raccourci_compte_long">
+        <intent android:action="android.intent.action.VIEW" android:data="sitelife://mon-compte"
+            android:targetPackage="com.roxgold.rzicamp" android:targetClass="com.roxgold.rzicamp.MainActivity" />
+    </shortcut>
+</shortcuts>

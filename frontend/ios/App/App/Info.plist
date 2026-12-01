@@ -2,6 +2,19 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Déverrouiller SiteLife avec Face ID.</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>com.roxgold.rzicamp</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>sitelife</string>
+			</array>
+		</dict>
+	</array>
 	<key>NSCameraUsageDescription</key>
 	<string>Roxgold SiteLife utilise la caméra pour scanner les QR codes (repas, bar, événements) et prendre des photos (induction, maintenance).</string>
 	<key>NSPhotoLibraryUsageDescription</key>

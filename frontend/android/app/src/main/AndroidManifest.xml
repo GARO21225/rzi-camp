@@ -18,6 +18,16 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- Liens sitelife://… (raccourcis de l'icône, liens partagés) : ouverts dans l'appli,
+                 routés par src/utils/natif.js (événement appUrlOpen de @capacitor/app). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="sitelife" />
+            </intent-filter>
+            <!-- Appui long sur l'icône : SOS, signaler une panne, mon voyage, scanner -->
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
         </activity>
 
         <provider
@@ -42,6 +52,10 @@
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
     <!-- Scan des QR (restaurant, bar, événements) et photos (induction, maintenance) : sans CAMERA, la caméra est refusée dans l'app. -->
     <uses-permission android:name="android.permission.CAMERA" />
+    <!-- Vibrations (SOS, scans réussis) : @capacitor/haptics -->
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Déverrouillage par empreinte / visage : @aparajita/capacitor-biometric-auth -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
 </manifest>

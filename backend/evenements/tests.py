@@ -205,3 +205,56 @@ class RelaisWhatsappNotificationsTests(TestCase):
         self.assertEqual(c("📅 Convoi R1 replanifié", "info"), "voyages")
         self.assertEqual(c("⚠️ Conflit résidence", "alerte"), "alertes")
         self.assertEqual(c("💬 Maintenance — Clim", "info"), "maintenance")
+
+
+class SosTests(TestCase):
+    def setUp(self):
+        from rest_framework.test import APIClient
+        from residences.models import Personnel
+        self.resident = User.objects.create_user("res_sos", password="x")
+        Personnel.objects.create(nom="KONE", prenom="AWA", societe="ROXGOLD", user=self.resident, telephone="0701234567")
+        self.admin = User.objects.create_user("adm_sos", password="x", is_staff=True)
+        self.secu = User.objects.create_user("secu_sos", password="x")
+        Personnel.objects.create(nom="BAMBA", prenom="ISSA", societe="ROXGOLD", user=self.secu, telephone="0702", profil="securite")
+        self.autre = User.objects.create_user("autre_sos", password="x")
+        self.c = APIClient()
+
+    def test_sos_previent_admins_et_securite_avec_position(self):
+        from evenements.models import SimpleNotification
+        self.c.force_authenticate(self.resident)
+        r = self.c.post("/api/sos/", {"latitude": 11.2, "longitude": -5.5, "precision": 12}, format="json")
+        self.assertEqual(r.status_code, 201)
+        self.assertIn("maps.google.com/?q=11.200000,-5.500000", r.data["carte"])
+        dest = set(SimpleNotification.objects.filter(titre__startswith="🆘").values_list("user_id", flat=True))
+        self.assertEqual(dest, {self.admin.id, self.secu.id})
+        n = SimpleNotification.objects.filter(user=self.admin).first()
+        self.assertIn("0701234567", n.message)
+        self.assertEqual(n.type_notif, "alerte")
+
+    def test_appuis_repetes_un_seul_sos(self):
+        from evenements.models import AlerteSOS
+        self.c.force_authenticate(self.resident)
+        self.c.post("/api/sos/", {}, format="json")
+        r = self.c.post("/api/sos/", {"latitude": 11.2, "longitude": -5.5}, format="json")
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(AlerteSOS.objects.count(), 1)
+        self.assertEqual(AlerteSOS.objects.get().latitude, 11.2)
+
+    def test_position_invalide_ignoree(self):
+        self.c.force_authenticate(self.resident)
+        r = self.c.post("/api/sos/", {"latitude": "abc", "longitude": 500}, format="json")
+        self.assertEqual(r.status_code, 201)
+        self.assertEqual(r.data["carte"], "")
+
+    def test_prise_en_charge_reservee_et_prevenue(self):
+        from evenements.models import SimpleNotification
+        self.c.force_authenticate(self.resident)
+        sid = self.c.post("/api/sos/", {}, format="json").data["id"]
+        self.c.force_authenticate(self.autre)
+        self.assertEqual(self.c.post(f"/api/sos/{sid}/prise-en-charge/").status_code, 403)
+        self.assertEqual(self.c.get("/api/sos/").data["alertes"], [])
+        self.c.force_authenticate(self.secu)
+        r = self.c.post(f"/api/sos/{sid}/prise-en-charge/")
+        self.assertEqual(r.data["statut"], "pris_en_charge")
+        self.assertTrue(SimpleNotification.objects.filter(user=self.resident, titre__contains="pris en charge").exists())
+        self.assertEqual(self.c.post(f"/api/sos/{sid}/prise-en-charge/", {"action": "clore"}).data["statut"], "clos")
