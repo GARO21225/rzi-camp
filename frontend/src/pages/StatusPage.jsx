@@ -43,6 +43,13 @@ function CarteSauvegardes() {
           Conservation : toutes celles des {e.retention_jours || 30} derniers jours, puis <b>une par mois, pour toujours</b>
           · {e.nombre_total ?? liste.length} sauvegarde(s) au total{e.disque_total ? ` · disque : ${taille(e.disque_libre)} libres sur ${taille(e.disque_total)}` : ''}
         </div>}
+        {e.installe && (() => {
+          const c = e.copie_distante || {}
+          const [coul, txt] = c.statut === 'ok' ? ['#166534', `✅ Copie sur le serveur de secours (${c.serveur || ''}) le ${quand(c.date)}`]
+            : c.statut === 'erreur' ? ['#991b1b', `❌ Copie vers le serveur de secours échouée : ${c.message || ''}`]
+            : ['#92400e', '⚠️ Aucun serveur de secours : les copies restent sur ce serveur (voir deploy/BACKUP.md)']
+          return <div style={{ fontSize: 12.5, fontWeight: 700, color: coul }}>{txt}</div>
+        })()}
         {!e.installe && !e.erreur && <div style={{ fontSize: 12.5, color: '#991b1b' }}>
           Sur le serveur : <code>cd /opt/stacks/rzi-camp && git pull && docker compose up -d</code> (démarre le service « sauvegarde »).
         </div>}

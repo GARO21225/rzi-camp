@@ -28,6 +28,7 @@ $SSH "$SERVEUR_CIBLE" "mkdir -p '$DOSSIER_CIBLE'"
 rsync -az --chmod=F600 -e "$SSH" ./backups/ "$SERVEUR_CIBLE:$DOSSIER_CIBLE"
 
 # Rétention côté serveur de secours
-$SSH "$SERVEUR_CIBLE" "find '$DOSSIER_CIBLE' -type f \( -name 'rzi_camp_*.dump' -o -name 'media_*.tgz' -o -name 'env_*.bak' \) -mtime +$RETENTION_DISTANTE_JOURS -delete"
+# (même règle que la sauvegarde automatique : tout sur N jours, puis la 1re de chaque mois POUR TOUJOURS)
+{ sed -n '/^purger() {/,/^}/p' deploy/sauvegarde-auto.sh; echo "DIR='$DOSSIER_CIBLE' RETENTION='$RETENTION_DISTANTE_JOURS' purger"; } | $SSH "$SERVEUR_CIBLE" bash -s
 
 echo "[$(date '+%Y-%m-%d %H:%M:%S')] ✅ Synchronisation terminée ($(ls ./backups/*.dump 2>/dev/null | wc -l) dump(s) locaux)."

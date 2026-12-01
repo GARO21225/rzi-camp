@@ -50,8 +50,14 @@ def etat_sauvegardes():
             pass
     libre, total = etat.get("disque_libre") or 0, etat.get("disque_total") or 0
     disque_faible = bool(total) and (libre < 2 * 1024 ** 3 or libre < total * 0.10)
-    alerte = etat.get("statut") == "erreur" or age_h is None or age_h > AGE_MAX_H or disque_faible
+    try:
+        copie = json.loads((d / "controle" / "copie_distante.json").read_text(encoding="utf-8"))
+    except Exception:
+        copie = {"statut": "non_configuree"}
+    copie_en_echec = copie.get("statut") == "erreur"
+    alerte = etat.get("statut") == "erreur" or age_h is None or age_h > AGE_MAX_H or disque_faible or copie_en_echec
     return {**etat, "installe": True, "age_heures": age_h, "alerte": alerte, "disque_faible": disque_faible,
+            "copie_distante": copie,
             "demande_en_cours": (d / "controle" / "demande").exists()}
 
 
@@ -102,6 +108,8 @@ def alerter_si_sauvegarde_en_retard():
     from evenements.models import SimpleNotification
     if e.get("statut") == "erreur":
         detail = f"Dernière tentative échouée : {e.get('message')}"
+    elif e.get("copie_distante", {}).get("statut") == "erreur":
+        detail = f"La copie vers le serveur de secours a échoué : {e['copie_distante'].get('message', '')}"
     elif e.get("disque_faible"):
         go = round((e.get("disque_libre") or 0) / 1024 ** 3, 1)
         detail = f"Disque du serveur presque plein ({go} Go libres) : les sauvegardes risquent d'échouer."

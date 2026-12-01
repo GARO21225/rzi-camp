@@ -56,6 +56,14 @@ class SauvegardesTests(TestCase):
         self.assertTrue(r.data["disque_faible"])
         self.assertTrue(r.data["alerte"])
 
+    def test_copie_distante_en_echec_en_alerte(self):
+        self._etat(heures=1)
+        self.assertEqual(self.c.get("/api/sauvegardes/").data["copie_distante"]["statut"], "non_configuree")
+        (self.d / "controle" / "copie_distante.json").write_text(json.dumps({"statut": "erreur", "message": "Connection refused"}))
+        r = self.c.get("/api/sauvegardes/")
+        self.assertTrue(r.data["alerte"])
+        self.assertEqual(r.data["copie_distante"]["message"], "Connection refused")
+
     def test_demande_immediate(self):
         self._etat()
         self.assertEqual(self.c.post("/api/sauvegardes/").status_code, 202)
