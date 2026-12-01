@@ -25,11 +25,11 @@ avec le reste (`docker compose up -d`) et :
 - sauvegarde **chaque jour à 2 h** (heure du serveur) la base, les photos/vidéos (`media_*.tgz`) et `.env` ;
 - sauvegarde **au démarrage** si la dernière a plus de 26 h ;
 - sauvegarde **à la demande** : appli → Diagnostic → « Sauvegarder maintenant » ;
-- garde **30 jours** ; fichiers dans `./backups`, identiques à ceux de `backup.sh` (restaurés par `restore.sh`).
+- garde **toutes les sauvegardes des 30 derniers jours, puis la première de chaque mois POUR TOUJOURS** (base + médias + .env) : les données restent restaurables aussi loin que l'appli existe ; fichiers dans `./backups`, identiques à ceux de `backup.sh` (restaurés par `restore.sh`).
 
 Dans l'appli (admin) : **Diagnostic → Sauvegardes automatiques** (date de la dernière, téléchargement
 d'une copie `.dump` à garder hors du serveur). Si la sauvegarde est en retard ou échoue, les admins
-reçoivent une alerte (cloche + push + WhatsApp) une fois par jour.
+reçoivent une alerte (cloche + push + WhatsApp) une fois par jour — de même si le disque du serveur passe sous 2 Go ou 10 % libres.
 
 Si une ligne cron `backup.sh` avait été ajoutée (ancienne méthode ci-dessous), elle peut rester (deux
 sauvegardes par nuit) ou être retirée (`crontab -e`).

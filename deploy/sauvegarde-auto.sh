@@ -15,7 +15,7 @@ MEDIA=${DOSSIER_MEDIA:-/media}
 FICHIER_ENV=${FICHIER_ENV:-/config/.env}
 CTRL=$DIR/controle
 HEURE=${HEURE_SAUVEGARDE:-02}
-RETENTION=${RETENTION_JOURS:-30}
+RETENTION=${RETENTION_JOURS:-30}   # jours où TOUTES les sauvegardes sont gardées ; au-delà, 1 par mois pour toujours (purger)
 mkdir -p "$CTRL"
 
 log() { echo "[$(date '+%Y-%m-%d %H:%M:%S')] $*"; }
@@ -25,8 +25,11 @@ ecrire_etat() {  # $1 = ok|erreur  $2 = message
   liste=$(cd "$DIR" && ls -1t rzi_camp_*.dump 2>/dev/null | head -60 | while read -r f; do
     printf '{"fichier":"%s","taille":%s,"date":"%s"},' "$f" "$(stat -c %s "$f")" "$(date -u -d "@$(stat -c %Y "$f")" '+%Y-%m-%dT%H:%M:%SZ')"
   done)
-  printf '{"statut":"%s","message":"%s","date":"%s","heure_quotidienne":"%s:00","retention_jours":%s,"sauvegardes":[%s]}\n' \
-    "$1" "$2" "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" "$HEURE" "$RETENTION" "${liste%,}" > "$CTRL/etat.json.tmp"
+  local libre total nb
+  libre=$(df -Pk "$DIR" | awk 'NR==2{print $4*1024}'); total=$(df -Pk "$DIR" | awk 'NR==2{print $2*1024}')
+  nb=$(cd "$DIR" && ls -1 rzi_camp_*.dump 2>/dev/null | wc -l)
+  printf '{"statut":"%s","message":"%s","date":"%s","heure_quotidienne":"%s:00","retention_jours":%s,"mensuelles_conservees":true,"nombre_total":%s,"disque_libre":%s,"disque_total":%s,"sauvegardes":[%s]}\n' \
+    "$1" "$2" "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" "$HEURE" "$RETENTION" "$nb" "${libre:-0}" "${total:-0}" "${liste%,}" > "$CTRL/etat.json.tmp"
   mv "$CTRL/etat.json.tmp" "$CTRL/etat.json"
 }
 
@@ -44,9 +47,24 @@ sauvegarder() {
     tar czf "$fm" -C "$(dirname "$MEDIA")" --transform "s,^$(basename "$MEDIA"),media," "$(basename "$MEDIA")" 2>/dev/null || rm -f "$fm"
   fi
   if [ -f "$FICHIER_ENV" ]; then cp "$FICHIER_ENV" "$DIR/env_${ts}.bak" && chmod 600 "$DIR/env_${ts}.bak"; fi
-  find "$DIR" -maxdepth 1 \( -name 'rzi_camp_*.dump' -o -name 'media_*.tgz' -o -name 'env_*.bak' \) -mtime "+$RETENTION" -delete
+  purger
   log "Sauvegarde terminée ($(du -h "$f" | cut -f1))"
   ecrire_etat ok "Sauvegarde terminée ($(du -h "$f" | cut -f1))"
+}
+
+# Conservation : TOUTES les sauvegardes des RETENTION derniers jours, puis la PREMIÈRE de chaque
+# mois POUR TOUJOURS (base + médias + .env). Les données du camp restent restaurables aussi loin
+# que l'appli existe, sans remplir le disque avec une copie par jour.
+purger() {
+  local limite mois_vus="" f ts mois
+  limite=$(date -d "-${RETENTION} days" +%Y%m%d)
+  for f in $(cd "$DIR" && ls -1 rzi_camp_*.dump 2>/dev/null | sort); do
+    ts=${f#rzi_camp_}; ts=${ts%.dump}; mois=${ts:0:6}
+    case " $mois_vus " in *" $mois "*) ;; *) mois_vus="$mois_vus $mois"; continue ;; esac   # 1re du mois : gardée
+    if [ "${ts:0:8}" -lt "$limite" ]; then
+      rm -f "$DIR/rzi_camp_${ts}.dump" "$DIR/media_${ts}.tgz" "$DIR/env_${ts}.bak"
+    fi
+  done
 }
 
 derniere_age_h() {  # âge en heures de la dernière sauvegarde (9999 si aucune)
