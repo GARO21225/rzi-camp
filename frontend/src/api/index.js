@@ -569,3 +569,10 @@ export const inductionCamp = {
   retirerExemption: (personnel_ids) => api.post('/api/induction-camp/retirer_exemption/', { personnel_ids }),
   export: (params) => api.get('/api/induction-camp/export/', { params, responseType: 'blob' }),
 }
+
+// SOS : appel à l'aide depuis le téléphone (evenements/sos_views.py)
+export const sos = {
+  liste: () => api.get('/api/sos/'),
+  envoyer: (donnees) => api.post('/api/sos/', donnees),
+  priseEnCharge: (id, action = 'prendre') => api.post(`/api/sos/${id}/prise-en-charge/`, { action }),
+}

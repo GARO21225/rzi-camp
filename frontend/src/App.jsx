@@ -43,6 +43,8 @@ const Presences = lazy(() => import('./pages/Presences'))
 
 const Demandes = lazy(() => import('./pages/Demandes'))
 const Conduite = lazy(() => import('./pages/Conduite'))
+const Sos = lazy(() => import('./pages/Sos'))
+const FonctionsNatives = lazy(() => import('./components/FonctionsNatives'))
 const chargerAccueil = () => import('./pages/Accueil')
 const Accueil = lazy(chargerAccueil)
 // Résident déjà connu sur cet appareil : on précharge son écran d'accueil
@@ -267,6 +269,7 @@ export default function App() {
       {token && <PushActivation />}
       <InactivityGuard />
       <PWAInstallButton />
+      <Suspense fallback={null}><FonctionsNatives /></Suspense>
       <Routes>
         <Route path="/login" element={<Login />} />
         <Route path="/salle-controle" element={<PrivateRoute><AdminOnly><Suspense fallback={<div style={{padding:40,textAlign:'center',color:'#94a3b8'}}>⏳</div>}><SalleControle /></Suspense></AdminOnly></PrivateRoute>} />
@@ -298,6 +301,7 @@ export default function App() {
               <Route path="induction" element={<Suspense fallback={<div style={{padding:40,textAlign:'center',color:'#64748b'}}>⏳ Chargement...</div>}><InductionPage /></Suspense>} />
           <Route path="boutique-pos" element={<Suspense fallback={<div style={{padding:40,textAlign:"center",color:"#94a3b8"}}>⏳ Chargement...</div>}><BoutiquePOS /></Suspense>} />
           <Route path="accueil" element={<Suspense fallback={<div style={{minHeight:"100%",background:"#06142E"}}/>}><Accueil /></Suspense>} />
+          <Route path="sos" element={<Suspense fallback={<div style={{padding:40,textAlign:"center",color:"#94a3b8"}}>⏳ Chargement...</div>}><Sos /></Suspense>} />
           <Route path="conduite" element={<Suspense fallback={<div style={{padding:40,textAlign:"center",color:"#94a3b8"}}>⏳ Chargement...</div>}><Conduite /></Suspense>} />
           <Route path="rotations" element={<Suspense fallback={<div style={{background:'#060d1f',minHeight:'100vh'}}/>}><MissionControl /></Suspense>} />
           <Route path="annuaire" element={<Suspense fallback={<div style={{padding:40,textAlign:'center',color:'#64748b'}}>⏳ Chargement...</div>}><AnnuairePage /></Suspense>} />

@@ -14,6 +14,7 @@ const PAGES = {
   '/carte': () => import('./pages/MapPage'),
   '/rotations': () => import('./pages/MissionControl'),
   '/conduite': () => import('./pages/Conduite'),
+  '/sos': () => import('./pages/Sos'),
   '/residences': () => import('./pages/Residences'),
   '/personnel': () => import('./pages/Personnel'),
   '/presences': () => import('./pages/Presences'),

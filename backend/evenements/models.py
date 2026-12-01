@@ -226,3 +226,26 @@ class AppareilPushNatif(models.Model):
     plateforme = models.CharField(max_length=10, choices=PLATEFORME)
     date_creation = models.DateTimeField(auto_now_add=True)
     date_maj = models.DateTimeField(auto_now=True)
+
+
+class AlerteSOS(models.Model):
+    """Appel à l'aide déclenché depuis le téléphone (bouton SOS de l'appli / raccourci de l'icône).
+    Prévient immédiatement admins, sécurité, médical et HSE (cloche + push + copie WhatsApp « alertes »),
+    avec la position GPS si le téléphone l'a fournie. Gardé pour la traçabilité (qui, où, quand, pris en charge par qui)."""
+    STATUTS = [("ouvert", "En attente"), ("pris_en_charge", "Pris en charge"), ("clos", "Clos")]
+    user = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, related_name="alertes_sos")
+    nom = models.CharField(max_length=200, blank=True, default="")
+    telephone = models.CharField(max_length=40, blank=True, default="")
+    chambre = models.CharField(max_length=60, blank=True, default="")
+    latitude = models.FloatField(null=True, blank=True)
+    longitude = models.FloatField(null=True, blank=True)
+    precision_m = models.FloatField(null=True, blank=True)
+    message = models.CharField(max_length=300, blank=True, default="")
+    statut = models.CharField(max_length=20, choices=STATUTS, default="ouvert")
+    pris_en_charge_par = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="sos_pris_en_charge")
+    date_creation = models.DateTimeField(auto_now_add=True)
+    date_prise_en_charge = models.DateTimeField(null=True, blank=True)
+    date_cloture = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-date_creation"]

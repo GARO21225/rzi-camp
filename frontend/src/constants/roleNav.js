@@ -32,6 +32,7 @@ export const ROLE_NAV = {
     { group:'Exploitation' },
     { to:'/maintenance', label:'🛠️ Maintenance' },
     { to:'/plaintes', label:'🧹 Plaintes' },
+    { to:'/sos', label:'🆘 SOS' },
     { to:'/evenements', label:'📡 Événements' },
     { to:'/demandes', label:'📝 Demandes' },
     // ── Pilotage
@@ -144,7 +145,7 @@ export const ROLE_LABELS = {
 // '/boutique' pour un résident : vue « Mon bar » (sa carte, SON bon, SES
 // consommations - filtré côté API, cf. restauration/views.py _profil_bar).
 // '/induction' et '/induction-camp' : un agent n'y voit que SA propre induction.
-export const PAGES_TOUJOURS_AUTORISEES = ['/accueil', '/mon-compte', '/conduite', '/boutique', '/induction', '/induction-camp']
+export const PAGES_TOUJOURS_AUTORISEES = ['/accueil', '/mon-compte', '/sos', '/conduite', '/boutique', '/induction', '/induction-camp']
 
 // is_staff/is_superuser (vérité Django) prime toujours sur profile.role.
 export function getRole(user) {
@@ -221,7 +222,7 @@ const LIBELLES_COURTS = {
   '/historique':'Historique', '/voyages':'Voyages', '/plaintes':'Plaintes',
   '/personnel':'Personnel', '/presences':'Présences', '/rotations':'Mobilité',
   '/reservations':'Réservations', '/operations':'Centre Op.', '/workflows':'Workflows', '/boutique-pos':'POS', '/induction-admin':'QHSE', '/induction-camp':'Induction', '/conduite':'Conduite',
-  '/mon-compte':'Mon compte',
+  '/mon-compte':'Mon compte', '/sos':'SOS',
 }
 
 export function iconeEtLibelle(item) {

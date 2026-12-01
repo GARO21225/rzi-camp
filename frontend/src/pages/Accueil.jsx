@@ -319,6 +319,19 @@ export default function Accueil() {
           )
         )}
 
+        {/* ── SOS ───────────────────────────────────────────── */}
+        <button className="acc-reveal" onClick={() => navigate('/sos')} aria-label="SOS : demander de l'aide en urgence"
+          style={{ animationDelay: '200ms', display: 'flex', alignItems: 'center', gap: 12, width: '100%', border: '1.5px solid #fecaca',
+            borderRadius: 16, padding: '12px 14px', background: '#fff5f5', cursor: 'pointer', textAlign: 'left' }}>
+          <span style={{ width: 42, height: 42, borderRadius: '50%', background: '#dc2626', color: '#fff', fontWeight: 900,
+            fontSize: 13, display: 'grid', placeItems: 'center', flexShrink: 0, boxShadow: '0 4px 14px rgba(220,38,38,.35)' }}>SOS</span>
+          <span style={{ flex: 1, minWidth: 0 }}>
+            <span style={{ display: 'block', fontWeight: 800, color: '#991b1b', fontSize: 14.5 }}>Urgence ? Demander de l'aide</span>
+            <span style={{ display: 'block', fontSize: 12.5, color: '#7f1d1d', opacity: .8 }}>Sécurité et médical prévenus avec votre position</span>
+          </span>
+          <span aria-hidden="true" style={{ color: '#dc2626', fontWeight: 800 }}>›</span>
+        </button>
+
         {/* ── RACCOURCIS ────────────────────────────────────── */}
         {raccourcis.length > 0 && (
           <div>
