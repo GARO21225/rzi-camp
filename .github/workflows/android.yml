@@ -33,7 +33,10 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
-      - uses: android-actions/setup-android@v3
+      # Le SDK Android est déjà installé sur les machines ubuntu-latest de GitHub (ANDROID_HOME) ;
+      # l'action android-actions/setup-android@v3 échouait (« Failed to find package 'tools' »).
+      - name: SDK Android (préinstallé)
+        run: echo "ANDROID_HOME=$ANDROID_HOME" && ls "$ANDROID_HOME/platforms" | tail -3
       - run: npm ci
       - name: Interface web embarquée + synchronisation Capacitor
         run: npm run build:mobile
