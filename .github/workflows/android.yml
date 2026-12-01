@@ -57,7 +57,12 @@ jobs:
             # sauts de ligne parasites dans le secret -> « base64: invalid input ». On les retire.
             printf '%s' "$ENC" | tr -d ' \t\r\n' > "$RUNNER_TEMP/cle.b64"
             if ! base64 -d "$RUNNER_TEMP/cle.b64" > "$RUNNER_TEMP/cle.enc" 2>/dev/null; then
-              echo "::error::Le secret ANDROID_KEYSTORE_ENC n'est pas le contenu de ANDROID_KEYSTORE_ENC.txt (caractères invalides). Recopiez TOUT le contenu de ce fichier dans le secret."; exit 1
+              # Diagnostic sans rien révéler : un contenu correct commence TOUJOURS par « U2FsdGVkX1 »
+              # (= « Salted__ » d'openssl, identique pour tout le monde) et fait ~3 600 caractères.
+              L=$(wc -c < "$RUNNER_TEMP/cle.b64"); BAD=$(tr -d 'A-Za-z0-9+/=' < "$RUNNER_TEMP/cle.b64" | wc -c)
+              DEBUT=non; head -c 10 "$RUNNER_TEMP/cle.b64" | grep -q '^U2FsdGVkX1' && DEBUT=oui
+              echo "Diagnostic ANDROID_KEYSTORE_ENC : $L caractères (attendu ~3 600, multiple de 4 : $([ $((L % 4)) -eq 0 ] && echo oui || echo NON)), caractères interdits : $BAD, bon début : $DEBUT"
+              echo "::error::Le secret ANDROID_KEYSTORE_ENC ne correspond pas au contenu de ANDROID_KEYSTORE_ENC.txt (voir le diagnostic : copie incomplète ou autre texte collé). Recopiez TOUT le contenu de ce fichier dans le secret."; exit 1
             fi
             if ! openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass env:PW -in "$RUNNER_TEMP/cle.enc" -out "$RUNNER_TEMP/rzi-upload.jks" 2>/dev/null; then
               echo "::error::Impossible de déchiffrer la clé : ANDROID_KEY_PASSWORD n'est pas le mot de passe utilisé lors de « créer la clé de signature » (ou ANDROID_KEYSTORE_ENC est incomplet)."; exit 1
