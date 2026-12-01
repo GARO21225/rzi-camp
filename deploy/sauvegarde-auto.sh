@@ -13,6 +13,7 @@ set -u
 DIR=${DOSSIER_SAUVEGARDES:-/backups}
 MEDIA=${DOSSIER_MEDIA:-/media}
 FICHIER_ENV=${FICHIER_ENV:-/config/.env}
+CONF_SECOURS=${CONF_SECOURS:-/deploy/backup.conf}   # facultatif : copie vers un autre serveur
 CTRL=$DIR/controle
 HEURE=${HEURE_SAUVEGARDE:-02}
 RETENTION=${RETENTION_JOURS:-30}   # jours où TOUTES les sauvegardes sont gardées ; au-delà, 1 par mois pour toujours (purger)
@@ -50,6 +51,35 @@ sauvegarder() {
   purger
   log "Sauvegarde terminée ($(du -h "$f" | cut -f1))"
   ecrire_etat ok "Sauvegarde terminée ($(du -h "$f" | cut -f1))"
+  copie_distante
+}
+
+# Copie vers le SERVEUR DE SECOURS (physique ou virtuel), si deploy/backup.conf existe.
+# Même principe que deploy/backup-sync-local.sh : rsync SANS --delete (si backups/ est vidé ici par
+# erreur, la copie distante reste) ; là-bas, même règle de conservation (1 par mois pour toujours).
+ecrire_copie() {  # $1 = ok|erreur|non_configuree  $2 = message
+  printf '{"statut":"%s","message":"%s","date":"%s","serveur":"%s"}\n' "$1" "$2" "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" "${SERVEUR_CIBLE:-}" > "$CTRL/copie_distante.json"
+}
+copie_distante() {
+  if [ ! -f "$CONF_SECOURS" ]; then ecrire_copie non_configuree "Aucun serveur de secours configuré (deploy/backup.conf)"; return 0; fi
+  (
+    # shellcheck disable=SC1090
+    . "$CONF_SECOURS"
+    : "${SERVEUR_CIBLE:?}" "${DOSSIER_CIBLE:?}"
+    cle_src=${CLE_SSH_CONTENEUR:-/deploy/cle-secours/id_ed25519}
+    mkdir -p /root/.ssh && cp "$cle_src" /root/.ssh/secours && chmod 600 /root/.ssh/secours
+    ssh_cmd="ssh -i /root/.ssh/secours -p ${PORT_SSH:-22} -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=$CTRL/known_hosts -o ConnectTimeout=20 -o BatchMode=yes"
+    $ssh_cmd "$SERVEUR_CIBLE" "mkdir -p '$DOSSIER_CIBLE'" \
+      && rsync -az --chmod=F600 --exclude controle -e "$ssh_cmd" "$DIR/" "$SERVEUR_CIBLE:$DOSSIER_CIBLE" \
+      && { declare -f purger; echo "DIR='$DOSSIER_CIBLE' RETENTION='${RETENTION_DISTANTE_JOURS:-90}' purger"; } | $ssh_cmd "$SERVEUR_CIBLE" bash -s
+  ) > "$CTRL/copie_distante.log" 2>&1
+  if [ $? -eq 0 ]; then
+    . "$CONF_SECOURS"; log "Copie vers le serveur de secours terminée"; ecrire_copie ok "Copie terminée"
+  else
+    . "$CONF_SECOURS"; log "❌ Copie vers le serveur de secours échouée : $(tail -1 "$CTRL/copie_distante.log")"
+    ecrire_copie erreur "$(tail -1 "$CTRL/copie_distante.log" | tr -d '"\\' | cut -c1-200)"
+    return 1
+  fi
 }
 
 # Conservation : TOUTES les sauvegardes des RETENTION derniers jours, puis la PREMIÈRE de chaque
@@ -75,7 +105,7 @@ derniere_age_h() {  # âge en heures de la dernière sauvegarde (9999 si aucune)
 
 # attendre la base
 for _ in $(seq 1 60); do pg_isready -q && break; sleep 5; done
-if [ "$(derniere_age_h)" -ge 26 ]; then sauvegarder; else ecrire_etat ok "En attente de la prochaine sauvegarde"; fi
+if [ "$(derniere_age_h)" -ge 26 ]; then sauvegarder; else ecrire_etat ok "En attente de la prochaine sauvegarde"; copie_distante; fi
 [ -n "${UNE_SEULE_FOIS:-}" ] && exit 0   # tests
 
 while true; do

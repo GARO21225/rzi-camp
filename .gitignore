@@ -67,4 +67,5 @@ backups/
 # Sauvegardes
 backups/
 deploy/backup.conf
+deploy/cle-secours/
 frontend/_*.cjs

@@ -89,14 +89,35 @@ ls -lh /opt/stacks/rzi-camp/backups/ | tail -5   # un .dump récent (< 24 h) et 
 tail -20 /var/log/rzi-camp-backup.log     # "Sauvegarde base terminée" sans erreur ?
 ```
 
-## Copies hors-serveur (recommandé, pas encore en place)
+## Copies hors-serveur (recommandé)
 
 Les sauvegardes ci-dessus restent **sur le même serveur** que l'application.
 En cas de panne physique du serveur lui-même, elles disparaissent avec le
 reste. Pour s'en protéger, copier périodiquement le dossier `backups/` vers
 un autre emplacement — au choix, selon ce qui est disponible :
 
-### Option A — Un autre VPS / serveur (script prêt : `deploy/backup-sync-local.sh`)
+### Option A — Un autre serveur, physique ou virtuel : copie AUTOMATIQUE (depuis le 01/12)
+
+Le service `sauvegarde` envoie lui-même chaque sauvegarde vers le serveur de secours, juste après
+l'avoir faite (et au démarrage). Il suffit de le configurer une fois, sur le serveur principal :
+
+```bash
+cd /opt/stacks/rzi-camp
+# 1. Clé SSH dédiée, rangée dans le projet (dossier ignoré par git)
+mkdir -p deploy/cle-secours && ssh-keygen -t ed25519 -f deploy/cle-secours/id_ed25519 -N ""
+# 2. L'autoriser sur le serveur de secours (mot de passe demandé une seule fois)
+ssh-copy-id -i deploy/cle-secours/id_ed25519.pub UTILISATEUR@IP_DU_SERVEUR_DE_SECOURS
+# 3. Indiquer le serveur de secours
+cp deploy/backup.conf.example deploy/backup.conf && nano deploy/backup.conf   # SERVEUR_CIBLE, DOSSIER_CIBLE
+# 4. Relancer le service : il copie tout de suite
+docker compose up -d --build sauvegarde && sleep 20 && docker compose logs --tail 5 sauvegarde
+```
+Résultat visible dans l'appli : Diagnostic → Sauvegardes → « ✅ Copie sur le serveur de secours… ».
+En cas d'échec (serveur éteint, clé refusée…), les admins reçoivent une alerte une fois par jour.
+Là-bas : tout est gardé 90 jours, puis la première sauvegarde de chaque mois **pour toujours**.
+Pas de `--delete` : si `backups/` est vidé ici par erreur, la copie de secours reste intacte.
+
+### Option A bis — Même chose à la main ou par cron (ancien script : `deploy/backup-sync-local.sh`)
 
 ```bash
 # 1. Sur CE serveur : clé SSH dédiée (une fois)
