@@ -5,6 +5,11 @@ import App from './App'
 import './index.css'
 import './theme.css'
 import { initI18n, i18nPret } from './i18n'
+import { confirmerInterface, demarrerMisesAJour } from './utils/miseAJourAppli'
+
+// Appli installée : confirme TOUT DE SUITE que cette interface démarre (sinon le module de mise à
+// jour revient à la version précédente), puis cherche une interface plus récente sur le serveur.
+confirmerInterface()
 
 initI18n()
 
@@ -32,3 +37,4 @@ ReactDOM.createRoot(document.getElementById('root')).render(
 
 // Deux images plus tard la première page est peinte ; on attend aussi la langue.
 i18nPret().then(() => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(masquerDemarrage, 150))))
+demarrerMisesAJour()

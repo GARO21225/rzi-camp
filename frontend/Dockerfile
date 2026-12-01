@@ -13,6 +13,18 @@ COPY . .
 ARG VITE_API_URL=
 ENV VITE_API_URL=$VITE_API_URL
 RUN npm run build
+# Interface de l'APPLICATION INSTALLÉE (Android / iOS), publiée pour sa mise à jour automatique
+# (src/utils/miseAJourAppli.js) : /mobile/version.json + /mobile/bundle-<version>.zip.
+RUN apk add --no-cache zip \
+ && export BUNDLE_VERSION=$(date -u +%Y%m%d%H%M%S) \
+ && env -u VITE_API_URL npx vite build --mode mobile --outDir dist-mobile \
+ && mkdir -p dist/mobile \
+ && (cd dist-mobile && zip -qr ../dist/mobile/bundle-$BUNDLE_VERSION.zip .) \
+ && SHA=$(sha256sum dist/mobile/bundle-$BUNDLE_VERSION.zip | cut -d' ' -f1) \
+ && NATIF_MIN=$(node -p "require('./natif-min.json').natif_min") \
+ && printf '{"version":"%s","url":"/mobile/bundle-%s.zip","sha256":"%s","natif_min":%s}\n' \
+      "$BUNDLE_VERSION" "$BUNDLE_VERSION" "$SHA" "$NATIF_MIN" > dist/mobile/version.json \
+ && cat dist/mobile/version.json
 
 FROM nginx:alpine
 RUN apk add --no-cache openssl

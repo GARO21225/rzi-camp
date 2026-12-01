@@ -1,0 +1,4 @@
+{
+  "natif_min": 1,
+  "_explication": "Numéro de build natif (versionCode Android / build iOS) minimum pour recevoir les mises à jour d'interface. À augmenter UNIQUEMENT quand l'interface se met à utiliser un nouveau module natif (plugin Capacitor ajouté, permission ajoutée) : on met alors le versionCode de la première version Play Store qui le contient, pour que les anciennes applis ne reçoivent pas une interface qui appellerait un module absent."
+}

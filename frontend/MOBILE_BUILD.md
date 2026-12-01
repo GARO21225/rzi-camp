@@ -41,5 +41,9 @@ Le dépôt est public : la clé n'est jamais stockée en clair (chiffrée AES-25
 - Risque : guideline 4.2 (fonctionnalité minimale pour une app web encapsulée) → insister dans les notes sur caméra QR, GPS, usage métier réel.
 - `PrivacyInfo.xcprivacy` et clés d'usage caméra/photos/localisation sont déjà en place.
 
-## 3. Après chaque mise à jour du frontend
+## 3. Mises à jour
+- **Interface (écrans, menus, textes, corrections)** : rien à faire côté store. Déployer le serveur comme d'habitude (`docker compose up -d --build backend frontend`) : l'appli installée télécharge la nouvelle interface et l'applique au prochain passage en arrière-plan / redémarrage (voir CLAUDE.md, « Appli installée »).
+- **Natif (icône, nom, permissions, nouveau plugin Capacitor)** : nouvelle version store (GitHub Actions « Android — construire l'application », puis Play Console). Si un nouveau plugin est utilisé par l'interface, mettre son versionCode dans `frontend/natif-min.json`.
+
+## 3bis. Après chaque mise à jour native du frontend
 `npm run build:mobile` (sync Capacitor) puis rebuild/rearchive. Le contenu web étant embarqué, toute modification d'interface exige une nouvelle version publiée.
