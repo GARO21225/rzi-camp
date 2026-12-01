@@ -2,7 +2,11 @@ name: Android — construire l'application
 
 # Construit l'application Android sur les serveurs GitHub (Java + SDK Android déjà fournis) :
 #  - app-debug.apk   : à installer sur un téléphone pour tester ;
-#  - app-release.aab : à téléverser sur la Play Console (signé si les secrets sont configurés).
+#  - app-release.aab : à téléverser sur la Play Console (signé si les secrets sont configurés) ;
+#  - RoxgoldSiteLife.apk : APK SIGNÉE avec la clé définitive (si les secrets sont configurés), publiée
+#    en « Release » GitHub -> lien fixe de distribution directe (sans Play Store) :
+#    https://github.com/GARO21225/rzi-camp/releases/latest/download/RoxgoldSiteLife.apk
+#    Toujours la même clé : chaque nouvelle version s'installe PAR-DESSUS l'ancienne (données gardées).
 # versionCode = numéro d'exécution du workflow (toujours croissant, comme l'exige le Play Store).
 # Secrets (facultatifs pour un simple test) : ANDROID_KEY_PASSWORD, ANDROID_KEYSTORE_ENC (voir android-cle.yml).
 
@@ -15,6 +19,9 @@ on:
         default: "1.0.0"
   pull_request:
     paths: ["frontend/android/**", "frontend/capacitor.config.ts"]
+
+permissions:
+  contents: write   # publier la Release (distribution directe de l'APK)
 
 jobs:
   android:
@@ -48,7 +55,8 @@ jobs:
           if [ -n "$PW" ] && [ -n "$ENC" ]; then
             echo "$ENC" | base64 -d | openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass env:PW -out "$RUNNER_TEMP/rzi-upload.jks"
             printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=rzi\nkeyPassword=%s\n' "$RUNNER_TEMP/rzi-upload.jks" "$PW" "$PW" > android/keystore.properties
-            echo "Clé de signature chargée : le .aab sera signé."
+            echo "Clé de signature chargée : le .aab et l'APK de distribution seront signés."
+            echo "SIGNE=1" >> "$GITHUB_ENV"
           else
             echo "::warning::Secrets de signature absents : le .aab ne sera PAS signé (refusé par le Play Store). L'APK de test reste utilisable."
           fi
@@ -67,15 +75,33 @@ jobs:
         working-directory: frontend/android
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon assembleDebug bundleRelease \
+          TACHES="assembleDebug bundleRelease"
+          if [ "$SIGNE" = "1" ]; then TACHES="$TACHES assembleRelease"; fi
+          ./gradlew --no-daemon $TACHES \
             -PversionCode=${{ github.run_number }} -PversionName=${{ inputs.version_name || '0.0.0-test' }}
+      - name: APK de distribution directe (signée)
+        if: env.SIGNE == '1'
+        run: cp android/app/build/outputs/apk/release/app-release.apk RoxgoldSiteLife.apk
       - uses: actions/upload-artifact@v4
         with:
           name: roxgold-sitelife-v${{ inputs.version_name || 'test' }}-build${{ github.run_number }}
           path: |
             frontend/android/app/build/outputs/apk/debug/app-debug.apk
             frontend/android/app/build/outputs/bundle/release/app-release.aab
+            frontend/RoxgoldSiteLife.apk
+          if-no-files-found: warn
           retention-days: 30
+      - name: Publier (lien fixe de téléchargement)
+        if: env.SIGNE == '1' && github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version_name }}
+        run: |
+          TAG="android-v${VERSION}-build${{ github.run_number }}"
+          gh release create "$TAG" RoxgoldSiteLife.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
+            --title "SiteLife Android ${VERSION} (build ${{ github.run_number }})" \
+            --notes "Installer : ouvrir https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/RoxgoldSiteLife.apk sur le téléphone Android, puis autoriser l'installation."
+          echo "::notice::Lien de téléchargement : https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/RoxgoldSiteLife.apk"
       - name: Ne pas laisser la clé sur la machine
         if: always()
         run: rm -f "$RUNNER_TEMP/rzi-upload.jks" android/keystore.properties android/app/google-services.json

@@ -17,6 +17,17 @@ Aucun outil à installer : tout se fait dans le navigateur, sur github.com/GARO2
 3. Actions → « Android — construire l'application » → Run workflow (numéro de version, ex. 1.0.0). L'artefact contient `app-debug.apk` (test sur téléphone) et `app-release.aab` (Play Console). versionCode = numéro d'exécution, toujours croissant.
 Le dépôt est public : la clé n'est jamais stockée en clair (chiffrée AES-256, mot de passe en secret GitHub).
 
+## 1bis. Distribution directe de l'APK (sans Play Store)
+Lien fixe, toujours la dernière version : **https://github.com/GARO21225/rzi-camp/releases/latest/download/RoxgoldSiteLife.apk**
+(aussi proposé sur la page de connexion, ouverte depuis un navigateur Android).
+Prérequis UNE fois (clé de signature définitive : sans elle, une nouvelle APK refuse de s'installer par-dessus l'ancienne) :
+1. GitHub → Settings → Secrets and variables → Actions → New repository secret : `ANDROID_KEY_PASSWORD` = mot de passe inventé, 16 caractères minimum (le noter en lieu sûr).
+2. Actions → « Android — créer la clé de signature » → Run workflow ; télécharger l'artefact `cle-android-chiffree`, copier le contenu de `ANDROID_KEYSTORE_ENC.txt` dans un nouveau secret `ANDROID_KEYSTORE_ENC`. Garder le fichier. Ne JAMAIS relancer ce workflow.
+3. Actions → « Android — construire l'application » → Run workflow (numéro de version) : l'APK signée est publiée en Release, le lien ci-dessus pointe dessus.
+Installation sur le téléphone : ouvrir le lien → Télécharger → autoriser « Installer des applis inconnues » pour le navigateur → Installer. Les versions suivantes s'installent par-dessus (données gardées).
+Les APK de test « app-debug » d'avant n'ont pas la même signature : désinstaller l'ancienne une fois avant d'installer la version signée.
+Quand `natif-min.json` est augmenté, l'appli trop ancienne propose (1 fois / jour) de télécharger la nouvelle APK.
+
 ## 1ter. Notifications push (Firebase) — à faire UNE fois, par Edgar
 Sans Firebase, l'appli fonctionne mais ne reçoit rien quand elle est fermée (la cloche marche dans l'appli).
 1. https://console.firebase.google.com → « Ajouter un projet » (nom : Roxgold SiteLife ; Google Analytics : non).
