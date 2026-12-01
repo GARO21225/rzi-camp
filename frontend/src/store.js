@@ -32,7 +32,12 @@ export const useStore = create((set, get) => ({
   setLogoUrl: (logoUrl) => set({ logoUrl }),
 
   logout: () => {
+    // Le choix « déverrouiller avec l'empreinte » est un réglage du TÉLÉPHONE, pas de la session :
+    // conservé après une déconnexion (sinon à réactiver à chaque fois).
+    let verrou = null
+    try { verrou = localStorage.getItem('rzc_verrou_bio') } catch { /* ignore */ }
     localStorage.clear()
+    if (verrou) try { localStorage.setItem('rzc_verrou_bio', verrou) } catch { /* ignore */ }
     sessionStorage.clear()
     set({ user: null, token: null, role: null })
   },

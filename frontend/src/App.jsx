@@ -7,6 +7,7 @@ import { auth, parametres } from './api'
 import { isAdminUser } from './constants/roleNav'
 import Login from './pages/Login'
 import Layout from './components/Layout'
+import { estNatif, verrouActive } from './utils/natif'
 import ToastContainer from './components/ToastContainer'
 const Dashboard = lazy(() => import('./pages/Dashboard'))
 const MapPage = lazy(() => import('./pages/MapPage'))
@@ -184,7 +185,7 @@ function InactivityWarning() {
       boxShadow:'0 8px 32px rgba(30,58,138,.4)', zIndex:9999,
       display:'flex', alignItems:'center', gap:12, fontSize:13, maxWidth:'calc(100vw - 32px)'
     }}>
-      ⏱️ Déconnexion dans <b>{secs}s</b>
+      ⏱️ {estNatif() && verrouActive() ? 'Verrouillage' : 'Déconnexion'} dans <b>{secs}s</b>
       <button onClick={()=>{setShow(false);document.dispatchEvent(new Event('mousemove'))}}
         style={{background:'#f0a500',color:'#000',border:'none',padding:'5px 14px',borderRadius:8,cursor:'pointer',fontWeight:700,fontSize:12}}>
         Rester

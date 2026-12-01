@@ -8,6 +8,7 @@ router.register('roles', RoleCustomViewSet, basename='role-custom')
 router.register('rapports-planifies', RapportPlanifieViewSet, basename='rapport-planifie')
 
 from .analytics import analytics as analytics_vue
+from .sauvegardes_views import sauvegardes, telecharger_sauvegarde
 
 urlpatterns = [
     path("", include(router.urls)),
@@ -26,6 +27,8 @@ urlpatterns = [
     path("admin/users/<int:user_id>/role/", assigner_role),
     path("parametres/", views.liste_parametres, name="liste_parametres"),
     path("parametres/sauver/", views.sauver_parametres, name="sauver_parametres"),
+    path("sauvegardes/", sauvegardes, name="sauvegardes"),
+    path("sauvegardes/<str:fichier>/telecharger/", telecharger_sauvegarde, name="telecharger_sauvegarde"),
 ]
 
 urlpatterns += [path('ping/', ping, name='ping')]

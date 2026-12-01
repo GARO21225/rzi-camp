@@ -1,0 +1,70 @@
+#!/bin/bash
+# ─────────────────────────────────────────────────────────────────
+# Sauvegarde AUTOMATIQUE, sans cron : tourne en continu dans le service
+# « sauvegarde » de docker-compose.yml (image postgres:15 = même pg_dump que la base).
+#  - chaque jour à HEURE_SAUVEGARDE (heure du serveur, UTC = heure d'Abidjan) ;
+#  - au démarrage si la dernière sauvegarde a plus de 26 h (serveur éteint la nuit…) ;
+#  - à la demande depuis l'appli (Diagnostic → « Sauvegarder maintenant ») : fichier
+#    /backups/controle/demande déposé par le backend.
+# Fichiers identiques à deploy/backup.sh (rzi_camp_*.dump, media_*.tgz, env_*.bak) :
+# deploy/restore.sh les restaure tels quels. État lu par l'appli : /backups/controle/etat.json
+# ─────────────────────────────────────────────────────────────────
+set -u
+DIR=${DOSSIER_SAUVEGARDES:-/backups}
+MEDIA=${DOSSIER_MEDIA:-/media}
+FICHIER_ENV=${FICHIER_ENV:-/config/.env}
+CTRL=$DIR/controle
+HEURE=${HEURE_SAUVEGARDE:-02}
+RETENTION=${RETENTION_JOURS:-30}
+mkdir -p "$CTRL"
+
+log() { echo "[$(date '+%Y-%m-%d %H:%M:%S')] $*"; }
+
+ecrire_etat() {  # $1 = ok|erreur  $2 = message
+  local liste
+  liste=$(cd "$DIR" && ls -1t rzi_camp_*.dump 2>/dev/null | head -60 | while read -r f; do
+    printf '{"fichier":"%s","taille":%s,"date":"%s"},' "$f" "$(stat -c %s "$f")" "$(date -u -d "@$(stat -c %Y "$f")" '+%Y-%m-%dT%H:%M:%SZ')"
+  done)
+  printf '{"statut":"%s","message":"%s","date":"%s","heure_quotidienne":"%s:00","retention_jours":%s,"sauvegardes":[%s]}\n' \
+    "$1" "$2" "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" "$HEURE" "$RETENTION" "${liste%,}" > "$CTRL/etat.json.tmp"
+  mv "$CTRL/etat.json.tmp" "$CTRL/etat.json"
+}
+
+sauvegarder() {
+  local ts f fm
+  ts=$(date +%Y%m%d_%H%M%S)
+  f="$DIR/rzi_camp_${ts}.dump"
+  log "Démarrage sauvegarde -> $f"
+  if ! pg_dump -Fc -f "$f" || [ ! -s "$f" ] || ! pg_restore -l "$f" > /dev/null 2>&1; then
+    rm -f "$f"; log "❌ SAUVEGARDE INVALIDE"; ecrire_etat erreur "Échec de pg_dump (base injoignable ?)"; return 1
+  fi
+  fm="$DIR/media_${ts}.tgz"
+  if [ -d "$MEDIA" ] && [ -n "$(ls -A "$MEDIA" 2>/dev/null)" ]; then
+    # archive avec le préfixe « media/ », comme deploy/backup.sh (tar -C /app media) : restore.sh l'attend
+    tar czf "$fm" -C "$(dirname "$MEDIA")" --transform "s,^$(basename "$MEDIA"),media," "$(basename "$MEDIA")" 2>/dev/null || rm -f "$fm"
+  fi
+  if [ -f "$FICHIER_ENV" ]; then cp "$FICHIER_ENV" "$DIR/env_${ts}.bak" && chmod 600 "$DIR/env_${ts}.bak"; fi
+  find "$DIR" -maxdepth 1 \( -name 'rzi_camp_*.dump' -o -name 'media_*.tgz' -o -name 'env_*.bak' \) -mtime "+$RETENTION" -delete
+  log "Sauvegarde terminée ($(du -h "$f" | cut -f1))"
+  ecrire_etat ok "Sauvegarde terminée ($(du -h "$f" | cut -f1))"
+}
+
+derniere_age_h() {  # âge en heures de la dernière sauvegarde (9999 si aucune)
+  local f; f=$(ls -1t "$DIR"/rzi_camp_*.dump 2>/dev/null | head -1)
+  [ -z "$f" ] && { echo 9999; return; }
+  echo $(( ($(date +%s) - $(stat -c %Y "$f")) / 3600 ))
+}
+
+# attendre la base
+for _ in $(seq 1 60); do pg_isready -q && break; sleep 5; done
+if [ "$(derniere_age_h)" -ge 26 ]; then sauvegarder; else ecrire_etat ok "En attente de la prochaine sauvegarde"; fi
+[ -n "${UNE_SEULE_FOIS:-}" ] && exit 0   # tests
+
+while true; do
+  if [ -f "$CTRL/demande" ]; then
+    rm -f "$CTRL/demande"; log "Sauvegarde demandée depuis l'appli"; sauvegarder
+  elif [ "$(date +%H)" = "$HEURE" ] && [ "$(derniere_age_h)" -ge 20 ]; then
+    sauvegarder || sleep 600   # échec : nouvel essai dans 10 min (pas en boucle serrée)
+  fi
+  sleep 30
+done

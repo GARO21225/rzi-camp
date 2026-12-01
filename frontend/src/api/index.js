@@ -576,3 +576,10 @@ export const sos = {
   envoyer: (donnees) => api.post('/api/sos/', donnees),
   priseEnCharge: (id, action = 'prendre') => api.post(`/api/sos/${id}/prise-en-charge/`, { action }),
 }
+
+// Sauvegardes automatiques (accounts/sauvegardes_views.py) — admin
+export const sauvegardes = {
+  etat: () => api.get('/api/sauvegardes/'),
+  maintenant: () => api.post('/api/sauvegardes/'),
+  urlTelechargement: (fichier) => withToken(`${BASE}/api/sauvegardes/${encodeURIComponent(fichier)}/telecharger/`),
+}

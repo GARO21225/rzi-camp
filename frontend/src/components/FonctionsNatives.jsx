@@ -40,6 +40,13 @@ export default function FonctionsNatives() {
     return () => h?.remove?.()
   }, [])
 
+  // Inactivité (hooks/useInactivityLogout) : verrouiller au lieu de déconnecter
+  useEffect(() => {
+    const h = () => { if (verrouActive() && useStore.getState().token) setVerrouille(true) }
+    window.addEventListener('verrouiller-appli', h)
+    return () => window.removeEventListener('verrouiller-appli', h)
+  }, [])
+
   useEffect(() => { if (verrouille) deverrouiller() }, [verrouille]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (!token) setVerrouille(false) }, [token])
 
