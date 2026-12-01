@@ -71,13 +71,14 @@ def envoyer_identifiants(personnel, username, password, regeneration=False):
 # envoyer_sms(canal='whatsapp') que l'OTP — un seul modèle Meta à variable
 # {{1}} suffit, le texte entier y est injecté.
 
-def _whatsapp_actif(cle_module):
+def _whatsapp_actif(cle_module, defaut='oui'):
     """Actif seulement si l'API Meta est réellement configurée (sinon chaque
     notification créerait une ligne « échec » dans l'historique SMS) et si
     l'interrupteur du module n'est pas coupé dans Paramétrage."""
     if (Parametre.get('whatsapp_provider', 'auto') or '').strip().lower() != 'meta':
         return False
-    return (Parametre.get(cle_module, 'oui') or '').strip().lower() not in ('non', '0', 'false', 'off')
+    valeur = (Parametre.get(cle_module, defaut) or '').strip().lower() or defaut   # vide = valeur par défaut
+    return valeur not in ('non', '0', 'false', 'off')
 
 
 def _texte_whatsapp(titre, message):
@@ -115,7 +116,7 @@ def notifier_whatsapp(users, titre, message, cle_module='whatsapp_notif_plaintes
     WhatsApp de leur fiche Personnel, sinon leur téléphone). Ne lève jamais.
     Renvoie le nombre de numéros visés."""
     try:
-        if not _whatsapp_actif(cle_module):
+        if not _whatsapp_actif(cle_module, CATEGORIES_WHATSAPP.get(cle_module.replace('whatsapp_notif_', ''), (None, 'oui'))[1]):
             return 0
         from residences.models import Personnel
         ids = {u.id for u in users if u is not None}
@@ -129,5 +130,59 @@ def notifier_whatsapp(users, titre, message, cle_module='whatsapp_notif_plaintes
         if numeros:
             _en_arriere_plan(_envoyer_lot, numeros, _texte_whatsapp(titre, message), campagne)
         return len(numeros)
+    except Exception:
+        return 0
+
+
+# ─── Relais WhatsApp de TOUTES les notifications de la cloche ───────────────
+# Demande (01/12) : distribuer aussi sur WhatsApp les notifications maintenance,
+# voyages, alertes… Branché une seule fois sur la création d'une SimpleNotification
+# (evenements/signals.py) : aucun des appels existants à modifier. Un interrupteur
+# par catégorie dans Paramétrage ; « autres » coupé par défaut (coût par message Meta).
+import threading
+from contextlib import contextmanager
+
+_local = threading.local()
+
+CATEGORIES_WHATSAPP = {
+    # catégorie -> (paramètre, défaut)
+    'maintenance': ('whatsapp_notif_maintenance', 'oui'),
+    'voyages': ('whatsapp_notif_voyages', 'oui'),
+    'alertes': ('whatsapp_notif_alertes', 'oui'),
+    'autres': ('whatsapp_notif_autres', 'non'),
+}
+
+
+@contextmanager
+def sans_relais_whatsapp():
+    """Pour un code qui envoie DÉJÀ sa propre copie WhatsApp (plaintes) : évite le doublon."""
+    avant = getattr(_local, 'sans_relais', False)
+    _local.sans_relais = True
+    try:
+        yield
+    finally:
+        _local.sans_relais = avant
+
+
+def categorie_whatsapp(titre, type_notif):
+    t = (titre or '').lower()
+    if '🔧' in t or 'maintenance' in t or 'incident' in t:
+        return 'maintenance'
+    if type_notif == 'voyage' or any(m in t for m in ('voyage', 'convoi', 'mobilité', '🚐', '✈️')):
+        return 'voyages'
+    if type_notif == 'alerte':
+        return 'alertes'
+    return 'autres'
+
+
+def relayer_notification_whatsapp(notif):
+    """Copie WhatsApp d'une notification de la cloche (selon sa catégorie). Ne lève jamais."""
+    try:
+        if getattr(_local, 'sans_relais', False) or not notif.user_id:
+            return 0
+        cle, defaut = CATEGORIES_WHATSAPP[categorie_whatsapp(notif.titre, notif.type_notif)]
+        from django.contrib.auth.models import User
+        return notifier_whatsapp(list(User.objects.filter(pk=notif.user_id, is_active=True)),
+                                 notif.titre, notif.message, cle_module=cle, campagne=f'cloche-{cle}')
     except Exception:
         return 0

@@ -2203,8 +2203,10 @@ class PlainteViewSet(viewsets.ModelViewSet):
     def _notifier(self, user_cible, titre, message):
         try:
             from evenements.models import SimpleNotification
+            from accounts.notifications import sans_relais_whatsapp
             if user_cible:
-                SimpleNotification.objects.create(user=user_cible, titre=titre, message=message, type_notif="info")
+                with sans_relais_whatsapp():   # copie WhatsApp envoyée juste dessous (réglage plaintes)
+                    SimpleNotification.objects.create(user=user_cible, titre=titre, message=message, type_notif="info")
         except Exception:
             pass
         # Copie WhatsApp (occupant, personne affectée…) — no-op si WhatsApp non configuré.
@@ -2223,8 +2225,10 @@ class PlainteViewSet(viewsets.ModelViewSet):
             admins = (set(User.objects.filter(is_staff=True))
                       | set(User.objects.filter(is_superuser=True))
                       | set(User.objects.filter(profile__role="admin")))
-            for a in admins:
-                SimpleNotification.objects.create(user=a, titre=titre, message=message, type_notif="alerte")
+            from accounts.notifications import sans_relais_whatsapp
+            with sans_relais_whatsapp():   # copie WhatsApp envoyée juste dessous (réglage plaintes)
+                for a in admins:
+                    SimpleNotification.objects.create(user=a, titre=titre, message=message, type_notif="alerte")
         except Exception:
             admins = set()
         from accounts.notifications import notifier_whatsapp
