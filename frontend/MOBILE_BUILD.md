@@ -6,8 +6,9 @@ Textes et visuels des fiches : `store-assets/` (voir `FICHES-STORES.md`).
 ## 0. Prérequis communs
 1. Vérifier le vrai certificat (Let's Encrypt) sur `https://app.roxgold-sitelife.com:5173` depuis un téléphone en 4G (pas de cleartext/auto-signé : l'exception réseau a été supprimée).
 2. Compléter l'e-mail de contact dans `public/confidentialite.html` (repère jaune), redéployer le frontend, vérifier `https://app.roxgold-sitelife.com:5173/confidentialite.html`.
-3. Créer un compte de démonstration (lecture seule si possible) pour les relecteurs Google/Apple.
-4. Décision : pas de vraies notifications push natives (Web Push désactivé en natif ; notifications in-app uniquement). À implémenter plus tard avec @capacitor/push-notifications (FCM/APNs).
+3. Créer un compte de démonstration pour les relecteurs Google/Apple : Personnel → nouvelle fiche « DEMO REVUE » (société ROXGOLD, profil Agent) avec un identifiant de connexion ; noter identifiant + mot de passe pour « Accès à l'application ». Ne lui affecter aucune donnée réelle sensible.
+4. Notifications push natives (app fermée) : code prêt mais inactif tant que Firebase n'est pas configuré (voir CLAUDE.md, « Push natif »). Sans Firebase, l'app fonctionne : notifications dans l'app (cloche) uniquement. Pour la 1re version Play, on peut publier sans.
+5. Le serveur doit être déployé depuis `main` AVANT de tester l'app : l'app embarque l'interface, mais parle à l'API du serveur.
 
 ## 1. Android — Google Play
 1. Compte Play Console (25 $ une fois). Compte organisation (D-U-N-S) = pas de test fermé 12 testeurs / 14 jours.
@@ -15,8 +16,11 @@ Textes et visuels des fiches : `store-assets/` (voir `FICHES-STORES.md`).
    `keytool -genkeypair -v -keystore rzi-upload.jks -alias rzi -keyalg RSA -keysize 2048 -validity 10000`
 3. `cp android/keystore.properties.example android/keystore.properties` et renseigner storeFile / mots de passe / alias (fichier ignoré par git).
 4. Incrémenter `versionCode` (et `versionName`) dans `android/app/build.gradle` à chaque envoi.
-5. Build : `rm -rf dist && npm run build:mobile && cd android && ./gradlew bundleRelease`
+5. Build (sur un PC avec Android Studio, PAS sur le serveur) : `npm install`, puis
+   `rm -rf dist && npm run build:mobile && cd android && ./gradlew bundleRelease`
    → `android/app/build/outputs/bundle/release/app-release.aab` (JDK 21, Android SDK 36).
+   Sous Windows : `gradlew.bat bundleRelease`. Avant l'envoi, tester un APK sur un vrai téléphone :
+   `./gradlew assembleDebug` → `android/app/build/outputs/apk/debug/app-debug.apk` (connexion, QR, impression 🖨️, GPS « Ma conduite »).
 6. Play Console → Créer l'application → remplir fiche (textes `FICHES-STORES.md`), visuels, politique de confidentialité, Sécurité des données, classification, accès à l'app (compte démo), pays.
 7. Production/Test interne → Créer une version → téléverser le .aab (activer Play App Signing) → publier d'abord en **test interne**, valider, puis production.
 
