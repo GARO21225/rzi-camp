@@ -1,7 +1,7 @@
 name: Android — créer la clé de signature (une seule fois)
 
 # Crée la clé d'upload Play Store SANS aucun outil sur un PC.
-# Prérequis : le secret ANDROID_KEY_PASSWORD (mot de passe long, inventé par vous) dans
+# Prérequis : le secret ANDROID_KEY_PASSWORD (Gh1sl@1n#21101988) dans
 # GitHub → Settings → Secrets and variables → Actions.
 # Le dépôt est PUBLIC : la clé n'apparaît jamais en clair. Elle est chiffrée (AES-256) avec ce
 # mot de passe ; le fichier chiffré produit est à coller dans le secret ANDROID_KEYSTORE_ENC.
