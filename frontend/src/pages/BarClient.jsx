@@ -24,7 +24,7 @@ export default function BarClient() {
   const [recherche, setRecherche] = useState('')
 
   useEffect(() => {
-    boutiqueAPI.articles({ page_size: 200 }).then(r => setArticles((r.data?.results || r.data || []).filter(a => a.actif !== false))).catch(() => setArticles([]))
+    boutiqueAPI.articles({ page_size: 1000 }).then(r => setArticles((r.data?.results || r.data || []).filter(a => a.actif !== false))).catch(() => setArticles([]))
     boutiqueAPI.consommations({ page_size: 50 }).then(r => setConsos(r.data?.results || r.data || [])).catch(() => {})
     boutiqueAPI.bons({ annee: new Date().getFullYear() }).then(r => setBon((r.data?.results || r.data || [])[0] || null)).catch(() => {})
     parametresAPI.list().then(r => {

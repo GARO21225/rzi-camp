@@ -35,3 +35,46 @@ class ListesCompletesTests(TestCase):
         h = h.get("results", h)
         self.assertEqual(h[0]["personnel_detail"]["nom"], "Q")
         self.assertNotIn("qr_code_data", h[0]["personnel_detail"])
+
+    def test_maintenance_photos_hors_liste_mais_dans_la_fiche(self):
+        from maintenance.models import CommentaireIncident, Incident
+        inc = Incident.objects.create(titre="Fuite", description="d", categorie="Plomberie", priorite="moyenne",
+                                      residence="L1", auteur=self.adm, photo_base64="IMG")
+        CommentaireIncident.objects.create(incident=inc, auteur=self.adm, contenu="avant", type_comment="photo_avant", photo_base64="COM")
+        d = self.c.get("/api/incidents/").json()
+        ligne = [x for x in d.get("results", d) if x["id"] == inc.id][0]
+        self.assertEqual((ligne["photo_base64"], ligne["a_photo_base64"]), ("", True))
+        self.assertEqual(ligne["commentaires"][0]["photo_base64"], "")
+        self.assertEqual(ligne["commentaires"][0]["type_comment"], "photo_avant")
+        fiche = self.c.get(f"/api/incidents/{inc.id}/").json()
+        self.assertEqual((fiche["photo_base64"], fiche["commentaires"][0]["photo_base64"]), ("IMG", "COM"))
+
+    def test_historique_repas_filtre_par_type_et_date(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        from restauration.models import QRToken, RepasLog
+        fin = timezone.now() + timedelta(hours=1)
+        for i, t in enumerate(["dejeuner", "diner", "dejeuner"]):
+            q = QRToken.objects.create(token=f"t{i}", resident=f"R{i}", type_repas=t, expire_le=fin)
+            RepasLog.objects.create(qr_token=q)
+        vieux = RepasLog.objects.order_by("id").first()
+        RepasLog.objects.filter(pk=vieux.pk).update(date_validation=timezone.now() - timedelta(days=10))
+        depuis = (timezone.localdate() - timedelta(days=7)).isoformat()
+        d = self.c.get("/api/repas/", {"type_repas": "dejeuner", "depuis": depuis}).json()
+        d = d.get("results", d)
+        self.assertEqual([x["resident"] for x in d], ["R2"])
+        self.assertEqual(len(self.c.get("/api/repas/", {"depuis": "pas-une-date"}).json()["results"]), 3)
+
+    def test_repas_d_un_homonyme_invisibles(self):
+        """Un agent ne voit que SES repas : plus de recherche par prénom (ancienne 2e get_queryset)."""
+        from datetime import timedelta
+        from django.utils import timezone
+        from residences.models import Personnel
+        from restauration.models import QRToken, RepasLog
+        u = User.objects.create_user("koffi_x", password="x", first_name="Koffi", last_name="X")
+        autre = Personnel.objects.create(nom="Y", prenom="Koffi", societe="R")
+        q = QRToken.objects.create(token="h1", resident="Koffi Y", personnel=autre, expire_le=timezone.now() + timedelta(hours=1))
+        RepasLog.objects.create(qr_token=q)
+        c = APIClient(); c.force_authenticate(u)
+        d = c.get("/api/repas/").json()
+        self.assertEqual(d.get("results", d), [])

@@ -72,10 +72,11 @@ async function apiScanPersonnel(qr_data, type_repas) {
 
 async function apiGetHistorique(type_repas, jours = 7) {
   try {
-    const r = await qrAPI.repas({ page_size: 500, type_repas })
-    const all = r.data.results || r.data || []
     const cutoff = new Date()
     cutoff.setDate(cutoff.getDate() - jours)
+    const depuis = cutoff.toISOString().slice(0, 10)
+    const r = await qrAPI.repas({ page_size: 5000, type_repas, depuis })
+    const all = r.data.results || r.data || []
     return all.filter(item => {
       const itemDate = new Date(item.date_validation || item.cree_le)
       return itemDate >= cutoff && item.type_repas === type_repas
@@ -791,7 +792,7 @@ export default function Restauration() {
         .catch(() => {})
       avisAPI.stats('30j').then(r => setAvisStats(r.data)).catch(() => {})
       avisAPI.evolution('90j').then(r => setAvisEvolution(r.data.points || [])).catch(() => {})
-      avisAPI.list({page_size: 100}).then(r => setAvisListe(r.data.results || r.data || [])).catch(() => {})
+      avisAPI.list({page_size: 500}).then(r => setAvisListe(r.data.results || r.data || [])).catch(() => {})
     } else {
       import('../api').then(({ personnel: personnelAPI }) => {
         personnelAPI.monProfil()
@@ -812,7 +813,7 @@ export default function Restauration() {
       loadHistorique(true)
       menuAPI.list({ date_service: jour }).then(r => setMenuItems(r.data.results || r.data || [])).catch(() => {})
       avisAPI.stats('30j').then(r => setAvisStats(r.data)).catch(() => {})
-      avisAPI.list({ page_size: 100 }).then(r => setAvisListe(r.data.results || r.data || [])).catch(() => {})
+      avisAPI.list({ page_size: 500 }).then(r => setAvisListe(r.data.results || r.data || [])).catch(() => {})
     } else {
       menuAPI.list({ date_service: jour, disponible: true }).then(r => setMenuItems(r.data.results || r.data || [])).catch(() => {})
     }

@@ -233,7 +233,7 @@ export default function Maintenance() {
     if (silencieux !== true) setLoading(true)
     try {
       const [ri, rs, rt] = await Promise.allSettled([
-        incAPI.list({ page_size:100 }),
+        incAPI.list({ page_size:3000 }),
         incAPI.stats(),
         incAPI.techniciens ? incAPI.techniciens() : Promise.resolve({data:[]}),
       ])
@@ -306,9 +306,8 @@ export default function Maintenance() {
       }
       setActionModal(null); setActionComment(''); setActionTechId('')
       await load()
-      const updated = await incAPI.list({ page_size:100 })
-      const items = updated.data.results || updated.data || []
-      setSelected(items.find(i => i.id === selected.id) || null)
+      // Fiche complète (photos comprises : la liste ne les contient plus)
+      try { setSelected((await incAPI.detail(selected.id)).data) } catch { setSelected(null) }
     } catch(e) { toast.error(e.response?.data?.detail || 'Erreur action') }
     finally { setSubmitting(false) }
   }
@@ -352,11 +351,7 @@ export default function Maintenance() {
         try {
           const rd = await incAPI.detail(selected.id)
           setSelected(rd.data)
-        } catch {
-          const updated = await incAPI.list({ page_size:100 })
-          const items = updated.data.results || updated.data || []
-          setSelected(items.find(i => i.id === selected.id) || null)
-        }
+        } catch { setSelected(null) }
       } catch(err2) { toast.error('Erreur upload: ' + (err2.message || String(err2))) }
     }
     input.click()

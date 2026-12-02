@@ -304,7 +304,19 @@ class RepasLogViewSet(viewsets.ReadOnlyModelViewSet):
 
     def get_queryset(self):
         """Historique des repas : la restauration et la gestion voient tout ; tout autre agent ne voit QUE ses propres repas."""
-        qs = super().get_queryset()
+        qs = super().get_queryset().select_related("restaurant")
+        # Filtres de l'historique (02/12/2026) : sans eux, l'écran Restauration recevait les N derniers
+        # scans TOUS repas confondus et filtrait ensuite → au-delà de quelques centaines de repas par jour,
+        # l'historique « 7 jours » ne montrait qu'une partie de la journée.
+        p = self.request.query_params
+        if p.get("type_repas"):
+            qs = qs.filter(qr_token__type_repas=p["type_repas"])
+        if p.get("depuis"):
+            try:
+                from datetime import date
+                qs = qs.filter(date_validation__date__gte=date.fromisoformat(p["depuis"][:10]))
+            except ValueError:
+                pass
         u = self.request.user
         if u.is_staff or u.is_superuser or getattr(getattr(u, "profile", None), "role", "") in self.ROLES_VOIENT_TOUT:
             return qs
@@ -340,29 +352,6 @@ class RepasLogViewSet(viewsets.ReadOnlyModelViewSet):
             })
         except Exception as e:
             return Response({'error': str(e), 'total_jour': 0, 'semaine': 0})
-
-    def get_queryset(self):
-        qs = super().get_queryset()
-        user = self.request.user
-        is_admin = user.is_staff or user.is_superuser
-        is_resto = hasattr(user, "profile") and user.profile.role in ["admin", "restauration"]
-
-        if is_admin or is_resto:
-            pass  # Voir tout
-        elif hasattr(user, "personnel"):
-            qs = qs.filter(qr_token__personnel=user.personnel)
-        else:
-            name = user.get_full_name().strip()
-            if name:
-                qs = qs.filter(qr_token__resident__icontains=name.split()[0])
-            else:
-                qs = qs.none()
-
-        type_repas = self.request.query_params.get("type_repas")
-        if type_repas:
-            qs = qs.filter(qr_token__type_repas=type_repas)
-
-        return qs
 
 
 class QuestionAvisViewSet(viewsets.ModelViewSet):

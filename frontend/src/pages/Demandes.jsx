@@ -136,20 +136,20 @@ export default function Demandes() {
     // — un seul endroit pour tout ce qui necessite une action admin,
     // plutot que des files d'attente eparpillees dans differents modules.
     if (isAdmin && tab === 'pending') {
-      voyagesAPI.list({statut_validation:'en_attente', page_size:100}).then(r => {
+      voyagesAPI.list({statut_validation:'en_attente', page_size:1000}).then(r => {
         setVoyagesEnAttente((r.data.results||r.data||[]).map(v=>({..._v_to_demande(v)})))
       }).catch(()=>setVoyagesEnAttente([]))
-      inductionAPI.list({statut:'en_cours', page_size:100}).then(r => {
+      inductionAPI.list({statut:'en_cours', page_size:1000}).then(r => {
         const recs = (r.data.results||r.data||[]).filter(rec => rec.quiz_score != null)
         setInductionsEnAttente(recs.map(rec=>({..._i_to_demande(rec)})))
       }).catch(()=>setInductionsEnAttente([]))
-      incidentsAPI.list({statut:'declare', page_size:100}).then(r => {
+      incidentsAPI.list({statut:'declare', page_size:1000}).then(r => {
         setIncidentsEnAttente((r.data.results||r.data||[]).map(inc=>({..._m_to_demande(inc)})))
       }).catch(()=>setIncidentsEnAttente([]))
       // Plaintes pas encore closes - mêmes données que le bouton de filtre
       // "Maintenance & Plaintes" doit pouvoir montrer (bouton demandé par
       // Edgar, sinon il ne montrerait que la maintenance, pas les plaintes).
-      plaintesAPI.list({page_size:200}).then(r => {
+      plaintesAPI.list({page_size:3000}).then(r => {
         const items = (r.data.results||r.data||[]).filter(p=>!['cloturee','rejetee'].includes(p.statut))
         setPlaintesEnAttente(items.map(p=>({..._p_to_demande(p)})))
       }).catch(()=>setPlaintesEnAttente([]))
