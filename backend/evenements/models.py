@@ -86,6 +86,8 @@ class Evenement(models.Model):
         created = 0
         self.total_cible = 0
         urgent = self.type_event in ("alerte", "securite")
+        titre_notif = ("🚨 " if urgent else "📅 ") + self.titre
+        deja_prevenus = set()
         for p in residents:
             self.total_cible += 1
             _, ok = Notification.objects.get_or_create(
@@ -98,12 +100,30 @@ class Evenement(models.Model):
                 # (fiche liée) voyait la ligne dans la liste, jamais de signal
                 # temps réel (le pulse ne suit que SimpleNotification).
                 if p.user_id:
+                    deja_prevenus.add(p.user_id)
                     SimpleNotification.objects.create(
                         user_id=p.user_id,
-                        titre=("🚨 " if urgent else "📅 ") + self.titre,
+                        titre=titre_notif,
                         message=(self.description or "")[:200],
                         type_notif="alerte" if urgent else "info",
                     )
+            elif p.user_id:
+                deja_prevenus.add(p.user_id)
+        # Copie aux ADMINS (demande d'Edgar, 02/12/2026) : ils reçoivent aussi chaque événement publié,
+        # même sans fiche Personnel / chambre. Une seule fois par admin et par événement (le bouton
+        # « Notifier » peut être relancé), et jamais en double s'il est aussi résident ciblé.
+        from django.db.models import Q
+        admins = User.objects.filter(is_active=True).filter(
+            Q(is_staff=True) | Q(is_superuser=True) | Q(profile__role="admin")).distinct()
+        for a in admins:
+            if a.pk in deja_prevenus:
+                continue
+            if SimpleNotification.objects.filter(user=a, titre=titre_notif, date_envoi__gte=self.date_creation).exists():
+                continue
+            SimpleNotification.objects.create(
+                user=a, titre=titre_notif, message=(self.description or "")[:200],
+                type_notif="alerte" if urgent else "info",
+            )
         return created
 
 
