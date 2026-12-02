@@ -2833,7 +2833,7 @@ class ControleChambreViewSet(viewsets.ModelViewSet):
 
 
 class OccupationHistoryViewSet(viewsets.ReadOnlyModelViewSet):
-    queryset = OccupationHistory.objects.select_related("batiment","personnel").all()
+    queryset = OccupationHistory.objects.select_related("batiment","personnel","personnel__user","personnel__user__profile").all()
     serializer_class = OccupationHistorySerializer
 
     # Confidentialité : qui a dormi dans une chambre n'est visible que par la gestion.
@@ -2847,7 +2847,7 @@ class OccupationHistoryViewSet(viewsets.ReadOnlyModelViewSet):
         return getattr(getattr(u, "profile", None), "role", "") in cls.ROLES_VOIENT_TOUT
 
     def get_queryset(self):
-        qs = OccupationHistory.objects.select_related("batiment","personnel").all()
+        qs = OccupationHistory.objects.select_related("batiment","personnel","personnel__user","personnel__user__profile").all()
         if not self._voit_tout(self.request.user):
             qs = qs.filter(personnel__user=self.request.user)
         batiment = self.request.query_params.get("batiment")
@@ -2865,7 +2865,7 @@ class OccupationHistoryViewSet(viewsets.ReadOnlyModelViewSet):
     def export_csv(self, request):
         import csv
         from django.http import HttpResponse
-        qs = OccupationHistory.objects.select_related("batiment","personnel").order_by("-date_arrivee")
+        qs = OccupationHistory.objects.select_related("batiment","personnel","personnel__user","personnel__user__profile").order_by("-date_arrivee")
         if not self._voit_tout(request.user):
             qs = qs.filter(personnel__user=request.user)
         batiment = request.query_params.get("batiment")
@@ -2913,7 +2913,7 @@ class OccupationHistoryViewSet(viewsets.ReadOnlyModelViewSet):
         from django.db.models import Q
 
         # Build history queryset — no mandatory filter, show all if no criteria
-        qs = OccupationHistory.objects.select_related("batiment","personnel").all()
+        qs = OccupationHistory.objects.select_related("batiment","personnel","personnel__user","personnel__user__profile").all()
         # « exact=1 » (choix d'une chambre précise) : A2 ne ramène plus A20…A29,
         # mais inclut les places d'une chambre partagée (A2-A, A2-B → groupe « A2 »).
         exact = request.query_params.get("exact", "") in ("1", "true")
@@ -3040,7 +3040,7 @@ class OccupationHistoryViewSet(viewsets.ReadOnlyModelViewSet):
 
 class OccupationHistoryAdminViewSet(viewsets.ModelViewSet):
     """Admin-only: correct or delete wrong history entries"""
-    queryset = OccupationHistory.objects.select_related("batiment","personnel").all()
+    queryset = OccupationHistory.objects.select_related("batiment","personnel","personnel__user","personnel__user__profile").all()
     serializer_class = OccupationHistorySerializer
 
     def get_permissions(self):

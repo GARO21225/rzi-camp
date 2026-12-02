@@ -14,6 +14,18 @@ on:
 jobs:
   backend:
     runs-on: ubuntu-latest
+    # PostgreSQL comme en PRODUCTION : sur SQLite seul, de vrais bugs passaient (toute vente au bar en
+    # erreur 500, installation neuve bloquée — voir CLAUDE.md « Tester sur PostgreSQL »).
+    services:
+      postgres:
+        image: postgres:15
+        env:
+          POSTGRES_DB: rzi_camp
+          POSTGRES_USER: rzi
+          POSTGRES_PASSWORD: rzi
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U rzi -d rzi_camp" --health-interval 5s --health-timeout 5s --health-retries 20
     defaults:
       run:
         working-directory: backend
@@ -32,11 +44,18 @@ jobs:
           sudo apt-get update -q
           sudo apt-get install -y -q --no-install-recommends libreoffice-writer fonts-dejavu-core
           soffice --version
-      # Sans DATABASE_URL, Django retombe sur SQLite en mémoire pour les tests (voir
-      # settings.py) : pas besoin d'un service Postgres ici.
-      - run: python manage.py test
+      # Installation neuve : toutes les migrations doivent passer sur une base vide (serveur de secours)
+      - run: python manage.py migrate --noinput
         env:
           DEBUG: "True"
+          DATABASE_URL: postgresql://rzi:rzi@localhost:5432/rzi_camp
+      - run: python manage.py makemigrations --check --dry-run
+        env:
+          DEBUG: "True"
+      - run: python manage.py test --noinput
+        env:
+          DEBUG: "True"
+          DATABASE_URL: postgresql://rzi:rzi@localhost:5432/rzi_camp
 
   frontend:
     runs-on: ubuntu-latest
