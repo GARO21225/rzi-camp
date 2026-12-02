@@ -258,3 +258,15 @@ class SosTests(TestCase):
         self.assertEqual(r.data["statut"], "pris_en_charge")
         self.assertTrue(SimpleNotification.objects.filter(user=self.resident, titre__contains="pris en charge").exists())
         self.assertEqual(self.c.post(f"/api/sos/{sid}/prise-en-charge/", {"action": "clore"}).data["statut"], "clos")
+
+
+class AlerteCampusPushTests(TestCase):
+    def test_alerte_atteint_aussi_l_appli_installee(self):
+        from unittest import mock
+        from evenements.models import AlerteCampus, AppareilPushNatif
+        u = User.objects.create_user("tel_natif", password="x")
+        AppareilPushNatif.objects.create(user=u, token="jeton-fcm-1", plateforme="android")
+        User.objects.create_user("sans_appareil", password="x")
+        with mock.patch("evenements.push.envoyer") as env:
+            AlerteCampus.objects.create(message="Incendie bloc B", type_alerte="danger", active=True)
+        self.assertEqual(list(env.call_args.args[0]), [u.id])
