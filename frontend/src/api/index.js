@@ -474,7 +474,15 @@ export const rapportsPlanifiesAPI = {
 
 // ── Mot de passe ──
 export const password = {
-  change: (d) => api.post('/api/change-password/', d),
+  // Le serveur déconnecte les AUTRES appareils et renvoie de nouveaux jetons pour celui-ci :
+  // les enregistrer, sinon cet appareil serait déconnecté à son tour à la requête suivante.
+  change: (d) => api.post('/api/change-password/', d).then(r => {
+    try {
+      if (r.data?.access) localStorage.setItem('access_token', r.data.access)
+      if (r.data?.refresh) localStorage.setItem('refresh_token', r.data.refresh)
+    } catch { /* ignore */ }
+    return r
+  }),
   resetUser: (id, pwd) => api.post(`/api/reset-password/${id}/`, { mot_de_passe: pwd }),
 }
 

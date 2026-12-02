@@ -38,11 +38,18 @@ export default [
         ...globals.es2021,
         // Globaux custom du projet
         __API_BASE__: 'readonly',
+        __BUILD_ID__: 'readonly',   // injecté par vite.config.js (define)
       },
       parserOptions: {
         ecmaFeatures: { jsx: true },
       },
     },
+  },
+
+  // Fichiers de test (vitest) : globaux Node (global, process…)
+  {
+    files: ['**/*.test.{js,jsx}'],
+    languageOptions: { globals: { ...globals.node } },
   },
 
   // 4. Règles React

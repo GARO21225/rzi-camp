@@ -77,7 +77,7 @@ WSGI_APPLICATION = "rzi_camp.wsgi.application"
 # DATABASE — Render PostgreSQL auto ou SQLite en local
 DATABASE_URL = os.environ.get("DATABASE_URL", "")
 if DATABASE_URL:
-    DATABASES = {"default": dj_database_url.parse(DATABASE_URL, conn_max_age=600)}
+    DATABASES = {"default": dj_database_url.parse(DATABASE_URL, conn_max_age=0)}   # voir plus bas (ASGI)
 else:
     DATABASES = {"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": BASE_DIR / "db.sqlite3"}}
 
@@ -100,13 +100,14 @@ MEDIA_ROOT = BASE_DIR / "media"
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 REST_FRAMEWORK = {
-    "DEFAULT_AUTHENTICATION_CLASSES": ["rest_framework_simplejwt.authentication.JWTAuthentication"],
+    "DEFAULT_AUTHENTICATION_CLASSES": ["accounts.jetons.JWTAuthenticationRevocable"],   # sessions révoquées au changement de mot de passe
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
     "DEFAULT_PAGINATION_CLASS": "rzi_camp.pagination.RziPageNumberPagination",
     "PAGE_SIZE": 50,
 }
 
 SIMPLE_JWT = {
+    "TOKEN_REFRESH_SERIALIZER": "accounts.jetons.RafraichissementRevocableSerializer",
     "ACCESS_TOKEN_LIFETIME": timedelta(hours=24),   # 24h pour éviter expiration fréquente
     "REFRESH_TOKEN_LIFETIME": timedelta(days=7),
 }
@@ -187,8 +188,12 @@ if _db_url:
     DATABASES = {
         'default': _dj_db_url.config(
             default=_db_url,
-            conn_max_age=60,          # Keep connections alive 60s
-            conn_health_checks=True,
+            # 0 = connexion fermée à la fin de chaque requête. OBLIGATOIRE en ASGI (gunicorn + uvicorn) :
+            # avec une durée > 0, chaque fil d'exécution gardait SA connexion ouverte sans jamais la
+            # rendre → fuite ; au test de charge (02/12/2026, 200 utilisateurs simultanés), PostgreSQL
+            # saturait (« too many clients ») et ~50 % des requêtes tombaient en erreur 500.
+            # (Recommandation de la documentation Django pour ASGI.)
+            conn_max_age=0,
         )
     }
     # Connection pooling limits

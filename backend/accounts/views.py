@@ -256,7 +256,10 @@ def change_password(request):
 
     user.set_password(new_pwd)
     user.save()
-    return Response({"message": "Mot de passe modifié avec succès ✅"})
+    # Les AUTRES appareils sont déconnectés ; celui-ci reçoit de nouveaux jetons et reste connecté.
+    from accounts.jetons import revoquer_sessions
+    return Response({"message": "Mot de passe modifié avec succès ✅ — vos autres appareils ont été déconnectés.",
+                     **revoquer_sessions(user)})
 
 
 @api_view(["POST"])
@@ -272,6 +275,8 @@ def reset_user_password(request, user_id):
     new_pwd = request.data.get("mot_de_passe", "rzi2026!")
     target.set_password(new_pwd)
     target.save()
+    from accounts.jetons import revoquer_sessions
+    revoquer_sessions(target)    # ses appareils déjà connectés sont déconnectés
     return Response({"message": f"Mot de passe réinitialisé pour {target.username}"})
 
 
@@ -372,6 +377,8 @@ def reset_password_confirm(request):
         user.set_password(new_pwd)
         user.save()
         cache.delete(f"reset:{token}")
+        from accounts.jetons import revoquer_sessions
+        revoquer_sessions(user)    # mot de passe oublié / volé : toutes les sessions ouvertes tombent
         return Response({"message": "Mot de passe réinitialisé avec succès. Vous pouvez vous connecter."})
     except User.DoesNotExist:
         return Response({"error": "Utilisateur introuvable"}, status=404)

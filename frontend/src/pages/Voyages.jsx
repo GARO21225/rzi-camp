@@ -163,7 +163,7 @@ const CATEGORIES_PAR_MODE = {
   bateau: ['bateau'], a_pied: [], autre: ['autre'],
 }
 const filtrerFlotteParMode = (flotte, mode) => {
-  let cats = CATEGORIES_PAR_MODE[mode]
+  const cats = CATEGORIES_PAR_MODE[mode]
   if (mode === 'a_pied') return []
   if (!cats || cats.length === 0) return flotte
   // Types créés par l'admin (ambulance, camion...) : proposés avec « Autre »

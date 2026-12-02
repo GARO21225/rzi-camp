@@ -545,7 +545,7 @@ function InductionPageInner() {
       setPersonnel(list)
       
       // 2. Charger les donnees d'induction depuis le backend
-      let backendRecords = {}
+      const backendRecords = {}
       try {
         const inductionResp = await inductionAPI.list({page_size:500})
         const records = inductionResp.data.results || inductionResp.data || []

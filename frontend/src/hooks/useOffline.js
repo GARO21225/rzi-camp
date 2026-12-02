@@ -55,7 +55,8 @@ export function useOffline() {
     setSyncMsg(`🔄 Synchronisation de ${queue.length} opération(s)...`)
     const BASE = API_BASE
     const token = localStorage.getItem('access_token') || ''
-    let success = 0, failed = []
+    let success = 0
+    const failed = []
     for (const op of queue) {
       try {
         const r = await fetch(`${BASE}${op.url}`, {

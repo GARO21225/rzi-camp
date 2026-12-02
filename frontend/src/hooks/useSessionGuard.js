@@ -58,5 +58,7 @@ export function useSessionGuard() {
       window.removeEventListener('focus', check)
       clearInterval(checkRef.current)
     }
-  }, [token])
+    // check() relit localStorage à chaque appel : pas de valeur périmée ; le mettre en dépendance
+    // réinstallerait écouteurs et minuterie à CHAQUE rendu.
+  }, [token]) // eslint-disable-line react-hooks/exhaustive-deps
 }
