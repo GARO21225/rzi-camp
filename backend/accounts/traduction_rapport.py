@@ -51,7 +51,7 @@ PHRASES = {
     "Déclaré": "Reported", "Assigné": "Assigned", "En cours": "In progress", "Résolu": "Resolved", "Clôturé": "Closed", "Annulé": "Cancelled",
     "Planifié": "Planned", "Retour au camp": "Back at camp", "En attente": "Pending",
     "Agent Roxgold": "Roxgold agent", "Visiteur temporaire": "Temporary visitor",
-    "Sous-traitant": "Subcontractor", "Sous-traitant (société non renseignée)": "Subcontractor (company not provided)",
+    "Sous-traitant": "Subcontractor",
     "pas de période précédente": "no previous period", "TABLEAU DE BORD RESTAURATION": "CATERING DASHBOARD",
     "repas servis": "meals served", "Aucun repas scanné sur la période.": "No meals scanned over the period.",
     "repas / (occupation × 3)": "meals / (occupancy × 3)",
