@@ -17,4 +17,5 @@ urlpatterns=router.urls + [
     path("evenements/<int:pk>/image/", image_evenement),
     path("sos/", sos_views.sos),
     path("sos/<int:pk>/prise-en-charge/", sos_views.sos_prendre_en_charge),
+    path("sos/<int:pk>/position/", sos_views.sos_position),
 ]

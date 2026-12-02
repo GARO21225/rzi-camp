@@ -361,3 +361,63 @@ class EvenementImageTests(TestCase):
     def test_sans_image(self):
         r = self.c.post("/api/evenements/", {"titre": "Réunion", "description": "x", "date_debut": self.demain}, format="json")
         self.assertIsNone(r.data["image_url"])
+
+
+class SosCarteCampTests(TestCase):
+    """Carte SOS : au camp / hors camp d'après le SIG, suivi en direct."""
+    def setUp(self):
+        from django.core.cache import cache
+        from rest_framework.test import APIClient
+        from residences.models import Batiment, Personnel
+        cache.clear()
+        # 4 résidences aux coins d'un carré d'environ 220 m (camp fictif à Sango)
+        for i, (la, lo) in enumerate([(8.110, -6.823), (8.110, -6.821), (8.112, -6.821), (8.112, -6.823)]):
+            Batiment.objects.create(residence=f"R{i}", bloc="A", latitude=la, longitude=lo)
+        self.resident = User.objects.create_user("res_carte", password="x")
+        Personnel.objects.create(nom="KONE", prenom="AWA", societe="ROXGOLD", user=self.resident)
+        self.admin = User.objects.create_user("adm_carte", password="x", is_staff=True)
+        self.c = APIClient()
+
+    def test_situer_dans_marge_et_loin(self):
+        from evenements.sos_camp import situer
+        self.assertTrue(situer(8.111, -6.822)["au_camp"])
+        self.assertTrue(situer(8.1125, -6.822)["au_camp"])          # ~55 m au nord : dans la marge
+        loin = situer(8.130, -6.822)                                   # ~2 km au nord
+        self.assertFalse(loin["au_camp"])
+        self.assertGreater(loin["distance_camp_m"], 1500)
+        self.assertIsNone(situer(None, None)["au_camp"])
+
+    def test_cloture_fermee_prioritaire(self):
+        from evenements.sos_camp import situer, zone_camp
+        from residences.models import CheminCirculation
+        CheminCirculation.objects.create(type_chemin="cloture", points=[
+            [8.1105, -6.8225], [8.1105, -6.8215], [8.1115, -6.8215], [8.1115, -6.8225], [8.1105, -6.8225]])
+        z = zone_camp(rafraichir=True)
+        self.assertEqual(z["source"], "cloture")
+        self.assertFalse(situer(8.1121, -6.8229, z)["au_camp"])     # dans l'enveloppe mais hors clôture
+
+    def test_suivi_direct_et_sortie_du_camp(self):
+        from evenements.models import SimpleNotification
+        self.c.force_authenticate(self.resident)
+        r = self.c.post("/api/sos/", {"latitude": 8.111, "longitude": -6.822}, format="json")
+        self.assertTrue(r.data["au_camp"])
+        sid = r.data["id"]
+        self.assertIn("au camp", SimpleNotification.objects.filter(user=self.admin).first().message)
+        r = self.c.post(f"/api/sos/{sid}/position/", {"latitude": 8.130, "longitude": -6.822}, format="json")
+        self.assertFalse(r.data["au_camp"])
+        self.assertEqual(len(r.data["trajet"]), 2)
+        self.assertTrue(SimpleNotification.objects.filter(user=self.admin, titre__contains="QUITTÉ le camp").exists())
+        # Seule la personne en SOS envoie sa position
+        self.c.force_authenticate(self.admin)
+        self.assertEqual(self.c.post(f"/api/sos/{sid}/position/", {"latitude": 8.1, "longitude": -6.8}, format="json").status_code, 404)
+        d = self.c.get("/api/sos/").data
+        self.assertEqual(d["zone_camp"]["source"], "enveloppe")
+        self.assertFalse(d["alertes"][0]["au_camp"])
+
+    def test_suivi_termine_apres_cloture(self):
+        from evenements.models import AlerteSOS
+        self.c.force_authenticate(self.resident)
+        sid = self.c.post("/api/sos/", {}, format="json").data["id"]
+        AlerteSOS.objects.filter(pk=sid).update(statut="clos")
+        r = self.c.post(f"/api/sos/{sid}/position/", {"latitude": 8.111, "longitude": -6.822}, format="json")
+        self.assertTrue(r.data["suivi_termine"])
