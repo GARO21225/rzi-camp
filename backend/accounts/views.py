@@ -56,6 +56,7 @@ def liste_parametres(request):
         'whatsapp_notif_maintenance': ('oui', "Copie WhatsApp des notifications maintenance (incidents, tâches assignées) — oui/non, nécessite whatsapp_provider=meta"),
         'whatsapp_notif_voyages': ('oui', "Copie WhatsApp des notifications voyages / convois — oui/non, nécessite whatsapp_provider=meta"),
         'whatsapp_notif_alertes': ('oui', "Copie WhatsApp des notifications d'alerte de la cloche — oui/non, nécessite whatsapp_provider=meta"),
+        'evenements_copie_categories': ('admin', "Catégories qui reçoivent une COPIE de tous les événements (codes séparés par des virgules : admin, securite, hse, medical, manager…) — vide = personne en plus des destinataires du groupe"),
         'whatsapp_notif_autres': ('non', "Copie WhatsApp de toutes les autres notifications de la cloche — oui/non (coût Meta par message), nécessite whatsapp_provider=meta"),
         # Canal EMAIL (ajouté suite à l'échec de livraison SMS constaté en
         # production — HSMS accepte le numéro mais l'opérateur mobile ne

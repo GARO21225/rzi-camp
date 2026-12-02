@@ -119,6 +119,7 @@ class EvenementViewSet(viewsets.ModelViewSet):
             evt = Evenement.objects.filter(pk=reponse.data.get("id")).first()
             nouveaux = evt.notifier_residents() if evt else 0
             reponse.data["residents_notifies"] = getattr(evt, "total_cible", 0)
+            reponse.data["copies_categories"] = getattr(evt, "copies_categories", 0)
             reponse.data["nouveaux"] = nouveaux
         return reponse
 
@@ -516,6 +517,13 @@ class GroupeDiffusionViewSet(viewsets.ModelViewSet):
     """
     serializer_class = GroupeDiffusionSerializer
     queryset = GroupeDiffusion.objects.all()
+
+    @action(detail=False, methods=["get"])
+    def categories(self, request):
+        """Catégories proposées dans Paramétrage + celles qui reçoivent une copie de tous les événements."""
+        from .categories import categories_disponibles, codes_copie, CLE_COPIE
+        return Response({"categories": [{"code": c, "label": l} for c, l in categories_disponibles()],
+                         "copie": codes_copie(), "cle_copie": CLE_COPIE})
 
     def _is_admin(self, u):
         return u.is_staff or u.is_superuser or (hasattr(u,"profile") and getattr(u.profile,"role","")=="admin")

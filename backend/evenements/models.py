@@ -1,5 +1,6 @@
 
 from django.db import models
+from django.db.models import Q
 from django.contrib.auth.models import User
 from residences.models import Personnel, Batiment
 from simple_history.models import HistoricalRecords
@@ -22,6 +23,11 @@ class GroupeDiffusion(models.Model):
         help_text="Ex: roxgold, sous_traitant, visiteur - vide = tous types")
     est_defaut = models.BooleanField(default=False,
         help_text="Pre-selectionne a la creation d'un nouvel evenement")
+    # Catégories (codes séparés par des virgules, voir evenements/categories.py) : vide = pas de
+    # restriction ; sinon seul le personnel de ces profils est ciblé, et « admin » ajoute tous les
+    # comptes administrateurs (même sans fiche Personnel).
+    categories = models.CharField(max_length=500, blank=True, default="",
+        help_text="Ex: admin,securite,hse - vide = toutes catégories")
     date_creation = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -38,7 +44,17 @@ class GroupeDiffusion(models.Model):
             qs = qs.filter(societe__iexact=self.filtre_societe)
         if self.filtre_type_personnel:
             qs = qs.filter(type_personnel=self.filtre_type_personnel)
+        from .categories import lire_codes
+        codes = lire_codes(self.categories)
+        if codes:
+            qs = qs.filter(Q(profil__in=codes) | Q(user__profile__role__in=codes)).distinct()
         return qs
+
+    def comptes_supplementaires(self):
+        """Comptes ciblés sans passer par une fiche Personnel (ex. administrateurs)."""
+        from .categories import lire_codes, comptes_des_categories
+        codes = lire_codes(self.categories)
+        return comptes_des_categories(["admin"]) if "admin" in codes else User.objects.none()
 
 
 class Evenement(models.Model):
@@ -109,19 +125,21 @@ class Evenement(models.Model):
                     )
             elif p.user_id:
                 deja_prevenus.add(p.user_id)
-        # Copie aux ADMINS (demande d'Edgar, 02/12/2026) : ils reçoivent aussi chaque événement publié,
-        # même sans fiche Personnel / chambre. Une seule fois par admin et par événement (le bouton
-        # « Notifier » peut être relancé), et jamais en double s'il est aussi résident ciblé.
-        from django.db.models import Q
-        admins = User.objects.filter(is_active=True).filter(
-            Q(is_staff=True) | Q(is_superuser=True) | Q(profile__role="admin")).distinct()
-        for a in admins:
-            if a.pk in deja_prevenus:
+        # Comptes ciblés en plus des fiches Personnel : catégorie « admin » du groupe choisi, et
+        # catégories du paramètre « evenements_copie_categories » (copie de TOUS les événements,
+        # choisies dans Paramétrage → Groupes de diffusion). Une seule fois par compte et par
+        # événement (le bouton « Notifier » peut être relancé), jamais en double avec un résident.
+        from .categories import comptes_des_categories, codes_copie
+        extra = set(comptes_des_categories(codes_copie()).values_list("id", flat=True))
+        if self.groupe_diffusion:
+            extra |= set(self.groupe_diffusion.comptes_supplementaires().values_list("id", flat=True))
+        self.copies_categories = 0
+        for uid in extra - deja_prevenus:
+            if SimpleNotification.objects.filter(user_id=uid, titre=titre_notif, date_envoi__gte=self.date_creation).exists():
                 continue
-            if SimpleNotification.objects.filter(user=a, titre=titre_notif, date_envoi__gte=self.date_creation).exists():
-                continue
+            self.copies_categories += 1
             SimpleNotification.objects.create(
-                user=a, titre=titre_notif, message=(self.description or "")[:200],
+                user_id=uid, titre=titre_notif, message=(self.description or "")[:200],
                 type_notif="alerte" if urgent else "info",
             )
         return created
