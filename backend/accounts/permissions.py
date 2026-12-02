@@ -28,8 +28,10 @@ class TokenInQueryOrHeader(IsAuthenticated):
         if not token:
             return False
         try:
-            validated = JWTAuthentication().get_validated_token(token)
-            user = JWTAuthentication().get_user(validated)
+            from accounts.jetons import JWTAuthenticationRevocable
+            auth = JWTAuthenticationRevocable()
+            validated = auth.get_validated_token(token)
+            user = auth.get_user(validated)
             request.user = user
             return True
         except (InvalidToken, TokenError, Exception):

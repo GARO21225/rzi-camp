@@ -23,6 +23,9 @@ class Profile(models.Model):
     ]
     user = models.OneToOneField(User, on_delete=models.CASCADE, related_name='profile')
     role = models.CharField(max_length=30, default='agent')
+    # Changement / réinitialisation du mot de passe : toute session (jeton) émise AVANT est refusée
+    # (accounts/jetons.py) → les autres téléphones / navigateurs sont déconnectés.
+    sessions_valides_depuis = models.DateTimeField(null=True, blank=True)
     societe = models.CharField(max_length=100, blank=True, default='ROXGOLD')
     telephone = models.CharField(max_length=20, blank=True)
 

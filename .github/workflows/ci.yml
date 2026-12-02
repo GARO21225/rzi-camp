@@ -70,12 +70,9 @@ jobs:
           cache: "npm"
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
-      # Non-bloquant pour l'instant : le repo a de la dette lint pré-existante (~1400
-      # avertissements, 13 erreurs scattées dans des fichiers non liés à ce chantier) jamais
-      # traitée d'un coup faute d'une vérification exhaustive de chacune (certaines touchent des
-      # dépendances de useEffect, risquées à corriger à la chaîne sans tester le comportement de
-      # chaque écran). Reste visible dans les logs du run ; à durcir une fois la dette résorbée.
-      - run: npm run lint
-        continue-on-error: true
-      - run: npm test -- src/features src/utils src/components
+      # BLOQUANT depuis le 02/12/2026 : les 13 erreurs historiques sont corrigées. Les avertissements
+      # (variables inutilisées…) ne bloquent pas ; une ERREUR (variable non déclarée, comparaison
+      # douteuse…) annonce souvent une page blanche en production.
+      - run: npx eslint src --quiet
+      - run: npm test -- src/features src/utils src/components tests
       - run: npm run build

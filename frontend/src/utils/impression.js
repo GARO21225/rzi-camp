@@ -30,6 +30,7 @@ export function nettoyerHtml(html) {
     d.querySelectorAll('script, iframe, object, embed, frame, frameset, base, meta[http-equiv]').forEach(n => n.remove())
     d.querySelectorAll('*').forEach(el => {
       for (const a of [...el.attributes]) {
+        // eslint-disable-next-line no-control-regex -- voulu : « java\tscript: » doit être reconnu
         const nom = a.name.toLowerCase(), val = (a.value || '').replace(/[\s\u0000-\u001f]/g, '').toLowerCase()
         if (nom.startsWith('on') || ((nom === 'href' || nom === 'src' || nom === 'xlink:href' || nom === 'action' || nom === 'formaction')
             && (val.startsWith('javascript:') || val.startsWith('vbscript:') || (val.startsWith('data:') && !val.startsWith('data:image/'))))) {

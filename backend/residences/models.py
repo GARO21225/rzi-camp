@@ -173,6 +173,8 @@ class Personnel(models.Model):
             u.first_name = self.prenom
             u.last_name = self.nom
             u.save()
+            from accounts.jetons import revoquer_sessions
+            revoquer_sessions(u)    # identifiants régénérés : l'ancienne session ne doit plus valoir
         else:
             u = User.objects.create_user(
                 username=username, password=password,

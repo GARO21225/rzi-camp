@@ -197,7 +197,7 @@ export default function Residences() {
     const payload = buildPayload()
     if (!payload) return
     // Show confirmation modal with summary
-    const p = payload.personnel ? personnelList.find(x=>x.id==payload.personnel) : null
+    const p = payload.personnel ? personnelList.find(x=>String(x.id)===String(payload.personnel)) : null
     setConfirmModal({
       batiment: editModal,
       payload,
@@ -217,7 +217,7 @@ export default function Residences() {
     const payload = { statut: form.statut, date_arrivee: form.date_arrivee||null, date_depart: form.date_depart||null }
     if (form.personnel && form.personnel !== '') {
       payload.personnel = parseInt(form.personnel)
-      const p = personnelList.find(x=>x.id==form.personnel)
+      const p = personnelList.find(x=>String(x.id)===String(form.personnel))
       if (p) { payload.occupant=`${p.nom} ${p.prenom}`; payload.societe=p.societe }
     } else {
       payload.personnel = null

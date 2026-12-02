@@ -6,9 +6,9 @@ describe('API exports (V2 — fidele au V1)', () => {
     expect(typeof auth.login).toBe('function')
     expect(typeof auth.me).toBe('function')
   })
-  it('batiments expose list, get, update', () => {
+  it('batiments expose list, geojson, update', () => {
     expect(typeof batiments.list).toBe('function')
-    expect(typeof batiments.get).toBe('function')
+    expect(typeof batiments.geojson).toBe('function')
     expect(typeof batiments.update).toBe('function')
   })
   it('personnel expose CRUD', () => {

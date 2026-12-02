@@ -10,7 +10,6 @@ export function useNotifications() {
   const [alertes, setAlertes] = useState([])
   const [prochainEvt, setProchainEvt] = useState(null)
   const pollRef = useRef(null)
-  const wsRef = useRef(null)
 
   const fetch = useCallback(async () => {
     if (!token) return
@@ -25,27 +24,18 @@ export function useNotifications() {
     } catch {}
   }, [token])
 
-  // WebSocket désactivé : backend Render n'a pas /ws/notifications/
-  // On utilise uniquement le polling HTTP toutes les 20s (suffisant)
-  const connectWS = useCallback(() => {
-    // No-op: pas de WebSocket pour le moment
-  }, [token, fetch])
-
+  // Pas de WebSocket ici : le rafraîchissement passe par /api/pulse/ (useSurPulse) + un filet toutes les 60 s.
   useSurPulse(['notifs'], () => fetch())
 
   useEffect(() => {
     if (!token) return
     fetch()
-    connectWS()
     pollRef.current = setInterval(() => { if (!document.hidden) fetch() }, 60000) // filet de sécurité : le rafraîchissement 5 s passe par /api/pulse/
     if (window.Notification?.permission === 'default') {
       window.Notification.requestPermission().catch(() => {})
     }
-    return () => {
-      clearInterval(pollRef.current)
-      wsRef.current?.close()
-    }
-  }, [token])
+    return () => clearInterval(pollRef.current)
+  }, [token, fetch])   // fetch ne change qu'avec token
 
   const marquerToutLu = async () => {
     try {
