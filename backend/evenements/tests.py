@@ -327,3 +327,37 @@ class EvenementCategoriesTests(TestCase):
         self.assertEqual(codes[0], "admin")
         self.assertIn("securite", codes)
         self.assertEqual(r.data["copie"], ["admin"])
+
+
+class EvenementImageTests(TestCase):
+    def setUp(self):
+        import base64
+        from datetime import timedelta
+        from rest_framework.test import APIClient
+        self.admin = User.objects.create_user("adm_img", password="x", is_staff=True)
+        self.c = APIClient(); self.c.force_authenticate(self.admin)
+        self.jpeg = base64.b64encode(b"\xff\xd8\xff\xe0fauxjpeg").decode()
+        self.demain = (timezone.now() + timedelta(days=1)).isoformat()
+
+    def test_image_enregistree_servie_signee_et_jointe_au_push(self):
+        from unittest import mock
+        with mock.patch("evenements.push_natif.envoyer") as natif:
+            r = self.c.post("/api/evenements/", {"titre": "Barbecue", "description": "Samedi", "date_debut": self.demain,
+                                                 "image_base64": "data:image/jpeg;base64," + self.jpeg}, format="json")
+        self.assertEqual(r.status_code, 201)
+        self.assertNotIn("image_base64", r.data)
+        url = r.data["image_url"]
+        self.assertTrue(url.startswith(f"/api/evenements/{r.data['id']}/image/?s="))
+        from django.test import Client
+        brut = Client()
+        rep = brut.get(url)
+        self.assertEqual(rep.status_code, 200)
+        self.assertEqual(rep["Content-Type"], "image/jpeg")
+        self.assertEqual(rep.content[:3], b"\xff\xd8\xff")
+        self.assertEqual(brut.get(url.split("?")[0] + "?s=mauvaise").status_code, 404)
+        # la notification de l'admin (copie) porte l'image
+        self.assertTrue(any(c.kwargs.get("image", "").endswith(url) for c in natif.call_args_list))
+
+    def test_sans_image(self):
+        r = self.c.post("/api/evenements/", {"titre": "Réunion", "description": "x", "date_debut": self.demain}, format="json")
+        self.assertIsNone(r.data["image_url"])

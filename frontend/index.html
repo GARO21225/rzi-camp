@@ -2,7 +2,17 @@
 <html lang="fr">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content" />
+    <script>
+      // « viewport-fit=cover » partout (navigateur, iPhone) SAUF dans l'appli Android installée :
+      // sans lui, Capacitor laisse la barre d'état et les 3 boutons Android EN DEHORS de la page
+      // (marges natives) au lieu de compter sur des valeurs CSS que certains téléphones (Xiaomi,
+      // Android 10) donnent à 0 : les boutons du bas passaient sous la barre Android (02/12/2026).
+      if (!window.androidBridge) {
+        var m = document.querySelector('meta[name=viewport]');
+        m.setAttribute('content', m.getAttribute('content') + ', viewport-fit=cover');
+      }
+    </script>
     <title>Roxgold SiteLife — ERP GIS</title>
     <link rel="icon" type="image/png" href="/icons/icon-48.png"/>
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>

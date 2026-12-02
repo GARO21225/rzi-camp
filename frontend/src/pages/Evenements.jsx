@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react'
 import { alarme } from '../utils/pulse'
-import { evenements as evtAPI, alertes as alertesAPI, groupesDiffusion as groupesAPI, personnel as personnelAPI } from '../api'
+import { evenements as evtAPI, alertes as alertesAPI, groupesDiffusion as groupesAPI, personnel as personnelAPI, API_BASE } from '../api'
 import { useStore } from '../store'
 import { toast, confirmDialog } from '../toast'
 import { useIsMobile } from '../hooks/useIsMobile'
@@ -153,8 +153,27 @@ export default function Evenements() {
   const [scanResult, setScanResult] = useState(null)
   const [form, setForm] = useState({
     titre:'', description:'', type_event:'reunion', lieu:'Salle polyvalente Camp RZI',
-    date_debut:todayDT, date_fin:'', obligatoire:false, qr_requis:false, propose_boisson:false, groupe_diffusion:''
+    date_debut:todayDT, date_fin:'', obligatoire:false, qr_requis:false, propose_boisson:false, groupe_diffusion:'', image_base64:''
   })
+  const [imageAgrandie, setImageAgrandie] = useState(null)
+  // Image facultative : réduite dans le téléphone / navigateur (1280 px, JPEG) avant l'envoi
+  const choisirImage = (fichier) => {
+    if (!fichier) return
+    const lecteur = new FileReader()
+    lecteur.onload = () => {
+      const img = new Image()
+      img.onload = () => {
+        const max = 1280, k = Math.min(1, max / Math.max(img.width, img.height))
+        const c = document.createElement('canvas')
+        c.width = Math.round(img.width * k); c.height = Math.round(img.height * k)
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height)
+        setForm(f => ({ ...f, image_base64: c.toDataURL('image/jpeg', 0.82) }))
+      }
+      img.onerror = () => toast.error('Image illisible')
+      img.src = lecteur.result
+    }
+    lecteur.readAsDataURL(fichier)
+  }
   const [groupes, setGroupes] = useState([])
   const [alerteForm, setAlerteForm] = useState({ message:'', type_alerte:'info' })
 
@@ -179,6 +198,7 @@ export default function Evenements() {
     try {
       const r = await evtAPI.create(payload)
       setModal(false)
+      setForm(f => ({ ...f, image_base64: '' }))
       setNotifResult(r.data.residents_notifies)
       load()
     } catch(e) { toast.success(e.response?.data?JSON.stringify(e.response.data):e.message) }
@@ -363,10 +383,15 @@ export default function Evenements() {
                   borderRadius:14, padding:13, marginBottom:10, display:'flex', flexDirection:'column', gap:12, opacity:estTermine?0.7:1, minWidth:0, maxWidth:'100%', boxSizing:'border-box', overflow:'hidden',
                 } : { background:'var(--rzc-white)', border:'1px solid var(--border)', borderRadius:12, padding:16, marginBottom:10, boxShadow:'var(--shadow)', display:'flex', flexDirection:'column', gap:12, opacity:estTermine?0.7:1, borderLeft:`4px solid ${tc.color}` }}>
                 <div style={{ display:'flex', gap: isMobile ? 12 : 14, width: isMobile ? '100%' : 'auto' }}>
-                  {/* Type icon */}
+                  {/* Image de l'événement si présente, sinon icône du type */}
+                  {evt.image_url ? (
+                    <img src={API_BASE + evt.image_url} alt="" loading="lazy" onClick={() => setImageAgrandie(API_BASE + evt.image_url)}
+                      style={{ width: isMobile ? 56 : 72, height: isMobile ? 56 : 72, borderRadius: isMobile ? 10 : 12, objectFit:'cover', flexShrink:0, cursor:'zoom-in', background:tc.bg }}/>
+                  ) : (
                   <div style={{ width: isMobile ? 40 : 52, height: isMobile ? 40 : 52, borderRadius: isMobile ? 10 : 12, background:tc.bg, display:'flex', alignItems:'center', justifyContent:'center', fontSize: isMobile ? 18 : 24, flexShrink:0 }}>
                     {tc.icon}
                   </div>
+                  )}
                   <div style={{ flex:1, minWidth:0 }}>
                     {isMobile ? (
                       <>
@@ -531,6 +556,21 @@ export default function Evenements() {
               ))}
               <div style={{ gridColumn:'span 2' }}>
                 <label style={{ display:'block', fontSize:11, color:'var(--text-dim)', marginBottom:4, fontFamily:'monospace', textTransform:'uppercase', letterSpacing:1 }}>
+                  📷 Image (facultatif)
+                </label>
+                {form.image_base64 ? (
+                  <div style={{ display:'flex', alignItems:'center', gap:10 }}>
+                    <img src={form.image_base64} alt="Aperçu" style={{ width:96, height:64, objectFit:'cover', borderRadius:8, border:'1px solid var(--border)' }}/>
+                    <button type="button" onClick={()=>setForm(f=>({...f,image_base64:''}))}
+                      style={{ background:'#fef2f2', color:'#dc2626', border:'1px solid #fecaca', padding:'6px 12px', borderRadius:8, cursor:'pointer', fontSize:12, fontWeight:700 }}>Retirer</button>
+                  </div>
+                ) : (
+                  <input type="file" accept="image/*" onChange={e=>choisirImage(e.target.files?.[0])} style={{ fontSize:12.5 }}/>
+                )}
+                <div style={{ fontSize:10.5, color:'var(--text-dim)', marginTop:3 }}>Affichée dans la liste et dans la notification du téléphone.</div>
+              </div>
+              <div style={{ gridColumn:'span 2' }}>
+                <label style={{ display:'block', fontSize:11, color:'var(--text-dim)', marginBottom:4, fontFamily:'monospace', textTransform:'uppercase', letterSpacing:1 }}>
                   Qui reçoit la notification ?
                 </label>
                 <select value={form.groupe_diffusion} onChange={e=>setForm({...form,groupe_diffusion:e.target.value})} style={inp}>
@@ -564,6 +604,12 @@ export default function Evenements() {
               <button onClick={createEvt} style={{ background:'var(--rzc-navy)', color:'var(--rzc-white)', border:'none', padding:'8px 18px', borderRadius:8, cursor:'pointer', fontSize:13, fontWeight:700 }}>🚀 Créer & Notifier</button>
             </div>
           </div>
+        </div>
+      )}
+
+      {imageAgrandie && (
+        <div onClick={()=>setImageAgrandie(null)} style={{ position:'fixed', inset:0, zIndex:3000, background:'rgba(15,23,42,.85)', display:'flex', alignItems:'center', justifyContent:'center', padding:16, cursor:'zoom-out' }}>
+          <img src={imageAgrandie} alt="" style={{ maxWidth:'100%', maxHeight:'100%', borderRadius:12 }}/>
         </div>
       )}
 

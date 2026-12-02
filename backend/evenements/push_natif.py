@@ -76,16 +76,26 @@ def _jeton_acces():
     return _jeton_cache["valeur"]
 
 
-def _envoyer_un(appareil_id, token, project_id, acces, titre, corps, url, tag):
+# Canaux Android créés par l'appli (utils/pushNatif.js) : avec son et vibration. Un canal inconnu
+# (ancienne appli) retombe sur le canal par défaut de Firebase.
+CANAL_ALERTES = "sitelife_alertes"
+CANAL_INFOS = "sitelife_infos"
+
+
+def _envoyer_un(appareil_id, token, project_id, acces, titre, corps, url, tag, urgent=False, image=None):
     try:
         r = requests.post(
             f"https://fcm.googleapis.com/v1/projects/{project_id}/messages:send",
             timeout=10, headers={"Authorization": f"Bearer {acces}", "Content-Type": "application/json"},
             json={"message": {
                 "token": token,
-                "notification": {"title": titre, "body": corps or ""},
+                "notification": {"title": titre, "body": corps or "", **({"image": image} if image else {})},
                 "data": {"url": url or "/", "tag": tag or ""},
-                "android": {"priority": "high"},
+                "android": {"priority": "high", "notification": {
+                    "channel_id": CANAL_ALERTES if urgent else CANAL_INFOS,
+                    "sound": "default", "default_vibrate_timings": True,
+                    "notification_priority": "PRIORITY_MAX" if urgent else "PRIORITY_HIGH",
+                }},
                 "apns": {"headers": {"apns-priority": "10"}, "payload": {"aps": {"sound": "default"}}},
             }})
         if r.status_code == 404 or (r.status_code == 400 and "UNREGISTERED" in r.text):
@@ -97,7 +107,7 @@ def _envoyer_un(appareil_id, token, project_id, acces, titre, corps, url, tag):
         log.warning("fcm échec : %s", e)
 
 
-def envoyer(users, titre, corps="", url="/", tag=None):
+def envoyer(users, titre, corps="", url="/", tag=None, urgent=False, image=None):
     """Envoie un push natif (FCM) à tous les appareils Android/iOS natifs des `users`. No-op silencieux
     si FCM_SERVICE_ACCOUNT_JSON n'est pas configuré. Appelée par push.envoyer() — jamais besoin de
     l'appeler directement depuis une vue."""
@@ -124,7 +134,7 @@ def envoyer(users, titre, corps="", url="/", tag=None):
                 return
             project_id = compte["project_id"]
             for a in appareils:
-                _pool.submit(_envoyer_un, a["id"], a["token"], project_id, acces, titre, corps, url, tag)
+                _pool.submit(_envoyer_un, a["id"], a["token"], project_id, acces, titre, corps, url, tag, urgent, image)
         except Exception as e:
             log.warning("fcm préparation : %s", e)
     transaction.on_commit(lancer)

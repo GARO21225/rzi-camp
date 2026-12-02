@@ -91,7 +91,31 @@ class Evenement(models.Model):
     def __str__(self):
         return self.titre
 
+    # ── Image de l'événement (facultative, demande d'Edgar 02/12) ───────────────
+    # Stockée en base64 (JPEG déjà réduit par l'appli) ; servie par /api/evenements/<id>/image/?s=<signature>
+    # sans connexion (une balise <img> et Firebase ne peuvent pas envoyer de jeton), mais avec une
+    # signature HMAC impossible à deviner.
+    def signature_image(self):
+        from django.utils.crypto import salted_hmac
+        return salted_hmac("image-evenement", f"{self.pk}:{len(self.image_base64 or '')}").hexdigest()[:24]
+
+    def chemin_image(self):
+        return f"/api/evenements/{self.pk}/image/?s={self.signature_image()}" if self.image_base64 else None
+
+    def url_image_publique(self):
+        import os
+        chemin = self.chemin_image()
+        return (os.environ.get("URL_PUBLIQUE", "https://app.roxgold-sitelife.com:5173").rstrip("/") + chemin) if chemin else None
+
     def notifier_residents(self):
+        from .push import image_push
+        jeton = image_push.set(self.url_image_publique())
+        try:
+            return self._notifier_residents()
+        finally:
+            image_push.reset(jeton)
+
+    def _notifier_residents(self):
         """Crée une notification pour le public cible (groupe_diffusion choisi, ou repli historique)"""
         if self.groupe_diffusion:
             residents = self.groupe_diffusion.personnel_cible()

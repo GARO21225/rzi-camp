@@ -508,6 +508,28 @@ class NotificationViewSet(viewsets.ReadOnlyModelViewSet):
             return Response({'non_lues':0,'alertes':[],'prochain_evenement':None,'notifications':[],'error':str(e)})
 
 
+from django.views.decorators.http import require_GET
+
+
+@require_GET
+def image_evenement(request, pk):
+    """Image d'un événement, sans connexion mais avec signature (voir Evenement.signature_image)."""
+    import base64
+    from django.http import HttpResponse, HttpResponseNotFound
+    from django.utils.crypto import constant_time_compare
+    evt = Evenement.objects.filter(pk=pk).only("id", "image_base64").first()
+    if not evt or not evt.image_base64 or not constant_time_compare(request.GET.get("s", ""), evt.signature_image()):
+        return HttpResponseNotFound()
+    try:
+        donnees = base64.b64decode(evt.image_base64)
+    except Exception:
+        return HttpResponseNotFound()
+    type_mime = "image/png" if donnees[:4] == b"\x89PNG" else "image/jpeg"
+    r = HttpResponse(donnees, content_type=type_mime)
+    r["Cache-Control"] = "public, max-age=86400"
+    return r
+
+
 class GroupeDiffusionViewSet(viewsets.ModelViewSet):
     """
     Groupes de diffusion configurables depuis Parametrage - remplace le
