@@ -118,7 +118,7 @@ const STATUT_COLORS = {
   annule:{ bg:'rgba(220,38,38,.1)', color:'#dc2626', label:'Annulé' },
 }
 
-const inp = { background:'var(--surface2)', border:'1px solid var(--border)', color:'var(--text)', padding:'8px 12px', borderRadius:8, fontSize:13, outline:'none', fontFamily:'inherit', width:'100%' }
+const inp = { background:'var(--surface2)', border:'1px solid var(--border)', color:'var(--text)', padding:'8px 12px', borderRadius:8, fontSize:13, outline:'none', fontFamily:'inherit', width:'100%', boxSizing:'border-box', minWidth:0 }
 const todayDT = new Date().toISOString().slice(0,16)
 
 export default function Evenements() {
@@ -539,14 +539,14 @@ export default function Evenements() {
               <h3 style={{ color:'var(--rzc-white)', fontSize:15 }}>📅 Créer un événement</h3>
               <button onClick={()=>setModal(false)} style={{ background:'rgba(255,255,255,.2)', border:'none', color:'var(--rzc-white)', borderRadius:6, cursor:'pointer', width:28, height:28, fontSize:16 }}>✕</button>
             </div>
-            <div style={{ padding:'18px 20px', display:'grid', gridTemplateColumns:'repeat(auto-fit,minmax(220px,1fr))', gap:12 }}>
+            <div style={{ padding:'18px 20px', display:'grid', gridTemplateColumns:'repeat(auto-fit,minmax(min(220px,100%),1fr))', gap:12 }}>
               {[
-                ['Titre *','titre','text','span 2'],
+                ['Titre *','titre','text','1 / -1'],
                 ['Type','type_event','select-type',''],
                 ['Lieu','lieu','text',''],
                 ['Date début *','date_debut','datetime-local',''],
                 ['Date fin','date_fin','datetime-local',''],
-                ['Description','description','textarea','span 2'],
+                ['Description','description','textarea','1 / -1'],
               ].map(([l,k,t,gc])=>(
                 <div key={k} style={{ gridColumn:gc||'auto' }}>
                   <label style={{ display:'block', fontSize:11, color:'var(--text-dim)', marginBottom:4, fontFamily:'monospace', textTransform:'uppercase', letterSpacing:1 }}>{l}</label>
@@ -562,7 +562,7 @@ export default function Evenements() {
                   }
                 </div>
               ))}
-              <div style={{ gridColumn:'span 2' }}>
+              <div style={{ gridColumn:'1 / -1' }}>
                 <label style={{ display:'block', fontSize:11, color:'var(--text-dim)', marginBottom:4, fontFamily:'monospace', textTransform:'uppercase', letterSpacing:1 }}>
                   📷 Image (facultatif)
                 </label>
@@ -577,7 +577,7 @@ export default function Evenements() {
                 )}
                 <div style={{ fontSize:10.5, color:'var(--text-dim)', marginTop:3 }}>Affichée dans la liste et dans la notification du téléphone.</div>
               </div>
-              <div style={{ gridColumn:'span 2' }}>
+              <div style={{ gridColumn:'1 / -1' }}>
                 <label style={{ display:'block', fontSize:11, color:'var(--text-dim)', marginBottom:4, fontFamily:'monospace', textTransform:'uppercase', letterSpacing:1 }}>
                   Qui reçoit la notification ?
                 </label>
@@ -589,16 +589,21 @@ export default function Evenements() {
                   Groupes gérés depuis Paramétrage → Groupes de diffusion.
                 </div>
               </div>
-              <div style={{ gridColumn:'span 2', display:'flex', alignItems:'center', gap:10 }}>
+              <div style={{ gridColumn:'1 / -1', display:'flex', alignItems:'center', gap:10 }}>
                 <input type="checkbox" id="oblig" checked={form.obligatoire} onChange={e=>setForm({...form,obligatoire:e.target.checked})} style={{ width:16, height:16 }}/>
                 <label htmlFor="oblig" style={{ fontSize:13, cursor:'pointer' }}>Participation obligatoire</label>
               </div>
-              <div style={{ gridColumn:'span 2', display:'flex', alignItems:'center', gap:10 }}>
+              <div style={{ gridColumn:'1 / -1', display:'flex', alignItems:'center', gap:10 }}>
                 <input type="checkbox" id="qrreq" checked={form.qr_requis} onChange={e=>setForm({...form,qr_requis:e.target.checked, propose_boisson: e.target.checked ? form.propose_boisson : false})} style={{ width:16, height:16 }}/>
-                <label htmlFor="qrreq" style={{ fontSize:13, cursor:'pointer' }}>🎫 QR individuel à l'entrée (usage unique — ex: barbecue)</label>
+                <label htmlFor="qrreq" style={{ fontSize:13, cursor:'pointer' }}>🎫 QR à l'entrée (usage unique — ex: barbecue)</label>
               </div>
               {form.qr_requis && (
-                <div style={{ gridColumn:'span 2', display:'flex', alignItems:'center', gap:10, marginLeft:26 }}>
+                <div style={{ gridColumn:'1 / -1', marginLeft:26, fontSize:11.5, color:'#0f2a5c', background:'rgba(15,42,92,.06)', borderRadius:8, padding:'7px 10px', lineHeight:1.4 }}>
+                  Chaque résident peut générer son QR (« Mon QR »). Pour des <b>tickets papier anonymes</b> à imprimer, utilisez ensuite le bouton <b>🎟️ Tickets papier</b> sur la carte de l'évènement.
+                </div>
+              )}
+              {form.qr_requis && (
+                <div style={{ gridColumn:'1 / -1', display:'flex', alignItems:'center', gap:10, marginLeft:26 }}>
                   <input type="checkbox" id="boisson" checked={form.propose_boisson} onChange={e=>setForm({...form,propose_boisson:e.target.checked})} style={{ width:16, height:16 }}/>
                   <label htmlFor="boisson" style={{ fontSize:13, cursor:'pointer' }}>🍺🥤 Proposer un choix alcool / sucrerie à la génération du QR</label>
                 </div>

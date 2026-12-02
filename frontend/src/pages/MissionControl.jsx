@@ -939,7 +939,7 @@ export default function MissionControl() {
               </Panel>
             </div>
 
-            <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(220px,1fr))',gap:12}}>
+            <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(220px,100%),1fr))',gap:12}}>
 
               {/* Absents du camp */}
               <Panel style={{padding:'14px 16px'}}>
@@ -1368,7 +1368,7 @@ export default function MissionControl() {
                     {/* DÉTAIL ROTATION */}
                     {isOpen && (
                       <div style={{padding:'0 18px 16px',borderTop:`0.5px solid ${C.border}`}}>
-                        <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(220px,1fr))',gap:14,marginTop:14}}>
+                        <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(220px,100%),1fr))',gap:14,marginTop:14}}>
 
                           {/* Plan de cabine — masqué sur mobile : trop dense pour un écran
                               étroit (maquette validée ne le montre pas), reste disponible
@@ -2948,9 +2948,9 @@ export default function MissionControl() {
                       {itineraires.filter(it=>it.actif).map(it=><option key={it.id} value={it.id}>{it.nom}</option>)}
                     </select>
                   </div>
-                  <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(220px,1fr))',gap:10}}>
+                  <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(220px,100%),1fr))',gap:10}}>
                     {formRot.itineraire_id ? (
-                      <div style={{gridColumn:'span 2',display:'flex',alignItems:'center',gap:10,
+                      <div style={{gridColumn:'1 / -1',display:'flex',alignItems:'center',gap:10,
                         background:C.bg,borderRadius:8,padding:'10px 12px',fontSize:13,color:C.text}}>
                         <b>{formRot.origine}</b><span style={{color:C.muted}}>→</span><b>{formRot.destination}</b>
                         <button type="button" onClick={()=>setFormRot(p=>({...p,itineraire_id:''}))}
@@ -2978,8 +2978,8 @@ export default function MissionControl() {
                     </>)}
                     {/* Type de transport + Véhicule du parc — UN SEUL systeme coherent,
                         plus d'ancienne liste generique deconnectee du catalogue */}
-                    <div style={{gridColumn:'span 2',display:'grid',
-                      gridTemplateColumns:'repeat(auto-fit,minmax(220px,1fr))',gap:10}}>
+                    <div style={{gridColumn:'1 / -1',display:'grid',
+                      gridTemplateColumns:'repeat(auto-fit,minmax(min(220px,100%),1fr))',gap:10}}>
                       <div>
                         <label style={labelStyle}>Type de transport</label>
                         <select
@@ -3103,7 +3103,7 @@ export default function MissionControl() {
                         onChange={e=>setFormRot(p=>({...p,heure_depart:e.target.value}))}
                         style={inputStyle}/>
                     </div>
-                    <div style={{gridColumn:'span 2',marginBottom:14}}>
+                    <div style={{gridColumn:'1 / -1',marginBottom:14}}>
                       <label style={labelStyle}>🗺️ Villes intermédiaires <span style={{fontWeight:400,color:C.muted}}>{formRot.itineraire_id ? '(remplies par l\'itinéraire choisi ci-dessus — modifiables si besoin)' : `(optionnel — trajet ${formRot.origine||'origine'} → ${formRot.villesIntermediaires.length ? formRot.villesIntermediaires.map(v=>v.nom).join(' → ')+' → ' : ''}${formRot.destination||'destination'}, pour le tableau "Côte de sécurité de route" du JMP)`}</span></label>
                       <div style={{display:'grid',gridTemplateColumns:'2fr 0.8fr 1fr 1fr 1.6fr auto',gap:6,marginBottom:4,fontSize:10,color:C.muted,padding:'0 2px'}}>
                         <span>Ville</span><span>Distance (km)</span><span>Heure départ</span><span>Heure arrivée</span><span>Gestion fatigue / commentaire</span><span/>
@@ -3138,13 +3138,13 @@ export default function MissionControl() {
                       {(() => { const j = joursPour(itineraires, formRot.origine, formRot.destination); const m = messageJour(itineraires, formRot.origine, formRot.destination, formRot.date_depart)
                         return j ? <div style={{fontSize:10,color:m?C.amber:C.muted,marginTop:3}}>{m ? `⚠️ ${m}` : `📅 Départs : ${libelleJours(j)}`}</div> : null })()}
                     </div>
-                    <div style={{gridColumn:'span 2'}}>
+                    <div style={{gridColumn:'1 / -1'}}>
                       <label style={labelStyle}>Point de rendez-vous</label>
                       <input value={formRot.point_rdv}
                         onChange={e=>setFormRot(p=>({...p,point_rdv:e.target.value}))}
                         placeholder="Entrée principale, Parking A..." style={inputStyle}/>
                     </div>
-                    <div style={{gridColumn:'span 2'}}>
+                    <div style={{gridColumn:'1 / -1'}}>
                       <label style={labelStyle}>Motif / Objet</label>
                       <select value={formRot.motif}
                         onChange={e=>setFormRot(p=>({...p,motif:e.target.value}))}
@@ -3180,8 +3180,8 @@ export default function MissionControl() {
 
               {showCreate==='individuel' && (
                 <div style={{display:'flex',flexDirection:'column',gap:14}}>
-                  <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(220px,1fr))',gap:10}}>
-                    <div style={{gridColumn:'span 2'}}>
+                  <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(220px,100%),1fr))',gap:10}}>
+                    <div style={{gridColumn:'1 / -1'}}>
                       <label style={labelStyle}>Personnel *</label>
                       <SelectRecherche value={formIndiv.personnel_id}
                         onChange={e=>setFormIndiv(p=>({...p,personnel_id:e.target.value}))}
@@ -3263,7 +3263,7 @@ export default function MissionControl() {
                         {personnel.map(p=><option key={p.id} value={`${p.nom} ${p.prenom}`}>{p.nom} {p.prenom} — {p.societe||'—'}</option>)}
                       </SelectRecherche>
                     </div>
-                    <div style={{gridColumn:'span 2'}}>
+                    <div style={{gridColumn:'1 / -1'}}>
                       <label style={labelStyle}>Motif</label>
                       <select value={formIndiv.motif}
                         onChange={e=>setFormIndiv(p=>({...p,motif:e.target.value}))}

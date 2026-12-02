@@ -663,7 +663,7 @@ export default function InductionCamp() {
               <div style={{fontSize:13,fontWeight:700,color:'#ffd97a',marginBottom:12}}>
                 📋 Votre parcours d'induction — ~15 minutes
               </div>
-              <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(220px,1fr))',gap:8}}>
+              <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(220px,100%),1fr))',gap:8}}>
                 {[
                   {emoji:'🏗️',label:`Découvrir les ${INFRAS.length} infrastructures et services`},
                   {emoji:'📜',label:`Lire les ${REGLES.length} règles de vie`},
@@ -928,7 +928,7 @@ export default function InductionCamp() {
                             fontSize:12}}>{qi+1}/{QUIZ.length} </span>
                           {q.q}
                         </div>
-                        <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(220px,1fr))',gap:6}}>
+                        <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(220px,100%),1fr))',gap:6}}>
                           {q.opts.map((opt,oi)=>{
                             const chosen = rep===oi
                             // La bonne réponse n'est JAMAIS révélée : seule la mauvaise réponse choisie est marquée
@@ -1035,8 +1035,8 @@ export default function InductionCamp() {
                 <div style={{fontSize:14,fontWeight:700,color:'#ffd97a',marginBottom:14}}>
                   Nouvel appareil
                 </div>
-                <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(220px,1fr))',gap:10}}>
-                  <div style={{gridColumn:'span 2'}}>
+                <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(220px,100%),1fr))',gap:10}}>
+                  <div style={{gridColumn:'1 / -1'}}>
                     <label style={{fontSize:11.5,fontWeight:700,color:'#A9B8D3',
                       textTransform:'uppercase',letterSpacing:.5,display:'block',marginBottom:4}}>
                       Type *
