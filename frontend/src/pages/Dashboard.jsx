@@ -1,3 +1,4 @@
+import { esc } from '../utils/html'
 import React, { useState, useEffect, useCallback, useRef } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import Icon from '../components/Icon'
@@ -80,9 +81,9 @@ function DigitalTwinMap({ bats, onClick }) {
       }).addTo(mapInstanceRef.current)
       circle.bindPopup(
         `<div style="font-family:Inter,system-ui,sans-serif;font-size:13px;min-width:150px">
-          <b style="color:#0B0F14">${b.residence || b.bloc || 'Résidence'}</b><br>
-          <span style="color:#64748b">Statut:</span> <b style="color:${color}">${b.statut}</b><br>
-          ${b.occupant ? `<span style="color:#64748b">Occupant:</span> ${b.occupant}` : ''}
+          <b style="color:#0B0F14">${esc(b.residence || b.bloc || 'Résidence')}</b><br>
+          <span style="color:#64748b">Statut:</span> <b style="color:${color}">${esc(b.statut)}</b><br>
+          ${b.occupant ? `<span style="color:#64748b">Occupant:</span> ${esc(b.occupant)}` : ''}
         </div>`
       )
     })

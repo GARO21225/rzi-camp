@@ -4,6 +4,7 @@ import React, { useEffect, useState, useCallback, useRef } from 'react'
 import { MapContainer, TileLayer, GeoJSON, useMap, Marker, Polyline, Polygon, Tooltip, Popup, Circle, useMapEvents } from 'react-leaflet'
 import 'leaflet/dist/leaflet.css'
 import L from 'leaflet'
+import { esc } from '../utils/html'
 import { batiments, pointsInteret as poiAPI, cheminsCirculation as cheminAPI, parametres as paramAPI } from '../api'
 import { useStore } from '../store'
 import { toast, confirmDialog } from '../toast'
@@ -705,11 +706,11 @@ export default function MapPage() {
                   const p=f.properties
                   layer.bindPopup(`
                     <div style="font-family:sans-serif;min-width:200px">
-                      <div style="font-weight:700;color:#1e3a8a;font-size:14px;margin-bottom:8px">🏠 Résidence ${p.residence}</div>
+                      <div style="font-weight:700;color:#1e3a8a;font-size:14px;margin-bottom:8px">🏠 Résidence ${esc(p.residence)}</div>
                       <div style="font-size:12px;line-height:1.9">
-                        <span style="color:#64748b">Bloc :</span> <b>${p.bloc}</b>${p.etage?` · <b>Étage ${p.etage}</b>`:''}<br/>
-                        <span style="color:#64748b">Statut :</span> <b style="color:${sColor(p.statut)}">${p.statut}</b><br/>
-                        ${p.occupant?`<span style="color:#64748b">Occupant :</span> <b>${p.occupant}</b><br/>`:''}
+                        <span style="color:#64748b">Bloc :</span> <b>${esc(p.bloc)}</b>${p.etage?` · <b>Étage ${esc(p.etage)}</b>`:''}<br/>
+                        <span style="color:#64748b">Statut :</span> <b style="color:${sColor(p.statut)}">${esc(p.statut)}</b><br/>
+                        ${p.occupant?`<span style="color:#64748b">Occupant :</span> <b>${esc(p.occupant)}</b><br/>`:''}
                       </div>
                       <button onclick="window.dispatchEvent(new CustomEvent('nav-request',{detail:{lat:${p.latitude},lng:${p.longitude},name:${JSON.stringify(String(p.residence||'')).replace(/"/g,'&quot;')}}}))"
                         style="margin-top:8px;width:100%;background:#f0a500;color:#000;border:none;padding:6px;border-radius:6px;cursor:pointer;font-size:11px;font-weight:700">

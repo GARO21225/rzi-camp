@@ -82,3 +82,27 @@ class ResidentPrincipalParcoursTests(TestCase):
         self.assertEqual(self.rp.motif_fin, "Fin de contrat")
         self.assertTrue(SimpleNotification.objects.filter(user=self.agent, titre__contains="terminée").exists())
         self.assertEqual(self.c.post(f"/api/residents-principaux/{self.rp.id}/mettre_fin/").status_code, 400)
+
+
+class HistoriqueAdminTests(TestCase):
+    def test_historique_admin_ferme_aux_non_admins(self):
+        from django.utils import timezone
+        from residences.models import Batiment, OccupationHistory, Personnel
+        ag = User.objects.create_user("hist_ag", password="x")
+        adm = User.objects.create_user("hist_adm", password="x", is_staff=True)
+        p = Personnel.objects.create(nom="P", prenom="Q", societe="R")
+        b = Batiment.objects.create(residence="H1", bloc="H")
+        h = OccupationHistory.objects.create(personnel=p, batiment=b, date_arrivee=timezone.localdate())
+        c = APIClient(); c.force_authenticate(ag)
+        self.assertEqual(c.get("/api/occupation-history-admin/").status_code, 403)
+        self.assertEqual(c.get(f"/api/occupation-history-admin/{h.id}/").status_code, 403)
+        self.assertEqual(c.post("/api/occupation-history-admin/", {"batiment": b.id, "personnel": p.id, "date_arrivee": "2026-01-01"}, format="json").status_code, 403)
+        c.force_authenticate(adm)
+        self.assertEqual(c.get(f"/api/occupation-history-admin/{h.id}/").status_code, 200)
+
+    def test_mon_profil_jamais_celui_d_un_homonyme(self):
+        from residences.models import Personnel
+        Personnel.objects.create(nom="KONE", prenom="Awa", societe="R", telephone="0700000001")
+        u = User.objects.create_user("kone_sans_fiche", password="x", last_name="KONE", first_name="Awa")
+        c = APIClient(); c.force_authenticate(u)
+        self.assertEqual(c.get("/api/personnel/mon_profil/").status_code, 404)
