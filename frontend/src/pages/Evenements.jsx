@@ -454,13 +454,14 @@ export default function Evenements() {
                   )}
                   {isAdmin && (
                     <>
-                      {evt.qr_requis && !estTermine && (
+                      {!estTermine && (
                         <button onClick={()=>{setScanModal(evt); setScanToken(''); setScanResult(null)}}
                           style={{ background:'rgba(124,58,237,.1)', color:'#7c3aed', border:'1px solid rgba(124,58,237,.2)', padding:'5px 10px', borderRadius:7, cursor:'pointer', fontSize:11, fontWeight:700 }}>
                           📷 Scanner
                         </button>
                       )}
-                      {evt.qr_requis && !estTermine && (
+                      {/* Tickets anonymes pour des personnes NON inscrites : sur tout évènement, sans « QR requis » */}
+                      {!estTermine && (
                         <button onClick={()=>setTicketsModal(evt)}
                           style={{ background:'rgba(15,42,92,.08)', color:'#0f2a5c', border:'1px solid rgba(15,42,92,.2)', padding:'5px 10px', borderRadius:7, cursor:'pointer', fontSize:11, fontWeight:700 }}>
                           🎟️ Tickets papier
