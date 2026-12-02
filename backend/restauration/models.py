@@ -115,6 +115,8 @@ class ConsommationBoutique(models.Model):
     notes        = models.TextField(blank=True)
     valide_par   = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True)
     date_conso   = models.DateTimeField(auto_now_add=True, db_index=True)
+    # Nom de l'acheteur au moment de la vente (reste lisible si la fiche personnel est supprimée)
+    agent_nom_cache = models.CharField(max_length=200, blank=True, default='')
 
     def save(self, *args, **kwargs):
         self.montant = self.article.prix * self.quantite

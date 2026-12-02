@@ -453,35 +453,37 @@ class NotificationViewSet(viewsets.ReadOnlyModelViewSet):
             except Exception:
                 pass
 
-            # Alertes expiration induction (>11 mois = expire dans 30j)
+            # Alertes expiration induction (>11 mois = expire dans 30j) — admins / HSE seulement.
+            # Avant le 02/12/2026 : SQL brut sur une colonne inexistante (ir.mis_a_jour) → erreur avalée,
+            # l'alerte n'apparaissait JAMAIS (et, sur PostgreSQL, la transaction était perdue pour la suite).
             try:
-                from django.db import connection
-                from datetime import datetime, timedelta
-                seuil = datetime.now() - timedelta(days=335)
-                with connection.cursor() as c:
-                    c.execute("SELECT EXISTS(SELECT FROM information_schema.tables WHERE table_name='residences_inductionrecord')")
-                    if c.fetchone()[0]:
-                        c.execute(
-                            "SELECT COUNT(*) FROM residences_inductionrecord ir "
-                            "JOIN residences_personnel p ON p.id=ir.personnel_id "
-                            "WHERE ir.statut='valide' AND ir.mis_a_jour<%s", [seuil])
-                        nb_expiring = c.fetchone()[0]
-                        from django.core.cache import cache
-                        vue = bool(cache.get(f"notif_induction_vue:{request.user.id}"))
-                        if nb_expiring > 0:
-                            if not vue:
-                                count += 1
-                            all_notifs.insert(0, {
-                                'id': 'induction_expiry',
-                                'evenement_titre': f'{nb_expiring} induction(s) expirent dans 30 jours',
-                                'evenement_type': 'alerte_induction',
-                                'evenement_date': None,
-                                'evenement_lieu': '',
-                                'lu': vue,
-                                'date_envoi': datetime.now().isoformat(),
-                                'message': f'{nb_expiring} membre(s) du personnel ont une induction valide depuis plus de 11 mois. Renouvellement requis.',
-                                'source': 'induction_expiry',
-                            })
+                u = request.user
+                profil = getattr(getattr(u, "personnel", None), "profil", "")
+                if u.is_staff or u.is_superuser or getattr(getattr(u, "profile", None), "role", "") == "admin" or profil == "hse":
+                    from datetime import datetime, timedelta
+                    from django.db.models import Q
+                    from django.utils import timezone as _tz
+                    from residences.models import InductionRecord
+                    aujourdhui = _tz.localdate()
+                    nb_expiring = InductionRecord.objects.filter(statut="valide").filter(
+                        Q(badge_expire__isnull=False, badge_expire__lte=aujourdhui + timedelta(days=30))
+                        | Q(badge_expire__isnull=True, date_fin__lt=_tz.now() - timedelta(days=335))).count()
+                    from django.core.cache import cache
+                    vue = bool(cache.get(f"notif_induction_vue:{u.id}"))
+                    if nb_expiring > 0:
+                        if not vue:
+                            count += 1
+                        all_notifs.insert(0, {
+                            'id': 'induction_expiry',
+                            'evenement_titre': f'{nb_expiring} induction(s) expirent dans 30 jours',
+                            'evenement_type': 'alerte_induction',
+                            'evenement_date': None,
+                            'evenement_lieu': '',
+                            'lu': vue,
+                            'date_envoi': datetime.now().isoformat(),
+                            'message': f'{nb_expiring} membre(s) du personnel ont une induction (badge) qui expire dans les 30 jours ou validée depuis plus de 11 mois. Renouvellement requis.',
+                            'source': 'induction_expiry',
+                        })
             except Exception:
                 pass
 

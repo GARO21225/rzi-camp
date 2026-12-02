@@ -1027,30 +1027,34 @@ class ConsommationBoutiqueViewSet(viewsets.ModelViewSet):
                         if row2: agent_nom = row2[0]
                     except Exception: pass
                 try:
-                    cur.execute(
+                    # Point de sauvegarde : sans lui, sur PostgreSQL, un échec ici rendait le repli
+                    # ci-dessous impossible (« current transaction is aborted ») → vente en erreur 500.
+                    with transaction.atomic():
+                      cur.execute(
                         "INSERT INTO restauration_consommationboutique"
                         " (article_id, personnel_id, quantite, montant, mode_paiement, notes, valide_par_id, date_conso, agent_nom_cache)"
-                        " VALUES (%s, %s, %s, %s, %s, '', %s, NOW(), %s)"
+                        " VALUES (%s, %s, %s, %s, %s, '', %s, %s, %s)"
                         " RETURNING id",
-                        [art_id, pers_id, qte, montant, mode, uid, agent_nom]
-                    )
+                        [art_id, pers_id, qte, montant, mode, uid, timezone.now(), agent_nom]
+                      )
+                      cid = cur.fetchone()[0]   # lu DANS le point de sauvegarde (SQLite l'exige)
                 except Exception:
                     # Fallback sans agent_nom_cache si colonne absente
                     cur.execute(
                         "INSERT INTO restauration_consommationboutique"
                         " (article_id, personnel_id, quantite, montant, mode_paiement, notes, valide_par_id, date_conso)"
-                        " VALUES (%s, %s, %s, %s, %s, '', %s, NOW())"
+                        " VALUES (%s, %s, %s, %s, %s, '', %s, %s)"
                         " RETURNING id",
-                        [art_id, pers_id, qte, montant, mode, uid]
+                        [art_id, pers_id, qte, montant, mode, uid, timezone.now()]
                     )
-                cid = cur.fetchone()[0]
+                    cid = cur.fetchone()[0]
 
                 # ── Décrémenter le stock (AVANT débit bon pour éviter rollback) ──
                 cur.execute(
                     "UPDATE restauration_articleboutique"
-                    " SET stock = GREATEST(0, stock - %s)"
+                    " SET stock = CASE WHEN stock > %s THEN stock - %s ELSE 0 END"   # = GREATEST(0, …), portable
                     " WHERE id = %s",
-                    [qte, art_id]
+                    [qte, qte, art_id]
                 )
                 # Vérifier que le stock a bien été mis à jour
                 cur.execute("SELECT stock FROM restauration_articleboutique WHERE id=%s", [art_id])

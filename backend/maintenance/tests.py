@@ -198,3 +198,18 @@ class RapportSlaTests(TestCase):
         r = c.get("/api/incidents/rapport/")
         self.assertEqual(r.status_code, 200)
         self.assertIn("hors délai", r.data["html"])
+
+
+class SuppressionIncidentTests(TestCase):
+    """La suppression (SQL brut, table d'historique parfois absente) doit marcher sur PostgreSQL aussi."""
+    def test_admin_supprime_un_incident(self):
+        from django.contrib.auth.models import User
+        from rest_framework.test import APIClient
+        from .models import CommentaireIncident, Incident
+        admin = User.objects.create_user("supp_adm", password="x", is_staff=True)
+        inc = Incident.objects.create(titre="x", description="x", categorie=Incident._meta.get_field("categorie").choices[0][0], residence="A1", auteur=admin)
+        CommentaireIncident.objects.create(incident=inc, auteur=admin, contenu="m")
+        c = APIClient(); c.force_authenticate(admin)
+        r = c.delete(f"/api/incidents/{inc.id}/")
+        self.assertIn(r.status_code, (200, 204), getattr(r, "data", r.content))
+        self.assertFalse(Incident.objects.filter(pk=inc.pk).exists())

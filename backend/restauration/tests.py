@@ -126,6 +126,18 @@ class BarProfilsTests(TestCase):
         self.c.force_authenticate(u)
         return self.c
 
+    def test_le_gerant_vend_vraiment(self):
+        """Vente au bar : sur PostgreSQL, l'INSERT sur une colonne inexistante (agent_nom_cache) faisait
+        échouer TOUTE la transaction → chaque vente en erreur 500. Doit marcher sur les deux bases."""
+        from .models import ConsommationBoutique
+        avant = ConsommationBoutique.objects.count()
+        r = self.en(self.gerant).post("/api/boutique/consommations/",
+                                      {"article": self.art.id, "personnel": self.p_client.id, "quantite": 2, "mode_paiement": "especes"}, format="json")
+        self.assertIn(r.status_code, (200, 201), getattr(r, "data", r.content))
+        self.assertEqual(ConsommationBoutique.objects.count(), avant + 1)
+        self.art.refresh_from_db()
+        self.assertEqual(self.art.stock, 8)
+
     def test_client_ne_vend_pas_ne_modifie_pas_les_prix(self):
         c = self.en(self.client_u)
         self.assertEqual(c.post("/api/boutique/consommations/", {"article": self.art.id, "personnel": self.p_autre.id, "mode_paiement": "bon"}, format="json").status_code, 403)
