@@ -1,3 +1,4 @@
+import re
 
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
@@ -55,6 +56,35 @@ from .models import Evenement, Notification, AlerteCampus, SimpleNotification, G
 from .serializers import EvenementSerializer, NotificationSerializer, AlerteSerializer, GroupeDiffusionSerializer
 import datetime
 
+
+
+MAX_TICKETS_PAPIER = 2000
+
+
+def _qr_svg_base64(token):
+    """QR en SVG (vectoriel : net à l'impression, ~2 Ko par ticket)."""
+    import base64
+    import io
+    import qrcode
+    import qrcode.image.svg
+    buf = io.BytesIO()
+    qrcode.make(token, image_factory=qrcode.image.svg.SvgPathImage, box_size=10, border=1).save(buf)
+    return base64.b64encode(buf.getvalue()).decode()
+
+
+def _compte_par_categorie(evenement_id):
+    """{categorie: {personnels, tickets, scannes}} — QR personnels et tickets papier confondus pour « scannés »."""
+    from django.db.models import Count, Q
+    from .models import QREvenement
+    res = {c: {"label": l, "personnels": 0, "tickets": 0, "scannes": 0} for c, l in QREvenement.BOISSON_CHOICES}
+    lignes = (QREvenement.objects.filter(evenement_id=evenement_id).exclude(preference_boisson="")
+              .values("preference_boisson")
+              .annotate(perso=Count("id", filter=Q(personnel__isnull=False)), tick=Count("id", filter=Q(personnel__isnull=True)),
+                        scan=Count("id", filter=Q(utilise=True))))
+    for l in lignes:
+        if l["preference_boisson"] in res:
+            res[l["preference_boisson"]].update(personnels=l["perso"], tickets=l["tick"], scannes=l["scan"])
+    return res
 
 class EvenementViewSet(viewsets.ModelViewSet):
     serializer_class = EvenementSerializer
@@ -216,13 +246,18 @@ class EvenementViewSet(viewsets.ModelViewSet):
 
         with transaction.atomic():
             qr = QREvenement.objects.select_for_update().filter(token=token, evenement_id=pk).first()
+            # Ticket papier dont le QR est abîmé : saisie du numéro imprimé (« 12 », « n°12 », « #12 »)
+            num = re.fullmatch(r"(?:n°|no|#)?\s*0*(\d{1,6})", token, flags=re.I)
+            if not qr and num:
+                qr = QREvenement.objects.select_for_update().filter(evenement_id=pk, personnel__isnull=True, numero=int(num.group(1))).first()
             if not qr:
                 return Response({"valid": False, "erreur": "Code invalide pour cet évènement."}, status=404)
             if qr.utilise:
                 return Response({
                     "valid": False,
                     "erreur": f"Ce code a déjà été scanné ({qr.utilise_le.strftime('%d/%m/%Y à %H:%M') if qr.utilise_le else ''}).",
-                    "personnel_nom": f"{qr.personnel.nom} {qr.personnel.prenom}",
+                    "personnel_nom": qr.titulaire,
+                    "preference_boisson": qr.get_preference_boisson_display() if qr.preference_boisson else None,
                 }, status=400)
             qr.utilise = True
             qr.utilise_le = timezone.now()
@@ -231,8 +266,9 @@ class EvenementViewSet(viewsets.ModelViewSet):
 
         return Response({
             "valid": True,
-            "personnel_nom": f"{qr.personnel.nom} {qr.personnel.prenom}",
-            "personnel_societe": qr.personnel.societe,
+            "personnel_nom": qr.titulaire,
+            "personnel_societe": qr.personnel.societe if qr.personnel_id else "",
+            "ticket_papier": qr.est_ticket_papier,
             "preference_boisson": qr.get_preference_boisson_display() if qr.preference_boisson else None,
         })
 
@@ -250,14 +286,15 @@ class EvenementViewSet(viewsets.ModelViewSet):
         qs = QREvenement.objects.filter(evenement_id=pk, utilise=True).select_related("personnel","valide_par").order_by("utilise_le")
         result = [{
             "id": q.id,
-            "personnel_nom": f"{q.personnel.nom} {q.personnel.prenom}",
-            "personnel_societe": q.personnel.societe,
+            "personnel_nom": q.titulaire,
+            "personnel_societe": q.personnel.societe if q.personnel_id else "Ticket papier",
             "preference_boisson": q.get_preference_boisson_display() if q.preference_boisson else None,
             "utilise_le": q.utilise_le,
             "valide_par_nom": (q.valide_par.get_full_name() or q.valide_par.username) if q.valide_par else None,
         } for q in qs]
         total_generes = QREvenement.objects.filter(evenement_id=pk).count()
-        return Response({"nb_scannes": len(result), "nb_generes": total_generes, "personnes": result})
+        return Response({"nb_scannes": len(result), "nb_generes": total_generes, "personnes": result,
+                         "par_categorie": _compte_par_categorie(pk)})
 
     @action(detail=True, methods=["get"], permission_classes=[TokenInQueryOrHeader])
     def export_scannes_csv(self, request, pk=None):
@@ -300,7 +337,7 @@ class EvenementViewSet(viewsets.ModelViewSet):
             cell.font, cell.fill = header_font, header_fill
         for q in qs:
             ws.append([
-                f"{q.personnel.nom} {q.personnel.prenom}", q.personnel.societe,
+                q.titulaire, q.personnel.societe if q.personnel_id else "Ticket papier",
                 q.get_preference_boisson_display() if q.preference_boisson else "",
                 q.utilise_le.strftime("%d/%m/%Y %H:%M") if q.utilise_le else "",
                 (q.valide_par.get_full_name() or q.valide_par.username) if q.valide_par else "",
@@ -315,6 +352,72 @@ class EvenementViewSet(viewsets.ModelViewSet):
         )
         response["Content-Disposition"] = f'attachment; filename="scannes_{evt.titre}.xlsx"'
         return response
+
+    # ── Tickets papier (02/12/2026, demande d'Edgar) ─────────────────────────────────────────
+    # En PLUS des QR personnels (inchangés) : l'admin choisit un nombre de tickets par catégorie
+    # de boisson, l'appli crée autant de tickets anonymes numérotés (QR à usage unique) et les
+    # imprime en planche sur une feuille A4 ordinaire. Le scan à l'entrée est le même (scanner_qr).
+    @action(detail=True, methods=["get", "post"], url_path="tickets-papier")
+    def tickets_papier(self, request, pk=None):
+        if not self._is_admin(request.user):
+            return Response({"error": "Réservé aux administrateurs."}, status=403)
+        from django.db import transaction
+        from django.db.models import Max
+        from .models import QREvenement
+        import uuid
+        evt = self.get_object()
+        cats = [c for c, _ in QREvenement.BOISSON_CHOICES]
+
+        if request.method == "POST":
+            if not evt.qr_requis:
+                return Response({"error": "Activez d'abord « QR requis » sur cet évènement."}, status=400)
+            nombres = {}
+            for c in cats:
+                try:
+                    n = int(request.data.get(c) or 0)
+                except (TypeError, ValueError):
+                    return Response({"error": "Nombre de tickets invalide."}, status=400)
+                if n < 0 or n > MAX_TICKETS_PAPIER:
+                    return Response({"error": f"Entre 0 et {MAX_TICKETS_PAPIER} tickets par catégorie."}, status=400)
+                nombres[c] = n
+            if not sum(nombres.values()):
+                return Response({"error": "Indiquez au moins un ticket."}, status=400)
+            with transaction.atomic():
+                type(evt).objects.select_for_update().filter(pk=evt.pk).first()   # numérotation sans doublon
+                suivant = (QREvenement.objects.filter(evenement=evt, personnel__isnull=True).aggregate(m=Max("numero"))["m"] or 0) + 1
+                premier = suivant
+                nouveaux = []
+                for c in cats:
+                    for _ in range(nombres[c]):
+                        nouveaux.append(QREvenement(evenement=evt, personnel=None, numero=suivant,
+                                                    token=uuid.uuid4().hex, preference_boisson=c))
+                        suivant += 1
+                QREvenement.objects.bulk_create(nouveaux)
+            return Response({"crees": len(nouveaux), "de": premier, "a": suivant - 1,
+                             "par_categorie": _compte_par_categorie(evt.pk)}, status=201)
+
+        qs = QREvenement.objects.filter(evenement=evt, personnel__isnull=True).order_by("numero")
+        p = request.query_params
+        if p.get("categorie") in cats:
+            qs = qs.filter(preference_boisson=p["categorie"])
+        if p.get("non_utilises") in ("1", "true"):
+            qs = qs.filter(utilise=False)
+        try:
+            if p.get("de"):
+                qs = qs.filter(numero__gte=int(p["de"]))
+            if p.get("a"):
+                qs = qs.filter(numero__lte=int(p["a"]))
+        except ValueError:
+            return Response({"error": "Numéros invalides."}, status=400)
+        avec_qr = p.get("qr") in ("1", "true")
+        tickets = []
+        for q in qs[:MAX_TICKETS_PAPIER * 3]:
+            t = {"numero": q.numero, "categorie": q.preference_boisson, "categorie_label": q.get_preference_boisson_display(),
+                 "utilise": q.utilise, "utilise_le": q.utilise_le}
+            if avec_qr:
+                t["qr"] = _qr_svg_base64(q.token)
+            tickets.append(t)
+        return Response({"par_categorie": _compte_par_categorie(evt.pk), "tickets": tickets})
 
     @action(detail=True, methods=["post"])
     def notifier(self, request, pk=None):
