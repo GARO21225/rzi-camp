@@ -63,3 +63,43 @@ class TicketsPapierTests(TestCase):
         self.assertEqual(self.c.post(self.url, {"alcool": 99999}, format="json").status_code, 400)
         self.evt.qr_requis = False; self.evt.save()
         self.assertEqual(self.c.post(self.url, {"alcool": 1}, format="json").status_code, 400)
+
+
+class QRInviteTests(TestCase):
+    """QR nominatif pour une personne SANS fiche dans l'appli (visiteur, chauffeur externe…)."""
+    def setUp(self):
+        self.adm = User.objects.create_user("inv_adm", password="x", is_staff=True)
+        self.c = APIClient(); self.c.force_authenticate(self.adm)
+        self.evt = Evenement.objects.create(titre="Barbecue", description="d", date_debut=timezone.now() + timedelta(days=2),
+                                            qr_requis=True, propose_boisson=True)
+        self.gen = f"/api/evenements/{self.evt.id}/generer_qr/"
+
+    def test_qr_invite_cree_scanne_une_fois_sans_doublon(self):
+        r = self.c.post(self.gen, {"invite_nom": "  Koné   Ibrahim ", "invite_societe": "Transport X", "preference_boisson": "sucrerie"}, format="json")
+        self.assertEqual(r.status_code, 201, r.content)
+        self.assertEqual((r.data["personnel_nom"], r.data["invite_societe"]), ("Koné Ibrahim (invité)", "Transport X"))
+        self.assertTrue(r.data["qr_image_base64"] and r.data["qr_svg_base64"])
+        r2 = self.c.post(self.gen, {"invite_nom": "koné ibrahim", "preference_boisson": "sucrerie"}, format="json")
+        self.assertEqual((r2.status_code, r2.data["token"]), (200, r.data["token"]))   # même invité = même QR
+        scan = f"/api/evenements/{self.evt.id}/scanner_qr/"
+        s = self.c.post(scan, {"token": r.data["token"]}, format="json")
+        self.assertEqual((s.data["valid"], s.data["personnel_nom"], s.data["personnel_societe"]), (True, "Koné Ibrahim (invité)", "Transport X"))
+        self.assertEqual(self.c.post(scan, {"token": r.data["token"]}, format="json").status_code, 400)
+        d = self.c.get(f"/api/evenements/{self.evt.id}/personnes_scannees/").data
+        self.assertEqual(d["par_categorie"]["sucrerie"]["personnels"], 1)
+        self.assertEqual(d["par_categorie"]["sucrerie"]["tickets"], 0)
+
+    def test_invite_hors_tickets_papier(self):
+        self.c.post(f"/api/evenements/{self.evt.id}/tickets-papier/", {"alcool": 2}, format="json")
+        self.c.post(self.gen, {"invite_nom": "Visiteur", "preference_boisson": "alcool"}, format="json")
+        t = self.c.get(f"/api/evenements/{self.evt.id}/tickets-papier/").data["tickets"]
+        self.assertEqual([x["numero"] for x in t], [1, 2])
+        r = self.c.post(f"/api/evenements/{self.evt.id}/tickets-papier/", {"alcool": 1}, format="json")
+        self.assertEqual(r.data["de"], 3)
+
+    def test_invite_reserve_admin_et_preference_exigee(self):
+        agent = User.objects.create_user("inv_ag", password="x")
+        Personnel.objects.create(nom="A", prenom="B", societe="R", user=agent)
+        c = APIClient(); c.force_authenticate(agent)
+        self.assertEqual(c.post(self.gen, {"invite_nom": "Ami", "preference_boisson": "alcool"}, format="json").status_code, 403)
+        self.assertEqual(self.c.post(self.gen, {"invite_nom": "Ami"}, format="json").status_code, 400)

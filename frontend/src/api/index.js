@@ -376,7 +376,7 @@ export const evenements = {
   notifier: (id) => api.post(`/api/evenements/${id}/notifier/`),
   agenda: () => api.get('/api/evenements/agenda/'),
   changerStatut: (id,statut) => api.patch(`/api/evenements/${id}/changer_statut/`, {statut}),
-  genererQr: (id, preference_boisson, personnel_id) => api.post(`/api/evenements/${id}/generer_qr/`, {preference_boisson, personnel_id}),
+  genererQr: (id, preference_boisson, personnel_id, invite) => api.post(`/api/evenements/${id}/generer_qr/`, {preference_boisson, personnel_id, ...(invite || {})}),
   scannerQr: (id, token) => api.post(`/api/evenements/${id}/scanner_qr/`, {token}),
   personnesScannees: (id) => api.get(`/api/evenements/${id}/personnes_scannees/`),
   // Tickets papier : nombre par catégorie de boisson, impression en planche A4 (QR à usage unique)

@@ -21,4 +21,11 @@ describe('planches de tickets papier', () => {
     const html = planchesTickets([t(1)], { titre: '<img src=x onerror=alert(1)>' })
     expect(html).not.toContain('<img src=x')
   })
+  it("QR d'un invité : nom à la place du numéro", () => {
+    const html = planchesTickets([{ nom: 'Koné Ibrahim', societe: 'Transport X', categorie: '', qr: 'QQ' }], { titre: 'Fête' })
+    expect(html).toContain('Koné Ibrahim')
+    expect(html).toContain('Transport X')
+    expect(html).toContain('INVITÉ')
+    expect(html).not.toContain('N° ')
+  })
 })

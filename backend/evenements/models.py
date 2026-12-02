@@ -245,6 +245,10 @@ class QREvenement(models.Model):
     # l'admin (nombre choisi par catégorie de boisson), scanné comme un QR personnel (usage unique).
     personnel   = models.ForeignKey(Personnel, on_delete=models.CASCADE, related_name="qr_evenements", null=True, blank=True)
     numero      = models.PositiveIntegerField(null=True, blank=True, help_text="Numéro du ticket papier (vide pour un QR personnel)")
+    # QR d'un INVITÉ (02/12/2026) : personne sans fiche dans l'appli (visiteur, chauffeur externe…),
+    # nommée par l'admin. personnel vide comme un ticket papier, mais nominatif et sans numéro.
+    invite_nom  = models.CharField(max_length=120, blank=True, default="")
+    invite_societe = models.CharField(max_length=120, blank=True, default="")
     token       = models.CharField(max_length=64, unique=True)
     preference_boisson = models.CharField(max_length=20, choices=BOISSON_CHOICES, blank=True, default="")
     cree_le     = models.DateTimeField(auto_now_add=True)
@@ -261,14 +265,26 @@ class QREvenement(models.Model):
 
     @property
     def est_ticket_papier(self):
-        return self.personnel_id is None
+        return self.personnel_id is None and not self.invite_nom
+
+    @property
+    def est_invite(self):
+        return self.personnel_id is None and bool(self.invite_nom)
 
     @property
     def titulaire(self):
         """Nom affiché au scan et dans les listes : la personne, ou « Ticket papier n°12 »."""
         if self.personnel_id:
             return f"{self.personnel.nom} {self.personnel.prenom}"
+        if self.invite_nom:
+            return f"{self.invite_nom} (invité)"
         return f"Ticket papier n°{self.numero or '?'}"
+
+    @property
+    def societe(self):
+        if self.personnel_id:
+            return self.personnel.societe or ""
+        return self.invite_societe or ("Invité" if self.invite_nom else "Ticket papier")
 
 
 

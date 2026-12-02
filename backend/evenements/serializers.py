@@ -80,7 +80,7 @@ class QREvenementSerializer(serializers.ModelSerializer):
     preference_boisson_label = serializers.CharField(source="get_preference_boisson_display", read_only=True)
     class Meta:
         model = QREvenement
-        fields = ["id","evenement","evenement_titre","personnel","personnel_nom","token","preference_boisson","preference_boisson_label","cree_le","utilise","utilise_le"]
+        fields = ["id","evenement","evenement_titre","personnel","personnel_nom","invite_nom","invite_societe","token","preference_boisson","preference_boisson_label","cree_le","utilise","utilise_le"]
         read_only_fields = ["token","utilise","utilise_le"]
     def get_personnel_nom(self, obj):
-        return f"{obj.personnel.nom} {obj.personnel.prenom}" if obj.personnel else "—"
+        return obj.titulaire

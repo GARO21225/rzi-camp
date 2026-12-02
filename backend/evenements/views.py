@@ -79,7 +79,7 @@ def _compte_par_categorie(evenement_id):
     res = {c: {"label": l, "personnels": 0, "tickets": 0, "scannes": 0} for c, l in QREvenement.BOISSON_CHOICES}
     lignes = (QREvenement.objects.filter(evenement_id=evenement_id).exclude(preference_boisson="")
               .values("preference_boisson")
-              .annotate(perso=Count("id", filter=Q(personnel__isnull=False)), tick=Count("id", filter=Q(personnel__isnull=True)),
+              .annotate(perso=Count("id", filter=Q(personnel__isnull=False) | ~Q(invite_nom="")), tick=Count("id", filter=Q(personnel__isnull=True, invite_nom="")),
                         scan=Count("id", filter=Q(utilise=True))))
     for l in lignes:
         if l["preference_boisson"] in res:
@@ -190,6 +190,12 @@ class EvenementViewSet(viewsets.ModelViewSet):
 
         is_admin = request.user.is_staff or request.user.is_superuser or (hasattr(request.user,"profile") and getattr(request.user.profile,"role","")=="admin")
         personnel_id = request.data.get("personnel_id")
+        invite_nom = " ".join(str(request.data.get("invite_nom") or "").split())[:120]
+        if invite_nom:
+            # Invité sans fiche dans l'appli (visiteur, chauffeur externe…) : admin seulement.
+            if not is_admin:
+                return Response({"error": "Seul un administrateur peut créer le QR d'un invité."}, status=403)
+            return self._qr_invite(request, evenement, invite_nom)
         if personnel_id and is_admin:
             pers = Personnel.objects.filter(pk=personnel_id).first()
             if not pers:
@@ -224,6 +230,30 @@ class EvenementViewSet(viewsets.ModelViewSet):
         data["qr_image_base64"] = base64.b64encode(buf.getvalue()).decode()
         return Response(data, status=201 if cree else 200)
 
+    def _qr_invite(self, request, evenement, nom):
+        """QR nominatif d'un invité (pas de fiche personnel). Même nom (sans casse) = même QR, pas de doublon."""
+        from .models import QREvenement
+        from .serializers import QREvenementSerializer
+        import uuid
+        preference = request.data.get("preference_boisson", "")
+        if evenement.propose_boisson and preference not in ("alcool", "sucrerie", "alcool_sucrerie"):
+            return Response({"error": "Merci de choisir une préférence : alcool, sucrerie, ou les deux."}, status=400)
+        societe = " ".join(str(request.data.get("invite_societe") or "").split())[:120]
+        qr = QREvenement.objects.filter(evenement=evenement, personnel__isnull=True, invite_nom__iexact=nom).first()
+        cree = qr is None
+        if cree:
+            qr = QREvenement.objects.create(evenement=evenement, personnel=None, invite_nom=nom, invite_societe=societe,
+                                            token=uuid.uuid4().hex, preference_boisson=preference if evenement.propose_boisson else "")
+        elif evenement.propose_boisson and preference and qr.preference_boisson != preference and not qr.utilise:
+            qr.preference_boisson = preference
+            qr.save(update_fields=["preference_boisson"])
+        data = QREvenementSerializer(qr).data
+        data["qr_svg_base64"] = _qr_svg_base64(qr.token)
+        import qrcode, io, base64
+        buf = io.BytesIO(); qrcode.make(qr.token, box_size=10, border=2).save(buf, format="PNG")
+        data["qr_image_base64"] = base64.b64encode(buf.getvalue()).decode()
+        return Response(data, status=201 if cree else 200)
+
     @action(detail=True, methods=["post"])
     def scanner_qr(self, request, pk=None):
         """
@@ -249,7 +279,7 @@ class EvenementViewSet(viewsets.ModelViewSet):
             # Ticket papier dont le QR est abîmé : saisie du numéro imprimé (« 12 », « n°12 », « #12 »)
             num = re.fullmatch(r"(?:n°|no|#)?\s*0*(\d{1,6})", token, flags=re.I)
             if not qr and num:
-                qr = QREvenement.objects.select_for_update().filter(evenement_id=pk, personnel__isnull=True, numero=int(num.group(1))).first()
+                qr = QREvenement.objects.select_for_update().filter(evenement_id=pk, personnel__isnull=True, invite_nom="", numero=int(num.group(1))).first()
             if not qr:
                 return Response({"valid": False, "erreur": "Code invalide pour cet évènement."}, status=404)
             if qr.utilise:
@@ -267,7 +297,7 @@ class EvenementViewSet(viewsets.ModelViewSet):
         return Response({
             "valid": True,
             "personnel_nom": qr.titulaire,
-            "personnel_societe": qr.personnel.societe if qr.personnel_id else "",
+            "personnel_societe": qr.societe,
             "ticket_papier": qr.est_ticket_papier,
             "preference_boisson": qr.get_preference_boisson_display() if qr.preference_boisson else None,
         })
@@ -287,7 +317,7 @@ class EvenementViewSet(viewsets.ModelViewSet):
         result = [{
             "id": q.id,
             "personnel_nom": q.titulaire,
-            "personnel_societe": q.personnel.societe if q.personnel_id else "Ticket papier",
+            "personnel_societe": q.societe,
             "preference_boisson": q.get_preference_boisson_display() if q.preference_boisson else None,
             "utilise_le": q.utilise_le,
             "valide_par_nom": (q.valide_par.get_full_name() or q.valide_par.username) if q.valide_par else None,
@@ -337,7 +367,7 @@ class EvenementViewSet(viewsets.ModelViewSet):
             cell.font, cell.fill = header_font, header_fill
         for q in qs:
             ws.append([
-                q.titulaire, q.personnel.societe if q.personnel_id else "Ticket papier",
+                q.titulaire, q.societe,
                 q.get_preference_boisson_display() if q.preference_boisson else "",
                 q.utilise_le.strftime("%d/%m/%Y %H:%M") if q.utilise_le else "",
                 (q.valide_par.get_full_name() or q.valide_par.username) if q.valide_par else "",
@@ -384,7 +414,7 @@ class EvenementViewSet(viewsets.ModelViewSet):
                 return Response({"error": "Indiquez au moins un ticket."}, status=400)
             with transaction.atomic():
                 type(evt).objects.select_for_update().filter(pk=evt.pk).first()   # numérotation sans doublon
-                suivant = (QREvenement.objects.filter(evenement=evt, personnel__isnull=True).aggregate(m=Max("numero"))["m"] or 0) + 1
+                suivant = (QREvenement.objects.filter(evenement=evt, personnel__isnull=True, invite_nom="").aggregate(m=Max("numero"))["m"] or 0) + 1
                 premier = suivant
                 nouveaux = []
                 for c in cats:
@@ -396,7 +426,7 @@ class EvenementViewSet(viewsets.ModelViewSet):
             return Response({"crees": len(nouveaux), "de": premier, "a": suivant - 1,
                              "par_categorie": _compte_par_categorie(evt.pk)}, status=201)
 
-        qs = QREvenement.objects.filter(evenement=evt, personnel__isnull=True).order_by("numero")
+        qs = QREvenement.objects.filter(evenement=evt, personnel__isnull=True, invite_nom="").order_by("numero")
         p = request.query_params
         if p.get("categorie") in cats:
             qs = qs.filter(preference_boisson=p["categorie"])

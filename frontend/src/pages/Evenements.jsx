@@ -6,6 +6,8 @@ import { toast, confirmDialog } from '../toast'
 import { useIsMobile } from '../hooks/useIsMobile'
 import { useNavigate } from 'react-router-dom'
 import TicketsPapier from '../components/TicketsPapier'
+import { imprimerHtml } from '../utils/impression'
+import { planchesTickets } from '../utils/ticketsPapier'
 
 const TYPE_COLORS = {
   reunion:{ bg:'rgba(37,99,235,.12)', color:'var(--rzc-blue)', icon:'👥' },
@@ -152,6 +154,7 @@ export default function Evenements() {
   const [scanModal, setScanModal] = useState(null)     // evenement en cours de scan
   const [scanToken, setScanToken] = useState('')
   const [scanResult, setScanResult] = useState(null)
+  const [invite, setInvite] = useState({ nom:'', societe:'' })      // QR d'un invité (sans fiche personnel)
   const [ticketsModal, setTicketsModal] = useState(null)  // évènement dont on imprime les tickets papier
   const [form, setForm] = useState({
     titre:'', description:'', type_event:'reunion', lieu:'Salle polyvalente Camp RZI',
@@ -444,7 +447,7 @@ export default function Evenements() {
                   ...(isMobile ? {} : { paddingTop:10, borderTop:'1px solid var(--border)' }) }}>
                   {evt.qr_requis && !estTermine && (
                     <button onClick={()=>{
-                        setQrModal({evt}); setQrResult(null); setBoissonChoix(''); setPersonnelPourQui('')
+                        setQrModal({evt}); setQrResult(null); setBoissonChoix(''); setPersonnelPourQui(''); setInvite({ nom:'', societe:'' })
                         if (isAdmin && personnelListe.length===0) personnelAPI.list().then(r=>setPersonnelListe(r.data.results||r.data||[])).catch(()=>{})
                       }}
                       style={{ background:'rgba(240,165,0,.12)', color:'#d08800', border:'1px solid rgba(240,165,0,.25)',
@@ -678,8 +681,17 @@ export default function Evenements() {
                       <select value={personnelPourQui} onChange={e=>setPersonnelPourQui(e.target.value)}
                         style={{ width:'100%', border:'1px solid var(--border)', borderRadius:8, padding:'8px 10px', fontSize:13 }}>
                         <option value="">Moi-même</option>
+                        <option value="__invite__">➕ Invité (hors personnel : visiteur, chauffeur externe…)</option>
                         {personnelListe.map(p=><option key={p.id} value={p.id}>{p.nom} {p.prenom} — {p.societe||'—'}</option>)}
                       </select>
+                      {personnelPourQui === '__invite__' && (
+                        <div style={{ display:'flex', flexDirection:'column', gap:8, marginTop:8 }}>
+                          <input value={invite.nom} onChange={e=>setInvite(v=>({...v, nom:e.target.value}))} placeholder="Nom et prénom de l'invité *" maxLength={120}
+                            style={{ width:'100%', boxSizing:'border-box', border:'1px solid var(--border)', borderRadius:8, padding:'8px 10px', fontSize:13 }}/>
+                          <input value={invite.societe} onChange={e=>setInvite(v=>({...v, societe:e.target.value}))} placeholder="Société / provenance (facultatif)" maxLength={120}
+                            style={{ width:'100%', boxSizing:'border-box', border:'1px solid var(--border)', borderRadius:8, padding:'8px 10px', fontSize:13 }}/>
+                        </div>
+                      )}
                     </div>
                   )}
                   {qrModal.evt.propose_boisson && (
@@ -698,13 +710,16 @@ export default function Evenements() {
                   )}
                   <button onClick={async ()=>{
                       if (qrModal.evt.propose_boisson && !boissonChoix) return toast.error('Choisissez une préférence.')
+                      const pourInvite = personnelPourQui === '__invite__'
+                      if (pourInvite && !invite.nom.trim()) return toast.error("Indiquez le nom de l'invité.")
                       try {
-                        const r = await evtAPI.genererQr(qrModal.evt.id, boissonChoix, personnelPourQui || undefined)
+                        const r = await evtAPI.genererQr(qrModal.evt.id, boissonChoix, pourInvite ? undefined : (personnelPourQui || undefined),
+                          pourInvite ? { invite_nom: invite.nom.trim(), invite_societe: invite.societe.trim() } : undefined)
                         setQrResult(r.data)
                       } catch(e) { toast.error(e.response?.data?.error || 'Erreur') }
                     }}
                     style={{ width:'100%', background:'#d08800', color:'#fff', border:'none', padding:12, borderRadius:9, cursor:'pointer', fontSize:14, fontWeight:700 }}>
-                    Générer mon QR
+                    {personnelPourQui === '__invite__' ? "Générer le QR de l'invité" : personnelPourQui ? 'Générer le QR' : 'Générer mon QR'}
                   </button>
                 </>
               ) : (
@@ -715,7 +730,14 @@ export default function Evenements() {
                   ) : (
                     <div style={{ color:'#16a34a', fontWeight:700, fontSize:13 }}>Présentez ce code à l'entrée — usage unique</div>
                   )}
+                  {qrResult.personnel_nom && <div style={{ fontSize:13.5, fontWeight:800, marginTop:8 }}>{qrResult.personnel_nom}</div>}
                   {qrResult.preference_boisson_label && <div style={{ fontSize:12, color:'var(--text-dim)', marginTop:6 }}>{qrResult.preference_boisson_label}</div>}
+                  {qrResult.qr_svg_base64 && (
+                    <button onClick={()=>imprimerHtml(planchesTickets([{ nom: qrResult.invite_nom, societe: qrResult.invite_societe, categorie: qrResult.preference_boisson, qr: qrResult.qr_svg_base64 }], qrModal.evt), `QR — ${qrResult.invite_nom}`)}
+                      style={{ marginTop:12, background:'#0f2a5c', color:'#fff', border:'none', padding:'9px 16px', borderRadius:8, cursor:'pointer', fontSize:13, fontWeight:700 }}>
+                      🖨️ Imprimer le QR de l'invité
+                    </button>
+                  )}
                 </>
               )}
             </div>

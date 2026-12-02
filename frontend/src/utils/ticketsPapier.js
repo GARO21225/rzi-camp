@@ -10,7 +10,7 @@ export const CATEGORIES_TICKETS = [
 ]
 export const TICKETS_PAR_PAGE = 15
 
-const cat = (cle) => CATEGORIES_TICKETS.find(c => c.cle === cle) || { label: cle || '—', icone: '🎫', fond: '#fff', texte: '#111827', bord: '#111827' }
+const cat = (cle) => CATEGORIES_TICKETS.find(c => c.cle === cle) || { label: cle || 'Invité', icone: '🎫', fond: '#fff', texte: '#111827', bord: '#111827' }
 export const numeroTicket = (n) => String(n ?? '').padStart(4, '0')
 
 function dateEvt(evt) {
@@ -31,7 +31,7 @@ function ticket(t, evt) {
       <div class="ti">${esc(evt?.titre)}</div>
       <div class="dt">${esc(dateEvt(evt))}</div>
       ${evt?.lieu ? `<div class="dt">📍 ${esc(evt.lieu)}</div>` : ''}
-      <div class="no">N° ${esc(numeroTicket(t.numero))}</div>
+      ${t.nom ? `<div class="nm">${esc(t.nom)}</div>${t.societe ? `<div class="dt">${esc(t.societe)}</div>` : ''}` : `<div class="no">N° ${esc(numeroTicket(t.numero))}</div>`}
     </div>
   </div>
   <div class="pd">Usage unique · à présenter à l'entrée</div>
@@ -57,6 +57,7 @@ export function planchesTickets(tickets, evt) {
   .ti { font-weight: 800; font-size: 9.5pt; line-height: 1.15; max-height: 2.3em; overflow: hidden; }
   .dt { font-size: 7pt; color: #374151; margin-top: 1mm; line-height: 1.2; }
   .no { font-family: 'Courier New', monospace; font-weight: 900; font-size: 13pt; margin-top: 1.5mm; }
+  .nm { font-weight: 900; font-size: 10.5pt; margin-top: 1.5mm; line-height: 1.15; max-height: 2.4em; overflow: hidden; }
   .pd { font-size: 6.5pt; color: #4b5563; text-align: center; padding: 1mm 0 1.6mm; }
 </style></head><body>${pages.map(p => `<div class="pg">${p.map(t => ticket(t, evt)).join('')}</div>`).join('')}</body></html>`
 }
