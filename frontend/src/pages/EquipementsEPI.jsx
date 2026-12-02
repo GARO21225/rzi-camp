@@ -37,7 +37,7 @@ export default function EquipementsEPI() {
   useEffect(() => { charger() }, [charger])
   useEffect(() => { epiAPI.alertes().then(r => setAlertes(r.data)).catch(() => {}) }, [liste])
   useEffect(() => {
-    personnelAPI.list({ page_size: 2000 }).then(r => setPersonnelListe(r.data.results || r.data || [])).catch(() => {})
+    personnelAPI.list({ page_size: 5000 }).then(r => setPersonnelListe(r.data.results || r.data || [])).catch(() => {})
   }, [])
 
   const filtres = liste.filter(e => {

@@ -1,0 +1,59 @@
+"""Règles du projet vérifiées AUTOMATIQUEMENT (CI + hook avant chaque push). Chacune correspond à un bug
+réellement rencontré (CLAUDE.md, JOURNAL-ERREURS.md) : corriger le code plutôt que la règle."""
+import ast
+import re
+from pathlib import Path
+
+from django.test import SimpleTestCase
+
+RACINE = Path(__file__).resolve().parent.parent
+
+
+def _sources():
+    for p in sorted(RACINE.rglob("*.py")):
+        if "migrations" in p.parts or "venv" in p.parts or "site-packages" in p.parts:
+            continue
+        yield p, p.read_text(encoding="utf-8")
+
+
+class ReglesProjetTests(SimpleTestCase):
+    def test_pas_de_methode_ecrite_deux_fois(self):
+        """La 2e définition écrase la 1re SANS erreur (02/12/2026 : RepasLogViewSet.get_queryset en double,
+        la version active montrait les repas d'un homonyme)."""
+        doublons = []
+        for p, txt in _sources():
+            def verifier(corps, ctx):
+                vus = {}
+                for n in corps:
+                    if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                        decos = [ast.unparse(d) for d in getattr(n, "decorator_list", [])]
+                        if not any(d.endswith((".setter", ".deleter")) or "overload" in d for d in decos):
+                            if n.name in vus:
+                                doublons.append(f"{p.relative_to(RACINE)}:{n.lineno} {ctx}{n.name} (déjà l.{vus[n.name]})")
+                            vus[n.name] = n.lineno
+                    if isinstance(n, ast.ClassDef):
+                        verifier(n.body, n.name + ".")
+            verifier(ast.parse(txt).body, "")
+        self.assertEqual(doublons, [])
+
+    def test_api_view_colle_a_sa_fonction(self):
+        """Une ligne vide entre @api_view et def : request.data n'existe plus → 500 (custom_login)."""
+        fautes = []
+        for p, txt in _sources():
+            for m in re.finditer(r"^[ \t]*@api_view\(.*\)[ \t]*\n[ \t]*\n", txt, flags=re.M):
+                fautes.append(f"{p.relative_to(RACINE)}:{txt[:m.start()].count(chr(10)) + 1}")
+        self.assertEqual(fautes, [])
+
+    def test_pas_de_bulk_create_de_notifications(self):
+        """bulk_create ne déclenche pas les signaux : ni push sur le téléphone, ni copie WhatsApp."""
+        fautes = [f"{p.relative_to(RACINE)}" for p, txt in _sources()
+                  if "tests" not in p.name and re.search(r"SimpleNotification\.objects\.bulk_create", txt)]
+        self.assertEqual(fautes, [])
+
+    def test_planificateur_jamais_lance_pendant_les_tests(self):
+        """Importer asgi.py (tests_cors) lançait la boucle de tâches dans le processus de test : elle faisait
+        partir des voyageurs sur la base de test au passage de la minute (test de convoi instable)."""
+        import threading
+        import rzi_camp.asgi as asgi
+        self.assertFalse(asgi.PLANIFICATEUR_ACTIF)
+        self.assertNotIn("planificateur", [t.name for t in threading.enumerate()])

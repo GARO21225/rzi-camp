@@ -2009,7 +2009,7 @@ function BadgesTab({ valeurs }) {
   const [selection, setSelection] = useState(new Set())
 
   useEffect(() => {
-    personnelAPI.list({ page_size: 2000 })
+    personnelAPI.list({ page_size: 5000 })
       .then(r => setListe(tableau(r.data)))
       .catch(() => setListe([]))
       .finally(() => setLoading(false))

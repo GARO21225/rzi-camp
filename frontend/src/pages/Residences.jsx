@@ -71,7 +71,7 @@ export default function Residences() {
       if (e.response?.status === 401) setApiErr('Session expirée — reconnectez-vous')
       else setApiErr(`Erreur serveur ${e.response?.status || ''}: ${e.message}`)
     }).finally(() => setLoading(false))
-    personnelAPI.list({page_size:500}).then(r => setPersonnelList(r.data.results||r.data))
+    personnelAPI.list({page_size:5000}).then(r => setPersonnelList(r.data.results||r.data))
   }
 
   const chargerTousBlocs = () => {

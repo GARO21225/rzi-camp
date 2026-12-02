@@ -85,7 +85,7 @@ export default function Plaintes() {
   const [pourPersonne, setPourPersonne] = useState(null)
   useEffect(() => {
     if (isAdmin && nouvelleModal && personnes.length === 0)
-      personnelAPI.list({ page_size: 3000 }).then(r => setPersonnes((r.data?.results || r.data || []).map(p => ({ id: p.id, nom: `${p.nom} ${p.prenom || ''}`.trim(), detail: p.societe || '' })))).catch(() => {})
+      personnelAPI.list({ page_size: 5000 }).then(r => setPersonnes((r.data?.results || r.data || []).map(p => ({ id: p.id, nom: `${p.nom} ${p.prenom || ''}`.trim(), detail: p.societe || '' })))).catch(() => {})
   }, [isAdmin, nouvelleModal])
   const chargerFrise = useCallback(async (id) => {
     setFrise(null)

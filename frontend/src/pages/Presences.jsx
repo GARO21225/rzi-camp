@@ -28,9 +28,9 @@ export default function Presences() {
   const load = () => {
     setLoading(true)
     Promise.all([
-      personnelAPI.list({ page_size:500 }),
-      voyAPI.list({ statut:'en_voyage', page_size:500 }),
-      batsAPI.list({ page_size:1000 }),
+      personnelAPI.list({ page_size:5000 }),
+      voyAPI.list({ statut:'en_voyage', page_size:2000 }),
+      batsAPI.list({ page_size:2000 }),
     ]).then(([rp, rv, rb]) => {
       setPersonnel(rp.data.results || rp.data || [])
       setVoyagesActifs(rv.data.results || rv.data || [])

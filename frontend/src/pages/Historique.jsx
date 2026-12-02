@@ -309,8 +309,8 @@ export default function Historique() {
       }).catch(()=>{})
       return
     }
-    personnelAPI.list({page_size:500}).then(r => setPers(r.data.results||r.data))
-    batiments.list({page_size:300}).then(r => {
+    personnelAPI.list({page_size:5000}).then(r => setPers(r.data.results||r.data))
+    batiments.list({page_size:2000}).then(r => {
       const items = r.data.results||r.data
       setBats([...items].sort((a,b)=>a.residence.localeCompare(b.residence,undefined,{numeric:true})))
     })
