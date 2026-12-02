@@ -95,6 +95,7 @@ def _envoyer_un(appareil_id, token, project_id, acces, titre, corps, url, tag, u
                     "channel_id": CANAL_ALERTES if urgent else CANAL_INFOS,
                     "sound": "default", "default_vibrate_timings": True,
                     "notification_priority": "PRIORITY_MAX" if urgent else "PRIORITY_HIGH",
+                    "visibility": "PUBLIC",            # contenu visible sur l'écran verrouillé
                 }},
                 "apns": {"headers": {"apns-priority": "10"}, "payload": {"aps": {"sound": "default"}}},
             }})

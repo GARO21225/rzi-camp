@@ -4,6 +4,7 @@ import { password as pwdAPI, personnel as personnelAPI } from '../api'
 import ChoixLangue from '../components/ChoixLangue'
 import { biometrie, authentifier, verrouActive, activerVerrou, vibrer } from '../utils/natif'
 import { activerPushNatif, journalPush, LIBELLES_PUSH, pushNatifSupporte } from '../utils/pushNatif'
+import { etatNotifications, ouvrir, problemes, estXiaomi } from '../utils/reglagesNotif'
 import { pushAPI } from '../api'
 import { journalMaj, LIBELLES_MAJ, VERSION_INTERFACE, verifierMiseAJour, appliquerMaintenant } from '../utils/miseAJourAppli'
 
@@ -112,6 +113,51 @@ function CarteNotifications() {
         <button onClick={tester} style={{ background:'#f0a500', color:'#000', border:'none', borderRadius:10, padding:'9px 14px', fontWeight:700, fontSize:13, cursor:'pointer' }}>📨 Envoyer un test</button>
       </div>
       {msg && <div style={{ fontSize:12.5, color:'var(--rzc-text-3)', marginTop:8 }}>{msg}</div>}
+      <ReglagesTelephone />
+    </div>
+  )
+}
+
+// Bannière, son, vibration : réglés par le TÉLÉPHONE, pas par l'appli. Contrôle + accès direct
+// aux bons écrans des Paramètres (APK 1.5.0+), sinon marche à suivre à la main.
+const btnReglage = { background:'#fff', color:'#0f2a5c', border:'1.5px solid #0f2a5c', borderRadius:10, padding:'8px 12px', fontWeight:700, fontSize:12.5, cursor:'pointer' }
+function ReglagesTelephone() {
+  const [e, setE] = useState(undefined)
+  const lire = () => etatNotifications().then(setE)
+  useEffect(() => {
+    lire()
+    const auRetour = () => { if (document.visibilityState === 'visible') lire() }   // retour des Paramètres
+    document.addEventListener('visibilitychange', auRetour)
+    return () => document.removeEventListener('visibilitychange', auRetour)
+  }, [])
+  if (e === undefined) return null
+  const pbs = problemes(e)
+  const xiaomi = e ? estXiaomi(e) : /xiaomi|redmi|poco|miui/i.test(navigator.userAgent)
+  return (
+    <div style={{ marginTop:14, paddingTop:12, borderTop:'1px solid #e2e8f0' }}>
+      <div style={{ fontWeight:700, fontSize:13.5, color:'var(--rzc-navy)', marginBottom:6 }}>📳 Bannière, son et vibration</div>
+      {e && pbs.length === 0 && <div style={{ fontSize:12.5, fontWeight:700, color:'#166534' }}>✅ Réglages du téléphone corrects.</div>}
+      {pbs.map((p, i) => (
+        <div key={i} style={{ fontSize:12.5, fontWeight:700, color:'#991b1b', display:'flex', gap:8, alignItems:'center', flexWrap:'wrap', marginBottom:6 }}>
+          ⚠️ {p.texte}
+          {p.action && <button style={btnReglage} onClick={() => ouvrir(p.action, p.canal)}>Corriger</button>}
+        </div>
+      ))}
+      {(xiaomi || !e) && (
+        <div style={{ fontSize:12.5, color:'var(--rzc-text-3)', lineHeight:1.55, marginTop:4 }}>
+          {xiaomi ? <b>Téléphone Xiaomi / Redmi : </b> : <b>Si les notifications arrivent sans bannière ni son : </b>}
+          Paramètres → Notifications → <b>SiteLife</b> : activer <b>Notifications flottantes</b>, <b>Écran de verrouillage</b>, <b>Son</b> et <b>Vibreur</b>
+          (pour « Alertes SiteLife » et « Notifications SiteLife »). Puis Paramètres → Applications → SiteLife : <b>Démarrage automatique</b> activé
+          et <b>Économiseur de batterie : Pas de restrictions</b>. Le mode « Ne pas déranger » coupe aussi son et bannière.
+        </div>
+      )}
+      {e && (
+        <div style={{ display:'flex', gap:8, marginTop:10, flexWrap:'wrap' }}>
+          <button style={btnReglage} onClick={() => ouvrir('notifications')}>🔔 Réglages des notifications</button>
+          <button style={btnReglage} onClick={() => ouvrir('demarrage')}>🚀 Démarrage automatique</button>
+          <button style={btnReglage} onClick={() => ouvrir('batterie')}>🔋 Batterie</button>
+        </div>
+      )}
     </div>
   )
 }

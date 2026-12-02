@@ -635,8 +635,9 @@ export default function Personnel() {
         const envoyes = d.identifiants_envoyes || 0
         const echecsEnvoi = d.identifiants_echecs || []
         const canalLabel = { sms: 'SMS', whatsapp: 'WhatsApp', email: 'email' }[d.canal_otp] || d.canal_otp || 'SMS'
-
-        (errs.length ? toast.warning : toast.success)(
+        // « ; » indispensable : sans lui, la ligne suivante était lue comme un APPEL de 'SMS'(…)
+        // → message d'import jamais affiché (ou erreur « n'est pas une fonction »).
+        ;(errs.length ? toast.warning : toast.success)(
           `✅ ${ok} personnel importé(s) — identifiants envoyés par ${canalLabel} à ${envoyes}/${ok}` +
           (
             errs.length
