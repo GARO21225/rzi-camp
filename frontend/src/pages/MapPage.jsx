@@ -698,6 +698,9 @@ export default function MapPage() {
               <FitBounds geojson={geojsonVue}/>
               <GeoJSON key={`${geoKey}-${filterEtage}`} data={geojsonVue}
                 style={f=>({color:sColor(f.properties.statut),weight:1.5,fillColor:sColor(f.properties.statut),fillOpacity:.45})}
+                // Chambre placée par un simple point GPS (pas de contour SIG) : cercle coloré selon le statut.
+                // Sans ça, Leaflet mettait un marqueur, qui n'a pas de setStyle → plantage au survol.
+                pointToLayer={(f,ll)=>L.circleMarker(ll,{radius:7,color:sColor(f.properties.statut),weight:1.5,fillColor:sColor(f.properties.statut),fillOpacity:.45})}
                 onEachFeature={(f,layer)=>{
                   const p=f.properties
                   layer.bindPopup(`
@@ -708,18 +711,18 @@ export default function MapPage() {
                         <span style="color:#64748b">Statut :</span> <b style="color:${sColor(p.statut)}">${p.statut}</b><br/>
                         ${p.occupant?`<span style="color:#64748b">Occupant :</span> <b>${p.occupant}</b><br/>`:''}
                       </div>
-                      <button onclick="window.dispatchEvent(new CustomEvent('nav-request',{detail:{lat:${p.latitude},lng:${p.longitude},name:'${p.residence}'}}))"
+                      <button onclick="window.dispatchEvent(new CustomEvent('nav-request',{detail:{lat:${p.latitude},lng:${p.longitude},name:${JSON.stringify(String(p.residence||'')).replace(/"/g,'&quot;')}}}))"
                         style="margin-top:8px;width:100%;background:#f0a500;color:#000;border:none;padding:6px;border-radius:6px;cursor:pointer;font-size:11px;font-weight:700">
                         🧭 Naviguer ici
                       </button>
-                      <button onclick="window.dispatchEvent(new CustomEvent('nav-depart',{detail:{lat:${p.latitude},lng:${p.longitude},name:'${p.residence}'}}))"
+                      <button onclick="window.dispatchEvent(new CustomEvent('nav-depart',{detail:{lat:${p.latitude},lng:${p.longitude},name:${JSON.stringify(String(p.residence||'')).replace(/"/g,'&quot;')}}}))"
                         style="margin-top:6px;width:100%;background:#fff;color:#0F2A5C;border:1px solid #0F2A5C;padding:6px;border-radius:6px;cursor:pointer;font-size:11px;font-weight:700">
                         🚩 Partir d'ici
                       </button>
                     </div>
                   `,{maxWidth:240})
-                  layer.on('mouseover',function(){this.setStyle({fillOpacity:.75,weight:2.5})})
-                  layer.on('mouseout',function(){this.setStyle({fillOpacity:.45,weight:1.5})})
+                  layer.on('mouseover',function(){this.setStyle?.({fillOpacity:.75,weight:2.5})})
+                  layer.on('mouseout',function(){this.setStyle?.({fillOpacity:.45,weight:1.5})})
                   layer.on('click',()=>{
                     if(navMode&&p.latitude&&p.longitude) handleNav(p.latitude,p.longitude,`Résidence ${p.residence}`)
                   })
