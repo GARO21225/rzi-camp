@@ -5,6 +5,7 @@ import { useStore } from '../store'
 import { toast, confirmDialog } from '../toast'
 import { useIsMobile } from '../hooks/useIsMobile'
 import { useNavigate } from 'react-router-dom'
+import TicketsPapier from '../components/TicketsPapier'
 
 const TYPE_COLORS = {
   reunion:{ bg:'rgba(37,99,235,.12)', color:'var(--rzc-blue)', icon:'👥' },
@@ -151,6 +152,7 @@ export default function Evenements() {
   const [scanModal, setScanModal] = useState(null)     // evenement en cours de scan
   const [scanToken, setScanToken] = useState('')
   const [scanResult, setScanResult] = useState(null)
+  const [ticketsModal, setTicketsModal] = useState(null)  // évènement dont on imprime les tickets papier
   const [form, setForm] = useState({
     titre:'', description:'', type_event:'reunion', lieu:'Salle polyvalente Camp RZI',
     date_debut:todayDT, date_fin:'', obligatoire:false, qr_requis:false, propose_boisson:false, groupe_diffusion:'', image_base64:''
@@ -458,6 +460,12 @@ export default function Evenements() {
                           📷 Scanner
                         </button>
                       )}
+                      {evt.qr_requis && !estTermine && (
+                        <button onClick={()=>setTicketsModal(evt)}
+                          style={{ background:'rgba(15,42,92,.08)', color:'#0f2a5c', border:'1px solid rgba(15,42,92,.2)', padding:'5px 10px', borderRadius:7, cursor:'pointer', fontSize:11, fontWeight:700 }}>
+                          🎟️ Tickets papier
+                        </button>
+                      )}
                       {!estTermine && (
                         <button onClick={()=>notifier(evt.id,evt.titre)} style={{ background:'rgba(37,99,235,.1)', color:'var(--rzc-blue)', border:'1px solid rgba(37,99,235,.2)', padding:'5px 10px', borderRadius:7, cursor:'pointer', fontSize:11, fontWeight:700 }}>
                           🔔 Notifier
@@ -731,20 +739,20 @@ export default function Evenements() {
                   } catch(e2) { setScanResult({ok:false, ...(e2.response?.data||{erreur:'Erreur réseau'})}) }
                   setScanToken('')
                 }}
-                placeholder="Coller le token ici et Entrée" style={{ ...inp, marginBottom:14 }}/>
+                placeholder="Code, ou n° du ticket papier, puis Entrée" style={{ ...inp, marginBottom:14 }}/>
               {scanResult && (
                 <div style={{ padding:14, borderRadius:9, background: scanResult.valid ? '#16a34a15' : '#dc262615',
                   border:`1px solid ${scanResult.valid ? '#16a34a40' : '#dc262640'}` }}>
                   {scanResult.valid ? (
                     <>
                       <div style={{ color:'#16a34a', fontWeight:700, fontSize:14 }}>✅ Accès validé</div>
-                      <div style={{ fontSize:13, marginTop:4 }}>{scanResult.personnel_nom} · {scanResult.personnel_societe}</div>
-                      {scanResult.preference_boisson && <div style={{ fontSize:12, color:'var(--text-dim)', marginTop:2 }}>{scanResult.preference_boisson}</div>}
+                      <div style={{ fontSize:13, marginTop:4 }}>{scanResult.personnel_nom}{scanResult.personnel_societe ? ` · ${scanResult.personnel_societe}` : ''}</div>
+                      {scanResult.preference_boisson && <div style={{ fontSize: scanResult.ticket_papier ? 20 : 12, fontWeight: scanResult.ticket_papier ? 900 : 400, color: scanResult.ticket_papier ? '#0f172a' : 'var(--text-dim)', marginTop:4 }}>{scanResult.preference_boisson}</div>}
                     </>
                   ) : (
                     <>
                       <div style={{ color:'#dc2626', fontWeight:700, fontSize:14 }}>❌ {scanResult.erreur}</div>
-                      {scanResult.personnel_nom && <div style={{ fontSize:13, marginTop:4 }}>{scanResult.personnel_nom}</div>}
+                      {scanResult.personnel_nom && <div style={{ fontSize:13, marginTop:4 }}>{scanResult.personnel_nom}{scanResult.preference_boisson ? ` · ${scanResult.preference_boisson}` : ''}</div>}
                     </>
                   )}
                 </div>
@@ -753,6 +761,8 @@ export default function Evenements() {
           </div>
         </div>
       )}
+
+      {ticketsModal && <TicketsPapier evt={ticketsModal} onFermer={()=>setTicketsModal(null)} onChange={load} />}
 
       {listeScannesModal && (
         <div style={{ position:'fixed', inset:0, background:'rgba(0,0,0,.6)', display:'flex', alignItems:'center', justifyContent:'center', zIndex:1000, padding:16 }}
@@ -774,6 +784,16 @@ export default function Evenements() {
                       ⬇ Export Excel
                     </a>
                   </div>
+                  {personnesScannees.par_categorie && Object.values(personnesScannees.par_categorie).some(c => c.personnels + c.tickets > 0) && (
+                    <div style={{display:'flex', gap:6, flexWrap:'wrap', marginBottom:12}}>
+                      {Object.entries(personnesScannees.par_categorie).filter(([, c]) => c.personnels + c.tickets > 0).map(([k, c]) => (
+                        <div key={k} style={{flex:'1 1 120px', background:'var(--surface2)', borderRadius:8, padding:'6px 10px', fontSize:11.5}}>
+                          <div style={{fontWeight:800}}>{c.label}</div>
+                          <div style={{color:'var(--text-dim)'}}>{c.scannes} / {c.personnels + c.tickets} scannés{c.tickets ? ` · ${c.tickets} papier` : ''}</div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                   {personnesScannees.personnes.length === 0 ? (
                     <div style={{textAlign:'center', color:'var(--text-dim)', padding:20}}>Aucun scan pour cet évènement.</div>
                   ) : (

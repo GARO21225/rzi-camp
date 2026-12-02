@@ -241,7 +241,10 @@ class QREvenement(models.Model):
     BOISSON_CHOICES = [("alcool","🍺 Alcool"),("sucrerie","🥤 Sucrerie / Sans alcool"),("alcool_sucrerie","🍺🥤 Alcool + Sucrerie")]
 
     evenement   = models.ForeignKey(Evenement, on_delete=models.CASCADE, related_name="qr_codes")
-    personnel   = models.ForeignKey(Personnel, on_delete=models.CASCADE, related_name="qr_evenements")
+    # Vide pour un TICKET PAPIER (02/12/2026) : ticket anonyme numéroté, imprimé en planche A4 par
+    # l'admin (nombre choisi par catégorie de boisson), scanné comme un QR personnel (usage unique).
+    personnel   = models.ForeignKey(Personnel, on_delete=models.CASCADE, related_name="qr_evenements", null=True, blank=True)
+    numero      = models.PositiveIntegerField(null=True, blank=True, help_text="Numéro du ticket papier (vide pour un QR personnel)")
     token       = models.CharField(max_length=64, unique=True)
     preference_boisson = models.CharField(max_length=20, choices=BOISSON_CHOICES, blank=True, default="")
     cree_le     = models.DateTimeField(auto_now_add=True)
@@ -254,7 +257,18 @@ class QREvenement(models.Model):
         unique_together = [["evenement", "personnel"]]  # un seul QR par personne par evenement
 
     def __str__(self):
-        return f"QR {self.evenement.titre} - {self.personnel}"
+        return f"QR {self.evenement.titre} - {self.titulaire}"
+
+    @property
+    def est_ticket_papier(self):
+        return self.personnel_id is None
+
+    @property
+    def titulaire(self):
+        """Nom affiché au scan et dans les listes : la personne, ou « Ticket papier n°12 »."""
+        if self.personnel_id:
+            return f"{self.personnel.nom} {self.personnel.prenom}"
+        return f"Ticket papier n°{self.numero or '?'}"
 
 
 

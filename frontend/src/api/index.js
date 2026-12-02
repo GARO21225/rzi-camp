@@ -379,6 +379,9 @@ export const evenements = {
   genererQr: (id, preference_boisson, personnel_id) => api.post(`/api/evenements/${id}/generer_qr/`, {preference_boisson, personnel_id}),
   scannerQr: (id, token) => api.post(`/api/evenements/${id}/scanner_qr/`, {token}),
   personnesScannees: (id) => api.get(`/api/evenements/${id}/personnes_scannees/`),
+  // Tickets papier : nombre par catégorie de boisson, impression en planche A4 (QR à usage unique)
+  ticketsPapier: (id, p) => api.get(`/api/evenements/${id}/tickets-papier/`, { params: p }),
+  creerTicketsPapier: (id, d) => api.post(`/api/evenements/${id}/tickets-papier/`, d),
   // withToken() : un <a href=...> ne peut pas envoyer le header
   // Authorization (contrairement a Axios) - le token doit voyager dans
   // l'URL (?token=), meme motif que les autres exports CSV de l'app.
