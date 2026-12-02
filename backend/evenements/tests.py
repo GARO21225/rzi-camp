@@ -270,3 +270,17 @@ class AlerteCampusPushTests(TestCase):
         with mock.patch("evenements.push.envoyer") as env:
             AlerteCampus.objects.create(message="Incendie bloc B", type_alerte="danger", active=True)
         self.assertEqual(list(env.call_args.args[0]), [u.id])
+
+
+class EvenementCopieAdminsTests(TestCase):
+    def test_admin_recoit_l_evenement_une_seule_fois(self):
+        from datetime import timedelta
+        from evenements.models import Evenement, SimpleNotification
+        admin = User.objects.create_user("adm_evt", password="x", is_staff=True)
+        User.objects.create_user("simple_evt", password="x")
+        evt = Evenement.objects.create(titre="Réunion sécurité", description="Salle A",
+                                       date_debut=timezone.now() + timedelta(days=1), cree_par=admin)
+        evt.notifier_residents()
+        evt.notifier_residents()   # « Notifier » relancé : pas de doublon
+        notifs = SimpleNotification.objects.filter(titre__contains="Réunion sécurité")
+        self.assertEqual(list(notifs.values_list("user_id", flat=True)), [admin.id])
