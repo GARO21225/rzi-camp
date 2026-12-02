@@ -152,7 +152,14 @@ def _boucle_planificateur():
                 alerter_si_ressources_tendues()
         except Exception:
             pass
-        _time.sleep(60)
+        try:
+            # Vidéos tutos officielles (Guides) : quelques dizaines de secondes de téléchargement par
+            # minute, qui reprennent où elles s'étaient arrêtées (un worker recyclé ne perd plus tout).
+            from accounts.tutos_views import avancer_telechargements
+            avancer_telechargements(budget_s=40)
+        except Exception:
+            pass
+        _time.sleep(20)
 
 
 _threading.Thread(target=_boucle_planificateur, daemon=True, name="planificateur").start()

@@ -50,15 +50,15 @@ class CatalogueTutosTests(TestCase):
             import os
             os.makedirs(os.path.join(d, "tutos"))
             open(os.path.join(d, "tutos", "T01_fr.mp4"), "wb").write(b"x")
-            with mock.patch("accounts.tutos_views.threading.Thread") as th, \
-                 mock.patch("accounts.tutos_views._assets_publies", return_value={}):
+            with mock.patch("accounts.tutos_views._assets_publies", return_value={}):
                 r = c.get("/api/tutos-officiels/")
             t01 = r.data["tutos"][0]
             self.assertEqual(t01["url_fr"], "/media/tutos/T01_fr.mp4")
             self.assertIsNone(t01["url_en"])
             self.assertTrue(r.data["en_preparation"])
-            th.assert_called_once()
-            self.assertNotIn("T01_fr.mp4", th.call_args.kwargs["args"][0])
+            from accounts.tutos_views import _manquants
+            self.assertNotIn("T01_fr.mp4", _manquants({}))
+            self.assertEqual(r.data["prets"], 1)
 
 
 class MiseAJourTutosTests(TestCase):
@@ -73,9 +73,9 @@ class MiseAJourTutosTests(TestCase):
             os.makedirs(os.path.join(d, "tutos"))
             open(os.path.join(d, "tutos", "T01_fr.mp4"), "wb").write(b"ancienne")
             publies = {"T01_fr.mp4": 999, "T01_en.mp4": 5}
-            with mock.patch("accounts.tutos_views.threading.Thread") as th, \
-                 mock.patch("accounts.tutos_views._assets_publies", return_value=publies):
+            with mock.patch("accounts.tutos_views._assets_publies", return_value=publies):
                 r = c.get("/api/tutos-officiels/")
-            noms = th.call_args.kwargs["args"][0]
+            from accounts.tutos_views import _manquants
+            noms = _manquants(publies)
             self.assertEqual(sorted(noms), ["T01_en.mp4", "T01_fr.mp4"])   # seulement ce qui est publié
             self.assertEqual(r.data["tutos"][0]["url_fr"], "/media/tutos/T01_fr.mp4")  # l'ancienne reste lisible
