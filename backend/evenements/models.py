@@ -302,6 +302,9 @@ class AlerteSOS(models.Model):
     latitude = models.FloatField(null=True, blank=True)
     longitude = models.FloatField(null=True, blank=True)
     precision_m = models.FloatField(null=True, blank=True)
+    # Suivi en direct : le téléphone renvoie sa position tant que le SOS n'est pas clos
+    date_position = models.DateTimeField(null=True, blank=True)
+    trajet = models.JSONField(default=list, blank=True)   # [[lat, lng, iso], …] (200 derniers points)
     message = models.CharField(max_length=300, blank=True, default="")
     statut = models.CharField(max_length=20, choices=STATUTS, default="ouvert")
     pris_en_charge_par = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="sos_pris_en_charge")

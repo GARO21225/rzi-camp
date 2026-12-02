@@ -9,6 +9,9 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from .models import AlerteSOS, SimpleNotification
+from .sos_camp import libelle as libelle_camp, situer, zone_camp
+
+POINTS_TRAJET_MAX = 200
 
 PROFILS_SECOURS = ("securite", "medical", "hse")
 
@@ -34,9 +37,12 @@ def _carte(sos):
     return f"https://maps.google.com/?q={sos.latitude:.6f},{sos.longitude:.6f}"
 
 
-def _donnees(sos):
+def _donnees(sos, zone=None):
     return {
-        "id": sos.id, "nom": sos.nom, "telephone": sos.telephone, "chambre": sos.chambre,
+        **situer(sos.latitude, sos.longitude, zone),
+        "date_position": sos.date_position.isoformat() if sos.date_position else None,
+        "trajet": sos.trajet or [],
+        "id": sos.id, "user_id": sos.user_id, "nom": sos.nom, "telephone": sos.telephone, "chambre": sos.chambre,
         "latitude": sos.latitude, "longitude": sos.longitude, "precision_m": sos.precision_m,
         "carte": _carte(sos), "message": sos.message, "statut": sos.statut,
         "pris_en_charge_par": (sos.pris_en_charge_par.get_full_name() or sos.pris_en_charge_par.username)
@@ -54,6 +60,14 @@ def _nombre(v, mini, maxi):
     return x if mini <= x <= maxi else None
 
 
+def _noter_position(sos, lat, lng, precision):
+    sos.latitude, sos.longitude, sos.precision_m = lat, lng, precision
+    sos.date_position = timezone.now()
+    trajet = list(sos.trajet or [])
+    trajet.append([round(lat, 6), round(lng, 6), sos.date_position.isoformat()])
+    sos.trajet = trajet[-POINTS_TRAJET_MAX:]
+
+
 @api_view(["GET", "POST"])
 @permission_classes([IsAuthenticated])
 def sos(request):
@@ -62,7 +76,10 @@ def sos(request):
         qs = AlerteSOS.objects.select_related("pris_en_charge_par")
         if not _peut_traiter(u):
             qs = qs.filter(user=u)
-        return Response({"peut_traiter": _peut_traiter(u), "alertes": [_donnees(s) for s in qs[:50]]})
+        peut = _peut_traiter(u)
+        zone = zone_camp()
+        return Response({"peut_traiter": peut, "zone_camp": zone if peut else None,
+                         "alertes": [_donnees(s, zone) for s in qs[:50]]})
 
     # Anti-doublon : un SOS encore ouvert de moins de 2 min = on complète celui-là (appuis répétés)
     recent = AlerteSOS.objects.filter(user=u, statut="ouvert",
@@ -75,8 +92,7 @@ def sos(request):
         sos.chambre = pers.batiments.filter(statut="Occupé").values_list("residence", flat=True).first() or ""
     lat, lng = _nombre(request.data.get("latitude"), -90, 90), _nombre(request.data.get("longitude"), -180, 180)
     if lat is not None and lng is not None:
-        sos.latitude, sos.longitude = lat, lng
-        sos.precision_m = _nombre(request.data.get("precision"), 0, 100000)
+        _noter_position(sos, lat, lng, _nombre(request.data.get("precision"), 0, 100000))
     sos.message = str(request.data.get("message") or sos.message or "")[:300]
     sos.save()
 
@@ -89,7 +105,11 @@ def sos(request):
         if sos.message:
             details.append(f"« {sos.message} »")
         carte = _carte(sos)
-        details.append(f"position : {carte}" if carte else "position GPS non disponible")
+        if carte:
+            ou = libelle_camp(situer(sos.latitude, sos.longitude))
+            details.append(f"{ou.upper() if ou.startswith('HORS') else ou} · position : {carte}" if ou else f"position : {carte}")
+        else:
+            details.append("position GPS non disponible")
         titre = "🆘 SOS — demande d'aide urgente" if not recent else "🆘 SOS — position reçue"
         for a in _secours():
             if a.pk != u.pk:
@@ -116,4 +136,30 @@ def sos_prendre_en_charge(request, pk):
             SimpleNotification.objects.create(user_id=s.user_id, titre="🆘 Votre SOS est pris en charge",
                                               message=f"{qui} s'en occupe. Restez joignable.", type_notif="alerte")
     s.save()
+    return Response(_donnees(s))
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def sos_position(request, pk):
+    """Suivi en direct : le téléphone de la personne en SOS renvoie sa position (toutes les ~10 s)
+    tant que le SOS n'est pas clos. Prévient les secours si elle SORT du camp ou y REVIENT."""
+    s = AlerteSOS.objects.filter(pk=pk, user=request.user).first()
+    if not s:
+        return Response({"detail": "SOS introuvable."}, status=404)
+    if s.statut == "clos":
+        return Response({**_donnees(s), "suivi_termine": True})
+    lat, lng = _nombre(request.data.get("latitude"), -90, 90), _nombre(request.data.get("longitude"), -180, 180)
+    if lat is None or lng is None:
+        return Response({"detail": "Position invalide."}, status=400)
+    avant = situer(s.latitude, s.longitude)["au_camp"]
+    _noter_position(s, lat, lng, _nombre(request.data.get("precision"), 0, 100000))
+    s.save(update_fields=["latitude", "longitude", "precision_m", "date_position", "trajet"])
+    apres = situer(lat, lng)
+    if avant is not None and apres["au_camp"] is not None and avant != apres["au_camp"]:
+        titre = "🆘 SOS — la personne a QUITTÉ le camp" if avant else "🆘 SOS — la personne est revenue au camp"
+        for a in _secours():
+            if a.pk != request.user.pk:
+                SimpleNotification.objects.create(user=a, titre=titre, type_notif="alerte",
+                                                  message=f"{s.nom} · {libelle_camp(apres)} · position : {_carte(s)}")
     return Response(_donnees(s))

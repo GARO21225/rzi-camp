@@ -1,10 +1,16 @@
 // SOS : appel à l'aide. Maintenir le bouton 2 secondes (évite les appuis accidentels).
 // L'alerte part tout de suite, la position GPS la complète dès qu'elle arrive.
-// Admins / sécurité / médical / HSE : liste des SOS et prise en charge.
-import React, { useEffect, useRef, useState } from 'react'
+// Ensuite le téléphone partage sa position EN DIRECT (toutes les ~10 s) tant que le SOS est ouvert.
+// Admins / sécurité / médical / HSE : carte SIG du camp (au camp / hors camp), liste et prise en charge.
+import React, { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { sos as sosAPI } from '../api'
 import { demanderPosition } from '../utils/gps'
 import { vibrer } from '../utils/natif'
+import { useStore } from '../store'
+import { etiquetteCamp, depuis } from '../utils/sosCarte'
+
+const CarteSOS = lazy(() => import('../components/CarteSOS'))
+const INTERVALLE_SUIVI_MS = 10000
 
 const DUREE_APPUI_MS = 2000
 const ROUGE = '#dc2626'
@@ -25,18 +31,56 @@ export default function Sos() {
   const [dernier, setDernier] = useState(null)
   const [gps, setGps] = useState('')
   const [liste, setListe] = useState({ peut_traiter: false, alertes: [] })
+  const [focusId, setFocusId] = useState(null)
+  const [suiviActif, setSuiviActif] = useState(false)
+  const moi = useStore(s => s.user)
   const minuteur = useRef(null)
   const debut = useRef(0)
+  const surveillance = useRef(null)
+  const dernierEnvoi = useRef(0)
+  const zoneCarte = useRef(null)
 
   const charger = () => sosAPI.liste().then(r => setListe(r.data)).catch(() => {})
-  useEffect(() => { charger(); const id = setInterval(charger, 15000); return () => clearInterval(id) }, [])
-  useEffect(() => () => clearInterval(minuteur.current), [])
+  // Rafraîchissement : 5 s quand une alerte est en cours (suivi en direct), sinon 15 s
+  const enCoursNb = liste.alertes.filter(a => a.statut !== 'clos').length
+  useEffect(() => { charger(); const id = setInterval(charger, enCoursNb ? 5000 : 15000); return () => clearInterval(id) }, [enCoursNb])
+  useEffect(() => () => { clearInterval(minuteur.current); arreterSuivi() }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Suivi en direct : la position du téléphone part vers les secours tant que le SOS n'est pas clos
+  const arreterSuivi = () => {
+    if (surveillance.current != null && typeof navigator !== 'undefined') navigator.geolocation?.clearWatch(surveillance.current)
+    surveillance.current = null; setSuiviActif(false)
+  }
+  const demarrerSuivi = id => {
+    if (surveillance.current != null || typeof navigator === 'undefined' || !navigator.geolocation) return
+    setSuiviActif(true)
+    surveillance.current = navigator.geolocation.watchPosition(p => {
+      if (Date.now() - dernierEnvoi.current < INTERVALLE_SUIVI_MS) return
+      dernierEnvoi.current = Date.now()
+      sosAPI.position(id, { latitude: p.coords.latitude, longitude: p.coords.longitude, precision: p.coords.accuracy })
+        .then(r => {
+          setDernier(r.data); setGps(`📡 Position partagée en direct (±${Math.round(p.coords.accuracy)} m).`)
+          if (r.data.suivi_termine || r.data.statut === 'clos') arreterSuivi()
+        }).catch(() => {})
+    }, () => {}, { enableHighAccuracy: true, maximumAge: 5000, timeout: 30000 })
+  }
+
+  // Retour sur l'écran avec un SOS encore ouvert : reprendre le suivi
+  useEffect(() => {
+    if (!moi?.id || dernier) return
+    const mien = liste.alertes.find(a => a.user_id === moi.id && a.statut !== 'clos')
+    if (mien) { setDernier(mien); setEtat('envoye'); demarrerSuivi(mien.id) }
+  }, [liste, moi]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Le SOS envoyé par cette personne : suivre sa prise en charge
   useEffect(() => {
     if (!dernier) return
     const maj = liste.alertes.find(a => a.id === dernier.id)
-    if (maj && maj.statut !== dernier.statut) { setDernier(maj); if (maj.statut === 'pris_en_charge') vibrer('succes') }
+    if (maj && maj.statut !== dernier.statut) {
+      setDernier(maj)
+      if (maj.statut === 'pris_en_charge') vibrer('succes')
+      if (maj.statut === 'clos') arreterSuivi()
+    }
   }, [liste]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const envoyer = async () => {
@@ -49,6 +93,8 @@ export default function Sos() {
       if (p.ok) {
         const r2 = await sosAPI.envoyer({ latitude: p.coords.latitude, longitude: p.coords.longitude, precision: p.coords.accuracy })
         setDernier(r2.data); setGps(`Position envoyée (±${Math.round(p.coords.accuracy)} m).`); charger()
+        dernierEnvoi.current = Date.now()
+        demarrerSuivi(r.data.id)
       } else setGps('Position non disponible : indiquez où vous êtes en appelant la sécurité.')
     } catch {
       setEtat('erreur')
@@ -76,7 +122,7 @@ export default function Sos() {
 
   return (
     <div style={{ maxWidth: 560, margin: '0 auto', padding: '20px 16px 40px', display: 'flex', flexDirection: 'column', gap: 18 }}>
-      <div>
+      <div style={{ order: -2 }}>
         <h1 style={{ margin: 0, fontSize: 24, color: '#0f172a' }}>SOS</h1>
         <p style={{ margin: '4px 0 0', color: '#64748b', fontSize: 14 }}>
           En cas d&apos;urgence (malaise, blessure, incendie, danger) : maintenez le bouton 2 secondes.
@@ -103,23 +149,34 @@ export default function Sos() {
           {etat === 'appui' && 'Continuez à appuyer…'}
           {etat === 'envoi' && 'Envoi de l\'alerte…'}
           {etat === 'envoye' && (dernier?.statut === 'pris_en_charge'
-            ? `✅ Pris en charge par ${dernier.pris_en_charge_par}. Restez joignable.`
+            ? `✅ Pris en charge${dernier.pris_en_charge_par ? ` par ${dernier.pris_en_charge_par}` : ''}. Restez joignable.`
             : '✅ Alerte envoyée. Les secours sont prévenus.')}
           {etat === 'erreur' && 'Échec de l\'envoi (pas de réseau ?). Appelez directement la sécurité.'}
           {gps && <div style={{ fontWeight: 500, color: '#64748b', fontSize: 13, marginTop: 4 }}>{gps}</div>}
+          {suiviActif && <div style={{ fontWeight: 500, color: '#64748b', fontSize: 12.5, marginTop: 4 }}>
+            Les secours voient votre position en direct sur la carte du camp. Gardez cette page ouverte jusqu&apos;à leur arrivée.
+          </div>}
         </div>
       </div>
 
       {liste.peut_traiter && (
-        <section style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 16, overflow: 'hidden' }}>
+        // Secours : quand une alerte est en cours, la carte passe AVANT le bouton SOS
+        <section style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 16, overflow: 'hidden', order: enCours.length ? -1 : 0 }}>
           <div style={{ padding: '12px 16px', borderBottom: '1px solid #f1f5f9', fontWeight: 800, color: '#0f172a' }}>
             Alertes SOS {enCours.length > 0 && <span style={{ marginLeft: 6, background: ROUGE, color: '#fff', borderRadius: 99, padding: '1px 9px', fontSize: 12 }}>{enCours.length} en cours</span>}
+          </div>
+          <div ref={zoneCarte} style={{ padding: 10, borderBottom: '1px solid #f1f5f9' }}>
+            <Suspense fallback={<div style={{ height: 360, display: 'grid', placeItems: 'center', color: '#94a3b8', fontSize: 13 }}>⏳ Chargement de la carte…</div>}>
+              <CarteSOS zone={liste.zone_camp} alertes={liste.alertes} focusId={focusId} onChoisir={setFocusId} />
+            </Suspense>
           </div>
           {liste.alertes.length === 0 && <div style={{ padding: 16, color: '#64748b', fontSize: 14 }}>Aucune alerte.</div>}
           {liste.alertes.map(a => {
             const [lib, fond, coul] = STATUTS[a.statut] || STATUTS.ouvert
+            const camp = a.statut !== 'clos' && etiquetteCamp(a)
             return (
-              <div key={a.id} style={{ padding: '12px 16px', borderBottom: '1px solid #f1f5f9', display: 'flex', flexDirection: 'column', gap: 6 }}>
+              <div key={a.id} style={{ padding: '12px 16px', borderBottom: '1px solid #f1f5f9', display: 'flex', flexDirection: 'column', gap: 6,
+                background: focusId === a.id ? '#fef2f2' : 'transparent' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'baseline', flexWrap: 'wrap' }}>
                   <b style={{ color: '#0f172a' }}>{a.nom}</b>
                   <span style={{ fontSize: 12, fontWeight: 700, background: fond, color: coul, borderRadius: 99, padding: '2px 10px' }}>{lib}</span>
@@ -127,10 +184,15 @@ export default function Sos() {
                 <div style={{ fontSize: 13, color: '#475569' }}>
                   {heure(a.date_creation)}{a.chambre && ` · chambre ${a.chambre}`}{a.pris_en_charge_par && ` · ${a.pris_en_charge_par}`}
                 </div>
+                {camp && <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: 12.5, fontWeight: 800, background: camp.fond, color: camp.coul, borderRadius: 99, padding: '2px 10px' }}>{camp.txt}</span>
+                  {a.date_position && <span style={{ fontSize: 12, color: '#64748b' }}>position {depuis(a.date_position)}{a.precision_m ? ` · ±${Math.round(a.precision_m)} m` : ''}</span>}
+                </div>}
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                   {a.telephone && <a href={`tel:${a.telephone}`} style={lien('#0f2a5c')}>📞 {a.telephone}</a>}
-                  {a.carte ? <a href={a.carte} target="_blank" rel="noopener noreferrer" style={lien('#0f2a5c')}>📍 Voir sur la carte</a>
-                    : <span style={{ fontSize: 13, color: '#94a3b8', alignSelf: 'center' }}>Position inconnue</span>}
+                  {a.carte && a.statut !== 'clos' && <button style={lien('#0f2a5c')}
+                    onClick={() => { setFocusId(a.id); zoneCarte.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }) }}>📍 Voir sur la carte</button>}
+                  {a.carte && <a href={a.carte} target="_blank" rel="noopener noreferrer" style={lien('#0f2a5c')}>🧭 Itinéraire</a>}
                   {a.statut === 'ouvert' && <button onClick={() => traiter(a.id, 'prendre')} style={lien(ROUGE, true)}>Je m&apos;en occupe</button>}
                   {a.statut === 'pris_en_charge' && <button onClick={() => traiter(a.id, 'clore')} style={lien('#166534', true)}>Clore</button>}
                 </div>

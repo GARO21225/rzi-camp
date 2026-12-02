@@ -10,7 +10,8 @@ def push_notification(sender, instance, created, **kwargs):
     if created and instance.user_id:
         from .push import envoyer
         urgent = instance.type_notif == "alerte"
-        envoyer([instance.user_id], instance.titre, instance.message, "/", urgent, tag=f"notif-{instance.pk}")
+        url = "/sos" if "SOS" in instance.titre else "/"   # SOS : ouvre directement la carte dans l'appli
+        envoyer([instance.user_id], instance.titre, instance.message, url, urgent, tag=f"notif-{instance.pk}")
         # Copie WhatsApp selon la catégorie (maintenance, voyages, alertes…) — no-op si non configuré
         from accounts.notifications import relayer_notification_whatsapp
         relayer_notification_whatsapp(instance)
