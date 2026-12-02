@@ -37,7 +37,7 @@ export default function BoutiquePOS() {
       const [ra, rc, rp] = await Promise.all([
         boutiqueAPI.articles(),
         boutiqueAPI.consommations({ page_size: 100 }),
-        personnelAPI.list({ page_size: 200 }),
+        personnelAPI.list({ page_size: 5000 }),
       ])
       const arts = ra.data.results || ra.data || []
       const cons = rc.data.results || rc.data || []

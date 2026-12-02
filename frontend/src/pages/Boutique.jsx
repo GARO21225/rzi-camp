@@ -1041,10 +1041,10 @@ export default function Boutique({ embedded = false } = {}) {
 
   const load = useCallback(() => {
     Promise.allSettled([
-      boutiqueAPI.articles({page_size:200}),
+      boutiqueAPI.articles({page_size:1000}),
       boutiqueAPI.consommations({page_size:50}),
       boutiqueAPI.statsJour(),
-      personnelAPI.list({page_size:200}),
+      personnelAPI.list({page_size:5000}),
     ]).then(([ra,rc,rs,rp]) => {
       if (ra.status==='fulfilled') setArticles(ra.value.data.results||ra.value.data||[])
       if (rc.status==='fulfilled') setConsos(rc.value.data.results||rc.value.data||[])
@@ -1158,8 +1158,8 @@ export default function Boutique({ embedded = false } = {}) {
       setMsg({type:'success',text:`✅ ${mode==='bon'?'Payé par bon':'Payé en espèces'} — ${totalP.toLocaleString()} FCFA`})
       setPanier([]); setAgentId(''); setAgentInfo(null); setBonAgent(null); setModePaiement(null); load()
       // Double reload pour garantir la mise à jour du stock
-      setTimeout(()=>boutiqueAPI.articles({page_size:200}).then(r=>{ if(r.data) setArticles(r.data.results||r.data||[]) }),600)
-      setTimeout(()=>boutiqueAPI.articles({page_size:200}).then(r=>{ if(r.data) setArticles(r.data.results||r.data||[]) }),2000)
+      setTimeout(()=>boutiqueAPI.articles({page_size:1000}).then(r=>{ if(r.data) setArticles(r.data.results||r.data||[]) }),600)
+      setTimeout(()=>boutiqueAPI.articles({page_size:1000}).then(r=>{ if(r.data) setArticles(r.data.results||r.data||[]) }),2000)
       setTimeout(()=>setMsg(null),4000)
     } else {
       setMsg({type:'error',text:`❌ ${lastError}`})
@@ -2492,7 +2492,7 @@ export default function Boutique({ embedded = false } = {}) {
                   await boutiqueAPI.updateStock(artStock.id,{operation:stockOp==='subtract'?'remove':stockOp,quantite:stockQte,raison:stockRaison})
                   setStockModal(null); setStockArtId(''); setStockQte(0); setStockRaison('')
                   // Rafraîchir les articles
-                  boutiqueAPI.articles({page_size:200}).then(r=>setArticles(r.data.results||r.data||[]))
+                  boutiqueAPI.articles({page_size:1000}).then(r=>setArticles(r.data.results||r.data||[]))
                 } catch(e) { toast.error(e.response?.data?.detail||e.response?.data?.error||'Erreur stock') }
               }}
                 style={{background:(!artStock || stockQte<=0)?'#94a3b8':'#16a34a',color:'var(--rzc-white)',border:'none',padding:12,

@@ -2,7 +2,10 @@ from rest_framework import serializers
 from .models import Incident, CommentaireIncident
 from django.contrib.auth.models import User
 
-class CommentaireSerializer(serializers.ModelSerializer):
+from rzi_camp.allegement import SansPhotosEnListe
+
+class CommentaireSerializer(SansPhotosEnListe, serializers.ModelSerializer):
+    CHAMPS_LOURDS = ("photo_base64",)
     auteur_nom  = serializers.SerializerMethodField()
     type_label  = serializers.CharField(source='get_type_comment_display', read_only=True)
     photo_base64 = serializers.CharField(default='', allow_blank=True)
@@ -18,7 +21,9 @@ class CommentaireSerializer(serializers.ModelSerializer):
         read_only_fields = ["auteur", "date_creation"]
 
 
-class IncidentSerializer(serializers.ModelSerializer):
+class IncidentSerializer(SansPhotosEnListe, serializers.ModelSerializer):
+    # Liste allégée (02/12/2026) : photos de l'incident ET des commentaires seulement dans la fiche (/api/incidents/<id>/).
+    CHAMPS_LOURDS = ("photo_base64", "photo_resolution_base64")
     auteur_nom     = serializers.SerializerMethodField()
     assigne_nom    = serializers.SerializerMethodField()
     statut_label   = serializers.CharField(source="get_statut_display",   read_only=True)

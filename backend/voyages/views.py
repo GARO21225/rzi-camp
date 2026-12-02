@@ -2008,11 +2008,6 @@ class EtapeVoyageViewSet(viewsets.ModelViewSet):
         return super().create(request, *args, **kwargs)
 
     def update(self, request, *args, **kwargs):
-        if not self._is_admin(request.user):
-            return Response({"error":"Admin requis pour gérer l'itinéraire d'un voyage"}, status=403)
-        return super().update(request, *args, **kwargs)
-
-    def update(self, request, *args, **kwargs):
         # Meme correctif que VoyageViewSet.update() ci-dessus : PUT n'etait
         # jamais garde. On ne passe pas par self.partial_update() (son
         # super() rappellerait self.update() -> boucle infinie).

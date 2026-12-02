@@ -1905,11 +1905,6 @@ class BatimentViewSet(viewsets.ModelViewSet):
         # pas un evenement "bienvenue").
         serializer.save()
 
-
-    def destroy(self, request, *args, **kwargs):
-        if not (request.user.is_staff or request.user.is_superuser or (hasattr(request.user,"profile") and request.user.profile.role=="admin")):
-            return Response({"error":"Suppression réservée à l'admin"}, status=403)
-        return super().destroy(request, *args, **kwargs)
     @action(detail=False, methods=["get"])
     def mon_profil(self, request):
         """Retourne le Personnel lié à l'utilisateur connecté"""

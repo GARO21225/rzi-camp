@@ -220,8 +220,8 @@ export default function Voyages() {
     loadVoyages()
     // Charger personnel/bâtiments en parallèle sans bloquer
     Promise.all([
-      personnelAPI.list({ page_size:200, droit_mobilite:true }),
-      batsAPI.list({ page_size:200 })
+      personnelAPI.list({ page_size:5000, droit_mobilite:true }),
+      batsAPI.list({ page_size:2000 })
     ]).then(([rp, rb]) => {
       const items = rp.data.results || rp.data || []
       setPersonnelList(items)
