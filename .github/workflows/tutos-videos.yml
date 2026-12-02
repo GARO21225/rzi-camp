@@ -30,8 +30,9 @@ jobs:
         env:
           CHOIX: ${{ inputs.tutos }}
         run: |
-          set -e
-          mkdir -p sortie
+          # Pas de « set -e » : une vidéo en échec ne doit pas faire perdre toutes les autres
+          # (des heures de rendu). Les réussies sont publiées, l'échec est signalé à la fin.
+          mkdir -p sortie; echecs=""
           for d in docs/ROXGOLD_SITELIFE_TUTORIALS/06_PROJETS_HYPERFRAMES/T*/; do
             code=$(basename "$d" | cut -d_ -f1)
             if [ -n "$CHOIX" ] && ! echo " $CHOIX " | grep -q " $code "; then continue; fi
@@ -39,16 +40,20 @@ jobs:
               dossier="$d${v%%:*}"; langue="${v##*:}"
               [ -f "$dossier/index.html" ] || continue
               echo "::group::$code ($langue)"
-              (cd "$dossier" && npx -y hyperframes@0.9.31 render --quiet -o "$GITHUB_WORKSPACE/sortie/${code}_${langue}.mp4")
+              (cd "$dossier" && npx -y hyperframes@0.9.31 render --quiet -o "$GITHUB_WORKSPACE/sortie/${code}_${langue}.mp4") \
+                || { echecs="$echecs ${code}_${langue}"; rm -f "sortie/${code}_${langue}.mp4"; echo "::error::Rendu échoué : ${code}_${langue}"; }
               echo "::endgroup::"
             done
           done
           ls -lh sortie
+          echo "ECHECS=$echecs" >> "$GITHUB_ENV"
       - name: Publier (Release « tutos-videos »)
+        if: always()
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release view tutos-videos -R "$GITHUB_REPOSITORY" > /dev/null 2>&1 || \
             gh release create tutos-videos -R "$GITHUB_REPOSITORY" --prerelease --title "Tutos vidéo SiteLife" \
               --notes "Vidéos des tutoriels (FR + EN), servies par le serveur de l'appli (Guides)."
-          gh release upload tutos-videos sortie/*.mp4 -R "$GITHUB_REPOSITORY" --clobber
+          ls sortie/*.mp4 > /dev/null 2>&1 && gh release upload tutos-videos sortie/*.mp4 -R "$GITHUB_REPOSITORY" --clobber
+          if [ -n "$ECHECS" ]; then echo "::error::Vidéos non rendues :$ECHECS (relancer avec ces codes)"; exit 1; fi

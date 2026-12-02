@@ -11,6 +11,7 @@ router.register('tutos', TutoVideoViewSet, basename='tuto')
 
 from .analytics import analytics as analytics_vue
 from .sauvegardes_views import sauvegardes, telecharger_sauvegarde
+from residences.vider_production import vider_avant_production
 from .ressources_serveur import ressources as ressources_serveur
 
 urlpatterns = [
@@ -32,6 +33,7 @@ urlpatterns = [
     path("parametres/sauver/", views.sauver_parametres, name="sauver_parametres"),
     path("tutos-officiels/", catalogue_tutos, name="tutos_officiels"),
     path("sauvegardes/", sauvegardes, name="sauvegardes"),
+    path("admin/vider-avant-production/", vider_avant_production, name="vider_avant_production"),
     path("serveur/ressources/", ressources_serveur, name="ressources_serveur"),
     path("sauvegardes/<str:fichier>/telecharger/", telecharger_sauvegarde, name="telecharger_sauvegarde"),
 ]

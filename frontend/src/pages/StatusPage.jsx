@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react'
-import api, { sauvegardes as sauvegardesAPI, ressourcesServeur } from '../api'
+import api, { sauvegardes as sauvegardesAPI, ressourcesServeur, passageProduction } from '../api'
+import { useStore } from '../store'
+import { isAdminUser } from '../constants/roleNav'
 
 // Page de contrôle en LECTURE SEULE : chaque valeur vient du serveur (/api/diagnostic/), rien n'est inventé,
 // rien n'est modifié (plus de bouton d'initialisation de données).
@@ -175,7 +177,59 @@ function CarteRessources() {
   )
 }
 
+// Passage en production (ADMIN) : effacer plaintes, maintenance et événements passés des essais.
+// Exige une sauvegarde de moins de 3 h (serveur) et la saisie du mot EFFACER.
+function CartePassageProduction() {
+  const [e, setE] = useState(null)
+  const [saisie, setSaisie] = useState('')
+  const [msg, setMsg] = useState(null)
+  const [enCours, setEnCours] = useState(false)
+  const charger = useCallback(() => { passageProduction.etat().then(r => setE(r.data)).catch(() => setE(null)) }, [])
+  useEffect(() => { charger() }, [charger])
+  if (!e) return null
+  const total = Object.entries(e.a_effacer || {}).filter(([k]) => k !== 'commentaires').reduce((s, [, n]) => s + n, 0)
+  const pret = saisie.trim().toUpperCase() === e.phrase && e.sauvegarde_ok && total > 0 && !enCours
+  const effacer = () => {
+    setEnCours(true); setMsg(null)
+    passageProduction.effacer(saisie)
+      .then(r => { setMsg({ ok: true, txt: `✅ ${r.data.detail}` }); setSaisie(''); charger() })
+      .catch(x => setMsg({ ok: false, txt: x?.response?.data?.detail || 'Échec' }))
+      .finally(() => setEnCours(false))
+  }
+  return (
+    <div style={{ background: 'var(--rzc-white)', border: '1.5px solid #fca5a5', borderRadius: 14, overflow: 'hidden', marginBottom: 16 }}>
+      <div style={{ padding: '11px 18px', borderBottom: '1px solid #fecaca', background: '#fef2f2', fontWeight: 700, fontSize: 13, color: '#991b1b' }}>
+        🧨 Passage en production — effacer les données d&apos;essai (admins)
+      </div>
+      <div style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <div style={{ fontSize: 13, color: 'var(--rzc-text-3)' }}>
+          Efface définitivement les données suivantes. Le personnel, les comptes, les chambres, les voyages, les demandes et les événements à venir ne sont jamais touchés.
+        </div>
+        {Object.entries(e.a_effacer || {}).map(([k, n]) => (
+          <Ligne key={k} label={e.libelles?.[k] || k}>{n}</Ligne>
+        ))}
+        <div style={{ fontSize: 12.5, fontWeight: 700, color: e.sauvegarde_ok ? '#166534' : '#991b1b' }}>
+          {e.sauvegarde_ok
+            ? `✅ Sauvegarde récente (il y a ${e.age_sauvegarde_h} h) : tout pourra être restauré en cas d'erreur.`
+            : '⚠️ Faites d\'abord « Sauvegarder maintenant » (carte Sauvegardes ci-dessous) et attendez la fin : une sauvegarde de moins de 3 h est exigée.'}
+        </div>
+        <label style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--rzc-navy)' }}>
+          Pour confirmer, tapez <code>{e.phrase}</code>
+          <input value={saisie} onChange={x => setSaisie(x.target.value)} autoComplete="off" disabled={total === 0}
+            style={{ display: 'block', width: '100%', marginTop: 6, padding: '10px 12px', borderRadius: 10, border: '1.5px solid #cbd5e1', fontSize: 15, boxSizing: 'border-box' }} />
+        </label>
+        <button onClick={effacer} disabled={!pret}
+          style={{ background: pret ? '#dc2626' : '#cbd5e1', color: '#fff', border: 'none', padding: 12, borderRadius: 10, cursor: pret ? 'pointer' : 'default', fontSize: 14, fontWeight: 800 }}>
+          {enCours ? '⏳ Effacement…' : total === 0 ? 'Rien à effacer' : `Effacer ${total} élément(s)`}
+        </button>
+        {msg && <div style={{ fontSize: 13, fontWeight: 700, color: msg.ok ? '#166534' : '#991b1b' }}>{msg.txt}</div>}
+      </div>
+    </div>
+  )
+}
+
 export default function StatusPage() {
+  const admin = isAdminUser(useStore(s => s.user))
   const [diag, setDiag] = useState(null)
   const [loading, setLoading] = useState(true)
   const [maj, setMaj] = useState(null)
@@ -241,6 +295,8 @@ export default function StatusPage() {
           <CarteRessources />
 
           <CarteSauvegardes />
+
+          {admin && <CartePassageProduction />}
 
           <button onClick={charger} style={{ width: '100%', background: 'var(--rzc-navy)', color: 'var(--rzc-white)', border: 'none', padding: 12, borderRadius: 10, cursor: 'pointer', fontSize: 14, fontWeight: 700 }}>
             🔄 Actualiser
