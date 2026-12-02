@@ -80,55 +80,60 @@ class QRTokenViewSet(viewsets.ViewSet):
 
             pers_id, nom, prenom, societe, type_pers = row
 
-            # 4. Vérifier si repas déjà pris aujourd'hui (SQL direct)
-            from datetime import date
-            today = date.today()
+            # Vérification « déjà pris » + enregistrement SOUS VERROU (comme scanner_personnel) : un double
+            # déclenchement du scanner ou deux postes en même temps comptaient le repas DEUX fois.
+            from residences.models import Personnel as _P
+            with transaction.atomic():
+                list(_P.objects.select_for_update().filter(pk=pers_id))
+                # 4. Vérifier si repas déjà pris aujourd'hui (SQL direct)
+                from datetime import date
+                today = date.today()
 
-            with connection.cursor() as cursor:
-                cursor.execute("""
-                    SELECT COUNT(*) FROM restauration_repaslog r
-                    JOIN restauration_qrtoken q ON r.qr_token_id = q.id
-                    WHERE q.personnel_id = %s AND q.type_repas = %s AND DATE(r.date_validation) = %s
-                """, [pers_id, type_repas, today])
-                count = cursor.fetchone()[0]
+                with connection.cursor() as cursor:
+                    cursor.execute("""
+                        SELECT COUNT(*) FROM restauration_repaslog r
+                        JOIN restauration_qrtoken q ON r.qr_token_id = q.id
+                        WHERE q.personnel_id = %s AND q.type_repas = %s AND DATE(r.date_validation) = %s
+                    """, [pers_id, type_repas, today])
+                    count = cursor.fetchone()[0]
 
-            if count > 0:
-                return Response({
-                    "valid": False,
-                    "erreur": f"{nom} {prenom} a déjà pris ce repas aujourd'hui"
-                }, status=400)
+                if count > 0:
+                    return Response({
+                        "valid": False,
+                        "erreur": f"{nom} {prenom} a déjà pris ce repas aujourd'hui"
+                    }, status=400)
 
-            # 5. Créer le token et le log via Django ORM (compatible SQLite + PostgreSQL)
-            from .models import MenuJour, QRToken, RepasLog, AuditLog, ArticleBoutique, ConsommationBoutique, BonCaisse
-            from residences.models import Personnel as P
+                # 5. Créer le token et le log via Django ORM (compatible SQLite + PostgreSQL)
+                from .models import MenuJour, QRToken, RepasLog, AuditLog, ArticleBoutique, ConsommationBoutique, BonCaisse
+                from residences.models import Personnel as P
 
-            now = timezone.now()
-            valide_par = request.user if request.user and request.user.is_authenticated else None
-            pers_obj   = P.objects.filter(pk=pers_id).first()
+                now = timezone.now()
+                valide_par = request.user if request.user and request.user.is_authenticated else None
+                pers_obj   = P.objects.filter(pk=pers_id).first()
 
-            # Créer QRToken
-            import uuid as _uuid
-            qt = QRToken.objects.create(
-                token      = _uuid.uuid4().hex,
-                personnel  = pers_obj,
-                resident   = f"{nom} {prenom}",
-                residence  = "",
-                type_repas = type_repas,
-                genere_par = valide_par,
-                cree_le    = now,
-                expire_le  = now,
-                utilise    = True,
-                utilise_le = now,
-            )
+                # Créer QRToken
+                import uuid as _uuid
+                qt = QRToken.objects.create(
+                    token      = _uuid.uuid4().hex,
+                    personnel  = pers_obj,
+                    resident   = f"{nom} {prenom}",
+                    residence  = "",
+                    type_repas = type_repas,
+                    genere_par = valide_par,
+                    cree_le    = now,
+                    expire_le  = now,
+                    utilise    = True,
+                    utilise_le = now,
+                )
 
-            # Créer RepasLog
-            RepasLog.objects.create(
-                qr_token     = qt,
-                personnel    = pers_obj,
-                valide_par   = valide_par,
-                restaurant   = resto,
-                date_validation = now,
-            )
+                # Créer RepasLog
+                RepasLog.objects.create(
+                    qr_token     = qt,
+                    personnel    = pers_obj,
+                    valide_par   = valide_par,
+                    restaurant   = resto,
+                    date_validation = now,
+                )
 
             return Response({
                 "valid": True,
@@ -1016,6 +1021,21 @@ class ConsommationBoutiqueViewSet(viewsets.ModelViewSet):
                 if not row:
                     return Response({"detail": f"Article {art_id} introuvable"}, status=404)
                 montant = int(float(row[0]) * qte)
+
+                # Paiement par BON : le serveur fait foi (avant le 02/12/2026, rien n'était vérifié ici :
+                # sans bon → vente enregistrée mais RIEN débité ; crédit insuffisant → bon négatif).
+                # Bon verrouillé pendant la vente : deux ventes simultanées ne peuvent pas le vider deux fois.
+                if mode == 'bon':
+                    if not pers_id:
+                        return Response({"detail": "Paiement par bon : choisissez la personne."}, status=400)
+                    verrou = " FOR UPDATE" if connection.features.has_select_for_update else ""
+                    cur.execute("SELECT credit_restant FROM restauration_boncaisse WHERE personnel_id=%s AND annee=%s" + verrou,
+                                [pers_id, tz.now().year])
+                    bon = cur.fetchone()
+                    if not bon:
+                        return Response({"detail": "Cette personne n'a pas de bon pour cette année."}, status=400)
+                    if int(bon[0] or 0) < montant:
+                        return Response({"detail": f"Solde insuffisant — {int(bon[0] or 0):,} FCFA restants".replace(",", " ")}, status=400)
 
                 # INSERT
                 # Archiver le nom de l'agent (tolérant si colonne absente)

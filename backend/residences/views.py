@@ -3210,7 +3210,19 @@ class DemandeViewSet(viewsets.ModelViewSet):
     # ── Admin actions ──
     @action(detail=True, methods=["post"])
     def valider(self, request, pk=None):
-        """Admin valide la demande"""
+        """Admin valide la demande. Verrou partagé (cache Redis, commun aux workers) : un double clic
+        ou deux admins en même temps passaient tous deux le contrôle « en attente » → demande traitée
+        deux fois (voyages en double). Le second reçoit 409 ; la demande est relue sous verrou."""
+        from django.core.cache import cache
+        cle = f"valider_demande_{pk}"
+        if not cache.add(cle, 1, 120):
+            return Response({"error": "Cette demande est déjà en cours de validation."}, status=409)
+        try:
+            return self._valider(request, pk)
+        finally:
+            cache.delete(cle)
+
+    def _valider(self, request, pk=None):
         if not (request.user.is_staff or request.user.is_superuser or (hasattr(request.user,"profile") and request.user.profile.role=="admin")):
             return Response({"error":"Admin uniquement"}, status=403)
         demande = self.get_object()

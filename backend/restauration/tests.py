@@ -138,6 +138,27 @@ class BarProfilsTests(TestCase):
         self.art.refresh_from_db()
         self.assertEqual(self.art.stock, 8)
 
+    def test_vente_par_bon_controlee_par_le_serveur(self):
+        from .models import BonCaisse, ConsommationBoutique
+        c = self.en(self.gerant)
+        bon = BonCaisse.objects.get(personnel=self.p_client)
+        bon.credit_restant = 800; bon.save()
+        avant = ConsommationBoutique.objects.count()
+        # sans personne
+        self.assertEqual(c.post("/api/boutique/consommations/", {"article": self.art.id, "mode_paiement": "bon"}, format="json").status_code, 400)
+        # crédit insuffisant (2 x 500 > 800)
+        r = c.post("/api/boutique/consommations/", {"article": self.art.id, "personnel": self.p_client.id, "quantite": 2, "mode_paiement": "bon"}, format="json")
+        self.assertEqual(r.status_code, 400); self.assertIn("insuffisant", r.data["detail"])
+        # personne sans bon
+        from residences.models import Personnel
+        sans = Personnel.objects.create(nom="Z", prenom="Sans", societe="R")
+        self.assertEqual(c.post("/api/boutique/consommations/", {"article": self.art.id, "personnel": sans.id, "mode_paiement": "bon"}, format="json").status_code, 400)
+        self.assertEqual(ConsommationBoutique.objects.count(), avant)          # rien d'enregistré
+        # crédit suffisant : vente + débit
+        self.assertEqual(c.post("/api/boutique/consommations/", {"article": self.art.id, "personnel": self.p_client.id, "mode_paiement": "bon"}, format="json").status_code, 201)
+        bon.refresh_from_db(); self.assertEqual(bon.credit_restant, 300)
+        self.art.refresh_from_db(); self.assertEqual(self.art.stock, 9)
+
     def test_client_ne_vend_pas_ne_modifie_pas_les_prix(self):
         c = self.en(self.client_u)
         self.assertEqual(c.post("/api/boutique/consommations/", {"article": self.art.id, "personnel": self.p_autre.id, "mode_paiement": "bon"}, format="json").status_code, 403)
@@ -196,6 +217,17 @@ class RestaurantsSuperviseursTests(TestCase):
     def scan(self, c, **kw):
         from residences.models import Personnel
         return c.post("/api/qr/scan/", {"qr_data": Personnel.qr_signe(self.agent.id), "type_repas": "dejeuner", **kw}, format="json")
+
+    def test_meme_repas_jamais_compte_deux_fois(self):
+        from .models import RepasLog
+        r = self.R.objects.get(nom="Restaurant du CAMP")
+        self.cb.post(f"/api/restaurants/{r.id}/affecter/", {"user_ids": [self.boss.id]}, format="json")
+        premier = self.scan(self.cb, restaurant=r.id)
+        self.assertTrue(premier.json().get("valid"), premier.content)
+        second = self.scan(self.cb, restaurant=r.id)
+        self.assertFalse(second.json().get("valid"))
+        self.assertIn("déjà", second.json().get("erreur", ""))
+        self.assertEqual(RepasLog.objects.filter(personnel=self.agent).count(), 1)
 
     def test_aucun_restaurant_impose_par_la_migration(self):
         self.R.objects.all().delete()
