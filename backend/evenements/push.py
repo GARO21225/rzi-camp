@@ -87,7 +87,12 @@ def _envoyer_un(sub, donnees, urgent, priv, pub):
         log.warning("webpush échec : %s", e)
 
 
-def envoyer(users, titre, corps="", url="/", urgent=False, tag=None):
+import contextvars
+# Image à joindre aux push créés dans ce contexte (ex. événement avec photo, Evenement.notifier_residents)
+image_push = contextvars.ContextVar("image_push", default=None)
+
+
+def envoyer(users, titre, corps="", url="/", urgent=False, tag=None, image=None):
     """Envoie un push à tous les appareils des `users` (iterable de User ou d'ids), en arrière-plan.
     Deux canaux systématiquement : Web Push (PWA/navigateur, ce module) et push natif FCM (app
     Capacitor Android/iOS, evenements.push_natif) — un même appel couvre tous les appareils de
@@ -99,7 +104,7 @@ def envoyer(users, titre, corps="", url="/", urgent=False, tag=None):
     if not ids:
         return
     donnees = {"titre": titre, "corps": (corps or "")[:180], "url": url, "urgent": bool(urgent), "tag": tag}
-    push_natif.envoyer(ids, titre, corps, url, tag)
+    push_natif.envoyer(ids, titre, corps, url, tag, urgent=urgent, image=image or image_push.get())
 
     def lancer():
         try:

@@ -54,6 +54,14 @@ export async function activerPushNatif() {
       if (url) window.location.href = url
     })
   }
+  // Canaux Android AVEC SON et vibration (le serveur choisit : alerte = priorité max, info = haute).
+  // Sans canal à importance haute, certains téléphones (Xiaomi…) affichent la notification sans bruit.
+  if (Capacitor.getPlatform() === 'android') {
+    await PushNotifications.createChannel({ id: 'sitelife_alertes', name: 'Alertes SiteLife', description: 'SOS, alertes, sécurité',
+      importance: 5, visibility: 1, vibration: true, lights: true }).catch(() => {})
+    await PushNotifications.createChannel({ id: 'sitelife_infos', name: 'Notifications SiteLife', description: 'Événements, maintenance, voyages',
+      importance: 4, visibility: 1, vibration: true }).catch(() => {})
+  }
   noter('inscription_en_cours')
   try { await PushNotifications.register() } catch (e) { return noter('firebase_refuse', e?.message) }
   return true
