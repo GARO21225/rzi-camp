@@ -421,3 +421,15 @@ class SosCarteCampTests(TestCase):
         AlerteSOS.objects.filter(pk=sid).update(statut="clos")
         r = self.c.post(f"/api/sos/{sid}/position/", {"latitude": 8.111, "longitude": -6.822}, format="json")
         self.assertTrue(r.data["suivi_termine"])
+
+
+class PageNotificationTests(TestCase):
+    def test_page_ouverte_au_toucher(self):
+        from evenements.signals import page_notification as p
+        self.assertEqual(p("🧹 Votre plainte a été traitée"), "/plaintes")
+        self.assertEqual(p("🧹 Nouvelle plainte"), "/plaintes")
+        self.assertEqual(p("💬 Maintenance — Clim"), "/maintenance")
+        self.assertEqual(p("🔧 Tâche assignée — incident #3"), "/maintenance")
+        self.assertEqual(p("🆘 SOS — demande d'aide urgente"), "/sos")
+        self.assertEqual(p("📅 Convoi R1 replanifié"), "/rotations")
+        self.assertEqual(p("Autre chose"), "/accueil")

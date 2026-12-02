@@ -149,10 +149,10 @@ class RestaurantViewSet(viewsets.ViewSet):
             from evenements.models import SimpleNotification
             deja = set(SimpleNotification.objects.filter(titre=f"🍽️ Superviseur — {resto.nom}"[:200],
                                                          user__in=list(users)).values_list("user_id", flat=True))
-            SimpleNotification.objects.bulk_create([
-                SimpleNotification(user=u, type_notif="info", titre=f"🍽️ Superviseur — {resto.nom}"[:200],
-                                   message=f"{_nom_user(par)} vous a affecté superviseur du {resto.nom} : vous scannez les QR des agents à l'entrée.")
-                for u in users if u.id not in deja])
+            for u in users:   # create() un par un : bulk_create ne déclenche ni push téléphone ni WhatsApp
+                if u.id not in deja:
+                    SimpleNotification.objects.create(user=u, type_notif="info", titre=f"🍽️ Superviseur — {resto.nom}"[:200],
+                                                      message=f"{_nom_user(par)} vous a affecté superviseur du {resto.nom} : vous scannez les QR des agents à l'entrée.")
         except Exception:
             pass
 

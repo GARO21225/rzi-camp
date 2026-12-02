@@ -4,14 +4,35 @@ from django.dispatch import receiver
 from .models import AlerteCampus, SimpleNotification
 
 
+def page_notification(titre):
+    """Page de l'appli ouverte en touchant la notification sur le téléphone (miroir de pageNotif dans
+    frontend/src/components/Layout.jsx, utilisé par la cloche). Avant le 02/12/2026 : toujours « / »."""
+    t = (titre or "").lower()
+    if "sos" in t:
+        return "/sos"
+    if "départ résidence" in t or "départ prévu" in t:
+        return "/?departs=1"
+    if "confirmez-vous votre départ" in t:
+        return "/accueil"
+    if "plainte" in t or "🧹" in t:
+        return "/plaintes"
+    if any(m in t for m in ("maintenance", "incident", "tâche", "🔧")):
+        return "/maintenance"
+    if "demande" in t:
+        return "/demandes"
+    if any(m in t for m in ("convoi", "départ", "mobilit", "voyage")):
+        return "/rotations"
+    return "/accueil"
+
+
 @receiver(post_save, sender=SimpleNotification)
 def push_notification(sender, instance, created, **kwargs):
     """Chaque notification « cloche » destinée à un compte déclenche aussi un push téléphone."""
     if created and instance.user_id:
         from .push import envoyer
         urgent = instance.type_notif == "alerte"
-        url = "/sos" if "SOS" in instance.titre else "/"   # SOS : ouvre directement la carte dans l'appli
-        envoyer([instance.user_id], instance.titre, instance.message, url, urgent, tag=f"notif-{instance.pk}")
+        envoyer([instance.user_id], instance.titre, instance.message, page_notification(instance.titre), urgent,
+                tag=f"notif-{instance.pk}")
         # Copie WhatsApp selon la catégorie (maintenance, voyages, alertes…) — no-op si non configuré
         from accounts.notifications import relayer_notification_whatsapp
         relayer_notification_whatsapp(instance)

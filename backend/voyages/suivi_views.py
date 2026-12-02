@@ -107,10 +107,8 @@ def _notifier_admins(titre, message, type_notif="info"):
         from evenements.models import SimpleNotification
         admins = set(User.objects.filter(is_staff=True, is_active=True))
         admins.update(p.user for p in Profile.objects.filter(role="admin").select_related("user") if p.user)
-        SimpleNotification.objects.bulk_create([
-            SimpleNotification(user=a, titre=titre[:200], message=message, type_notif=type_notif)
-            for a in admins
-        ])
+        for a in admins:   # create() un par un : bulk_create ne déclenche ni push téléphone ni WhatsApp
+            SimpleNotification.objects.create(user=a, titre=titre[:200], message=message, type_notif=type_notif)
     except Exception:
         pass  # une notification ratée ne doit jamais bloquer le conducteur
 
