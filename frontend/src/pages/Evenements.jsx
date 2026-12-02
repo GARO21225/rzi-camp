@@ -6,6 +6,8 @@ import { toast, confirmDialog } from '../toast'
 import { useIsMobile } from '../hooks/useIsMobile'
 import { useNavigate } from 'react-router-dom'
 import TicketsPapier from '../components/TicketsPapier'
+import { imprimerHtml } from '../utils/impression'
+import { planchesTickets } from '../utils/ticketsPapier'
 
 const TYPE_COLORS = {
   reunion:{ bg:'rgba(37,99,235,.12)', color:'var(--rzc-blue)', icon:'👥' },
@@ -152,6 +154,7 @@ export default function Evenements() {
   const [scanModal, setScanModal] = useState(null)     // evenement en cours de scan
   const [scanToken, setScanToken] = useState('')
   const [scanResult, setScanResult] = useState(null)
+  const [ticketsCreation, setTicketsCreation] = useState({ alcool:'', sucrerie:'', alcool_sucrerie:'' })  // tickets papier saisis dans « Créer un événement »
   const [ticketsModal, setTicketsModal] = useState(null)  // évènement dont on imprime les tickets papier
   const [form, setForm] = useState({
     titre:'', description:'', type_event:'reunion', lieu:'Salle polyvalente Camp RZI',
@@ -196,13 +199,26 @@ export default function Evenements() {
 
   const createEvt = async () => {
     if (!form.titre||!form.date_debut) return toast.success('Titre et date obligatoires')
-    const payload = { ...form, notifier_residents: true }
+    // Champs facultatifs vides → null : « date_fin: '' » faisait échouer TOUTE création sans date de fin
+    const payload = { ...form, date_fin: form.date_fin || null, groupe_diffusion: form.groupe_diffusion || null, notifier_residents: true }
+    const nb = Object.fromEntries(Object.entries(ticketsCreation).map(([k, v]) => [k, Math.max(0, parseInt(v, 10) || 0)]))
+    const totalTickets = Object.values(nb).reduce((a, b) => a + b, 0)
     try {
       const r = await evtAPI.create(payload)
       setModal(false)
       setForm(f => ({ ...f, image_base64: '' }))
+      setTicketsCreation({ alcool:'', sucrerie:'', alcool_sucrerie:'' })
       setNotifResult(r.data.residents_notifies)
       load()
+      // Tickets papier anonymes (personnes non inscrites) demandés dans le formulaire : créés puis imprimés
+      if (totalTickets > 0 && r.data?.id) {
+        try {
+          const t = await evtAPI.creerTicketsPapier(r.data.id, nb)
+          const liste = await evtAPI.ticketsPapier(r.data.id, { de: t.data.de, a: t.data.a, qr: 1 })
+          imprimerHtml(planchesTickets(liste.data.tickets || [], r.data), `Tickets — ${r.data.titre}`)
+          toast.success(`${t.data.crees} tickets créés — impression lancée`)
+        } catch (e2) { toast.error(e2.response?.data?.error || 'Tickets non créés : réessayez avec 🎟️ Tickets papier') }
+      }
     } catch(e) { toast.success(e.response?.data?JSON.stringify(e.response.data):e.message) }
   }
 
@@ -577,6 +593,20 @@ export default function Evenements() {
                   <input type="file" accept="image/*" onChange={e=>choisirImage(e.target.files?.[0])} style={{ fontSize:12.5 }}/>
                 )}
                 <div style={{ fontSize:10.5, color:'var(--text-dim)', marginTop:3 }}>Affichée dans la liste et dans la notification du téléphone.</div>
+              </div>
+              <div style={{ gridColumn:'1 / -1', border:'1px solid var(--border)', borderRadius:10, padding:'10px 12px', background:'var(--surface2)' }}>
+                <label style={{ display:'block', fontSize:11, color:'var(--text-dim)', marginBottom:6, fontFamily:'monospace', textTransform:'uppercase', letterSpacing:1 }}>
+                  🎟️ Tickets papier (personnes non inscrites)
+                </label>
+                <div style={{ display:'grid', gridTemplateColumns:'repeat(3,minmax(0,1fr))', gap:8 }}>
+                  {[['alcool','🍺 Alcool'],['sucrerie','🥤 Sucrerie'],['alcool_sucrerie','🍺🥤 Les deux']].map(([k,l])=>(
+                    <label key={k} style={{ fontSize:12, fontWeight:700, minWidth:0 }}>{l}
+                      <input type="number" min="0" max="2000" inputMode="numeric" placeholder="0" value={ticketsCreation[k]}
+                        onChange={e=>setTicketsCreation(t=>({...t,[k]:e.target.value}))} style={{ ...inp, marginTop:4, textAlign:'center', fontWeight:700 }}/>
+                    </label>
+                  ))}
+                </div>
+                <div style={{ fontSize:10.5, color:'var(--text-dim)', marginTop:5 }}>Imprimés à la création (A4, 15 par page, QR à usage unique). Laisser 0 si aucun.</div>
               </div>
               <div style={{ gridColumn:'1 / -1' }}>
                 <label style={{ display:'block', fontSize:11, color:'var(--text-dim)', marginBottom:4, fontFamily:'monospace', textTransform:'uppercase', letterSpacing:1 }}>
