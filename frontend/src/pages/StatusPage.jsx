@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react'
-import api, { sauvegardes as sauvegardesAPI } from '../api'
+import api, { sauvegardes as sauvegardesAPI, ressourcesServeur } from '../api'
 
 // Page de contrôle en LECTURE SEULE : chaque valeur vient du serveur (/api/diagnostic/), rien n'est inventé,
 // rien n'est modifié (plus de bouton d'initialisation de données).
@@ -75,6 +75,106 @@ function CarteSauvegardes() {
   )
 }
 
+// Ressources du serveur (accounts/ressources_serveur.py) : disque, mémoire, prévision d'agrandissement
+const NIVEAUX = {
+  critique: ['⛔', '#991b1b', '#fee2e2'], alerte: ['⚠️', '#9a3412', '#ffedd5'], attention: ['🔎', '#92400e', '#fef3c7'],
+  info: ['ℹ️', '#1e3a8a', '#eff6ff'], ok: ['✅', '#166534', '#dcfce7'],
+}
+const couleurJauge = p => p >= 90 ? '#dc2626' : p >= 75 ? '#d97706' : '#16a34a'
+
+function Jauge({ label, utilise, total, detail }) {
+  if (!total) return null
+  const p = Math.min(100, Math.round(utilise / total * 1000) / 10)
+  return (
+    <div>
+      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, marginBottom: 4, gap: 8 }}>
+        <span style={{ fontWeight: 700, color: 'var(--rzc-navy)' }}>{label}</span>
+        <span style={{ color: 'var(--rzc-text-3)', fontVariantNumeric: 'tabular-nums' }}>{taille(utilise)} / {taille(total)} · <b style={{ color: 'var(--rzc-navy)' }}>{p} %</b></span>
+      </div>
+      <div role="meter" aria-label={label} aria-valuenow={p} aria-valuemin={0} aria-valuemax={100}
+        style={{ height: 10, borderRadius: 99, background: '#e2e8f0', overflow: 'hidden' }}>
+        <div style={{ width: `${p}%`, height: '100%', borderRadius: 99, background: couleurJauge(p) }} />
+      </div>
+      {detail && <div style={{ fontSize: 12, color: 'var(--rzc-text-3)', marginTop: 4 }}>{detail}</div>}
+    </div>
+  )
+}
+
+// Courbe de la place disque utilisée (90 jours), seuil 90 % en pointillés ; survol = valeur du jour
+function CourbeDisque({ historique }) {
+  const [survol, setSurvol] = useState(null)
+  const pts = historique.filter(h => h.disque_total)
+  if (pts.length < 2) return <div style={{ fontSize: 12, color: 'var(--rzc-text-3)' }}>La courbe d&apos;évolution apparaît après 2 jours de mesures.</div>
+  const W = 320, H = 90, total = pts[pts.length - 1].disque_total
+  const x = i => 4 + i * (W - 8) / (pts.length - 1)
+  const y = v => H - 4 - (v / total) * (H - 8)
+  const ligne = pts.map((h, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(h.disque_utilise).toFixed(1)}`).join('')
+  const h = survol != null ? pts[survol] : pts[pts.length - 1]
+  return (
+    <div>
+      <div style={{ fontSize: 12, color: 'var(--rzc-text-3)', marginBottom: 4 }}>
+        Disque utilisé — {new Date(h.date).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short' })} : <b style={{ color: 'var(--rzc-navy)' }}>{taille(h.disque_utilise)}</b>
+      </div>
+      <svg viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', height: 'auto', display: 'block' }}
+        onMouseLeave={() => setSurvol(null)}
+        onMouseMove={e => { const r = e.currentTarget.getBoundingClientRect(); setSurvol(Math.max(0, Math.min(pts.length - 1, Math.round(((e.clientX - r.left) / r.width * W - 4) / ((W - 8) / (pts.length - 1)))))) }}>
+        <line x1={0} x2={W} y1={y(total * 0.9)} y2={y(total * 0.9)} stroke="#dc2626" strokeWidth={1} strokeDasharray="4 4" opacity={0.6} />
+        <text x={W - 2} y={y(total * 0.9) - 3} textAnchor="end" fontSize={9} fill="#64748b">90 %</text>
+        <path d={`${ligne}L${x(pts.length - 1)},${H - 4}L${x(0)},${H - 4}Z`} fill="#1e3a8a" opacity={0.08} />
+        <path d={ligne} fill="none" stroke="#1e3a8a" strokeWidth={2} strokeLinejoin="round" />
+        {survol != null && <>
+          <line x1={x(survol)} x2={x(survol)} y1={0} y2={H} stroke="#94a3b8" strokeWidth={1} />
+          <circle cx={x(survol)} cy={y(pts[survol].disque_utilise)} r={4} fill="#1e3a8a" stroke="#fff" strokeWidth={2} />
+        </>}
+      </svg>
+    </div>
+  )
+}
+
+function CarteRessources() {
+  const [r, setR] = useState(null)
+  useEffect(() => { ressourcesServeur.etat().then(x => setR(x.data)).catch(() => setR({ erreur: true })) }, [])
+  if (!r) return null
+  if (r.erreur) return null
+  const a = r.actuel || {}, d = a.disque, m = a.memoire, b = a.backend
+  const pire = (r.conseils || []).some(c => c.niveau === 'critique' || c.niveau === 'alerte')
+  return (
+    <div style={{ background: 'var(--rzc-white)', border: `1.5px solid ${pire ? '#fca5a5' : '#e2e8f0'}`, borderRadius: 14, overflow: 'hidden', marginBottom: 16 }}>
+      <div style={{ padding: '11px 18px', borderBottom: '1px solid #e2e8f0', background: 'var(--rzc-charcoal)', fontWeight: 700, fontSize: 13, color: 'var(--rzc-navy)' }}>
+        🖥️ Ressources du serveur
+      </div>
+      <div style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 14 }}>
+        {(r.conseils || []).map((c, i) => {
+          const [ic, coul, fond] = NIVEAUX[c.niveau] || NIVEAUX.info
+          return <div key={i} style={{ background: fond, color: coul, borderRadius: 10, padding: '9px 12px', fontSize: 13, fontWeight: 700 }}>{ic} {c.texte}</div>
+        })}
+        {d && <Jauge label="💽 Disque (stockage)" utilise={d.utilise} total={d.total}
+          detail={`${taille(d.libre)} libres${r.disque?.croissance_par_mois != null ? ` · croissance ≈ ${taille(Math.max(0, r.disque.croissance_par_mois))} / mois` : ''}${r.disque?.date_90 ? ` · 90 % atteint vers le ${new Date(r.disque.date_90).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })}` : ''}`} />}
+        {m && <Jauge label="🧠 Mémoire (RAM)" utilise={m.utilisee} total={m.total}
+          detail={r.ram ? `7 derniers jours : moyenne ${r.ram.moyenne_7j_pourcentage} % · pic ${r.ram.pic_7j_pourcentage} %${m.swap_utilise > 0 ? ` · mémoire d'échange utilisée ${taille(m.swap_utilise)}` : ''}` : ''} />}
+        {b?.limite && <Jauge label="⚙️ Appli (conteneur backend)" utilise={b.utilisee} total={b.limite} detail="Limite fixée par mem_limit dans docker-compose.yml" />}
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 8 }}>
+          {[['🗄️ Base de données', a.base_octets], ['🖼️ Photos / vidéos', a.medias_octets], ['💾 Sauvegardes', a.sauvegardes_octets]]
+            .filter(([, v]) => v != null).map(([l, v]) => (
+              <div key={l} style={{ background: 'var(--rzc-charcoal)', borderRadius: 8, padding: '8px 10px' }}>
+                <div style={{ fontSize: 11.5, color: 'var(--rzc-text-3)', fontWeight: 600 }}>{l}</div>
+                <div style={{ fontSize: 15, fontWeight: 800, color: 'var(--rzc-navy)', fontVariantNumeric: 'tabular-nums' }}>{taille(v)}</div>
+              </div>
+            ))}
+          {a.charge != null && <div style={{ background: 'var(--rzc-charcoal)', borderRadius: 8, padding: '8px 10px' }}>
+            <div style={{ fontSize: 11.5, color: 'var(--rzc-text-3)', fontWeight: 600 }}>⚡ Processeur ({a.coeurs} cœurs)</div>
+            <div style={{ fontSize: 15, fontWeight: 800, color: 'var(--rzc-navy)' }}>{Math.round(a.charge * 100)} %</div>
+          </div>}
+        </div>
+        <CourbeDisque historique={r.historique || []} />
+        <div style={{ fontSize: 11.5, color: 'var(--rzc-text-3)' }}>
+          Mesuré toutes les 10 minutes. Les admins reçoivent une alerte (au plus une par semaine) quand il faut agrandir le disque ou ajouter de la RAM.
+        </div>
+      </div>
+    </div>
+  )
+}
+
 export default function StatusPage() {
   const [diag, setDiag] = useState(null)
   const [loading, setLoading] = useState(true)
@@ -137,6 +237,8 @@ export default function StatusPage() {
               </div>
             </div>
           )}
+
+          <CarteRessources />
 
           <CarteSauvegardes />
 

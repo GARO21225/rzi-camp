@@ -586,6 +586,9 @@ export const sauvegardes = {
   urlTelechargement: (fichier) => withToken(`${BASE}/api/sauvegardes/${encodeURIComponent(fichier)}/telecharger/`),
 }
 
+// Ressources du serveur (disque / RAM / prévision) — admin, écran Diagnostic
+export const ressourcesServeur = { etat: () => api.get('/api/serveur/ressources/') }
+
 // Tutos vidéo (page Guides) : officiels (HyperFrames) + vidéos déposées par les admins
 export const tutos = {
   officiels: () => api.get('/api/tutos-officiels/'),
