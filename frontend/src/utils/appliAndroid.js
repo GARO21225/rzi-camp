@@ -1,6 +1,8 @@
-// Distribution directe de l'appli Android (sans Play Store) : APK signée publiée par le workflow
-// « Android — construire l'application » en Release GitHub. Ce lien pointe TOUJOURS vers la dernière.
-export const URL_APK_ANDROID = 'https://github.com/GARO21225/rzi-camp/releases/latest/download/RoxgoldSiteLife.apk'
+// Distribution directe de l'appli Android (sans Play Store). Ce lien pointe TOUJOURS vers la dernière version.
+// Adresse de NOTRE serveur (le serveur récupère l'APK publiée et la sert sous le nom SiteLife.apk) :
+// la provenance (GitHub) n'apparaît jamais dans le lien partagé au personnel.
+const SERVEUR = (import.meta.env.VITE_API_URL || (typeof window !== 'undefined' ? window.location.origin : '')).replace(/\/+$/, '')
+export const URL_APK_ANDROID = `${SERVEUR}/telecharger/android`
 
 const CLE = 'rzc_nouvelle_appli_proposee'
 let proposeeEnMemoire = 0   // si le stockage du navigateur est indisponible

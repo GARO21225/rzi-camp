@@ -7,6 +7,7 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from .pulse import pulse
+from accounts import appli_views
 
 
 
@@ -465,6 +466,8 @@ urlpatterns = [
     path('favicon.ico', favicon),
     path('api/setup-db/', setup_db, name='setup_db'),
     path('api/backup-complet/', backup_complet, name='backup_complet'),
+    path('api/appli/android/', appli_views.telecharger_android, name='telecharger_android'),
+    path('api/appli/android/info/', appli_views.info_android, name='info_android'),
     path('api/backup-status/', backup_status, name='backup_status'),
     path('api/diagnostic/', diagnostic, name='diagnostic'),
     path('api/version/', version, name='version'),

@@ -92,6 +92,9 @@ services:
       # casse ces liens (cible hors du volume monté, illisible depuis le
       # conteneur même si `ls` les affiche comme présents).
       - /etc/letsencrypt:/etc/letsencrypt:ro
+      # Fichiers déposés (lecture seule) : nginx sert lui-même les vidéos tutos (/media/tutos/),
+      # avec l'avance rapide (requêtes partielles) que Django ne gère pas.
+      - media_data:/srv/media:ro
     depends_on:
       - backend
     mem_limit: 100m

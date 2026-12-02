@@ -6,6 +6,8 @@ from .views import ping, version,  me, liste_users, toggle_user_active, delete_u
 router = DefaultRouter()
 router.register('roles', RoleCustomViewSet, basename='role-custom')
 router.register('rapports-planifies', RapportPlanifieViewSet, basename='rapport-planifie')
+from .tutos_views import TutoVideoViewSet, catalogue_tutos
+router.register('tutos', TutoVideoViewSet, basename='tuto')
 
 from .analytics import analytics as analytics_vue
 from .sauvegardes_views import sauvegardes, telecharger_sauvegarde
@@ -27,6 +29,7 @@ urlpatterns = [
     path("admin/users/<int:user_id>/role/", assigner_role),
     path("parametres/", views.liste_parametres, name="liste_parametres"),
     path("parametres/sauver/", views.sauver_parametres, name="sauver_parametres"),
+    path("tutos-officiels/", catalogue_tutos, name="tutos_officiels"),
     path("sauvegardes/", sauvegardes, name="sauvegardes"),
     path("sauvegardes/<str:fichier>/telecharger/", telecharger_sauvegarde, name="telecharger_sauvegarde"),
 ]
