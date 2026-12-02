@@ -57,6 +57,15 @@ export default function Plaintes() {
   const setFiltreCategorie = (v) => setFiltres(x => ({ ...x, categorie: v }))
   const [photoResolution, setPhotoResolution] = useState('')
   const [detailModal, setDetailModal] = useState(null)
+  // Les photos ne sont plus dans la liste (jusqu'à 2 × 800 Ko par plainte) : chargées à l'ouverture.
+  const avecPhotos = async (p) => {
+    if (!p || p.photo_base64 || p.photo_resolution_base64 || !(p.a_photo_base64 || p.a_photo_resolution_base64)) return p
+    try { const r = await plaintesAPI.get(p.id); return { ...p, ...r.data } } catch { return p }
+  }
+  useEffect(() => {
+    if (!detailModal?.id) return
+    avecPhotos(detailModal).then(d => { if (d !== detailModal) setDetailModal(x => (x && x.id === d.id ? { ...x, ...d } : x)) })
+  }, [detailModal?.id]) // eslint-disable-line react-hooks/exhaustive-deps
   const [nouvelleModal, setNouvelleModal] = useState(false)
   const [nouvelleForm, setNouvelleForm] = useState({categorie:'Proprete', sous_categorie:'poubelle', description:'', commentaire:'', photo_base64:''})
   const [controleModal, setControleModal] = useState(false)
@@ -235,6 +244,7 @@ export default function Plaintes() {
     return fini ? { c:'#16a34a', t:'✓ SLA respecté' } : { c: ms < 4 * 3600000 ? '#f97316' : '#16a34a', t:`⏱ ${txt} restant` }
   }
   const imprimerFiche = async (p) => {
+    p = await avecPhotos(p)
     let etapes = frise?.etapes
     if (!etapes || detailModal?.id !== p.id) { try { etapes = (await plaintesAPI.chronologie(p.id)).data?.etapes } catch { etapes = [] } }
     imprimerHtml(fichePlainte(p, etapes || []), `Fiche d'intervention plainte #${p.id}`)

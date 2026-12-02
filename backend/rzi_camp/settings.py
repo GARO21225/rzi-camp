@@ -103,7 +103,7 @@ REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": ["accounts.jetons.JWTAuthenticationRevocable"],   # sessions révoquées au changement de mot de passe
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
     "DEFAULT_PAGINATION_CLASS": "rzi_camp.pagination.RziPageNumberPagination",
-    "PAGE_SIZE": 50,
+    "PAGE_SIZE": 1000,   # voir rzi_camp/pagination.py (listes tronquées à 50 sans pagination à l'écran)
 }
 
 SIMPLE_JWT = {

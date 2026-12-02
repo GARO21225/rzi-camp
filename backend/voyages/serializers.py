@@ -40,7 +40,11 @@ class EtapeVoyageSerializer(serializers.ModelSerializer):
                 data[champ] = None
         return super().to_internal_value(data)
 
-class VoyageSerializer(serializers.ModelSerializer):
+from rzi_camp.allegement import SansPhotosEnListe
+
+
+class VoyageSerializer(SansPhotosEnListe, serializers.ModelSerializer):
+    CHAMPS_LOURDS = ("vehicule_photo",)
     personnel_nom      = serializers.SerializerMethodField()
     personnel_societe  = serializers.SerializerMethodField()
     personnel_departement = serializers.SerializerMethodField()
