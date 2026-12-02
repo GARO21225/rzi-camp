@@ -145,6 +145,13 @@ def _boucle_planificateur():
             alerter_si_sauvegarde_en_retard()
         except Exception:
             pass
+        try:
+            # Disque / RAM du serveur : mesure toutes les 10 min, alerte admins si une augmentation s'impose
+            from accounts.ressources_serveur import alerter_si_ressources_tendues, mesurer
+            if mesurer():
+                alerter_si_ressources_tendues()
+        except Exception:
+            pass
         _time.sleep(60)
 
 

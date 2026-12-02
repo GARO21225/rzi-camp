@@ -254,3 +254,28 @@ class TutoVideo(models.Model):
 
     def __str__(self):
         return self.titre
+
+
+class MesureServeur(models.Model):
+    """Une ligne par jour : place disque et mémoire du serveur (écran Diagnostic → Ressources du serveur).
+    Sert à voir la tendance et à prévoir QUAND il faudra plus de disque ou de RAM (accounts/ressources_serveur.py).
+    Mesuré toutes les 10 min par le planificateur d'asgi.py : on garde le pic et la moyenne du jour."""
+    date = models.DateField(unique=True)
+    disque_total = models.BigIntegerField(default=0)
+    disque_utilise = models.BigIntegerField(default=0)
+    ram_total = models.BigIntegerField(default=0)
+    ram_pic = models.BigIntegerField(default=0)           # mémoire utilisée maximale de la journée
+    ram_somme = models.BigIntegerField(default=0)         # pour la moyenne (somme / nb_mesures)
+    nb_mesures = models.PositiveIntegerField(default=0)
+    swap_pic = models.BigIntegerField(default=0)
+    charge_pic = models.FloatField(default=0)             # charge processeur max (1 = tous les cœurs occupés)
+    base_octets = models.BigIntegerField(null=True, blank=True)
+    medias_octets = models.BigIntegerField(null=True, blank=True)
+    sauvegardes_octets = models.BigIntegerField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-date"]
+
+    @property
+    def ram_moyenne(self):
+        return self.ram_somme // self.nb_mesures if self.nb_mesures else 0
