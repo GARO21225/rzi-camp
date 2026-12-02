@@ -23,5 +23,10 @@ def push_alerte(sender, instance, created, **kwargs):
         from django.contrib.auth.models import User
         from .push import envoyer
         urgent = instance.type_alerte in ("danger", "warning")
-        envoyer(User.objects.filter(is_active=True, push_subscriptions__isnull=False).distinct().values_list("id", flat=True),
+        from django.db.models import Q
+        # Tous les appareils : navigateur / PWA (push_subscriptions) ET appli installée (appareils_push_natifs).
+        # Avant le 02/12/2026, seuls les abonnés web étaient visés : l'appli Android ne recevait jamais l'alerte.
+        cibles = User.objects.filter(is_active=True).filter(
+            Q(push_subscriptions__isnull=False) | Q(appareils_push_natifs__isnull=False)).distinct()
+        envoyer(list(cibles.values_list("id", flat=True)),
                 "🚨 ALERTE" if urgent else "ℹ️ Information", instance.message, "/", urgent, tag=f"alerte-{instance.pk}")
