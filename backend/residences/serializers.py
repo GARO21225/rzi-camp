@@ -241,8 +241,18 @@ class PersonnelSerializer(serializers.ModelSerializer):
         read_only_fields = ["qr_code_data", "qr_code_string", "date_creation"]
 
 
+
+class PersonnelSansQRSerializer(PersonnelSerializer):
+    """Fiche personnel IMBRIQUÉE (chambres, historique, inductions) : sans l'image du QR code (~5 Ko
+    par fiche). Elle alourdissait chaque ligne pour rien — ces écrans n'affichent que nom / société —
+    (liste des chambres et historique d'occupation : ~1,8 Mo pour 300 lignes)."""
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        data.pop("qr_code_data", None)
+        return data
+
 class BatimentSerializer(serializers.ModelSerializer):
-    personnel_detail = PersonnelSerializer(source="personnel", read_only=True)
+    personnel_detail = PersonnelSansQRSerializer(source="personnel", read_only=True)
     resident_principal = serializers.SerializerMethodField()
     residents_principaux = serializers.SerializerMethodField()
     class Meta:
@@ -323,7 +333,11 @@ class ResidentPrincipalSerializer(serializers.ModelSerializer):
         return "—"
 
 
-class PlainteSerializer(serializers.ModelSerializer):
+from rzi_camp.allegement import SansPhotosEnListe
+
+
+class PlainteSerializer(SansPhotosEnListe, serializers.ModelSerializer):
+    CHAMPS_LOURDS = ("photo_base64", "photo_resolution_base64")
     occupant_nom = serializers.SerializerMethodField()
     batiment_residence = serializers.CharField(source="batiment.residence", read_only=True)
     affecte_a_nom = serializers.SerializerMethodField()
@@ -413,7 +427,7 @@ class ControleChambreSerializer(serializers.ModelSerializer):
 
 
 class OccupationHistorySerializer(serializers.ModelSerializer):
-    personnel_detail = PersonnelSerializer(source="personnel", read_only=True)
+    personnel_detail = PersonnelSansQRSerializer(source="personnel", read_only=True)
     class Meta:
         model  = OccupationHistory
         fields = "__all__"
@@ -459,7 +473,7 @@ class DemandeSerializer(serializers.ModelSerializer):
 
 class InductionRecordSerializer(serializers.ModelSerializer):
     """Serializer pour le suivi d'induction QHSE."""
-    personnel_detail = PersonnelSerializer(source="personnel", read_only=True)
+    personnel_detail = PersonnelSansQRSerializer(source="personnel", read_only=True)
     progression      = serializers.SerializerMethodField()
 
     def get_progression(self, obj):

@@ -187,6 +187,15 @@ export default function MissionControl() {
   })
   const [moisCal, setMoisCal] = useState(new Date())
   const [detailVoyage, setDetailVoyage] = useState(null)
+  // La liste ne contient plus la photo du véhicule (trop lourde, répétée à chaque ligne) : la charger
+  // à l'ouverture de la fiche, depuis le détail du voyage.
+  useEffect(() => {
+    const v = detailVoyage
+    if (!v?.id || !v.a_vehicule_photo || v.vehicule_photo) return
+    api(`/api/voyages/${v.id}/`).then(r => r.ok ? r.json() : null).then(d => {
+      if (d?.vehicule_photo) setDetailVoyage(x => (x && x.id === d.id ? { ...x, vehicule_photo: d.vehicule_photo } : x))
+    }).catch(() => {})
+  }, [detailVoyage?.id, detailVoyage?.a_vehicule_photo]) // eslint-disable-line react-hooks/exhaustive-deps
   const [etapesDetail, setEtapesDetail] = useState([])
   const [rechercheListe, setRechercheListe] = useState('')
   const [selectionListe, setSelectionListe] = useState(new Set())
