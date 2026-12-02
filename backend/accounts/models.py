@@ -229,3 +229,28 @@ class SMSMessage(models.Model):
 
     def __str__(self):
         return f"{self.get_type_message_display()} -> {self.destinataire} ({self.statut})"
+
+
+def _chemin_tuto(instance, nom):
+    import os
+    import uuid
+    ext = os.path.splitext(nom)[1].lower() or ".mp4"
+    return f"tutos/{uuid.uuid4().hex}{ext}"   # nom imprévisible : la vidéo n'est trouvable que par l'appli
+
+
+class TutoVideo(models.Model):
+    """Vidéo tuto déposée par un admin (page Guides de l'appli). Stockée et servie par NOTRE serveur
+    (nginx, /media/tutos/…) : aucune provenance externe (HeyGen, GitHub…) n'apparaît."""
+    titre = models.CharField(max_length=150)
+    description = models.CharField(max_length=300, blank=True, default="")
+    fichier = models.FileField(upload_to=_chemin_tuto)
+    pour_tous = models.BooleanField(default=True, help_text="Visible par tous les comptes (sinon : admins seulement)")
+    ordre = models.PositiveIntegerField(default=0)
+    ajoute_par = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True)
+    date_ajout = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["ordre", "-date_ajout"]
+
+    def __str__(self):
+        return self.titre

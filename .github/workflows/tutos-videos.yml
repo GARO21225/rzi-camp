@@ -1,0 +1,54 @@
+name: Tutos — rendre les vidéos
+
+# Rend les tutoriels HyperFrames (docs/ROXGOLD_SITELIFE_TUTORIALS/06_PROJETS_HYPERFRAMES, voix off FLORA)
+# en MP4, français et anglais, et les publie dans la Release « tutos-videos » (pré-version : la
+# Release « latest » reste celle de l'APK). Le serveur les récupère ensuite tout seul et les sert
+# sous sa propre adresse (/media/tutos/…), dans l'appli → Guides : la provenance n'apparaît jamais.
+on:
+  workflow_dispatch:
+    inputs:
+      tutos:
+        description: "Codes à rendre (ex. T01 T04) — vide = tous"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+jobs:
+  rendu:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: FFmpeg
+        run: which ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
+      - name: Rendu MP4 (FR + EN)
+        env:
+          CHOIX: ${{ inputs.tutos }}
+        run: |
+          set -e
+          mkdir -p sortie
+          for d in docs/ROXGOLD_SITELIFE_TUTORIALS/06_PROJETS_HYPERFRAMES/T*/; do
+            code=$(basename "$d" | cut -d_ -f1)
+            if [ -n "$CHOIX" ] && ! echo " $CHOIX " | grep -q " $code "; then continue; fi
+            for v in "hyperframes:fr" "hyperframes_en:en"; do
+              dossier="$d${v%%:*}"; langue="${v##*:}"
+              [ -f "$dossier/index.html" ] || continue
+              echo "::group::$code ($langue)"
+              (cd "$dossier" && npx -y hyperframes@0.9.31 render --quiet -o "$GITHUB_WORKSPACE/sortie/${code}_${langue}.mp4")
+              echo "::endgroup::"
+            done
+          done
+          ls -lh sortie
+      - name: Publier (Release « tutos-videos »)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view tutos-videos -R "$GITHUB_REPOSITORY" > /dev/null 2>&1 || \
+            gh release create tutos-videos -R "$GITHUB_REPOSITORY" --prerelease --title "Tutos vidéo SiteLife" \
+              --notes "Vidéos des tutoriels (FR + EN), servies par le serveur de l'appli (Guides)."
+          gh release upload tutos-videos sortie/*.mp4 -R "$GITHUB_REPOSITORY" --clobber

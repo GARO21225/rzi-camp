@@ -27,6 +27,7 @@ function titrePage(pathname, nav) {
   if (item) return iconeEtLibelle(item).label
   if (pathname.startsWith('/mon-compte')) return 'Mon compte'
   if (pathname.startsWith('/sos')) return 'SOS'
+  if (pathname.startsWith('/guides')) return 'Guides'
   if (pathname.startsWith('/conduite')) return 'Ma conduite'
   return null
 }

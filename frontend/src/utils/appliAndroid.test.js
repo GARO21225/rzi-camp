@@ -19,6 +19,7 @@ describe('appliAndroid', () => {
   })
 
   it('lien fixe vers la dernière APK', () => {
-    expect(URL_APK_ANDROID).toMatch(/releases\/latest\/download\/RoxgoldSiteLife\.apk$/)
+    expect(URL_APK_ANDROID).toMatch(/\/telecharger\/android$/)
+    expect(URL_APK_ANDROID).not.toMatch(/github/i)
   })
 })

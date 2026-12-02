@@ -584,3 +584,11 @@ export const sauvegardes = {
   maintenant: () => api.post('/api/sauvegardes/'),
   urlTelechargement: (fichier) => withToken(`${BASE}/api/sauvegardes/${encodeURIComponent(fichier)}/telecharger/`),
 }
+
+// Tutos vidéo (page Guides) : officiels (HyperFrames) + vidéos déposées par les admins
+export const tutos = {
+  officiels: () => api.get('/api/tutos-officiels/'),
+  liste: () => api.get('/api/tutos/'),
+  deposer: (formData, onUploadProgress) => api.post('/api/tutos/', formData, { headers: { 'Content-Type': 'multipart/form-data' }, timeout: 0, onUploadProgress }),
+  supprimer: (id) => api.delete(`/api/tutos/${id}/`),
+}
