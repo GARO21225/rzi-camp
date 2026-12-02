@@ -586,6 +586,12 @@ export const sauvegardes = {
   urlTelechargement: (fichier) => withToken(`${BASE}/api/sauvegardes/${encodeURIComponent(fichier)}/telecharger/`),
 }
 
+// Passage en production : effacer plaintes, maintenance, événements passés — ADMIN seulement
+export const passageProduction = {
+  etat: () => api.get('/api/admin/vider-avant-production/'),
+  effacer: (confirmation) => api.post('/api/admin/vider-avant-production/', { confirmation }),
+}
+
 // Ressources du serveur (disque / RAM / prévision) — admin, écran Diagnostic
 export const ressourcesServeur = { etat: () => api.get('/api/serveur/ressources/') }
 

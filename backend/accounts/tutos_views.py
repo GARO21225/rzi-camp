@@ -106,11 +106,30 @@ def _dossier_tutos():
     return d
 
 
+def _assets_publies():
+    """{nom: taille} des vidéos publiées dans la Release tutos-videos (cache 6 h ; {} si injoignable)."""
+    d = cache.get("tutos_assets")
+    if d is None:
+        try:
+            r = requests.get(f"https://api.github.com/repos/{DEPOT}/releases/tags/{TAG_VIDEOS}", timeout=15)
+            d = {a["name"]: a["size"] for a in r.json().get("assets", [])} if r.status_code == 200 else {}
+        except Exception:
+            d = {}
+        cache.set("tutos_assets", d, 6 * 3600 if d else 600)
+    return d
+
+
+def _a_telecharger(nom, publies):
+    """Absente, ou re-rendue depuis (taille différente de la version publiée)."""
+    f = _dossier_tutos() / nom
+    if not f.exists():
+        return True
+    return nom in publies and f.stat().st_size != publies[nom]
+
+
 def _telecharger_manquants(noms):
     for nom in noms:
         cible = _dossier_tutos() / nom
-        if cible.exists():
-            continue
         try:
             with requests.get(f"https://github.com/{DEPOT}/releases/download/{TAG_VIDEOS}/{nom}", stream=True, timeout=60) as r:
                 if r.status_code != 200:
@@ -137,15 +156,16 @@ def _telecharger_manquants(noms):
 @permission_classes([IsAuthenticated])
 def catalogue_tutos(request):
     manquants, liste = [], []
+    publies = _assets_publies()
     for code, titre, titre_en in CATALOGUE:
         ligne = {"code": code, "titre": titre, "titre_en": titre_en}
         for langue in ("fr", "en"):
             nom = f"{code}_{langue}.mp4"
             pret = (_dossier_tutos() / nom).exists()
-            ligne[f"url_{langue}"] = f"/media/tutos/{nom}" if pret else None
-            if not pret:
+            ligne[f"url_{langue}"] = f"/media/tutos/{nom}" if pret else None   # l'ancienne reste lisible pendant la mise à jour
+            if _a_telecharger(nom, publies) and (not publies or nom in publies):
                 manquants.append(nom)
         liste.append(ligne)
     if manquants and cache.add("tutos_telechargement", 1, 3600):
         threading.Thread(target=_telecharger_manquants, args=(manquants,), daemon=True).start()
-    return Response({"tutos": liste, "en_preparation": bool(manquants)})
+    return Response({"tutos": liste, "en_preparation": any(not l["url_fr"] or not l["url_en"] for l in liste)})
