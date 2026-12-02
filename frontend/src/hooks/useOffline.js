@@ -10,6 +10,7 @@ export function useOffline() {
   const [syncMsg, setSyncMsg] = useState(null)
   const [syncing, setSyncing] = useState(false)
   const failCount = useRef(0)
+  const envoiEnCours = useRef(false)
 
   const checkBackend = useCallback(async () => {
     // IMPORTANT : ne jamais se fier à navigator.onLine seul pour décider —
@@ -49,8 +50,12 @@ export function useOffline() {
   }, [])
 
   const flushQueue = useCallback(async () => {
-    const queue = JSON.parse(localStorage.getItem(QUEUE_KEY) || '[]')
+    // Un seul envoi à la fois (événement « online » + vérification simultanés = doublons)
+    if (envoiEnCours.current) return
+    let queue = []
+    try { queue = JSON.parse(localStorage.getItem(QUEUE_KEY) || '[]') } catch { queue = [] }
     if (!queue.length) return
+    envoiEnCours.current = true
     setSyncing(true)
     setSyncMsg(`🔄 Synchronisation de ${queue.length} opération(s)...`)
     const BASE = API_BASE
@@ -65,9 +70,11 @@ export function useOffline() {
           body: JSON.stringify(op.data)
         })
         if (r.ok) success++
-        else failed.push(op)
+        // refus définitif (4xx hors 401/408/429) : abandonné, sinon renvoyé à chaque retour du réseau
+        else if (r.status >= 500 || [401, 408, 429].includes(r.status)) failed.push(op)
       } catch (e) { failed.push(op) }
     }
+    envoiEnCours.current = false
     localStorage.setItem(QUEUE_KEY, JSON.stringify(failed))
     setSyncing(false)
     setSyncMsg(failed.length

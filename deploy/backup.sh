@@ -15,6 +15,7 @@
 #   0 2 * * * cd /opt/stacks/rzi-camp && ./deploy/backup.sh >> /var/log/rzi-camp-backup.log 2>&1
 # ─────────────────────────────────────────────────────────────────
 set -e
+umask 077   # sauvegardes = TOUTES les données du camp : lisibles par root seul (l'appli tourne en root)
 
 cd "$(dirname "$0")/.."
 

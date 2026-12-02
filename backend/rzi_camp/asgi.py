@@ -118,6 +118,28 @@ import threading as _threading
 import time as _time
 
 
+def _tick_local(fichier="/tmp/rzi_planificateur.verrou", periode=55):
+    """Un seul worker par minute, sans Redis : verrou de fichier + horodatage du dernier passage."""
+    import fcntl
+    try:
+        with open(fichier, "a+") as f:
+            try:
+                fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except OSError:
+                return False
+            f.seek(0)
+            try:
+                dernier = float(f.read().strip() or 0)
+            except ValueError:
+                dernier = 0
+            if _time.time() - dernier < periode:
+                return False
+            f.seek(0); f.truncate(); f.write(str(_time.time())); f.flush()
+            return True
+    except Exception:
+        return False
+
+
 def _boucle_planificateur():
     _time.sleep(30)
     while True:
@@ -125,11 +147,15 @@ def _boucle_planificateur():
         # envoyait ses propres rapports -> doublons.
         try:
             from django.core.cache import cache
-            if not cache.add("planificateur_tick", 1, 55):
-                _time.sleep(60)
-                continue
+            a_moi = cache.add("planificateur_tick", 1, 55)
         except Exception:
-            pass
+            # Redis injoignable : AVANT, l'erreur était ignorée et les 4 workers lançaient tous les
+            # tâches (rapports e-mail, notifications… en 4 exemplaires). Verrou de secours sur le
+            # disque, commun aux workers du conteneur.
+            a_moi = _tick_local()
+        if not a_moi:
+            _time.sleep(60)
+            continue
         try:
             from accounts.rapports_email import envoyer_rapports_dus
             envoyer_rapports_dus()

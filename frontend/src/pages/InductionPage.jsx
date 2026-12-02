@@ -73,7 +73,11 @@ async function syncOfflineQueue() {
       synced++
     } catch (e) {
       failed++
-      failedItems.push(item)
+      // Refus DÉFINITIF du serveur (données invalides, interdit…) : réessayer ne servira jamais,
+      // l'étape restait sinon dans la file à vie. On garde : pas de réseau, erreur serveur (5xx),
+      // session à renouveler (401), délai (408) ou surcharge (429).
+      const code = e?.response?.status
+      if (!code || code >= 500 || [401, 408, 429].includes(code)) failedItems.push(item)
     }
   }
   
