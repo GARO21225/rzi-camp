@@ -5,6 +5,7 @@ import ChoixLangue from '../components/ChoixLangue'
 import { biometrie, authentifier, verrouActive, activerVerrou, vibrer } from '../utils/natif'
 import { activerPushNatif, journalPush, LIBELLES_PUSH, pushNatifSupporte } from '../utils/pushNatif'
 import { pushAPI } from '../api'
+import { journalMaj, LIBELLES_MAJ, VERSION_INTERFACE, verifierMiseAJour, appliquerMaintenant } from '../utils/miseAJourAppli'
 
 // ─── Config rôles ────────────────────────────────────────────────
 const ROLES = {
@@ -62,6 +63,29 @@ function PwdField({ label, value, onChange, onEnter }) {
 }
 
 // ─── Composant principal ──────────────────────────────────────────
+// Mise à jour automatique de l'interface (appli installée) : version qui tourne, version du serveur,
+// étape atteinte ; « Vérifier » et « Installer maintenant ».
+function CarteMiseAJour() {
+  const [, maj] = useState(0)
+  useEffect(() => { const id = setInterval(() => maj(n => n + 1), 700); return () => clearInterval(id) }, [])
+  if (!pushNatifSupporte()) return null
+  const v = x => x ? `${x.slice(6, 8)}/${x.slice(4, 6)} ${x.slice(8, 10)}:${x.slice(10, 12)}` : '—'
+  return (
+    <div style={{ background:'var(--rzc-white)', border:'1px solid #e2e8f0', borderRadius:16, padding:'16px 20px', marginBottom:14, boxShadow:'0 2px 12px rgba(30,58,138,.07)' }}>
+      <div style={{ fontWeight:700, fontSize:15, color:'var(--rzc-navy)', marginBottom:6 }}>🔄 Mise à jour de l&apos;appli</div>
+      <div style={{ fontSize:12.5, color:'var(--rzc-text-3)' }}>Version installée : <b>{v(String(VERSION_INTERFACE))}</b> · sur le serveur : <b>{v(journalMaj.serveur)}</b></div>
+      <div style={{ fontSize:13, fontWeight:600, marginTop:6, color: journalMaj.etape === 'erreur' ? '#991b1b' : '#334155' }}>
+        {LIBELLES_MAJ[journalMaj.etape] || journalMaj.etape}{journalMaj.date ? ` (${journalMaj.date})` : ''}
+      </div>
+      {journalMaj.detail && <div style={{ fontSize:11.5, color:'var(--rzc-text-3)', marginTop:4, wordBreak:'break-word' }}>Détail : {journalMaj.detail}</div>}
+      <div style={{ display:'flex', gap:8, marginTop:12, flexWrap:'wrap' }}>
+        <button onClick={() => verifierMiseAJour(undefined, { force: true })} style={{ background:'#0f2a5c', color:'#fff', border:'none', borderRadius:10, padding:'9px 14px', fontWeight:700, fontSize:13, cursor:'pointer' }}>🔍 Vérifier</button>
+        {journalMaj.etape === 'prete' && <button onClick={() => appliquerMaintenant()} style={{ background:'#16a34a', color:'#fff', border:'none', borderRadius:10, padding:'9px 14px', fontWeight:700, fontSize:13, cursor:'pointer' }}>⬇️ Installer maintenant</button>}
+      </div>
+    </div>
+  )
+}
+
 // Diagnostic des notifications (appli installée) : dit à quelle étape l'inscription s'arrête,
 // relance l'inscription et envoie une notification de test.
 function CarteNotifications() {
@@ -239,6 +263,7 @@ export default function MonCompte() {
         </div>
       )}
 
+      {tab === 'securite' && <CarteMiseAJour />}
       {tab === 'securite' && <CarteNotifications />}
 
       {/* ══ ONGLET SÉCURITÉ : déverrouillage par empreinte / visage (appli installée) ══ */}
