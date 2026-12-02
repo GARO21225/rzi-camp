@@ -253,7 +253,9 @@ class EmployeeTrainingViewSet(viewsets.ModelViewSet):
 class QuizQuestionViewSet(viewsets.ModelViewSet):
     queryset           = QuizQuestion.objects.filter(actif=True).prefetch_related('choix')
     serializer_class   = QuizQuestionSerializer
-    permission_classes = [IsAuthenticated]
+    # Lecture pour tous (passer le quiz) ; création / modification / suppression : admin seulement.
+    # Était [IsAuthenticated] : n'importe quel compte pouvait réécrire ou effacer les questions.
+    permission_classes = [IsAuthenticated, IsAdminOrReadOnly]
     filterset_fields   = ['formation', 'niveau', 'sites']
 
     def get_queryset(self):
