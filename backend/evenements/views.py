@@ -369,8 +369,6 @@ class EvenementViewSet(viewsets.ModelViewSet):
         cats = [c for c, _ in QREvenement.BOISSON_CHOICES]
 
         if request.method == "POST":
-            if not evt.qr_requis:
-                return Response({"error": "Activez d'abord « QR requis » sur cet évènement."}, status=400)
             nombres = {}
             for c in cats:
                 try:

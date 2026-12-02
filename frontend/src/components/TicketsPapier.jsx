@@ -57,7 +57,7 @@ export default function TicketsPapier({ evt, onFermer, onChange }) {
         </div>
         <div style={{ padding: 18 }}>
           <p style={{ margin: '0 0 14px', fontSize: 12.5, color: '#475569', lineHeight: 1.45 }}>
-            Indiquez combien de tickets imprimer par catégorie. Chaque ticket porte un QR à <b>usage unique</b>, scanné à l'entrée
+            Tickets <b>anonymes</b> pour des personnes <b>non inscrites</b> : indiquez combien en imprimer par catégorie. Chaque ticket porte un QR à <b>usage unique</b>, scanné à l'entrée
             avec « 📷 Scanner » (ou son numéro saisi à la main). Impression sur feuille A4 ordinaire, {TICKETS_PAR_PAGE} tickets par page, à découper.
             Les QR personnels (« Mon QR ») continuent de fonctionner comme avant.
           </p>

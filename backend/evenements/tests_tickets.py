@@ -61,5 +61,6 @@ class TicketsPapierTests(TestCase):
         self.assertEqual(c.get(self.url).status_code, 403)
         self.assertEqual(self.c.post(self.url, {"alcool": 0}, format="json").status_code, 400)
         self.assertEqual(self.c.post(self.url, {"alcool": 99999}, format="json").status_code, 400)
+        # Tickets anonymes possibles sur TOUT évènement (personnes non inscrites), même sans « QR requis »
         self.evt.qr_requis = False; self.evt.save()
-        self.assertEqual(self.c.post(self.url, {"alcool": 1}, format="json").status_code, 400)
+        self.assertEqual(self.c.post(self.url, {"alcool": 1}, format="json").status_code, 201)
