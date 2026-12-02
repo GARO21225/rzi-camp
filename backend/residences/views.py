@@ -52,7 +52,11 @@ class PersonnelViewSet(viewsets.ModelViewSet):
 
     @action(detail=False, methods=['get'], permission_classes=[TokenInQueryOrHeader])
     def export_csv(self, request):
-        """Export CSV du personnel - libre-service, pas besoin de passer par un dev."""
+        """Export CSV du personnel - libre-service, pas besoin de passer par un dev. ADMIN seulement
+        (noms, téléphones, matricules de tout le camp : était ouvert à tout compte connecté)."""
+        u = request.user
+        if not (u.is_staff or u.is_superuser or getattr(getattr(u, "profile", None), "role", "") == "admin"):
+            return Response({"error": "Réservé aux administrateurs."}, status=403)
         qs = self.get_queryset()
         actif = request.query_params.get("actif")
         if actif in ("true", "1"): qs = qs.filter(actif=True)
@@ -1848,6 +1852,11 @@ class BatimentViewSet(viewsets.ModelViewSet):
 
     @action(detail=False, methods=["get"], permission_classes=[TokenInQueryOrHeader])
     def export_csv(self, request):
+        # Même règle que la liste (_build_qs) : un non-admin ne voit que sa chambre. L'export, lui,
+        # donnait TOUT le camp (occupants, téléphones) à n'importe quel compte connecté.
+        u = request.user
+        if not (u.is_staff or u.is_superuser or getattr(getattr(u, "profile", None), "role", "") == "admin"):
+            return Response({"error": "Réservé aux administrateurs."}, status=403)
         qs = natsorted(list(Batiment.objects.select_related("personnel").all()), key=lambda x: x.residence)
         statut = request.query_params.get("statut")
         if statut: qs = [b for b in qs if b.statut==statut]

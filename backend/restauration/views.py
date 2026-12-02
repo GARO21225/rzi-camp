@@ -648,7 +648,7 @@ class _IsRestoOuAdmin(BasePermission):
         if not u or not u.is_authenticated: return False
         if u.is_staff or u.is_superuser: return True
         role = getattr(getattr(u, 'profile', None), 'role', None)
-        return role == 'restauration'
+        return role in ('restauration', 'admin', 'camp_boss')   # = isResto de Restauration.jsx
 
 
 class AuditLogViewSet(viewsets.ReadOnlyModelViewSet):
@@ -1446,6 +1446,13 @@ class MenuJourViewSet(viewsets.ModelViewSet):
     queryset           = MenuJour.objects.all()
     serializer_class   = MenuJourSerializer
     permission_classes = [IsAuthenticated]
+
+    def get_permissions(self):
+        # Lecture pour tous ; plats créés / modifiés / supprimés par admin ou restauration seulement
+        # (seule l'action « bulk » le vérifiait : un résident pouvait supprimer le menu).
+        if self.request.method in ("GET", "HEAD", "OPTIONS"):
+            return [IsAuthenticated()]
+        return [IsAuthenticated(), _IsRestoOuAdmin()]
     filter_backends    = [DjangoFilterBackend, filters.OrderingFilter]
     filterset_fields   = ['date_service', 'repas', 'disponible']
     ordering           = ['date_service', 'repas']
