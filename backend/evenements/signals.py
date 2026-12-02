@@ -14,6 +14,8 @@ def page_notification(titre):
         return "/?departs=1"
     if "confirmez-vous votre départ" in t:
         return "/accueil"
+    if "serveur" in t or "sauvegarde" in t:
+        return "/status"
     if "plainte" in t or "🧹" in t:
         return "/plaintes"
     if any(m in t for m in ("maintenance", "incident", "tâche", "🔧")):

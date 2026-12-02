@@ -115,13 +115,21 @@ def _telecharger_manquants(noms):
             with requests.get(f"https://github.com/{DEPOT}/releases/download/{TAG_VIDEOS}/{nom}", stream=True, timeout=60) as r:
                 if r.status_code != 200:
                     continue
+                attendu = int(r.headers.get("Content-Length") or 0)
                 part = cible.with_suffix(".part")
                 with open(part, "wb") as f:
                     for bloc in r.iter_content(1 << 16):
                         f.write(bloc)
+            # Connexion coupée en cours de route : ne jamais publier une vidéo tronquée (illisible)
+            if attendu and part.stat().st_size != attendu:
+                part.unlink(missing_ok=True)
+                continue
             os.replace(part, cible)
         except Exception:
-            pass
+            try:
+                cible.with_suffix(".part").unlink(missing_ok=True)
+            except Exception:
+                pass
     cache.delete("tutos_telechargement")
 
 

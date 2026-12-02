@@ -34,6 +34,15 @@ class TelechargementAndroidTests(TestCase):
             self.client.get("/api/appli/android/")      # 2e fois : depuis le cache local
             self.assertEqual(get.call_count, 1)
 
+    def test_apk_tronquee_jamais_mise_en_cache(self):
+        from pathlib import Path
+        info = {"tag": "android-v9", "url": "https://exemple/apk", "taille": 1000, "date": None}
+        with override_settings(MEDIA_ROOT=self.tmp.name), \
+             mock.patch("accounts.appli_views.derniere_version", return_value=info), \
+             mock.patch("accounts.appli_views.requests.get", return_value=FauxFlux(b"APK!")):
+            self.assertEqual(self.client.get("/api/appli/android/").status_code, 503)
+        self.assertEqual(list(Path(self.tmp.name).rglob("*.apk")) + list(Path(self.tmp.name).rglob("*.part")), [])
+
     def test_github_injoignable_sans_copie_locale(self):
         with override_settings(MEDIA_ROOT=self.tmp.name), \
              mock.patch("accounts.appli_views.derniere_version", return_value=None):

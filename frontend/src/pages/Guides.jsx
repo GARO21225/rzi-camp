@@ -49,7 +49,7 @@ function VideosTutos({ admin }) {
   const [officiels, setOfficiels] = useState(null)
   const [enPrep, setEnPrep] = useState(false)
   const [perso, setPerso] = useState([])
-  const [langue, setLangue] = useState(() => (navigator.language || 'fr').startsWith('en') ? 'en' : 'fr')
+  const [langue, setLangue] = useState(() => { try { return localStorage.getItem('rzc_lang') === 'en' ? 'en' : 'fr' } catch { return 'fr' } })   // langue choisie dans l'appli, français par défaut
   const [depot, setDepot] = useState({ titre: '', description: '', pour_tous: true, fichier: null })
   const [progression, setProgression] = useState(null)
   const charger = () => {

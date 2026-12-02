@@ -156,7 +156,9 @@ def sos_position(request, pk):
     _noter_position(s, lat, lng, _nombre(request.data.get("precision"), 0, 100000))
     s.save(update_fields=["latitude", "longitude", "precision_m", "date_position", "trajet"])
     apres = situer(lat, lng)
-    if avant is not None and apres["au_camp"] is not None and avant != apres["au_camp"]:
+    from django.core.cache import cache
+    if (avant is not None and apres["au_camp"] is not None and avant != apres["au_camp"]
+            and cache.add(f"sos_transition_{s.pk}", 1, 180)):   # GPS qui oscille à la limite : pas de rafale
         titre = "🆘 SOS — la personne a QUITTÉ le camp" if avant else "🆘 SOS — la personne est revenue au camp"
         for a in _secours():
             if a.pk != request.user.pk:
