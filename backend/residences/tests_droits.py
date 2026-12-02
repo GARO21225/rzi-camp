@@ -43,3 +43,42 @@ class DroitsTests(TestCase):
     def test_quiz_lecture_seule_pour_les_agents(self):
         self.c.force_authenticate(self.agent)
         self.assertEqual(self.c.post("/api/induction/quiz-questions/", {"texte": "x"}, format="json").status_code, 403)
+
+
+class ResidentPrincipalParcoursTests(TestCase):
+    """Changement de chambre / fin de résidence principale : n'avaient aucun test."""
+    def setUp(self):
+        from residences.models import Batiment, Personnel, ResidentPrincipal
+        from django.utils import timezone
+        self.admin = User.objects.create_user("rp_admin", password="x", is_staff=True)
+        self.agent = User.objects.create_user("rp_agent", password="x")
+        self.pers = Personnel.objects.create(nom="KONE", prenom="AWA", societe="ROXGOLD", user=self.agent)
+        self.a1 = Batiment.objects.create(residence="A1", bloc="A", statut="Occupé", personnel=self.pers)
+        self.a2 = Batiment.objects.create(residence="A2", bloc="A", statut="Libre")
+        self.maint = Batiment.objects.create(residence="A3", bloc="A", statut="Maintenance")
+        self.rp = ResidentPrincipal.objects.create(personnel=self.pers, batiment=self.a1, date_debut=timezone.localdate())
+        self.c = APIClient()
+
+    def test_changer_chambre_garde_l_historique(self):
+        from residences.models import ResidentPrincipal
+        self.c.force_authenticate(self.agent)
+        self.assertEqual(self.c.post(f"/api/residents-principaux/{self.rp.id}/changer_chambre/", {"batiment": self.a2.id}, format="json").status_code, 403)
+        self.c.force_authenticate(self.admin)
+        self.assertEqual(self.c.post(f"/api/residents-principaux/{self.rp.id}/changer_chambre/", {"batiment": self.maint.id}, format="json").status_code, 400)
+        r = self.c.post(f"/api/residents-principaux/{self.rp.id}/changer_chambre/", {"batiment": self.a2.id}, format="json")
+        self.assertEqual(r.status_code, 201, r.data)
+        self.rp.refresh_from_db()
+        self.assertIsNotNone(self.rp.date_fin)                    # l'ancienne est close, jamais supprimée
+        actif = ResidentPrincipal.objects.get(personnel=self.pers, date_fin__isnull=True)
+        self.assertEqual(actif.batiment_id, self.a2.id)
+        self.assertEqual(self.c.post(f"/api/residents-principaux/{self.rp.id}/changer_chambre/", {"batiment": self.a2.id}, format="json").status_code, 400)
+
+    def test_mettre_fin(self):
+        from evenements.models import SimpleNotification
+        self.c.force_authenticate(self.admin)
+        r = self.c.post(f"/api/residents-principaux/{self.rp.id}/mettre_fin/", {"motif": "Fin de contrat"}, format="json")
+        self.assertEqual(r.status_code, 200, r.data)
+        self.rp.refresh_from_db()
+        self.assertEqual(self.rp.motif_fin, "Fin de contrat")
+        self.assertTrue(SimpleNotification.objects.filter(user=self.agent, titre__contains="terminée").exists())
+        self.assertEqual(self.c.post(f"/api/residents-principaux/{self.rp.id}/mettre_fin/").status_code, 400)
