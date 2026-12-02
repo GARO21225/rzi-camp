@@ -70,3 +70,21 @@ class ClocheNotificationsTests(TestCase):
         apres = _calculer(self.u)["notifs"]
         self.assertGreater(apres["dernier_ev"], avant["dernier_ev"])
         self.assertEqual(apres["non_lues"], avant["non_lues"] + 1)
+
+
+class AlerteInductionCloche(TestCase):
+    def test_alerte_induction_pour_admin_seulement(self):
+        import datetime
+        from django.utils import timezone
+        from residences.models import InductionRecord, Personnel
+        p = Personnel.objects.create(nom="X", prenom="Y", societe="R")
+        InductionRecord.objects.create(personnel=p, statut="valide", badge_expire=timezone.localdate() + datetime.timedelta(days=10))
+        admin = User.objects.create_user("ind_adm", is_staff=True)
+        agent = User.objects.create_user("ind_ag")
+        c = APIClient()
+        c.force_authenticate(admin)
+        ids = [n["id"] for n in c.get("/api/notifications/compteur/").json()["notifications"]]
+        self.assertIn("induction_expiry", ids)
+        c.force_authenticate(agent)
+        ids = [n["id"] for n in c.get("/api/notifications/compteur/").json()["notifications"]]
+        self.assertNotIn("induction_expiry", ids)
