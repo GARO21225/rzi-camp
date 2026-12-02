@@ -10,6 +10,7 @@
 # deploy/restore.sh les restaure tels quels. État lu par l'appli : /backups/controle/etat.json
 # ─────────────────────────────────────────────────────────────────
 set -u
+umask 077   # sauvegardes = TOUTES les données du camp : lisibles par root seul (l'appli tourne en root)
 DIR=${DOSSIER_SAUVEGARDES:-/backups}
 MEDIA=${DOSSIER_MEDIA:-/media}
 FICHIER_ENV=${FICHIER_ENV:-/config/.env}

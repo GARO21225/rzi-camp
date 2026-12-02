@@ -37,18 +37,30 @@ if [ "$CONFIRMATION" != "OUI" ]; then
   exit 1
 fi
 
+# Quoi qu'il arrive (erreur, Ctrl+C), le backend est REDÉMARRÉ à la fin : sinon une restauration
+# interrompue laissait l'appli arrêtée en pleine crise.
+trap 'echo "[$(date "+%Y-%m-%d %H:%M:%S")] Redémarrage du backend..."; docker compose start backend' EXIT
+
 echo "[$(date '+%Y-%m-%d %H:%M:%S')] Arrêt du backend (évite les écritures pendant la restauration)..."
 docker compose stop backend
 
 echo "[$(date '+%Y-%m-%d %H:%M:%S')] Restauration en cours..."
-cat "$FICHIER" | docker compose exec -T db pg_restore -U rzi -d rzi_camp --clean --if-exists
+# pg_restore renvoie un code d'erreur pour de simples AVERTISSEMENTS (objet déjà absent, droits…) :
+# ne pas tout arrêter pour ça (set -e) — les afficher, puis vérifier que les données sont là.
+set +e
+cat "$FICHIER" | docker compose exec -T db pg_restore -U rzi -d rzi_camp --clean --if-exists 2> /tmp/restauration_avertissements.log
+CODE=$?
+set -e
+if [ "$CODE" -ne 0 ]; then
+  echo "⚠️  pg_restore a signalé des avertissements (code $CODE) :"; tail -20 /tmp/restauration_avertissements.log
+fi
+NB=$(docker compose exec -T db psql -U rzi -d rzi_camp -tAc "select count(*) from residences_personnel" 2>/dev/null || echo "?")
+echo "   Contrôle : $NB fiche(s) personnel dans la base restaurée."
 
 if [ -n "$MEDIA" ] && [ -f "$MEDIA" ]; then
   echo "[$(date '+%Y-%m-%d %H:%M:%S')] Restauration des fichiers médias..."
-  docker compose run --rm -T --no-deps -v "$(pwd)/$MEDIA:/tmp/media.tgz:ro" backend sh -c "tar xzf /tmp/media.tgz -C /app"
+  MEDIA_ABS=$(cd "$(dirname "$MEDIA")" && pwd)/$(basename "$MEDIA")   # chemin relatif OU absolu
+  docker compose run --rm -T --no-deps -v "$MEDIA_ABS:/tmp/media.tgz:ro" backend sh -c "tar xzf /tmp/media.tgz -C /app"
 fi
-
-echo "[$(date '+%Y-%m-%d %H:%M:%S')] Redémarrage du backend..."
-docker compose start backend
 
 echo "[$(date '+%Y-%m-%d %H:%M:%S')] ✅ Restauration terminée."
