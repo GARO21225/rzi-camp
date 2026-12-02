@@ -1,6 +1,7 @@
 import { MapContainer, TileLayer, GeoJSON } from 'react-leaflet'
 import 'leaflet/dist/leaflet.css'
 import L from 'leaflet'
+import { esc } from '../utils/html'
 
 // Fix Leaflet default icons
 delete L.Icon.Default.prototype._getIconUrl
@@ -44,9 +45,9 @@ export default function LeafletMap({ geojson, center = [8.111, -6.822], zoom = 1
             const p = feature.properties
             layer.bindPopup(
               `<div style="font-family:system-ui;font-size:13px;min-width:140px">
-                <b style="color:#0f172a">${p.residence || p.bloc || 'Résidence'}</b><br>
-                <span style="color:#64748b">Statut:</span> <b>${p.statut || '—'}</b><br>
-                <span style="color:#64748b">Occupant:</span> ${p.occupant || 'Libre'}
+                <b style="color:#0f172a">${esc(p.residence || p.bloc || 'Résidence')}</b><br>
+                <span style="color:#64748b">Statut:</span> <b>${esc(p.statut || '—')}</b><br>
+                <span style="color:#64748b">Occupant:</span> ${esc(p.occupant || 'Libre')}
               </div>`
             )
           }}

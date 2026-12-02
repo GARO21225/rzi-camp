@@ -560,8 +560,8 @@ class PersonnelViewSet(viewsets.ModelViewSet):
             p = Personnel.objects.get(user=user)
         except Personnel.DoesNotExist:
             p = Personnel.objects.filter(login_genere=user.username).first()
-        if not p and user.last_name:
-            p = Personnel.objects.filter(nom__iexact=user.last_name.upper()).first()
+        # PAS de recherche par nom de famille : avec des homonymes (KONE, TRAORE…), un compte sans fiche
+        # reliée recevait la fiche — et le QR repas — d'une AUTRE personne (corrigé le 02/12/2026).
         if not p:
             return Response({"detail": "Profil non trouvé"}, status=404)
         return Response(PersonnelSerializer(p).data)
@@ -1925,13 +1925,7 @@ class BatimentViewSet(viewsets.ModelViewSet):
         if not p:
             p = Personnel.objects.filter(login_genere=user.username).first()
         
-        # Fallback: chercher par nom/prenom
-        if not p and user.last_name:
-            p = Personnel.objects.filter(
-                nom__iexact=user.last_name,
-                prenom__iexact=user.first_name
-            ).first()
-        
+        # Pas de recherche par nom/prénom : un homonyme recevait la fiche d'un autre (02/12/2026).
         if not p:
             return Response({"detail": "Aucun profil personnel lié"}, status=404)
         
@@ -3048,6 +3042,18 @@ class OccupationHistoryAdminViewSet(viewsets.ModelViewSet):
     """Admin-only: correct or delete wrong history entries"""
     queryset = OccupationHistory.objects.select_related("batiment","personnel").all()
     serializer_class = OccupationHistorySerializer
+
+    def get_permissions(self):
+        # « Admin-only » n'était vérifié que dans destroy() : un simple compte pouvait LIRE tout
+        # l'historique d'occupation (qui a logé où, quand) et CRÉER de fausses entrées (02/12/2026).
+        from rest_framework.permissions import BasePermission
+
+        class _Admin(BasePermission):
+            def has_permission(self, request, view):
+                u = request.user
+                return bool(u and u.is_authenticated and (u.is_staff or u.is_superuser
+                            or getattr(getattr(u, "profile", None), "role", "") == "admin"))
+        return [_Admin()]
 
     def perform_create(self, serializer):
         # Meme bug que BatimentViewSet corrige juste au-dessus : "demandeur"

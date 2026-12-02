@@ -19,8 +19,46 @@ const CSS_IMPRESSION = `
   .no-print { display: none !important; }
 }`
 
+/** Retire tout ce qui pourrait EXÉCUTER du code : le document est écrit dans un cadre (ou un onglet)
+ *  de la même origine que l'appli, donc un nom saisi par un résident contenant « <img onerror=…> »
+ *  ou « <script> » (formulaire d'induction, ville d'un voyage…) aurait tourné avec la session de
+ *  l'admin qui imprime. Les impressions n'ont jamais besoin de script : rien d'utile n'est perdu. */
+export function nettoyerHtml(html) {
+  try {
+    const complet = /<html[\s>]/i.test(html)
+    const d = new DOMParser().parseFromString(complet ? html : `<body>${html}</body>`, 'text/html')
+    d.querySelectorAll('script, iframe, object, embed, frame, frameset, base, meta[http-equiv]').forEach(n => n.remove())
+    d.querySelectorAll('*').forEach(el => {
+      for (const a of [...el.attributes]) {
+        const nom = a.name.toLowerCase(), val = (a.value || '').replace(/[\s\u0000-\u001f]/g, '').toLowerCase()
+        if (nom.startsWith('on') || ((nom === 'href' || nom === 'src' || nom === 'xlink:href' || nom === 'action' || nom === 'formaction')
+            && (val.startsWith('javascript:') || val.startsWith('vbscript:') || (val.startsWith('data:') && !val.startsWith('data:image/'))))) {
+          el.removeAttribute(a.name)
+        }
+      }
+    })
+    return complet ? '<!DOCTYPE html>' + d.documentElement.outerHTML : d.body.innerHTML
+  } catch {
+    return String(html).replace(/<script[\s\S]*?<\/script>/gi, '').replace(/\son\w+\s*=/gi, ' data-x=')
+  }
+}
+
 /** Ajoute à un document HTML les règles d'impression (pas d'adresse IP en marge). */
+// Script ÉCRIT PAR L'APPLI (jamais issu des données) : rebranche les boutons « Imprimer » / « Fermer »
+// des aperçus (leurs onclick ont été retirés par nettoyerHtml) et l'impression automatique demandée
+// par l'aperçu d'origine — seulement dans un onglet, pas dans le cadre caché (qui imprime déjà).
+const scriptBoutons = (auto) => `<script>(function(){
+  function brancher(){document.querySelectorAll('button').forEach(function(b){var t=(b.textContent||'').toLowerCase();
+    if(t.indexOf('imprimer')>=0||t.indexOf('pdf')>=0){b.addEventListener('click',function(){window.print()})}
+    else if(t.indexOf('fermer')>=0){b.addEventListener('click',function(){window.close()})}});
+    ${auto ? "if(window.top===window){setTimeout(function(){window.print()},400)}" : ''}}
+  if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',brancher)}else{brancher()}})()</script>`
+
 export function documentComplet(html, titre) {
+  const auto = /<script[^>]*>[^<]*window\.print\(\)/i.test(String(html))
+  html = nettoyerHtml(html)
+  titre = String(titre || '').replace(/[<>&]/g, '')
+  html = /<\/body>/i.test(html) ? html.replace(/<\/body>/i, scriptBoutons(auto) + '</body>') : html + scriptBoutons(auto)
   const style = `<style>${CSS_IMPRESSION}</style>`
   if (/<html[\s>]/i.test(html)) {
     let doc = /<\/head>/i.test(html) ? html.replace(/<\/head>/i, `${style}</head>`) : html.replace(/<body/i, `<head>${style}</head><body`)
