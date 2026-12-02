@@ -48,15 +48,18 @@ const Note = ({ children, rouge }) => (
 function VideosTutos({ admin }) {
   const [officiels, setOfficiels] = useState(null)
   const [enPrep, setEnPrep] = useState(false)
+  const [compte, setCompte] = useState(null)   // { prets, total } : vidéos officielles déjà sur le serveur
   const [perso, setPerso] = useState([])
   const [langue, setLangue] = useState(() => { try { return localStorage.getItem('rzc_lang') === 'en' ? 'en' : 'fr' } catch { return 'fr' } })   // langue choisie dans l'appli, français par défaut
   const [depot, setDepot] = useState({ titre: '', description: '', pour_tous: true, fichier: null })
   const [progression, setProgression] = useState(null)
   const charger = () => {
-    tutosAPI.officiels().then(r => { setOfficiels(r.data.tutos); setEnPrep(r.data.en_preparation) }).catch(() => setOfficiels([]))
+    tutosAPI.officiels().then(r => { setOfficiels(r.data.tutos); setEnPrep(r.data.en_preparation); setCompte(r.data.total ? { prets: r.data.prets, total: r.data.total } : null) }).catch(() => setOfficiels([]))
     tutosAPI.liste().then(r => setPerso(r.data?.results || r.data || [])).catch(() => {})
   }
   useEffect(charger, [])
+  // Pendant le téléchargement (fait par le serveur, un peu chaque minute) : actualiser toutes les 30 s
+  useEffect(() => { if (!enPrep) return; const id = setInterval(charger, 30000); return () => clearInterval(id) }, [enPrep]) // eslint-disable-line react-hooks/exhaustive-deps
   const deposer = async () => {
     if (!depot.titre.trim() || !depot.fichier) return toast.error('Titre et fichier vidéo requis')
     const fd = new FormData()
@@ -91,8 +94,13 @@ function VideosTutos({ admin }) {
           </details>
         )
       })}
-      {enPrep && officiels?.some(t => !t.url_fr) && admin && (
-        <Note>Certaines vidéos ne sont pas encore sur le serveur : elles se téléchargent toutes seules dès qu'elles sont publiées (guide « Vidéos tutos » ci-dessous).</Note>
+      {enPrep && compte && (
+        <div style={{ fontSize: 12.5, color: '#92400e', fontWeight: 700, margin: '4px 0 10px' }}>
+          ⏳ Vidéos en cours de récupération par le serveur : {compte.prets}/{compte.total} prêtes (la page se met à jour toute seule).
+        </div>
+      )}
+      {enPrep && admin && (
+        <Note>Pour tout récupérer immédiatement, sur le serveur : <code>docker compose exec backend python manage.py recuperer_tutos</code></Note>
       )}
       {perso.map(v => (
         <details key={v.id} style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 14, marginBottom: 8, padding: '12px 14px' }}>

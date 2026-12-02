@@ -79,7 +79,6 @@ class TutoVideoViewSet(viewsets.ModelViewSet):
 # Rendus en MP4 par le workflow « Tutos — rendre les vidéos » et publiés en Release « tutos-videos ».
 # Le serveur les récupère UNE fois dans media/tutos/ ; nginx les sert ensuite (lecture fluide,
 # avance rapide) sous /media/tutos/… : la provenance n'apparaît jamais.
-import threading
 from pathlib import Path
 
 import requests
@@ -127,29 +126,70 @@ def _a_telecharger(nom, publies):
     return nom in publies and f.stat().st_size != publies[nom]
 
 
-def _telecharger_manquants(noms):
-    for nom in noms:
-        cible = _dossier_tutos() / nom
-        try:
-            with requests.get(f"https://github.com/{DEPOT}/releases/download/{TAG_VIDEOS}/{nom}", stream=True, timeout=60) as r:
-                if r.status_code != 200:
-                    continue
-                attendu = int(r.headers.get("Content-Length") or 0)
-                part = cible.with_suffix(".part")
-                with open(part, "wb") as f:
-                    for bloc in r.iter_content(1 << 16):
-                        f.write(bloc)
-            # Connexion coupée en cours de route : ne jamais publier une vidéo tronquée (illisible)
-            if attendu and part.stat().st_size != attendu:
-                part.unlink(missing_ok=True)
-                continue
-            os.replace(part, cible)
-        except Exception:
-            try:
-                cible.with_suffix(".part").unlink(missing_ok=True)
-            except Exception:
-                pass
-    cache.delete("tutos_telechargement")
+def _manquants(publies=None):
+    """Noms des vidéos officielles à (re)télécharger : absentes, ou re-rendues depuis (taille différente)."""
+    publies = _assets_publies() if publies is None else publies
+    noms = [f"{code}_{l}.mp4" for code, _, _ in CATALOGUE for l in ("fr", "en")]
+    return [n for n in noms if _a_telecharger(n, publies) and (not publies or n in publies)]
+
+
+def _telecharger_un(nom, attendu=0, fin=None):
+    """Télécharge (ou REPREND, en-tête Range) une vidéo dans media/tutos/<nom>.part, puis la publie.
+    S'arrête proprement à l'heure `fin` (time.monotonic) : la suite reprend au prochain passage.
+    Renvoie "fini", "en_cours" ou "erreur"."""
+    import time
+    cible = _dossier_tutos() / nom
+    part = cible.with_suffix(".part")
+    deja = part.stat().st_size if part.exists() else 0
+    if attendu and deja > attendu:          # fichier partiel incohérent : on recommence
+        part.unlink(missing_ok=True); deja = 0
+    entetes = {"Range": f"bytes={deja}-"} if deja else {}
+    try:
+        with requests.get(f"https://github.com/{DEPOT}/releases/download/{TAG_VIDEOS}/{nom}",
+                          stream=True, timeout=60, headers=entetes) as r:
+            if r.status_code == 200 and deja:   # le serveur ignore la reprise : repartir de zéro
+                deja = 0
+            elif r.status_code not in (200, 206):
+                return "erreur"
+            total = attendu or (deja + int(r.headers.get("Content-Length") or 0))
+            with open(part, "ab" if deja else "wb") as f:
+                for bloc in r.iter_content(1 << 16):
+                    f.write(bloc)
+                    if fin and time.monotonic() > fin:
+                        return "en_cours"
+        if total and part.stat().st_size != total:
+            return "en_cours" if part.stat().st_size < total else "erreur"
+        os.replace(part, cible)
+        return "fini"
+    except Exception:
+        return "en_cours" if part.exists() else "erreur"
+
+
+def avancer_telechargements(budget_s=45):
+    """Appelé CHAQUE MINUTE par le planificateur (rzi_camp/asgi.py) : télécharge pendant au plus
+    `budget_s` secondes puis s'arrête ; la minute suivante reprend où il en était (fichiers .part).
+    Avant le 02/12/2026, tout se faisait d'un coup dans un fil d'un worker gunicorn : le worker,
+    recyclé régulièrement, coupait le téléchargement (~400 Mo) et un verrou d'1 h empêchait de
+    réessayer → les vidéos n'arrivaient jamais dans Guides."""
+    import time
+    publies = _assets_publies()
+    manquants = _manquants(publies)
+    if not manquants:
+        return 0
+    # Un seul téléchargement à la fois, tous workers confondus (deux écrivains sur le même .part = vidéo abîmée)
+    if not cache.add("tutos_dl_verrou", 1, budget_s + 120):
+        return 0
+    try:
+        fin = time.monotonic() + budget_s
+        faits = 0
+        for nom in manquants:
+            if time.monotonic() > fin:
+                break
+            if _telecharger_un(nom, publies.get(nom, 0), fin) == "fini":
+                faits += 1
+        return faits
+    finally:
+        cache.delete("tutos_dl_verrou")
 
 
 @api_view(["GET"])
@@ -166,6 +206,8 @@ def catalogue_tutos(request):
             if _a_telecharger(nom, publies) and (not publies or nom in publies):
                 manquants.append(nom)
         liste.append(ligne)
-    if manquants and cache.add("tutos_telechargement", 1, 3600):
-        threading.Thread(target=_telecharger_manquants, args=(manquants,), daemon=True).start()
-    return Response({"tutos": liste, "en_preparation": any(not l["url_fr"] or not l["url_en"] for l in liste)})
+    # Le téléchargement lui-même est fait par le planificateur (avancer_telechargements), par
+    # morceaux qui reprennent : rien à lancer ici.
+    total = len(liste) * 2
+    prets = sum(1 for l in liste for k in ("url_fr", "url_en") if l[k])
+    return Response({"tutos": liste, "en_preparation": prets < total, "prets": prets, "total": total})
