@@ -95,7 +95,10 @@ export default function Sos() {
         setDernier(r2.data); setGps(`Position envoyée (±${Math.round(p.coords.accuracy)} m).`); charger()
         dernierEnvoi.current = Date.now()
         demarrerSuivi(r.data.id)
-      } else setGps('Position non disponible : indiquez où vous êtes en appelant la sécurité.')
+      } else {
+        setGps('Position pas encore trouvée : la recherche continue. Indiquez où vous êtes en appelant la sécurité.')
+        demarrerSuivi(r.data.id)   // watchPosition peut réussir plus tard (sortie d'un bâtiment…)
+      }
     } catch {
       setEtat('erreur')
     }
@@ -191,7 +194,7 @@ export default function Sos() {
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                   {a.telephone && <a href={`tel:${a.telephone}`} style={lien('#0f2a5c')}>📞 {a.telephone}</a>}
                   {a.carte && a.statut !== 'clos' && <button style={lien('#0f2a5c')}
-                    onClick={() => { setFocusId(a.id); zoneCarte.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }) }}>📍 Voir sur la carte</button>}
+                    onClick={() => { setFocusId(null); setTimeout(() => setFocusId(a.id), 0); zoneCarte.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }) }}>📍 Voir sur la carte</button>}
                   {a.carte && <a href={a.carte} target="_blank" rel="noopener noreferrer" style={lien('#0f2a5c')}>🧭 Itinéraire</a>}
                   {a.statut === 'ouvert' && <button onClick={() => traiter(a.id, 'prendre')} style={lien(ROUGE, true)}>Je m&apos;en occupe</button>}
                   {a.statut === 'pris_en_charge' && <button onClick={() => traiter(a.id, 'clore')} style={lien('#166534', true)}>Clore</button>}

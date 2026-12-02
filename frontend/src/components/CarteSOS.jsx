@@ -1,7 +1,7 @@
 // Carte SOS dans l'appli : plan SIG du camp (résidences + périmètre) et position EN DIRECT
 // des personnes en SOS (rafraîchie par la page Sos toutes les 5 s), avec « au camp / hors camp ».
 // Chargée à part (lazy) : Leaflet n'alourdit pas l'écran SOS des résidents.
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { MapContainer, TileLayer, GeoJSON, Polygon, Polyline, Circle, Marker, Tooltip, useMap } from 'react-leaflet'
 import 'leaflet/dist/leaflet.css'
 import L from 'leaflet'
@@ -33,11 +33,16 @@ const icone = (couleur, actif) => L.divIcon({
 function Cadrage({ zone, alertes, focus }) {
   const map = useMap()
   const [fait, setFait] = useState(false)
+  const dernierFocus = useRef(null)
   useEffect(() => {
-    if (focus && coordValide([focus.latitude, focus.longitude])) {
+    // Centrer UNE fois par choix (clic) : sinon chaque rafraîchissement (5 s) ramenait la carte
+    // et empêchait de la déplacer.
+    if (focus && dernierFocus.current !== focus.id && coordValide([focus.latitude, focus.longitude])) {
+      dernierFocus.current = focus.id
       map.flyTo([focus.latitude, focus.longitude], Math.max(map.getZoom(), 17), { duration: 0.6 })
       return
     }
+    if (!focus) dernierFocus.current = null
     if (fait) return
     const pts = [...(zone || []), ...alertes.filter(a => a.latitude != null).map(a => [a.latitude, a.longitude])].filter(coordValide)
     if (pts.length) { try { map.fitBounds(L.latLngBounds(pts), { padding: [30, 30], maxZoom: 17 }); setFait(true) } catch { /* ignoré */ } }

@@ -48,17 +48,29 @@ def _fichier_local(info):
         return chemin
     if not cache.add(f"apk_telechargement_{info['tag']}", 1, 300):   # un seul téléchargement à la fois
         return None
+    tmp = None
     try:
         with requests.get(info["url"], stream=True, timeout=60) as r:
             r.raise_for_status()
+            attendu = int(info.get("taille") or r.headers.get("Content-Length") or 0)
             with tempfile.NamedTemporaryFile(dir=_dossier(), delete=False, suffix=".part") as tmp:
                 for bloc in r.iter_content(1 << 16):
                     tmp.write(bloc)
+        # Connexion coupée : une APK tronquée en cache = « paquet non valide » pour TOUT le monde
+        if attendu and os.path.getsize(tmp.name) != attendu:
+            raise IOError("APK téléchargée incomplète")
         os.replace(tmp.name, chemin)
         for ancien in _dossier().glob("*.apk"):           # garder seulement la version courante
             if ancien != chemin:
                 ancien.unlink(missing_ok=True)
         return chemin
+    except Exception:
+        if tmp is not None:
+            try:
+                os.unlink(tmp.name)
+            except OSError:
+                pass
+        raise
     finally:
         cache.delete(f"apk_telechargement_{info['tag']}")
 
@@ -71,7 +83,10 @@ def _plus_recent_local():
 @require_GET
 def telecharger_android(request):
     info = derniere_version()
-    chemin = _fichier_local(info) if info else None
+    try:
+        chemin = _fichier_local(info) if info else None
+    except Exception:          # GitHub coupé en plein téléchargement : pas d'erreur 500
+        chemin = None
     chemin = chemin or _plus_recent_local()      # GitHub injoignable : on sert la dernière connue
     if not chemin:
         return HttpResponse("Application momentanément indisponible, réessayez dans une minute.",

@@ -432,4 +432,5 @@ class PageNotificationTests(TestCase):
         self.assertEqual(p("🔧 Tâche assignée — incident #3"), "/maintenance")
         self.assertEqual(p("🆘 SOS — demande d'aide urgente"), "/sos")
         self.assertEqual(p("📅 Convoi R1 replanifié"), "/rotations")
+        self.assertEqual(p("🖥️ Serveur : disque à agrandir"), "/status")
         self.assertEqual(p("Autre chose"), "/accueil")
