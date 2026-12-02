@@ -1,0 +1,17 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=\"$CLAUDE_PROJECT_DIR/scripts/verifier-avant-push.sh\"; [ -f \"$f\" ] || f=\"$CLAUDE_PROJECT_DIR/rzi-camp/scripts/verifier-avant-push.sh\"; if [ -f \"$f\" ]; then bash \"$f\"; fi",
+            "timeout": 600,
+            "statusMessage": "Vérifications avant push (lint, tests, build)…"
+          }
+        ]
+      }
+    ]
+  }
+}

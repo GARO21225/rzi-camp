@@ -543,7 +543,7 @@ function InductionPageInner() {
     try {
       // 1. Charger le personnel (un agent : uniquement sa propre fiche)
       const r = gestion
-        ? await personnelAPI.list({page_size:500})
+        ? await personnelAPI.list({page_size:5000})
         : await personnelAPI.monProfil().then(x => ({ data: x.data ? [x.data] : [] }))
       const list = r.data.results || r.data || []
       setPersonnel(list)
@@ -551,7 +551,7 @@ function InductionPageInner() {
       // 2. Charger les donnees d'induction depuis le backend
       const backendRecords = {}
       try {
-        const inductionResp = await inductionAPI.list({page_size:500})
+        const inductionResp = await inductionAPI.list({page_size:5000})
         const records = inductionResp.data.results || inductionResp.data || []
         records.forEach(rec => {
           backendRecords[rec.personnel] = {

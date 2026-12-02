@@ -588,7 +588,7 @@ class DepartBloqueTantQueDemandesEnAttenteTests(TestCase):
         self.assertIn("ATT", r.json()["error"])
         vb.statut_validation = "refuse"; vb.save()
         r = c.post("/api/voyages/partir_rotation/", {"rotation_id": "PB1"}, format="json")
-        self.assertEqual(r.json()["partis"], 1)
+        self.assertEqual(r.json().get("partis"), 1, r.json())
         va.refresh_from_db(); vc.refresh_from_db()
         self.assertEqual((va.statut, vc.statut), ("en_voyage", "planifie"))  # le refusé ne part pas
 

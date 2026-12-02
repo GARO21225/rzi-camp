@@ -14,7 +14,7 @@ async function collectCampData() {
 
 // L'induction n'est pas dans l'agrégat : chargée seulement quand on la demande.
 async function chargerInduction() {
-  try { const j = (await personnelAPI.list({ page_size: 1000 })).data; return j.results || j } catch (e) { return null }
+  try { const j = (await personnelAPI.list({ page_size: 5000 })).data; return j.results || j } catch (e) { return null }
 }
 
 function MessageBubble({ msg }) {

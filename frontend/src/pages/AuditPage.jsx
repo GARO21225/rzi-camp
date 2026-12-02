@@ -13,7 +13,7 @@ export default function AuditPage() {
   // uniquement) était journalisée, ce qui donnait l'impression que seul
   // l'admin "faisait" quelque chose : les autres se connectaient bien,
   // mais rien ne le montrait nulle part.
-  useEffect(() => { audit.list({ page_size:500, date: todayStr }).then(r => setData(r.data.results || r.data)).catch(() => setData([])) }, [])
+  useEffect(() => { audit.list({ page_size:2000, date: todayStr }).then(r => setData(r.data.results || r.data)).catch(() => setData([])) }, [])
   return (
     <div style={{ padding:16, flex:1 }}>
       <h2 style={{ fontSize:20, fontWeight:700, marginBottom:4 }}>📋 Audit Trail — Aujourd'hui</h2>

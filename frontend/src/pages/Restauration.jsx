@@ -704,7 +704,7 @@ export default function Restauration() {
   const [dropRepas, setDropRepas] = useState(null)
   const toggleMenuSel = (id) => setMenuSel(prev => { const n = new Set(prev); n.has(id) ? n.delete(id) : n.add(id); return n })
   const quitMenuSel = () => { setMenuSelMode(false); setMenuSel(new Set()) }
-  const reloadMenu = async () => { try { const r = await menuAPI.list({date_service:menuDate, page_size:500}); setMenuItems(r.data.results||r.data||[]) } catch {} }
+  const reloadMenu = async () => { try { const r = await menuAPI.list({date_service:menuDate, page_size:1000}); setMenuItems(r.data.results||r.data||[]) } catch {} }
   const menuBulkDelete = async () => {
     const ids = [...menuSel]; if (!ids.length) return
     if (!await confirmDialog(`Supprimer ${ids.length} plat(s) ?`)) return
@@ -792,7 +792,7 @@ export default function Restauration() {
         .catch(() => {})
       avisAPI.stats('30j').then(r => setAvisStats(r.data)).catch(() => {})
       avisAPI.evolution('90j').then(r => setAvisEvolution(r.data.points || [])).catch(() => {})
-      avisAPI.list({page_size: 500}).then(r => setAvisListe(r.data.results || r.data || [])).catch(() => {})
+      avisAPI.list({page_size: 1000}).then(r => setAvisListe(r.data.results || r.data || [])).catch(() => {})
     } else {
       import('../api').then(({ personnel: personnelAPI }) => {
         personnelAPI.monProfil()
@@ -813,7 +813,7 @@ export default function Restauration() {
       loadHistorique(true)
       menuAPI.list({ date_service: jour }).then(r => setMenuItems(r.data.results || r.data || [])).catch(() => {})
       avisAPI.stats('30j').then(r => setAvisStats(r.data)).catch(() => {})
-      avisAPI.list({ page_size: 500 }).then(r => setAvisListe(r.data.results || r.data || [])).catch(() => {})
+      avisAPI.list({ page_size: 1000 }).then(r => setAvisListe(r.data.results || r.data || [])).catch(() => {})
     } else {
       menuAPI.list({ date_service: jour, disponible: true }).then(r => setMenuItems(r.data.results || r.data || [])).catch(() => {})
     }

@@ -114,6 +114,7 @@ django_asgi_app = get_asgi_application()
 # Planificateur interne : vérifie chaque minute les rapports par email dus et
 # les voyages du jour, sans cron ni connexion d'utilisateur. Idempotent (une fois
 # par jour et par rapport via derniere_execution).
+import sys as _sys
 import threading as _threading
 import time as _time
 
@@ -188,7 +189,13 @@ def _boucle_planificateur():
         _time.sleep(20)
 
 
-_threading.Thread(target=_boucle_planificateur, daemon=True, name="planificateur").start()
+# Pas pendant les tests (`manage.py test`) : un test qui importe ce fichier (tests_cors) lançait la
+# boucle DANS le processus de test, qui appliquait alors l'automatisme des voyages, les rapports e-mail,
+# les téléchargements de tutos… sur la base de test, au hasard du passage de la minute (test de départ
+# de convoi instable, 02/12/2026).
+PLANIFICATEUR_ACTIF = not (len(_sys.argv) > 1 and _sys.argv[1] == "test")
+if PLANIFICATEUR_ACTIF:
+    _threading.Thread(target=_boucle_planificateur, daemon=True, name="planificateur").start()
 
 _http_app = CORSMiddleware(django_asgi_app)
 

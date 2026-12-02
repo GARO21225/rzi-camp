@@ -85,7 +85,7 @@ export default function Personnel() {
 
   const load = useCallback(() => {
     setLoading(true)
-    personnelAPI.list({ page_size:500 })
+    personnelAPI.list({ page_size:5000 })
       .then(r => setData(r.data.results || r.data || []))
       .catch(() => setData([]))
       .finally(() => setLoading(false))
