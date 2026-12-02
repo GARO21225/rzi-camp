@@ -272,15 +272,58 @@ class AlerteCampusPushTests(TestCase):
         self.assertEqual(list(env.call_args.args[0]), [u.id])
 
 
-class EvenementCopieAdminsTests(TestCase):
-    def test_admin_recoit_l_evenement_une_seule_fois(self):
+class EvenementCategoriesTests(TestCase):
+    """Destinataires des événements choisis par catégorie dans Paramétrage."""
+
+    def setUp(self):
         from datetime import timedelta
-        from evenements.models import Evenement, SimpleNotification
-        admin = User.objects.create_user("adm_evt", password="x", is_staff=True)
-        User.objects.create_user("simple_evt", password="x")
-        evt = Evenement.objects.create(titre="Réunion sécurité", description="Salle A",
-                                       date_debut=timezone.now() + timedelta(days=1), cree_par=admin)
-        evt.notifier_residents()
-        evt.notifier_residents()   # « Notifier » relancé : pas de doublon
-        notifs = SimpleNotification.objects.filter(titre__contains="Réunion sécurité")
-        self.assertEqual(list(notifs.values_list("user_id", flat=True)), [admin.id])
+        from residences.models import Personnel
+        from evenements.models import Evenement
+        self.admin = User.objects.create_user("adm_evt", password="x", is_staff=True)
+        self.secu = User.objects.create_user("secu_evt", password="x")
+        Personnel.objects.create(nom="BAMBA", prenom="ISSA", societe="ROXGOLD", user=self.secu, telephone="0702", profil="securite")
+        self.tech = User.objects.create_user("tech_evt", password="x")
+        Personnel.objects.create(nom="KONE", prenom="ALI", societe="ROXGOLD", user=self.tech, telephone="0703", profil="technicien")
+        self.Evenement = Evenement
+        self.demain = timezone.now() + timedelta(days=1)
+
+    def _destinataires(self, evt):
+        from evenements.models import SimpleNotification
+        evt.notifier_residents(); evt.notifier_residents()   # « Notifier » relancé : pas de doublon
+        ids = list(SimpleNotification.objects.filter(titre__contains=evt.titre).values_list("user_id", flat=True))
+        self.assertEqual(len(ids), len(set(ids)), "doublon")
+        return set(ids)
+
+    def test_copie_par_defaut_aux_admins(self):
+        evt = self.Evenement.objects.create(titre="Réunion A", description="x", date_debut=self.demain, cree_par=self.admin)
+        self.assertIn(self.admin.id, self._destinataires(evt))
+
+    def test_copie_parametrable(self):
+        from accounts.models import Parametre
+        Parametre.objects.update_or_create(cle="evenements_copie_categories", defaults={"valeur": "securite"})
+        evt = self.Evenement.objects.create(titre="Réunion B", description="x", date_debut=self.demain, cree_par=self.admin)
+        d = self._destinataires(evt)
+        self.assertIn(self.secu.id, d)
+        self.assertNotIn(self.admin.id, d)
+        Parametre.objects.filter(cle="evenements_copie_categories").update(valeur="")
+        evt2 = self.Evenement.objects.create(titre="Réunion C", description="x", date_debut=self.demain, cree_par=self.admin)
+        self.assertEqual(self._destinataires(evt2), set())
+
+    def test_groupe_par_categories(self):
+        from accounts.models import Parametre
+        from evenements.models import GroupeDiffusion
+        Parametre.objects.update_or_create(cle="evenements_copie_categories", defaults={"valeur": ""})
+        g = GroupeDiffusion.objects.create(nom="Sécurité + admins", categories="securite,admin")
+        evt = self.Evenement.objects.create(titre="Exercice", description="x", date_debut=self.demain, cree_par=self.admin, groupe_diffusion=g)
+        self.assertEqual(self._destinataires(evt), {self.secu.id, self.admin.id})
+        from evenements.serializers import GroupeDiffusionSerializer
+        self.assertEqual(GroupeDiffusionSerializer(g).data["nb_personnes"], 2)
+
+    def test_liste_des_categories(self):
+        from rest_framework.test import APIClient
+        c = APIClient(); c.force_authenticate(self.admin)
+        r = c.get("/api/groupes-diffusion/categories/")
+        codes = [x["code"] for x in r.data["categories"]]
+        self.assertEqual(codes[0], "admin")
+        self.assertIn("securite", codes)
+        self.assertEqual(r.data["copie"], ["admin"])

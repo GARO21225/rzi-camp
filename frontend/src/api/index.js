@@ -391,6 +391,7 @@ export const groupesDiffusion = {
   create: (d) => api.post('/api/groupes-diffusion/', d),
   update: (id,d) => api.patch(`/api/groupes-diffusion/${id}/`, d),
   delete: (id) => api.delete(`/api/groupes-diffusion/${id}/`),
+  categories: () => api.get('/api/groupes-diffusion/categories/'),
 }
 export const notifications = {
   list: (p) => api.get('/api/notifications/', {params:p}),

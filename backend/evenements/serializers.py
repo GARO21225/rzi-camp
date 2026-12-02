@@ -5,9 +5,13 @@ class GroupeDiffusionSerializer(serializers.ModelSerializer):
     nb_personnes = serializers.SerializerMethodField()
     class Meta:
         model = GroupeDiffusion
-        fields = ["id","nom","description","uniquement_residents_actifs","filtre_societe","filtre_type_personnel","est_defaut","date_creation","nb_personnes"]
+        fields = ["id","nom","description","uniquement_residents_actifs","filtre_societe","filtre_type_personnel","est_defaut","categories","date_creation","nb_personnes"]
     def get_nb_personnes(self, obj):
-        return obj.personnel_cible().count()
+        # fiches Personnel ciblées (avec ou sans compte) + comptes ajoutés par catégorie (« admin »)
+        fiches = obj.personnel_cible()
+        comptes = set(fiches.exclude(user__isnull=True).values_list("user_id", flat=True))
+        extra = set(obj.comptes_supplementaires().values_list("id", flat=True)) - comptes
+        return fiches.count() + len(extra)
 
 class EvenementSerializer(serializers.ModelSerializer):
     type_label = serializers.SerializerMethodField()

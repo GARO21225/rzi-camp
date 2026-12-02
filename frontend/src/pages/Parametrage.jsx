@@ -1587,12 +1587,26 @@ function RapportsPlanifiesTab({ isAdmin }) {
 function GroupesDiffusionTab({ isAdmin }) {
   const [liste, setListe] = useState([])
   const [loading, setLoading] = useState(true)
-  const [form, setForm] = useState({ nom:'', description:'', uniquement_residents_actifs:false, filtre_societe:'', filtre_type_personnel:'', est_defaut:false })
+  const [form, setForm] = useState({ nom:'', description:'', uniquement_residents_actifs:false, filtre_societe:'', filtre_type_personnel:'', est_defaut:false, categories:'' })
+  const [cats, setCats] = useState({ categories: [], copie: [], cle_copie: 'evenements_copie_categories' })
   const [creating, setCreating] = useState(false)
 
   const charger = () => {
     setLoading(true)
     groupesDiffusionAPI.list().then(r => setListe(tableau(r.data))).finally(()=>setLoading(false))
+    groupesDiffusionAPI.categories().then(r => setCats(r.data)).catch(() => {})
+  }
+  const libelleCat = code => (cats.categories.find(c => c.code === code)?.label) || code
+  const basculer = (liste, code) => liste.includes(code) ? liste.filter(c => c !== code) : [...liste, code]
+  const codesDe = texte => (texte || '').split(',').map(x => x.trim()).filter(Boolean)
+  // Copie de TOUS les événements (paramètre evenements_copie_categories) : enregistrée à chaque clic
+  const changerCopie = async (code) => {
+    const nouv = basculer(cats.copie, code)
+    setCats(c => ({ ...c, copie: nouv }))
+    try {
+      await paramAPI.save([{ cle: cats.cle_copie, valeur: nouv.join(','), description: 'Catégories qui reçoivent une copie de tous les événements' }])
+      toast.success('Destinataires des copies enregistrés.')
+    } catch { toast.error('Enregistrement impossible') }
   }
   useEffect(charger, [])
 
@@ -1602,7 +1616,7 @@ function GroupesDiffusionTab({ isAdmin }) {
     try {
       await groupesDiffusionAPI.create(form)
       toast.success('Groupe de diffusion créé.')
-      setForm({ nom:'', description:'', uniquement_residents_actifs:false, filtre_societe:'', filtre_type_personnel:'', est_defaut:false })
+      setForm({ nom:'', description:'', uniquement_residents_actifs:false, filtre_societe:'', filtre_type_personnel:'', est_defaut:false, categories:'' })
       charger()
     } catch(e) { toast.error(e.response?.data?.error || JSON.stringify(e.response?.data||{}) || 'Erreur') }
     setCreating(false)
@@ -1622,8 +1636,28 @@ function GroupesDiffusionTab({ isAdmin }) {
   return (
     <div style={{display:'flex',flexDirection:'column',gap:20}}>
       <div style={{background:'#eff6ff',border:'1px solid #bfdbfe',borderRadius:10,padding:'12px 16px',fontSize:12.5,color:'#1e40af'}}>
-        ℹ️ Détermine qui reçoit la notification d'un évènement (ex: "Résidents actifs", "Employés Roxgold uniquement", "Tout le personnel"). Choisi ensuite lors de la création de chaque évènement, dans Événements.
+        ℹ️ Détermine qui reçoit la notification d'un évènement (ex: "Résidents actifs", "Employés Roxgold uniquement", "Sécurité + Administrateurs"). Le groupe est choisi à la création de chaque évènement, dans Événements ; la « Copie de tous les événements » ci-dessous s'ajoute toujours.
       </div>
+
+      {cats.categories.length > 0 && (
+        <div style={{border:'1px solid #e2e8f0',borderRadius:12,padding:16,background:'#fff'}}>
+          <div style={{fontWeight:700,fontSize:14,color:'#0f172a'}}>📨 Copie de TOUS les événements</div>
+          <div style={{fontSize:12,color:'#64748b',margin:'4px 0 10px'}}>
+            Ces catégories reçoivent chaque événement publié (cloche + notification téléphone), quel que soit le groupe choisi. Aucune case cochée = personne en plus.
+          </div>
+          <div style={{display:'flex',flexWrap:'wrap',gap:8}}>
+            {cats.categories.map(c => {
+              const on = cats.copie.includes(c.code)
+              return (
+                <label key={c.code} style={{display:'inline-flex',alignItems:'center',gap:6,fontSize:12.5,cursor: isAdmin ? 'pointer' : 'default',
+                  border:`1px solid ${on ? '#C9972B' : '#e2e8f0'}`,background: on ? '#fffbeb' : '#f8fafc',borderRadius:20,padding:'5px 11px'}}>
+                  <input type="checkbox" checked={on} disabled={!isAdmin} onChange={() => changerCopie(c.code)}/>{c.label}
+                </label>
+              )
+            })}
+          </div>
+        </div>
+      )}
 
       {isAdmin && (
         <div style={{border:'1px dashed #C9972B',borderRadius:12,padding:16,background:'#fffbeb'}}>
@@ -1643,6 +1677,22 @@ function GroupesDiffusionTab({ isAdmin }) {
               <option value="visiteur">Visiteur</option>
             </select>
           </div>
+          {cats.categories.length > 0 && (
+            <div style={{marginBottom:10}}>
+              <div style={{fontSize:12.5,fontWeight:600,color:'#92400e',marginBottom:6}}>Catégories qui reçoivent (aucune = tout le personnel ciblé par les filtres ci-dessus)</div>
+              <div style={{display:'flex',flexWrap:'wrap',gap:6}}>
+                {cats.categories.map(c => {
+                  const on = codesDe(form.categories).includes(c.code)
+                  return (
+                    <label key={c.code} style={{display:'inline-flex',alignItems:'center',gap:5,fontSize:12,cursor:'pointer',
+                      border:`1px solid ${on ? '#C9972B' : '#e2e8f0'}`,background:'#fff',borderRadius:20,padding:'4px 10px'}}>
+                      <input type="checkbox" checked={on} onChange={() => setForm(f => ({ ...f, categories: basculer(codesDe(f.categories), c.code).join(',') }))}/>{c.label}
+                    </label>
+                  )
+                })}
+              </div>
+            </div>
+          )}
           <label style={{display:'flex',alignItems:'center',gap:7,fontSize:12.5,marginBottom:10,cursor:'pointer'}}>
             <input type="checkbox" checked={form.uniquement_residents_actifs} onChange={e=>setForm(f=>({...f,uniquement_residents_actifs:e.target.checked}))}/>
             Seulement les personnes actuellement logées dans une chambre occupée
@@ -1667,6 +1717,7 @@ function GroupesDiffusionTab({ isAdmin }) {
               👥 {g.nb_personnes} personne(s) actuellement ciblée(s)
               {g.filtre_societe && ` · Société: ${g.filtre_societe}`}
               {g.filtre_type_personnel && ` · Type: ${g.filtre_type_personnel}`}
+              {g.categories && ` · Catégories : ${codesDe(g.categories).map(libelleCat).join(', ')}`}
               {g.uniquement_residents_actifs && ` · Résidents actifs uniquement`}
             </div>
           </div>
