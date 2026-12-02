@@ -38,6 +38,26 @@ class MessageDossierTests(TestCase):
         self.assertEqual(self.post(self.tech, "Je passe à 14h").status_code, 200)
         self.assertTrue(SimpleNotification.objects.filter(user=self.agent).exists())
 
+    def test_message_part_sur_le_telephone(self):
+        """bulk_create ne déclenchait aucun signal : les messages n'arrivaient jamais sur le téléphone."""
+        from unittest import mock
+        with mock.patch("evenements.push.envoyer") as envoi:
+            self.post(self.agent, "Je suis absent jusqu'à 17h")
+        self.assertEqual(envoi.call_count, 1)
+        self.assertEqual(envoi.call_args[0][0], [self.tech.id])
+        self.assertEqual(envoi.call_args[0][3], "/maintenance")
+
+    def test_declarant_prevenu_debut_et_resolution(self):
+        from evenements.models import SimpleNotification
+        from django.contrib.auth.models import User
+        self.c.force_authenticate(User.objects.get(pk=self.tech.pk))
+        self.assertEqual(self.c.post(f"/api/incidents/{self.inc.id}/commencer/").status_code, 200)
+        self.assertEqual(self.c.post(f"/api/incidents/{self.inc.id}/resoudre/", {"commentaire": "Joint changé"}, format="json").status_code, 200)
+        titres = list(SimpleNotification.objects.filter(user=self.agent).values_list("titre", flat=True))
+        self.assertTrue(any("Intervention démarrée" in t for t in titres), titres)
+        self.assertTrue(any("Incident résolu" in t for t in titres), titres)
+        self.assertFalse(SimpleNotification.objects.filter(user=self.tech, titre__contains="résolu").exists())
+
     def test_personne_etrangere_au_dossier_refusee(self):
         self.assertEqual(self.post(self.autre, "spam").status_code, 404)
         self.assertFalse(self.inc.commentaires.exists())

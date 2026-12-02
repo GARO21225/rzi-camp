@@ -51,6 +51,19 @@ def _prevenir_assignation(incident, nouveau, ancien):
         pass
 
 
+def _prevenir_declarant(pk, acteur, titre, message):
+    """Le déclarant de l'incident est prévenu de l'avancement (intervention démarrée, résolu, clôturé)."""
+    try:
+        from evenements.models import SimpleNotification
+        inc = Incident.objects.filter(pk=pk).first()
+        if inc and inc.auteur_id and inc.auteur_id != getattr(acteur, "id", None):
+            SimpleNotification.objects.create(user_id=inc.auteur_id, type_notif='info',
+                                              titre=f"🔧 {titre} — incident #{inc.id}"[:200],
+                                              message=f"{inc.titre[:80]} · {message}"[:500])
+    except Exception:
+        pass
+
+
 def _est_admin(u):
     return bool(u.is_staff or u.is_superuser or getattr(getattr(u, "profile", None), "role", None) == "admin")
 
@@ -601,6 +614,8 @@ class IncidentViewSet(viewsets.ModelViewSet):
         if not Incident.objects.filter(pk=pk).update(**dict(statut='en_cours', date_debut=timezone.now())):
             return Response({'error': 'Incident introuvable'}, status=404)
         CommentaireIncident.objects.create(incident_id=pk, auteur=request.user, type_comment='debut', contenu=commentaire)
+        _prevenir_declarant(pk, request.user, "Intervention démarrée",
+                            f"{request.user.get_full_name() or request.user.username} est sur place.")
         return Response({'id': pk, 'statut': 'en_cours'})
     @action(detail=True, methods=['post'])
     def resoudre(self, request, pk=None):
@@ -612,6 +627,7 @@ class IncidentViewSet(viewsets.ModelViewSet):
         if not Incident.objects.filter(pk=pk).update(**dict(statut='resolu', date_resolution=timezone.now(), commentaire_resolution=commentaire)):
             return Response({'error': 'Incident introuvable'}, status=404)
         CommentaireIncident.objects.create(incident_id=pk, auteur=request.user, type_comment='resolution', contenu=commentaire)
+        _prevenir_declarant(pk, request.user, "Incident résolu", commentaire[:200])
         return Response({'id': pk, 'statut': 'resolu'})
     @action(detail=True, methods=['post'])
     def cloturer(self, request, pk=None):
@@ -623,6 +639,7 @@ class IncidentViewSet(viewsets.ModelViewSet):
         if not Incident.objects.filter(pk=pk).update(**dict(statut='cloture', date_cloture=timezone.now(), commentaire_cloture=commentaire)):
             return Response({'error': 'Incident introuvable'}, status=404)
         CommentaireIncident.objects.create(incident_id=pk, auteur=request.user, type_comment='cloture', contenu=commentaire)
+        _prevenir_declarant(pk, request.user, "Incident clôturé", commentaire[:200])
         return Response({'id': pk, 'statut': 'cloture'})
     @action(detail=True, methods=['post'])
     def escalader(self, request, pk=None):
@@ -685,12 +702,11 @@ class IncidentViewSet(viewsets.ModelViewSet):
                 # Pas encore de technicien : les responsables (admins) sont prévenus
                 destinataires |= set(User.objects.filter(is_staff=True, is_active=True).exclude(id=auteur.id))
                 destinataires |= {p.user for p in Profile.objects.filter(role='admin').select_related('user') if p.user_id != auteur.id}
-            SimpleNotification.objects.bulk_create([
-                SimpleNotification(user=u, type_notif='info',
-                                   titre=f"💬 Maintenance — {incident.titre}"[:200],
-                                   message=f"{nom} : {contenu[:300]}")
-                for u in destinataires
-            ])
+            # create() un par un (pas bulk_create) : sinon aucun push téléphone ni copie WhatsApp
+            for u in destinataires:
+                SimpleNotification.objects.create(user=u, type_notif='info',
+                                                  titre=f"💬 Maintenance — {incident.titre}"[:200],
+                                                  message=f"{nom} : {contenu[:300]}")
         except Exception:
             pass  # une notification ratée ne doit jamais bloquer le message
 
@@ -815,18 +831,21 @@ class IncidentViewSet(viewsets.ModelViewSet):
                             refus(inc, f'Statut {inc.statut}'); continue
                         Incident.objects.filter(pk=pk).update(statut='en_cours', date_debut=now)
                         CommentaireIncident.objects.create(incident_id=pk, auteur=u, type_comment='debut', contenu=contenu or 'Intervention démarrée')
+                        _prevenir_declarant(pk, u, "Intervention démarrée", f"{u.get_full_name() or u.username} est sur place.")
                     elif act == 'resoudre':
                         if inc.statut not in ('declare', 'assigne', 'en_cours'):
                             refus(inc, f'Statut {inc.statut}'); continue
                         txt = contenu or 'Incident résolu'
                         Incident.objects.filter(pk=pk).update(statut='resolu', date_resolution=now, commentaire_resolution=txt)
                         CommentaireIncident.objects.create(incident_id=pk, auteur=u, type_comment='resolution', contenu=txt)
+                        _prevenir_declarant(pk, u, "Incident résolu", txt[:200])
                     elif act == 'cloturer':
                         if inc.statut in ('cloture', 'annule'):
                             refus(inc, f'Statut {inc.statut}'); continue
                         txt = contenu or 'Incident clôturé'
                         Incident.objects.filter(pk=pk).update(statut='cloture', date_cloture=now, commentaire_cloture=txt)
                         CommentaireIncident.objects.create(incident_id=pk, auteur=u, type_comment='cloture', contenu=txt)
+                        _prevenir_declarant(pk, u, "Incident clôturé", txt[:200])
                     elif act == 'escalader':
                         mapping = {'basse': 'moyenne', 'moyenne': 'haute', 'haute': 'critique'}
                         if inc.priorite not in mapping or inc.statut in ('resolu', 'cloture', 'annule'):

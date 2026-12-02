@@ -28,7 +28,8 @@ function pageNotif(n) {
   if (t.includes('sos')) return '/sos'   // carte SOS en direct dans l'appli
   if (t.includes('départ résidence') || t.includes('départ prévu')) return '/?departs=1'
   if (t.includes('confirmez-vous votre départ')) return '/accueil'
-  if (t.includes('maintenance') || t.includes('incident') || t.includes('tâche') || t.includes('plainte')) return '/maintenance'
+  if (t.includes('plainte') || t.includes('🧹')) return '/plaintes'
+  if (t.includes('maintenance') || t.includes('incident') || t.includes('tâche') || t.includes('🔧')) return '/maintenance'
   if (t.includes('demande')) return '/demandes'
   if (t.includes('convoi') || t.includes('départ') || t.includes('mobilit') || t.includes('voyage')) return '/rotations'
   return '/accueil'

@@ -1836,8 +1836,9 @@ class VoyageViewSet(viewsets.ModelViewSet):
                 from evenements.models import SimpleNotification
                 dest = {m.personnel.user_id for m in membres if m.personnel and m.personnel.user_id}
                 dest |= {p.user_id for p in (rot.conducteur_personnel, rot.conducteur_secondaire_personnel) if p and p.user_id}
-                SimpleNotification.objects.bulk_create([SimpleNotification(user_id=x, type_notif="voyage",
-                    titre=f"📅 Convoi {rid} replanifié", message=f"{avant}  →  {apres}" + (f" · {motif}" if motif else "")) for x in dest])
+                for x in dest:   # create() un par un : bulk_create ne déclenche ni push téléphone ni WhatsApp
+                    SimpleNotification.objects.create(user_id=x, type_notif="voyage", titre=f"📅 Convoi {rid} replanifié",
+                                                      message=f"{avant}  →  {apres}" + (f" · {motif}" if motif else ""))
             except Exception:
                 pass
             ok.append({"rotation_id": rid, "avant": avant, "apres": apres})
