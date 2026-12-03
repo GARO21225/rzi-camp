@@ -171,10 +171,13 @@ export default function Accueil() {
   }, [])
 
   // Trajet à mettre en avant : en cours, sinon le prochain planifié
+  // UNIQUEMENT les voyages de la personne connectée : pour un admin, la liste de l'API contient TOUS les
+  // voyages du camp (l'accueil affichait le trajet d'un autre, ex. un convoi du 30/11 non clôturé).
   const trajet = useMemo(() => {
-    const v = (mesVoyages || []).filter(x => ['en_voyage', 'planifie'].includes(x.statut))
+    if (!profil?.id) return null
+    const v = (mesVoyages || []).filter(x => ['en_voyage', 'planifie'].includes(x.statut) && Number(x.personnel) === Number(profil.id))
     return v.find(x => x.statut === 'en_voyage') || v.sort((a, b) => a.date_depart.localeCompare(b.date_depart))[0] || null
-  }, [mesVoyages])
+  }, [mesVoyages, profil])
 
   // Prénom en casse normale (les fiches Personnel sont souvent en MAJUSCULES)
   const brut = user?.first_name || profil?.prenom || nomAffiche(user).split(' ')[0] || ''

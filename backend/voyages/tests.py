@@ -1207,3 +1207,27 @@ class FeuilleDeRouteMonteesDescentesTests(TestCase):
         self.c.post("/api/suivi-convois/ROT-FR/arriver/", {"latitude": 8.98, "longitude": -5.65}, format="json")
         self.v_abj.refresh_from_db()
         self.assertEqual(self.v_abj.statut, "retour")
+
+
+class TrajetNonAcheveTests(TestCase):
+    """Un trajet dure une journée : encore « en route » le lendemain → admins (et conducteur) prévenus, 1 fois par jour."""
+    def setUp(self):
+        from django.core.cache import cache
+        cache.clear()
+
+    def test_convoi_en_route_depuis_hier_signale_une_fois(self):
+        from evenements.models import SimpleNotification
+        from .automatisation import alerter_trajets_non_acheves
+        admin = User.objects.create_user("adm_na", password="x", is_staff=True)
+        hier = datetime.date.today() - datetime.timedelta(days=1)
+        p = Personnel.objects.create(nom="KONE", prenom="A", societe="R")
+        Voyage.objects.create(personnel=p, rotation_id="NA1", origine="Camp", destination="Abidjan",
+                              date_depart=hier, date_retour_prevue=hier, statut="en_voyage", statut_validation="valide")
+        Voyage.objects.create(personnel=Personnel.objects.create(nom="AUJ", prenom="B", societe="R"), rotation_id="NA2",
+                              origine="Camp", destination="Abidjan", date_depart=datetime.date.today(),
+                              date_retour_prevue=datetime.date.today(), statut="en_voyage", statut_validation="valide")
+        self.assertEqual(alerter_trajets_non_acheves(), 1)          # seul le convoi d'hier
+        n = SimpleNotification.objects.filter(user=admin, titre__startswith="⏰ Convoi non achevé")
+        self.assertEqual(n.count(), 1)
+        self.assertIn("NA1", n.first().message); self.assertIn("KONE", n.first().message)
+        self.assertEqual(alerter_trajets_non_acheves(), 0)          # pas de doublon le même jour

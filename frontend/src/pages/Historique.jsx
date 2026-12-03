@@ -585,7 +585,19 @@ export default function Historique() {
                 <div key={e.id} style={{background:'#fff',border:'1px solid var(--border)',borderRadius:10,padding:'12px 14px',borderLeft:`4px solid ${e.statut==='annule'?'#94a3b8':'#0F2A5C'}`}}>
                   <div style={{display:'flex',justifyContent:'space-between',gap:8,flexWrap:'wrap'}}>
                     <div style={{fontWeight:700,fontSize:13.5}}>{e.titre}</div>
-                    <span style={{fontSize:11,fontWeight:700,color:e.statut==='annule'?'#64748b':'#16a34a'}}>{e.statut==='annule'?'Annulé':'Terminé'}</span>
+                    <span style={{display:'flex',alignItems:'center',gap:8}}>
+                      <span style={{fontSize:11,fontWeight:700,color:e.statut==='annule'?'#64748b':'#16a34a'}}>{e.statut==='annule'?'Annulé':'Terminé'}</span>
+                      {isAdmin && (
+                        <button onClick={async()=>{
+                            if (!(await confirmDialog(`Supprimer définitivement « ${e.titre} » (et ses QR / tickets) ?`))) return
+                            try { await evtAPI.delete(e.id); toast.success('Événement supprimé'); loadEvenements() }
+                            catch (err) { toast.error(err.response?.data?.error || 'Suppression impossible') }
+                          }}
+                          style={{background:'#fef2f2',color:'#dc2626',border:'1px solid #fecaca',borderRadius:7,padding:'3px 9px',fontSize:11,fontWeight:700,cursor:'pointer'}}>
+                          🗑 Supprimer
+                        </button>
+                      )}
+                    </span>
                   </div>
                   <div style={{fontSize:12,color:'var(--text-dim)',marginTop:3}}>
                     📅 {new Date(e.date_debut).toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long',year:'numeric'})} · {new Date(e.date_debut).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})}{e.lieu?` · 📍 ${e.lieu}`:''}
