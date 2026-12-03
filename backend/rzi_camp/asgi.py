@@ -141,7 +141,13 @@ def _tick_local(fichier="/tmp/rzi_planificateur.verrou", periode=55):
         return False
 
 
+import logging as _logging
+_journal = _logging.getLogger("planificateur")
+_departs_verifies_le = None
+
+
 def _boucle_planificateur():
+    global _departs_verifies_le
     _time.sleep(30)
     while True:
         # Un seul worker par minute exécute les tâches (cache partagé Redis) : sinon chaque worker
@@ -161,37 +167,50 @@ def _boucle_planificateur():
             from accounts.rapports_email import envoyer_rapports_dus
             envoyer_rapports_dus()
         except Exception:
-            pass
+            _journal.exception("Planificateur : tâche en échec")
         try:
             from voyages.automatisation import appliquer_voyages_du_jour
             appliquer_voyages_du_jour()
         except Exception:
-            pass
+            _journal.exception("Planificateur : tâche en échec")
         try:
             # Comptes sous-traitants temporaires (« accès 72 h ») : désactivés à l'échéance
             from residences.acces_temporaires import desactiver_acces_expires
             desactiver_acces_expires()
         except Exception:
-            pass
+            _journal.exception("Planificateur : tâche en échec")
         try:
             from accounts.sauvegardes_views import alerter_si_sauvegarde_en_retard
             alerter_si_sauvegarde_en_retard()
         except Exception:
-            pass
+            _journal.exception("Planificateur : tâche en échec")
         try:
             # Disque / RAM du serveur : mesure toutes les 10 min, alerte admins si une augmentation s'impose
             from accounts.ressources_serveur import alerter_si_ressources_tendues, mesurer
             if mesurer():
                 alerter_si_ressources_tendues()
         except Exception:
-            pass
+            _journal.exception("Planificateur : tâche en échec")
         try:
             # Vidéos tutos officielles (Guides) : quelques dizaines de secondes de téléchargement par
             # minute, qui reprennent où elles s'étaient arrêtées (un worker recyclé ne perd plus tout).
             from accounts.tutos_views import avancer_telechargements
             avancer_telechargements(budget_s=40)
         except Exception:
-            pass
+            _journal.exception("Planificateur : tâche en échec")
+        try:
+            # Départs résidence (relance J-1 / jour J au résident, alerte admins si dépassé) : une fois par
+            # jour dès 7 h. Avant le 03/12/2026, seulement via une ligne crontab à ajouter à la main sur le
+            # serveur — jamais ajoutée → aucune alerte « Départ résidence dépassé ». Idempotente par jour.
+            from django.utils import timezone as _tz
+            _maintenant = _tz.localtime()
+            if _maintenant.hour >= 7 and _departs_verifies_le != _maintenant.date():
+                from django.core.management import call_command
+                import io as _io
+                call_command("verifier_departs_residence", stdout=_io.StringIO())
+                _departs_verifies_le = _maintenant.date()
+        except Exception:
+            _journal.exception("Planificateur : verifier_departs_residence en échec")
         _time.sleep(20)
 
 
