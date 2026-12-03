@@ -14,7 +14,11 @@ class SansPhotosEnListe:
     def to_representation(self, instance):
         data = super().to_representation(instance)
         vue = self.context.get("view")
-        if getattr(vue, "action", None) == "list":
+        req = self.context.get("request")
+        # « ?complet=1 » : liste AVEC les champs lourds, pour un écran qui en a vraiment besoin
+        # (impression des badges en masse dans Paramétrage).
+        complet = bool(req) and str(getattr(req, "query_params", {}).get("complet", "")) in ("1", "true")
+        if getattr(vue, "action", None) == "list" and not complet:
             for champ in self.CHAMPS_LOURDS:
                 if champ in data:
                     data[f"a_{champ}"] = bool(data[champ])

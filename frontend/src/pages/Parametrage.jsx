@@ -2011,7 +2011,7 @@ function BadgesTab({ valeurs }) {
   const [selection, setSelection] = useState(new Set())
 
   useEffect(() => {
-    personnelAPI.list({ page_size: 5000 })
+    personnelAPI.list({ page_size: 5000, complet: 1 })   // badges : QR inclus (retiré des listes ordinaires)
       .then(r => setListe(tableau(r.data)))
       .catch(() => setListe([]))
       .finally(() => setLoading(false))

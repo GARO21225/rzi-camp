@@ -176,6 +176,7 @@ export const residentsPrincipaux = {
 export const personnel = {
   declarerMasse: (d) => api.post('/api/declarer-soustraitants/', d),
   list: (p) => api.get('/api/personnel/', {params:p}),
+  get: (id) => api.get(`/api/personnel/${id}/`),
   exportCsv: (p) => withToken(`${BASE}/api/personnel/export_csv/?${new URLSearchParams(p||{})}`),
   importCsvData: (rows) => api.post('/api/personnel/import_csv_data/', { rows }),
   monProfil: () => api.get('/api/personnel/mon_profil/'),
