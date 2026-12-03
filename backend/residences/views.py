@@ -3524,14 +3524,9 @@ class DemandeViewSet(viewsets.ModelViewSet):
         is_admin = u.is_staff or u.is_superuser or (hasattr(u,"profile") and getattr(u.profile,"role","")=="admin")
         if not is_admin:
             return Response({"error":"Admin requis"}, status=403)
-        from django.utils import timezone
-        expirés = Personnel.objects.filter(
-            est_temporaire=True,
-            date_expiration__lt=timezone.now(),
-            actif=True
-        )
-        count = expirés.count()
-        expirés.update(actif=False)
+        # Utilisait des champs inexistants (est_temporaire, date_expiration) : erreur 500 à chaque appel.
+        from .acces_temporaires import desactiver_acces_expires
+        count = desactiver_acces_expires()
         return Response({'desactives': count, 'message': f'{count} compte(s) temporaire(s) désactivé(s)'})
 
 
@@ -3572,7 +3567,7 @@ def declarer_soustraitants_masse(request):
         except: pass
         p = Personnel.objects.create(
             nom=societe, prenom=f'ST-{i:02d}', societe=societe,
-            numero='', type_personnel='sous_traitant', user=user, actif=True)
+            numero='', type_personnel='sous_traitant', user=user, actif=True, acces_expire_le=expire)
         try: p.generer_qr()
         except: pass
         created.append({'id':p.id,'login':login,'pwd':pwd,
