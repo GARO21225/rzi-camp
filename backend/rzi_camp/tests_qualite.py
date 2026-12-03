@@ -57,3 +57,12 @@ class ReglesProjetTests(SimpleTestCase):
         import rzi_camp.asgi as asgi
         self.assertFalse(asgi.PLANIFICATEUR_ACTIF)
         self.assertNotIn("planificateur", [t.name for t in threading.enumerate()])
+
+    def test_planificateur_lance_les_taches_quotidiennes_et_journalise(self):
+        """verifier_departs_residence n'était lancé que par une crontab jamais posée sur le serveur, et toute
+        tâche en panne était ignorée sans trace (`except Exception: pass`) — 03/12/2026."""
+        import inspect
+        import rzi_camp.asgi as asgi
+        src = inspect.getsource(asgi._boucle_planificateur)
+        self.assertIn("verifier_departs_residence", src)
+        self.assertNotRegex(src, r"except Exception:\s*\n\s*pass\b")
