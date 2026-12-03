@@ -83,8 +83,10 @@ def appliquer_voyages_du_jour(today=None):
 
 def alerter_trajets_non_acheves(today=None):
     """Un trajet dure UNE journée (demande d'Edgar, 03/12/2026) : un convoi / voyage encore « en route »
-    après son jour de départ n'a pas été clôturé (« 🏁 Arrivé » oublié). Admins + conducteur prévenus,
-    UNE fois par jour et par trajet, jusqu'à la clôture. Renvoie le nombre de trajets signalés."""
+    après son jour de départ n'a pas été clôturé (« 🏁 Arrivé » oublié). Les admins reçoivent UN SEUL
+    récapitulatif par jour (jamais une notification par trajet : des dizaines de départs non clôturés
+    les auraient inondés) ; chaque conducteur concerné est prévenu pour SON convoi. Renvoie le nombre
+    de trajets en retard signalés (0 si déjà signalé aujourd'hui)."""
     from collections import OrderedDict
     from .models import Rotation
     from .suivi_views import _notifier_admins
@@ -93,21 +95,17 @@ def alerter_trajets_non_acheves(today=None):
     for v in (Voyage.objects.select_related("personnel")
               .filter(statut="en_voyage", date_depart__lt=today).order_by("date_depart", "id")):
         groupes.setdefault(v.rotation_id or f"voyage-{v.id}", []).append(v)
-    n = 0
+    if not groupes or not cache.add(f"trajets_non_acheves:{today.isoformat()}", 1, 26 * 3600):
+        return 0
+    titre = "⏰ Convoi non achevé — à clôturer"
+    lignes = []
     for cle, voyages in groupes.items():
-        if not cache.add(f"trajet_non_acheve:{cle}:{today.isoformat()}", 1, 26 * 3600):
-            continue   # déjà signalé aujourd'hui
         v0 = voyages[0]
-        jours = (today - v0.date_depart).days
-        noms = ", ".join(f"{v.personnel.nom} {v.personnel.prenom}" for v in voyages[:5] if v.personnel)
-        if len(voyages) > 5:
-            noms += f" et {len(voyages) - 5} autre(s)"
-        quoi = f"le convoi {cle}" if v0.rotation_id else "le voyage"
-        message = (f"{quoi[0].upper() + quoi[1:]} {v0.origine or '?'} → {v0.destination or '?'} du {v0.date_depart:%d/%m/%Y} "
-                   f"est toujours « en route » depuis {jours} jour(s) ({noms}). Un trajet dure une journée : "
-                   f"clôturez-le dans Mobilité (bouton « 🏁 Arrivé »).")
-        titre = "⏰ Convoi non achevé — à clôturer"
-        _notifier_admins(titre, message, type_notif="alerte")
+        quoi = f"Convoi {cle}" if v0.rotation_id else "Voyage"
+        noms = ", ".join(f"{v.personnel.nom} {v.personnel.prenom}" for v in voyages[:3] if v.personnel)
+        if len(voyages) > 3:
+            noms += f" +{len(voyages) - 3}"
+        lignes.append(f"• {quoi} {v0.origine or '?'} → {v0.destination or '?'} du {v0.date_depart:%d/%m/%Y} ({noms})")
         try:
             r = Rotation.objects.select_related("conducteur_personnel__user").filter(rotation_id=v0.rotation_id).first() if v0.rotation_id else None
             cond = r.conducteur_personnel if r else None
@@ -118,7 +116,11 @@ def alerter_trajets_non_acheves(today=None):
                                                           f"indiquez l'arrivée dans « Ma conduite ».")
         except Exception:
             pass
-        n += 1
+    n = len(groupes)
+    message = (f"{n} trajet(s) toujours « en route » après leur jour de départ — un trajet dure une journée. "
+               f"Clôturez-les dans Mobilité (bouton « 🏁 Arrivé ») :\n" + "\n".join(lignes[:15])
+               + (f"\n… et {n - 15} autre(s)." if n > 15 else ""))
+    _notifier_admins(titre, message, type_notif="alerte")
     return n
 
 

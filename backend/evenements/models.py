@@ -66,7 +66,7 @@ class Evenement(models.Model):
     STATUT = [("planifie","Planifié"),("en_cours","En cours"),("termine","Terminé"),("annule","Annulé")]
 
     titre = models.CharField(max_length=200)
-    description = models.TextField()
+    description = models.TextField(blank=True, default="")   # facultative (le formulaire ne l'exige pas)
     type_event = models.CharField(max_length=30, choices=TYPE_CHOICES, default="reunion")
     statut = models.CharField(max_length=20, choices=STATUT, default="planifie")
     date_debut = models.DateTimeField()
@@ -142,7 +142,7 @@ class Evenement(models.Model):
                 if p.user_id:
                     deja_prevenus.add(p.user_id)
                     SimpleNotification.objects.create(
-                        user_id=p.user_id,
+                        user_id=p.user_id, evenement=self,
                         titre=titre_notif,
                         message=(self.description or "")[:200],
                         type_notif="alerte" if urgent else "info",
@@ -163,7 +163,7 @@ class Evenement(models.Model):
                 continue
             self.copies_categories += 1
             SimpleNotification.objects.create(
-                user_id=uid, titre=titre_notif, message=(self.description or "")[:200],
+                user_id=uid, evenement=self, titre=titre_notif, message=(self.description or "")[:200],
                 type_notif="alerte" if urgent else "info",
             )
         return created
@@ -214,6 +214,10 @@ class SimpleNotification(models.Model):
         related_name="simple_notifications", null=True, blank=True
     )
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="simple_notifications", null=True, blank=True)
+    # Événement à l'origine de la notification (03/12/2026) : supprimer l'événement efface ses
+    # notifications « 📅 titre » (elles restaient dans la cloche et l'« Activité récente »).
+    evenement = models.ForeignKey("Evenement", on_delete=models.CASCADE, null=True, blank=True,
+                                  related_name="notifications_cloche")
     titre = models.CharField(max_length=200)
     message = models.TextField(blank=True)
     type_notif = models.CharField(max_length=20, choices=TYPE_CHOICES, default="systeme")

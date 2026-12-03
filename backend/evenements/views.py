@@ -166,6 +166,11 @@ class EvenementViewSet(viewsets.ModelViewSet):
     def destroy(self, request, *args, **kwargs):
         if not self._is_admin(request.user):
             return Response({"error":"Admin uniquement"}, status=403)
+        # Notifications « 📅 / 🚨 titre » envoyées AVANT le rattachement à l'événement (03/12/2026) :
+        # retrouvées par titre exact depuis la création de l'événement, et effacées avec lui.
+        evt = self.get_object()
+        SimpleNotification.objects.filter(evenement__isnull=True, titre__in=["📅 " + evt.titre, "🚨 " + evt.titre],
+                                          date_envoi__gte=evt.date_creation).delete()
         return super().destroy(request, *args, **kwargs)
 
     @action(detail=True, methods=["post"])

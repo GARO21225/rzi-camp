@@ -198,7 +198,7 @@ export default function Evenements() {
   },[])
 
   const createEvt = async () => {
-    if (!form.titre||!form.date_debut) return toast.success('Titre et date obligatoires')
+    if (!form.titre||!form.date_debut) return toast.error('Titre et date de début obligatoires')
     // Champs facultatifs vides → null : « date_fin: '' » faisait échouer TOUTE création sans date de fin
     const payload = { ...form, date_fin: form.date_fin || null, groupe_diffusion: form.groupe_diffusion || null, notifier_residents: true }
     const nb = Object.fromEntries(Object.entries(ticketsCreation).map(([k, v]) => [k, Math.max(0, parseInt(v, 10) || 0)]))
@@ -219,7 +219,12 @@ export default function Evenements() {
           toast.success(`${t.data.crees} tickets créés — impression lancée`)
         } catch (e2) { toast.error(e2.response?.data?.error || 'Tickets non créés : réessayez avec 🎟️ Tickets papier') }
       }
-    } catch(e) { toast.success(e.response?.data?JSON.stringify(e.response.data):e.message) }
+    } catch(e) {
+      // Message lisible (« Titre : ce champ est obligatoire ») au lieu du JSON brut affiché en vert
+      const d = e.response?.data
+      const txt = d && typeof d === 'object' ? (d.error || Object.entries(d).map(([k, v]) => `${k} : ${[].concat(v).join(' ')}`).join(' · ')) : e.message
+      toast.error(`Création impossible — ${txt}`)
+    }
   }
 
   const notifier = async (id, titre) => {
@@ -229,7 +234,7 @@ export default function Evenements() {
 
   const deleteEvt = async (id, titre) => {
     if (!await confirmDialog(`Supprimer "${titre}" ?`)) return
-    try { await evtAPI.delete(id); load() } catch(e) { toast.success(e.response?.data?.error||e.message) }
+    try { await evtAPI.delete(id); toast.success('Événement supprimé'); load() } catch(e) { toast.error(e.response?.data?.error||e.message) }
   }
   const changerStatut = async (id, statut) => {
     await evtAPI.changerStatut(id, statut); load()

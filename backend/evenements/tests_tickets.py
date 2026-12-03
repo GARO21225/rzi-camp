@@ -64,3 +64,48 @@ class TicketsPapierTests(TestCase):
         # Tickets anonymes possibles sur TOUT évènement (personnes non inscrites), même sans « QR requis »
         self.evt.qr_requis = False; self.evt.save()
         self.assertEqual(self.c.post(self.url, {"alcool": 1}, format="json").status_code, 201)
+
+
+class SuppressionEvenementTests(TestCase):
+    def test_supprimer_un_evenement_efface_ses_notifications_cloche(self):
+        from evenements.models import SimpleNotification
+        adm = User.objects.create_user("sup_adm", password="x", is_staff=True)
+        c = APIClient(); c.force_authenticate(adm)
+        p = Personnel.objects.create(nom="R", prenom="E", societe="S", user=User.objects.create_user("sup_res", password="x"))
+        evt = Evenement.objects.create(titre="Fête", description="d", date_debut=timezone.now() + timedelta(days=1))
+        evt.notifier_residents()
+        ancienne = SimpleNotification.objects.create(user=adm, titre="📅 Fête", message="avant le rattachement")
+        autre = SimpleNotification.objects.create(user=adm, titre="🔧 Maintenance", message="à garder")
+        self.assertTrue(SimpleNotification.objects.filter(evenement=evt).exists())
+        self.assertEqual(c.delete(f"/api/evenements/{evt.id}/").status_code, 204)
+        self.assertFalse(SimpleNotification.objects.filter(titre="📅 Fête").exists())
+        self.assertTrue(SimpleNotification.objects.filter(pk=autre.pk).exists())
+        self.assertFalse(SimpleNotification.objects.filter(pk=ancienne.pk).exists())
+
+    def test_suppression_groupe_et_alerte_toujours_possible(self):
+        from evenements.models import AlerteCampus, GroupeDiffusion
+        adm = User.objects.create_user("sup_adm2", password="x", is_staff=True)
+        c = APIClient(); c.force_authenticate(adm)
+        g = GroupeDiffusion.objects.create(nom="G")
+        a = AlerteCampus.objects.create(message="m")
+        self.assertEqual(c.delete(f"/api/groupes-diffusion/{g.id}/").status_code, 204)
+        self.assertEqual(c.delete(f"/api/alertes/{a.id}/").status_code, 204)
+
+
+class MigrationNettoyageNotifsTests(TestCase):
+    def test_orphelines_effacees_et_existantes_rattachees(self):
+        import importlib
+        from django.apps import apps as django_apps
+        from evenements.models import SimpleNotification
+        mig = importlib.import_module("evenements.migrations.0015_nettoyer_notifications_evenements_supprimes")
+        evt = Evenement.objects.create(titre="Fête", description="d", date_debut=timezone.now() + timedelta(days=1))
+        u = User.objects.create_user("mig_u", password="x")
+        garde = SimpleNotification.objects.create(user=u, titre="📅 Fête", type_notif="info")
+        orpheline = SimpleNotification.objects.create(user=u, titre="📅 Événement supprimé", type_notif="info")
+        convoi = SimpleNotification.objects.create(user=u, titre="📅 Convoi R1 replanifié", type_notif="voyage")
+        autre = SimpleNotification.objects.create(user=u, titre="🔧 Maintenance", type_notif="info")
+        mig.nettoyer(django_apps, None)
+        garde.refresh_from_db()
+        self.assertEqual(garde.evenement_id, evt.id)
+        self.assertFalse(SimpleNotification.objects.filter(pk=orpheline.pk).exists())
+        self.assertTrue(SimpleNotification.objects.filter(pk__in=[convoi.pk, autre.pk]).count() == 2)
