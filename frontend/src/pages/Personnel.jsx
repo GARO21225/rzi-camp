@@ -179,10 +179,14 @@ export default function Personnel() {
   }
 
   const massSupprimerSelected = async () => {
-    if (!await confirmDialog(`Supprimer ${selected_ids.size} membre(s) ?`)) return
+    if (!await confirmDialog(`Supprimer ${selected_ids.size} membre(s) ? Les fiches qui ont un historique (voyages, bons, plaintes, inductions, EPI) seront désactivées et archivées, pas effacées.`)) return
+    let supprimes = 0, archives = 0, echecs = 0
     for (const id of selected_ids) {
-      try { await personnelAPI.delete(id) } catch(e) {}
+      try { const r = await personnelAPI.delete(id); if (r.data?.archive) archives++; else supprimes++ }
+      catch(e) { echecs++ }
     }
+    const parts = [supprimes && `${supprimes} supprimé(s)`, archives && `${archives} archivé(s) (historique conservé)`, echecs && `${echecs} échec(s)`].filter(Boolean)
+    ;(echecs ? toast.warning : toast.success)(parts.join(' · ') || 'Aucune fiche traitée')
     setSelectedIds(new Set()); load()
   }
 
@@ -254,8 +258,9 @@ export default function Personnel() {
 
   const handleDelete = async (p) => {
     try {
-      await personnelAPI.delete(p.id)
+      const r = await personnelAPI.delete(p.id)
       setConfirmDel(null)
+      if (r.data?.message) toast.success(r.data.message)
       load()
     } catch(e) { toast.error(e.response?.data?.error || e.response?.data?.detail || 'Erreur suppression') }
   }
@@ -1505,7 +1510,7 @@ export default function Personnel() {
             <div style={{padding:20}}>
               <p style={{color:'var(--rzc-text-2)',fontSize:14,margin:'0 0 16px'}}>
                 Confirmer la suppression de <strong>{confirmDel.nom} {confirmDel.prenom}</strong> ?
-                <br/><span style={{color:'#dc2626',fontSize:12}}>⚠️ Action irréversible</span>
+                <br/><span style={{color:'#64748b',fontSize:12}}>Si la personne a un historique (voyages, bons, plaintes, inductions, EPI), sa fiche est désactivée et archivée (filtre « Inactif ») au lieu d'être effacée. Sinon, la suppression est définitive.</span>
               </p>
               <div style={{display:'flex',gap:10}}>
                 <button onClick={()=>setConfirmDel(null)}

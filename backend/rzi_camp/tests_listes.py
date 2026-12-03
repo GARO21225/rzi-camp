@@ -78,3 +78,33 @@ class ListesCompletesTests(TestCase):
         c = APIClient(); c.force_authenticate(u)
         d = c.get("/api/repas/").json()
         self.assertEqual(d.get("results", d), [])
+
+
+class SuppressionPersonnelTests(TestCase):
+    """Supprimer une fiche ne doit JAMAIS effacer son historique (voyages, bons, plaintes…) : elle est archivée."""
+    def setUp(self):
+        self.adm = User.objects.create_user("sp_adm", password="x", is_staff=True)
+        self.c = APIClient(); self.c.force_authenticate(self.adm)
+
+    def test_fiche_avec_voyages_archivee_historique_garde(self):
+        import datetime
+        from residences.models import Batiment, Personnel
+        from voyages.models import Voyage
+        p = Personnel.objects.create(nom="HIST", prenom="A", societe="R")
+        b = Batiment.objects.create(residence="SP1", bloc="S", personnel=p, statut="Occupé")
+        Voyage.objects.create(personnel=p, origine="Camp", destination="Abidjan", date_depart=datetime.date.today(),
+                              date_retour_prevue=datetime.date.today())
+        r = self.c.delete(f"/api/personnel/{p.id}/")
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertTrue(r.json()["archive"]); self.assertIn("1 voyage(s)", r.json()["message"])
+        p.refresh_from_db(); b.refresh_from_db()
+        self.assertFalse(p.actif)
+        self.assertEqual(Voyage.objects.filter(personnel=p).count(), 1)
+        self.assertEqual((b.statut, b.personnel_id), ("Libre", None))
+
+    def test_fiche_sans_historique_supprimee(self):
+        from residences.models import Personnel
+        p = Personnel.objects.create(nom="ERREUR", prenom="B", societe="R")
+        r = self.c.delete(f"/api/personnel/{p.id}/")
+        self.assertFalse(r.json()["archive"])
+        self.assertFalse(Personnel.objects.filter(pk=p.pk).exists())
