@@ -483,16 +483,41 @@ class PersonnelViewSet(viewsets.ModelViewSet):
             obj = self.get_object()
             personnel_info = f"{obj.nom} {obj.prenom}"
             today = datetime.date.today()
+            # 03/12/2026 : la suppression effaçait EN CASCADE tout l'historique de la personne (voyages
+            # et JMP, bons de caisse, plaintes, inductions, EPI). Une fiche qui a un historique est
+            # donc DÉSACTIVÉE (archivée : hors des listes actives, chambres libérées, historique gardé) ;
+            # seule une fiche sans historique (créée par erreur…) est réellement supprimée.
+            historique = self._historique_personnel(obj)
             with transaction.atomic():
                 OccupationHistory.objects.filter(personnel=obj, date_depart__isnull=True).update(
-                    date_depart=today, motif_depart="Fiche personnel supprimée")
+                    date_depart=today, motif_depart="Fiche personnel archivée" if historique else "Fiche personnel supprimée")
                 Batiment.objects.filter(personnel=obj).update(
                     statut="Libre", personnel=None, occupant=None, societe=None,
                     date_arrivee=None, date_depart=None)
+                if historique:
+                    obj.actif = False
+                    obj.save(update_fields=["actif"])
+                    detail = ", ".join(f"{n} {lib}" for lib, n in historique.items())
+                    return Response({"ok": True, "archive": True,
+                                     "message": f"{personnel_info} désactivé(e) et archivé(e) — historique conservé ({detail})."})
                 obj.delete()
-            return Response({"ok": True, "message": f"Personnel supprimé: {personnel_info}"})
+            return Response({"ok": True, "archive": False, "message": f"Personnel supprimé: {personnel_info}"})
         except Exception as e:
             return Response({"error": f"Erreur: {str(e)}"}, status=400)
+
+    @staticmethod
+    def _historique_personnel(obj):
+        """{libellé: nombre} de ce que la suppression effacerait en cascade (vide = rien à perdre)."""
+        from voyages.models import Voyage
+        from restauration.models import BonCaisse
+        comptes = {
+            "voyage(s)": Voyage.objects.filter(personnel=obj).count(),
+            "bon(s) de caisse": BonCaisse.objects.filter(personnel=obj).count(),
+            "plainte(s)": Plainte.objects.filter(occupant=obj).count(),
+            "induction(s)": InductionRecord.objects.filter(personnel=obj).count(),
+            "EPI": EquipementEPI.objects.filter(personnel=obj).count(),
+        }
+        return {k: n for k, n in comptes.items() if n}
 
     def partial_update(self, request, *args, **kwargs):
         """Modifier un personnel — admin uniquement"""

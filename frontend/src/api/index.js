@@ -266,14 +266,12 @@ export const restaurants = {
 }
 
 export const qr = {
-  generer: (d) => api.post('/api/qr/generer/', d),
   scan: (d) => api.post('/api/qr/scan/', d),
   scannerPersonnel: (d) => api.post('/api/qr/scan/', d),
   validerParPersonnel: (d) => api.post('/api/qr/valider_par_personnel/', d),
   repas:            (p) => api.get('/api/repas/', { params: p }),
   historiqueScans:  (p) => api.get('/api/repas/', { params: p }),
   viderHistorique: (type_repas) => api.delete(`/api/qr/vider_historique/?type_repas=${type_repas}`),
-  validerParNumero: (d) => api.post('/api/qr/valider_par_numero/', d),
   supprimerRepas: (id) => api.delete(`/api/repas/${id}/`),
   regenererTousQr: () => api.post('/api/personnel/regenerer_tous_qr/', {}),
 }
@@ -536,9 +534,7 @@ export const plaintes = {
   chronologie: (id) => api.get(`/api/plaintes/${id}/chronologie/`),
   demarrer: (id) => api.post(`/api/plaintes/${id}/demarrer/`, {}),
   prendreEnCharge: (id) => api.post(`/api/plaintes/${id}/prendre_en_charge/`, {}),
-  traiter: (id, d) => api.post(`/api/plaintes/${id}/traiter/`, d),
   mettreEnAttente: (id, motif_attente) => api.post(`/api/plaintes/${id}/mettre_en_attente/`, {motif_attente}),
-  reprendre: (id) => api.post(`/api/plaintes/${id}/reprendre/`, {}),
   resoudre: (id, d) => api.post(`/api/plaintes/${id}/resoudre/`, d),
   confirmer: (id, resolu, motif) => api.post(`/api/plaintes/${id}/confirmer/`, {resolu, motif}),
   rejeter: (id, motif) => api.post(`/api/plaintes/${id}/rejeter/`, {motif}),
