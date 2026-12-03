@@ -155,3 +155,27 @@ class CaisseValidationTests(TestCase):
         self.assertEqual(c.post("/api/boutique/articles/", {"nom": "Neg", "prix": -100, "stock": 1}, format="json").status_code, 400)
         self.assertEqual(c.post("/api/boutique/articles/", {"nom": "Neg2", "prix": 100, "stock": -3}, format="json").status_code, 400)
         self.assertEqual(c.post("/api/boutique/bons/", {"personnel": p.id, "credit_initial": -20000, "credit_restant": -20000, "annee": 2026}, format="json").status_code, 400)
+
+
+class ListePersonnelAlleegeeTests(TestCase):
+    def test_qr_hors_liste_mais_dans_la_fiche_et_complet(self):
+        from residences.models import Personnel
+        adm = User.objects.create_user("lp_adm", password="x", is_staff=True)
+        c = APIClient(); c.force_authenticate(adm)
+        p = Personnel.objects.create(nom="Q", prenom="R", societe="S")
+        Personnel.objects.filter(pk=p.pk).update(qr_code_data="IMAGEQR" * 500)
+        ligne = c.get("/api/personnel/").json()["results"][0]
+        self.assertEqual((ligne["qr_code_data"], ligne["a_qr_code_data"]), ("", True))
+        self.assertTrue(c.get(f"/api/personnel/{p.id}/").json()["qr_code_data"].startswith("IMAGEQR"))
+        self.assertTrue(c.get("/api/personnel/", {"complet": 1}).json()["results"][0]["qr_code_data"].startswith("IMAGEQR"))
+
+    def test_chambres_fiche_occupant_resumee(self):
+        from residences.models import Personnel, Batiment
+        adm = User.objects.create_user("lp_adm2", password="x", is_staff=True)
+        c = APIClient(); c.force_authenticate(adm)
+        p = Personnel.objects.create(nom="Occ", prenom="Upant", societe="SOC")
+        Batiment.objects.create(residence="R-TEST-1", personnel=p)
+        b = [x for x in c.get("/api/batiments/", {"page_size": 5000}).json().get("results", []) if x["residence"] == "R-TEST-1"]
+        d = b[0]["personnel_detail"]
+        self.assertEqual((d["nom"], d["prenom"], d["societe"]), ("OCC", "UPANT", "SOC"))
+        self.assertNotIn("qr_code_data", d); self.assertNotIn("password_genere", d)

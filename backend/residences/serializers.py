@@ -1,3 +1,4 @@
+from rzi_camp.allegement import SansPhotosEnListe
 from rest_framework import serializers
 from .models import (Departement, Entreprise, Batiment, Personnel, OccupationHistory, InductionRecord, ResidentPrincipal, Plainte, PlainteCategorie, ControleChambre,
     InductionCampConfig, InductionInfra, InductionRegle, InductionQuizQuestion, PointInteret, CheminCirculation, EquipementEPI)
@@ -34,7 +35,11 @@ class EquipementEPISerializer(serializers.ModelSerializer):
                   "date_expiration","etat","etat_label","statut_peremption","notes","date_creation"]
         read_only_fields = ["date_creation"]
 
-class PersonnelSerializer(serializers.ModelSerializer):
+class PersonnelSerializer(SansPhotosEnListe, serializers.ModelSerializer):
+    # Allègement (03/12/2026) : l'image du QR (≈ 5,4 Ko) faisait 92 % du poids de la liste du personnel
+    # (1,75 Mo pour 300 personnes, rechargée par une dizaine d'écrans). En liste : « a_qr_code_data »
+    # seulement ; la fiche (/api/personnel/<id>/) et « ?complet=1 » la renvoient.
+    CHAMPS_LOURDS = ("qr_code_data",)
     type_label      = serializers.SerializerMethodField()
     user_role       = serializers.SerializerMethodField()
     user_active     = serializers.SerializerMethodField()
@@ -251,8 +256,18 @@ class PersonnelSansQRSerializer(PersonnelSerializer):
         data.pop("qr_code_data", None)
         return data
 
+class PersonnelResumeSerializer(serializers.ModelSerializer):
+    """Fiche personnel imbriquée MINIMALE (liste des chambres, historique d'occupation) : les écrans
+    n'y lisent que nom / prénom / société. La fiche complète (rôles, induction, mobilité, résidence…)
+    faisait 198 Ko des 282 Ko de /api/batiments/ pour 300 chambres (03/12/2026)."""
+    matricule = serializers.CharField(source="numero", read_only=True)
+    class Meta:
+        model  = Personnel
+        fields = ("id", "nom", "prenom", "societe", "departement", "numero", "matricule",
+                  "telephone", "email", "type_personnel", "profil", "actif")
+
 class BatimentSerializer(serializers.ModelSerializer):
-    personnel_detail = PersonnelSansQRSerializer(source="personnel", read_only=True)
+    personnel_detail = PersonnelResumeSerializer(source="personnel", read_only=True)
     resident_principal = serializers.SerializerMethodField()
     residents_principaux = serializers.SerializerMethodField()
     class Meta:
@@ -427,7 +442,7 @@ class ControleChambreSerializer(serializers.ModelSerializer):
 
 
 class OccupationHistorySerializer(serializers.ModelSerializer):
-    personnel_detail = PersonnelSansQRSerializer(source="personnel", read_only=True)
+    personnel_detail = PersonnelResumeSerializer(source="personnel", read_only=True)
     class Meta:
         model  = OccupationHistory
         fields = "__all__"

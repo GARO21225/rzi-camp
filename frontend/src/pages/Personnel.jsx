@@ -73,6 +73,13 @@ export default function Personnel() {
   const [massAction,   setMassAction]   = useState('')  // action en cours
   const [err,          setErr]          = useState('')
   const [confirmDel,   setConfirmDel]   = useState(null)   // Personnel à supprimer
+  // Le QR n'est plus dans la liste (allègement, 03/12/2026) : chargé à l'ouverture depuis la fiche.
+  const ouvrirQr = async (p) => {
+    setQrModal(p)
+    if (p.qr_code_data) return
+    try { const r = await personnelAPI.get(p.id); setQrModal(m => (m && m.id === p.id ? { ...p, ...r.data } : m)) }
+    catch { toast.error('QR indisponible') }
+  }
   const [roleModal,    setRoleModal]    = useState(null)   // Personnel dont on change le rôle
   const [profilsDynamiques, setProfilsDynamiques] = useState(null) // charges depuis RoleCustom, remplace la liste figee
   const [canalOtp, setCanalOtp] = useState('sms') // canal_otp (Parametrage) - determine quel champ (telephone/whatsapp/email) est obligatoire ci-dessous
@@ -760,10 +767,10 @@ export default function Personnel() {
                     </p>
                   )}
                 </div>
-                {p.qr_code_data && (
-                  <span onClick={e=>{e.stopPropagation(); setQrModal(p)}}
+                {(p.qr_code_data || p.a_qr_code_data) && (
+                  <span onClick={e=>{e.stopPropagation(); ouvrirQr(p)}}
                     style={{fontSize:16,flexShrink:0,padding:4}} role="button" aria-label="Voir le QR code" tabIndex={0}
-                    onKeyDown={e=>{if(e.key==='Enter'){e.stopPropagation(); setQrModal(p)}}}>
+                    onKeyDown={e=>{if(e.key==='Enter'){e.stopPropagation(); ouvrirQr(p)}}}>
                     🔲
                   </span>
                 )}
@@ -1023,8 +1030,8 @@ export default function Personnel() {
                       {p.date_creation ? new Date(p.date_creation).toLocaleDateString('fr-FR') : p.created_at ? new Date(p.created_at).toLocaleDateString('fr-FR') : '—'}
                     </td>
                     <td style={{padding:'10px 14px'}}>
-                      {p.qr_code_data ? (
-                        <button onClick={() => setQrModal(p)}
+                      {(p.qr_code_data || p.a_qr_code_data) ? (
+                        <button onClick={() => ouvrirQr(p)}
                           style={{background:'rgba(15,26,46,.04)',border:'1px solid var(--rzc-border-light)',
                             borderRadius:6,padding:'4px 8px',cursor:'pointer',
                             fontSize:11,fontWeight:700,color:'var(--rzc-bright-gold)'}}>
@@ -1345,7 +1352,7 @@ export default function Personnel() {
                   <div style={{width:200,height:200,background:'rgba(15,26,46,.03)',border:'2px dashed var(--rzc-border-light)',
                     borderRadius:12,display:'flex',alignItems:'center',justifyContent:'center',
                     color:'var(--rzc-text-4)',fontSize:12,margin:'0 auto'}}>
-                    QR non disponible
+                    {qrModal.a_qr_code_data ? '⏳ Chargement…' : 'QR non disponible'}
                   </div>
                 )}
                 <div style={{marginTop:12,fontWeight:700,color:'var(--rzc-bright-gold)',fontSize:14}}>
