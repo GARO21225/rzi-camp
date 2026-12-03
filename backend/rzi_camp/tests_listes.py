@@ -201,3 +201,22 @@ class ErreursApiTests(TestCase):
             r = self.c.post("/api/voyages/supprimer_masse/", {"ids": "x"}, format="json")
         self.assertEqual(r.status_code, 400, r.content[:300])
         self.assertNotIn(b"Traceback", r.content)
+
+
+class LoginRattachementPersonnelTests(TestCase):
+    def test_jamais_rattache_a_une_fiche_voisine(self):
+        from residences.models import Personnel
+        Personnel.objects.create(nom="KONE", prenom="AWA", societe="S")  # autre personne, même nom
+        u = User.objects.create_user("kone_m", password="Motdepasse123!", first_name="Moussa", last_name="Kone")
+        r = APIClient().post("/api/auth/login/", {"username": "kone_m", "password": "Motdepasse123!"}, format="json")
+        self.assertEqual(r.status_code, 200)
+        self.assertNotIn("personnel_id", r.json()["user"]["profile"])
+
+    def test_login_renvoie_le_vrai_role_et_la_fiche_liee_au_compte(self):
+        from residences.models import Personnel
+        from accounts.models import Profile
+        u = User.objects.create_user("tech_l", password="Motdepasse123!", first_name="A", last_name="B")
+        Profile.objects.update_or_create(user=u, defaults={"role": "technicien"})
+        p = Personnel.objects.create(nom="B", prenom="A", societe="S", user=u)
+        prof = APIClient().post("/api/auth/login/", {"username": "tech_l", "password": "Motdepasse123!"}, format="json").json()["user"]["profile"]
+        self.assertEqual((prof["role"], prof.get("personnel_id")), ("technicien", p.id))

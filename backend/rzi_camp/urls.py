@@ -12,6 +12,28 @@ from accounts import appli_views
 
 
 
+def _profil_utilisateur(user):
+    """Profil renvoyé par la connexion ET /api/auth/me/ : vrai rôle (Profile.role) et fiche personnel
+    liée AU COMPTE uniquement (jamais par ressemblance de nom)."""
+    from accounts.models import Profile
+    p = Profile.objects.filter(user=user).first()
+    profile = {
+        'id': p.id if p else None,
+        'role': p.role if p else ('admin' if (user.is_superuser or user.is_staff) else 'agent'),
+        'nom': user.get_full_name() or user.username,
+    }
+    try:
+        from residences.models import Personnel
+        pers = Personnel.objects.filter(user=user).first()
+        if pers:
+            profile['personnel_id'] = pers.id
+            profile['personnel_nom'] = f'{pers.nom} {pers.prenom}'
+            profile['droit_mobilite'] = bool(pers.a_droit_mobilite)
+    except Exception:
+        pass
+    return profile
+
+
 @api_view(['POST', 'OPTIONS'])
 @permission_classes([AllowAny])
 def custom_login(request):
@@ -62,35 +84,10 @@ def custom_login(request):
     except Exception as e:
         return Response({'detail': f'Erreur token: {e}'}, status=500)
 
-    # Profil utilisateur
-    profile = {}
-    try:
-        from accounts.models import Profile
-        p = Profile.objects.filter(user=user).first()
-        if p:
-            profile = {
-                'id':    p.id,
-                'role':  p.role,
-                'nom':   p.nom or user.get_full_name() or user.username,
-            }
-            # Lier au personnel si possible
-            try:
-                from residences.models import Personnel
-                pers = Personnel.objects.filter(user=user).first()
-                if not pers:
-                    pers = Personnel.objects.filter(
-                        nom__icontains=user.last_name,
-                        prenom__icontains=user.first_name
-                    ).first() if user.last_name else None
-                if pers:
-                    profile['personnel_id'] = pers.id
-                    profile['personnel_nom'] = f'{pers.nom} {pers.prenom}'
-                    profile['droit_mobilite'] = bool(pers.a_droit_mobilite)
-            except Exception:
-                pass
-    except Exception:
-        profile = {'role': 'admin' if user.is_superuser else 'agent',
-                   'nom': user.get_full_name() or user.username}
+    # Même profil que /api/auth/me/ (03/12/2026). L'ancien bloc lisait p.nom (champ inexistant) :
+    # l'exception avalée renvoyait role « agent » pour tout non-superadmin, et le rattachement « nom
+    # contient » + .first() aurait lié le compte à la fiche d'une AUTRE personne (tout « KONE »).
+    profile = _profil_utilisateur(user)
 
     try:
         journaliser_connexion(request, user, True, 'mot_de_passe')
@@ -124,22 +121,7 @@ def auth_me(request):
     # donc que le gérant du bar, la restauration, les techniciens... (et un
     # admin défini seulement par son rôle) étaient de simples agents : aucune
     # vue ne pouvait être différenciée par rôle.
-    from accounts.models import Profile
-    p = Profile.objects.filter(user=user).first()
-    profile = {
-        'id': p.id if p else None,
-        'role': p.role if p else ('admin' if (user.is_superuser or user.is_staff) else 'agent'),
-        'nom': user.get_full_name() or user.username,
-    }
-    try:
-        from residences.models import Personnel
-        pers = Personnel.objects.filter(user=user).first()
-        if pers:
-            profile['personnel_id'] = pers.id
-            profile['personnel_nom'] = f'{pers.nom} {pers.prenom}'
-            profile['droit_mobilite'] = bool(pers.a_droit_mobilite)
-    except Exception:
-        pass
+    profile = _profil_utilisateur(user)
     return Response({
         'id': user.id, 'username': user.username,
         'first_name': user.first_name, 'last_name': user.last_name,
