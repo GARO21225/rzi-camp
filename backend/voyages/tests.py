@@ -1226,8 +1226,12 @@ class TrajetNonAcheveTests(TestCase):
         Voyage.objects.create(personnel=Personnel.objects.create(nom="AUJ", prenom="B", societe="R"), rotation_id="NA2",
                               origine="Camp", destination="Abidjan", date_depart=datetime.date.today(),
                               date_retour_prevue=datetime.date.today(), statut="en_voyage", statut_validation="valide")
-        self.assertEqual(alerter_trajets_non_acheves(), 1)          # seul le convoi d'hier
+        for i in range(5):   # d'autres départs non clôturés : toujours UNE seule notification par admin
+            Voyage.objects.create(personnel=Personnel.objects.create(nom=f"V{i}", prenom="C", societe="R"), rotation_id=f"OLD{i}",
+                                  origine="Camp", destination="Bouaké", date_depart=hier - datetime.timedelta(days=i + 1),
+                                  date_retour_prevue=hier, statut="en_voyage", statut_validation="valide")
+        self.assertEqual(alerter_trajets_non_acheves(), 6)          # le convoi d'aujourd'hui n'est pas en retard
         n = SimpleNotification.objects.filter(user=admin, titre__startswith="⏰ Convoi non achevé")
         self.assertEqual(n.count(), 1)
-        self.assertIn("NA1", n.first().message); self.assertIn("KONE", n.first().message)
+        self.assertIn("NA1", n.first().message); self.assertIn("KONE", n.first().message); self.assertNotIn("NA2", n.first().message)
         self.assertEqual(alerter_trajets_non_acheves(), 0)          # pas de doublon le même jour
