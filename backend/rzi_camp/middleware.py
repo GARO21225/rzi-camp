@@ -49,17 +49,23 @@ class JsonErrorMiddleware:
         if not request.path.startswith("/api/"):
             return None  # ne touche jamais aux pages du frontend (SPA React)
 
+        from django.conf import settings
+        from django.core.exceptions import ValidationError as DjangoValidationError
         tb = traceback.format_exc()
+        # Donnée mal formée envoyée par le client (identifiant « abc », nombre « x », date invalide) :
+        # Django lève ValueError / ValidationError avant toute écriture → 400 « donnée invalide », pas 500.
+        if isinstance(exception, (ValueError, DjangoValidationError)) or (
+                isinstance(exception, TypeError) and str(exception).startswith("Field '")):
+            logger.warning("Donnee invalide sur %s :\n%s", request.path, tb)
+            return JsonResponse({"error": f"Donnée invalide : {exception}"}, status=400)
         logger.error("JsonErrorMiddleware — exception non attrapee sur %s :\n%s", request.path, tb)
-        return JsonResponse(
-            {
-                "error": f"Erreur serveur non geree : {exception}",
-                "type": type(exception).__name__,
-                "traceback": tb,
-                "chemin": request.path,
-            },
-            status=500,
-        )
+        corps = {"error": "Erreur serveur non geree", "type": type(exception).__name__, "chemin": request.path}
+        # Le traceback (code, chemins, requêtes SQL) ne part JAMAIS en production : il reste dans les
+        # journaux (docker compose logs backend). Avant le 03/12/2026, n'importe quel client le recevait.
+        if settings.DEBUG:
+            corps["error"] = f"Erreur serveur non geree : {exception}"
+            corps["traceback"] = tb
+        return JsonResponse(corps, status=500)
 
 
 class SlowRequestMiddleware:

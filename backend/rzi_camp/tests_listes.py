@@ -179,3 +179,25 @@ class ListePersonnelAlleegeeTests(TestCase):
         d = b[0]["personnel_detail"]
         self.assertEqual((d["nom"], d["prenom"], d["societe"]), ("OCC", "UPANT", "SOC"))
         self.assertNotIn("qr_code_data", d); self.assertNotIn("password_genere", d)
+
+
+class ErreursApiTests(TestCase):
+    def setUp(self):
+        self.c = APIClient(raise_request_exception=False)
+        self.c.force_authenticate(User.objects.create_user("err_adm", password="x", is_staff=True, is_superuser=True))
+
+    def test_modifier_historique_occupation_sans_recursion(self):
+        from residences.models import Personnel, Batiment, OccupationHistory
+        p = Personnel.objects.create(nom="H", prenom="I", societe="S")
+        b = Batiment.objects.create(residence="R-H-1")
+        h = OccupationHistory.objects.create(batiment=b, personnel=p, date_arrivee="2026-01-01")
+        r = self.c.patch(f"/api/occupation-history-admin/{h.id}/", {"date_depart": "2026-01-05"}, format="json")
+        self.assertEqual(r.status_code, 200, r.content[:300])
+        h.refresh_from_db(); self.assertEqual(str(h.date_depart), "2026-01-05")
+
+    def test_donnee_mal_formee_400_et_jamais_de_traceback(self):
+        from django.test import override_settings
+        with override_settings(DEBUG=False):
+            r = self.c.post("/api/voyages/supprimer_masse/", {"ids": "x"}, format="json")
+        self.assertEqual(r.status_code, 400, r.content[:300])
+        self.assertNotIn(b"Traceback", r.content)
