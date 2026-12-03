@@ -168,6 +168,12 @@ def _boucle_planificateur():
         except Exception:
             pass
         try:
+            # Comptes sous-traitants temporaires (« accès 72 h ») : désactivés à l'échéance
+            from residences.acces_temporaires import desactiver_acces_expires
+            desactiver_acces_expires()
+        except Exception:
+            pass
+        try:
             from accounts.sauvegardes_views import alerter_si_sauvegarde_en_retard
             alerter_si_sauvegarde_en_retard()
         except Exception:

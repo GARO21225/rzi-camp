@@ -144,3 +144,27 @@ class InductionAutoValidationTests(TestCase):
         Profile.objects.update_or_create(user=hse, defaults={"role": "hse"})
         c.force_authenticate(User.objects.get(pk=hse.pk))   # profil rechargé (rôle HSE)
         self.assertEqual(c.patch(f"/api/induction-records/{rec.id}/", {"motif_refus": ""}, format="json").status_code, 200)
+
+
+class AccesTemporairesTests(TestCase):
+    """« Accès 72 h » des sous-traitants créés en masse : la durée n'était enregistrée nulle part."""
+    def test_comptes_desactives_a_l_echeance(self):
+        import datetime
+        from django.contrib.auth.models import User
+        from django.utils import timezone
+        from rest_framework.test import APIClient
+        from residences.acces_temporaires import desactiver_acces_expires
+        from residences.models import Personnel
+        adm = User.objects.create_user("acc_adm", password="x", is_staff=True)
+        c = APIClient(); c.force_authenticate(adm)
+        r = c.post("/api/declarer-soustraitants/", {"societe": "SOGEA", "nombre": 2, "duree_h": 72}, format="json")
+        self.assertEqual(r.status_code, 200, r.content)
+        fiches = Personnel.objects.filter(societe="SOGEA")
+        self.assertEqual(fiches.count(), 2)
+        self.assertTrue(all(f.acces_expire_le for f in fiches))
+        self.assertEqual(desactiver_acces_expires(), 0)                       # pas encore expiré
+        self.assertEqual(desactiver_acces_expires(timezone.now() + datetime.timedelta(hours=73)), 2)
+        self.assertFalse(Personnel.objects.filter(societe="SOGEA", actif=True).exists())
+        self.assertFalse(User.objects.filter(personnel__societe="SOGEA", is_active=True).exists())
+        self.assertTrue(User.objects.get(pk=adm.pk).is_active)
+        self.assertEqual(c.post("/api/demandes/desactiver_expires/", {}, format="json").status_code, 200)   # ne plante plus
