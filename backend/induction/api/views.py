@@ -90,7 +90,7 @@ class ContractorViewSet(viewsets.ModelViewSet):
 # ── Employees ────────────────────────────────────────
 
 class EmployeeViewSet(viewsets.ModelViewSet):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsInductionAdmin]   # 03/12/2026 : était ouvert à tout compte connecté
     filter_backends    = [filters.SearchFilter, DjangoFilterBackend, filters.OrderingFilter]
     search_fields      = ['nom', 'prenom', 'email', 'matricule']
     filterset_fields   = ['site', 'type_employe', 'statut', 'contractor', 'actif']
@@ -160,7 +160,7 @@ class DocumentTypeViewSet(viewsets.ModelViewSet):
 
 class EmployeeDocumentViewSet(viewsets.ModelViewSet):
     serializer_class   = EmployeeDocumentSerializer
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsInductionAdmin]   # 03/12/2026 : était ouvert à tout compte connecté
     filter_backends    = [DjangoFilterBackend]
     filterset_fields   = ['employee', 'statut', 'type_doc']
 
@@ -223,7 +223,7 @@ class TrainingViewSet(viewsets.ModelViewSet):
 
 class EmployeeTrainingViewSet(viewsets.ModelViewSet):
     serializer_class   = EmployeeTrainingSerializer
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsInductionAdmin]   # 03/12/2026 : était ouvert à tout compte connecté
     filterset_fields   = ['employee', 'formation', 'statut']
 
     def get_queryset(self):
@@ -270,7 +270,7 @@ class QuizQuestionViewSet(viewsets.ModelViewSet):
 
 class QuizAttemptViewSet(viewsets.ModelViewSet):
     serializer_class   = QuizAttemptSerializer
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsInductionAdmin]   # 03/12/2026 : était ouvert à tout compte connecté
     filterset_fields   = ['employee', 'formation', 'statut', 'site']
 
     def get_queryset(self):
@@ -383,7 +383,7 @@ class MedicalCheckViewSet(viewsets.ModelViewSet):
 
 class AccessBadgeViewSet(viewsets.ModelViewSet):
     serializer_class   = AccessBadgeSerializer
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsInductionAdmin]   # 03/12/2026 : était ouvert à tout compte connecté
     filter_backends    = [DjangoFilterBackend]
     filterset_fields   = ['employee', 'site', 'statut']
 
@@ -451,7 +451,7 @@ class QRScanView(APIView):
 
 class InductionWorkflowViewSet(viewsets.ReadOnlyModelViewSet):
     serializer_class   = InductionWorkflowSerializer
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsInductionAdmin]   # 03/12/2026 : était ouvert à tout compte connecté
     filter_backends    = [DjangoFilterBackend]
     filterset_fields   = ['employee', 'site', 'statut']
 
