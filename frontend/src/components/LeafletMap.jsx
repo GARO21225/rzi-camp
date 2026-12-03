@@ -2,13 +2,16 @@ import { MapContainer, TileLayer, GeoJSON } from 'react-leaflet'
 import 'leaflet/dist/leaflet.css'
 import L from 'leaflet'
 import { esc } from '../utils/html'
+import iconeMarqueur2x from 'leaflet/dist/images/marker-icon-2x.png'
+import iconeMarqueur from 'leaflet/dist/images/marker-icon.png'
+import ombreMarqueur from 'leaflet/dist/images/marker-shadow.png'
 
 // Fix Leaflet default icons
 delete L.Icon.Default.prototype._getIconUrl
 L.Icon.Default.mergeOptions({
-  iconRetinaUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/images/marker-icon-2x.png',
-  iconUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/images/marker-icon.png',
-  shadowUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/images/marker-shadow.png',
+  iconRetinaUrl: iconeMarqueur2x,
+  iconUrl: iconeMarqueur,
+  shadowUrl: ombreMarqueur,
 })
 
 export default function LeafletMap({ geojson, center = [8.111, -6.822], zoom = 16 }) {

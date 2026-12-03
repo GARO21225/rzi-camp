@@ -52,4 +52,13 @@ describe('règles du projet', () => {
     const trouves = chercher(/\w+\.print\(\)/).filter(x => !/window\.print\(\)/.test(x.l) && !x.ou.startsWith('utils/impression.js'))
     expect(trouves.map(x => x.ou)).toEqual([])
   })
+
+  it('aucune bibliothèque chargée depuis un site extérieur (unpkg, cdnjs, jsdelivr) : tout est dans l\'appli', () => {
+    // Le tableau de bord téléchargeait une 2e copie de Leaflet depuis unpkg.com, index.html bloquait
+    // l'affichage sur unpkg.com (03/12/2026) : lent au camp, et rien ne s'affiche si le site ne répond pas.
+    const trouves = chercher(/https?:\/\/(unpkg\.com|cdnjs\.cloudflare\.com|cdn\.jsdelivr\.net)/).filter(x => !/^\s*(\/\/|\*)/.test(x.l))
+    const html = fs.readFileSync(path.resolve(SRC, '../index.html'), 'utf8').replace(/<!--[\s\S]*?-->/g, '')
+    expect(trouves.map(x => x.ou)).toEqual([])
+    expect(/unpkg\.com|cdnjs\.cloudflare\.com|cdn\.jsdelivr\.net/.test(html)).toBe(false)
+  })
 })

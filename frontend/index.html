@@ -15,7 +15,13 @@
     </script>
     <title>Roxgold SiteLife — ERP GIS</title>
     <link rel="icon" type="image/png" href="/icons/icon-48.png"/>
-    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+    <!-- Allègement (03/12/2026) : plus de leaflet.css depuis unpkg.com (déjà inclus par chaque carte,
+         et il BLOQUAIT l'affichage de la 1re page tant que ce site extérieur ne répondait pas).
+         Polices : seulement celles utilisées, chargées SANS bloquer l'affichage (media=print → all). -->
+    <link rel="preconnect" href="https://fonts.googleapis.com"/>
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+    <link rel="stylesheet" media="print" onload="this.media='all'"
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&family=Inter:wght@400;500;600;700;800&display=swap"/>
     <link rel="manifest" href="/manifest.json"/>
     <!-- Couleur de la barre d'état = fond de l'en-tête mobile (#06142E), sombre dans les deux thèmes -->
     <meta name="theme-color" content="#06142E"/>

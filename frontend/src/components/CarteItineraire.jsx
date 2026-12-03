@@ -4,12 +4,15 @@ import 'leaflet/dist/leaflet.css'
 import L from 'leaflet'
 import { trouverCoords } from '../data/coordsDestinations'
 import MapSafe, { trajetValide } from './MapSafe'
+import iconeMarqueur2x from 'leaflet/dist/images/marker-icon-2x.png'
+import iconeMarqueur from 'leaflet/dist/images/marker-icon.png'
+import ombreMarqueur from 'leaflet/dist/images/marker-shadow.png'
 
 delete L.Icon.Default.prototype._getIconUrl
 L.Icon.Default.mergeOptions({
-  iconRetinaUrl:'https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon-2x.png',
-  iconUrl:'https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon.png',
-  shadowUrl:'https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png'
+  iconRetinaUrl:iconeMarqueur2x,
+  iconUrl:iconeMarqueur,
+  shadowUrl:ombreMarqueur
 })
 
 // Fond de carte Esri World Street Map (gratuit, SANS clé API requise) à la

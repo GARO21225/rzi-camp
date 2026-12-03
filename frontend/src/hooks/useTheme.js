@@ -24,6 +24,7 @@ export function useTheme() {
         if (byKey.theme_danger)   root.setProperty('--rzc-red', byKey.theme_danger)
         if (byKey.theme_info)     root.setProperty('--rzc-blue', byKey.theme_info)
         if (byKey.theme_police)   root.setProperty('--rzc-font', `'${byKey.theme_police}', system-ui, sans-serif`)
+        if (['Roboto', 'Poppins'].includes(byKey.theme_police)) chargerPolice(byKey.theme_police)
         if (byKey.theme_fond_induction) root.setProperty('--rzc-fond-induction', byKey.theme_fond_induction)
         if (byKey.theme_fond_app) root.setProperty('--rzc-fond-app', byKey.theme_fond_app)
         if (byKey.logo_base64) {
@@ -32,4 +33,13 @@ export function useTheme() {
       })
       .catch(() => { /* paramètres indisponibles -> valeurs par défaut, silencieux */ })
   }, [setLogoUrl])
+}
+
+/** Police facultative (Paramétrage → Police) : chargée seulement si un admin l'a choisie. */
+export function chargerPolice(nom) {
+  if (typeof document === 'undefined' || !['Roboto', 'Poppins'].includes(nom) || document.getElementById(`police-${nom}`)) return
+  const l = document.createElement('link')
+  l.id = `police-${nom}`; l.rel = 'stylesheet'
+  l.href = `https://fonts.googleapis.com/css2?family=${encodeURIComponent(nom)}:wght@400;500;600;700&display=swap`
+  document.head.appendChild(l)
 }

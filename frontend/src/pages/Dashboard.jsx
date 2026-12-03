@@ -21,16 +21,12 @@ function DigitalTwinMap({ bats, onClick }) {
 
   useEffect(() => {
     let vivant = true
+    // Allègement (03/12/2026) : Leaflet de l'appli (chunk « map », déjà en cache) au lieu d'une
+    // 2e copie téléchargée depuis unpkg.com à chaque ouverture du tableau de bord.
     if (!window.L) {
-      const link = document.createElement('link')
-      link.rel = 'stylesheet'
-      link.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css'
-      document.head.appendChild(link)
-      const script = document.createElement('script')
-      script.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js'
-      script.onload = () => { if (vivant) initMap() }
-      script.onerror = () => {}
-      document.head.appendChild(script)
+      Promise.all([import('leaflet'), import('leaflet/dist/leaflet.css')])
+        .then(([m]) => { window.L = window.L || m.default || m; if (vivant) initMap() })
+        .catch(() => {})
     } else {
       initMap()
     }
