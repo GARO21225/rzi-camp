@@ -1,3 +1,4 @@
+import { chargerPolice } from '../hooks/useTheme'
 import React, { useEffect, useState, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { parametres as paramAPI, personnel as personnelAPI, rolesAPI, rapportsPlanifiesAPI, groupesDiffusion as groupesDiffusionAPI, itinerairesModeles as itinerairesAPI, etapesItineraireModele as etapesItineraireAPI, plaintesCategories as plaintesCategoriesAPI } from '../api'
@@ -1793,6 +1794,7 @@ function ApparenceTab({ isAdmin, valeurs, sauvegarder, saving }) {
     root.setProperty('--rzc-red', danger)
     root.setProperty('--rzc-blue', info)
     root.setProperty('--rzc-font', `'${police}', system-ui, sans-serif`)
+    if (['Roboto', 'Poppins'].includes(police)) chargerPolice(police)
     root.setProperty('--rzc-fond-induction', fondInduction)
     root.setProperty('--rzc-fond-app', fondApp)
   }
@@ -1892,7 +1894,7 @@ function ApparenceTab({ isAdmin, valeurs, sauvegarder, saving }) {
 
           <div>
             <label style={{ display:'block', fontSize:11, fontWeight:700, color:'#64748b', marginBottom:6 }}>POLICE DE CARACTÈRES</label>
-            <select value={police} disabled={!isAdmin} onChange={e=>setPolice(e.target.value)}
+            <select value={police} disabled={!isAdmin} onChange={e=>{ setPolice(e.target.value); chargerPolice(e.target.value) }}
               style={{...inputStyle(isAdmin), fontFamily:police}}>
               <option value="IBM Plex Sans">IBM Plex Sans (par défaut)</option>
               <option value="Inter">Inter</option>

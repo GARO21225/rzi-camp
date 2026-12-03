@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&family=Inter:wght@400;500;600;700;800&family=Roboto:wght@400;500;700;900&family=Poppins:wght@400;500;600;700;800&display=swap');
+/* Polices chargées par index.html (sans bloquer l'affichage) ; Roboto / Poppins seulement si choisies (useTheme). */
 
 /* ROXGOLD SITELIFE — Design System */
 :root {
