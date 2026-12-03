@@ -108,3 +108,27 @@ class SuppressionPersonnelTests(TestCase):
         r = self.c.delete(f"/api/personnel/{p.id}/")
         self.assertFalse(r.json()["archive"])
         self.assertFalse(Personnel.objects.filter(pk=p.pk).exists())
+
+    def test_article_vendu_retire_de_la_vente_ventes_gardees(self):
+        from restauration.models import ArticleBoutique, ConsommationBoutique
+        a = ArticleBoutique.objects.create(nom="Coca", prix=500, stock=10)
+        ConsommationBoutique.objects.create(article=a, quantite=2)
+        r = self.c.delete(f"/api/boutique/articles/{a.id}/")
+        self.assertEqual(r.status_code, 200, r.content)
+        a.refresh_from_db()
+        self.assertFalse(a.actif)
+        self.assertEqual(ConsommationBoutique.objects.filter(article=a).count(), 1)
+        neuf = ArticleBoutique.objects.create(nom="Erreur", prix=1, stock=0)
+        self.assertEqual(self.c.delete(f"/api/boutique/articles/{neuf.id}/").status_code, 204)
+
+    def test_chambre_avec_historique_non_supprimable(self):
+        import datetime
+        from residences.models import Batiment, OccupationHistory, Personnel
+        p = Personnel.objects.create(nom="H", prenom="C", societe="R")
+        b = Batiment.objects.create(residence="SPB", bloc="S")
+        OccupationHistory.objects.create(personnel=p, batiment=b, date_arrivee=datetime.date(2026, 11, 1), date_depart=datetime.date(2026, 11, 5))
+        r = self.c.delete(f"/api/batiments/{b.id}/")
+        self.assertEqual(r.status_code, 409); self.assertIn("historique", r.json()["error"])
+        self.assertTrue(Batiment.objects.filter(pk=b.pk).exists())
+        vide = Batiment.objects.create(residence="SPV", bloc="S")
+        self.assertEqual(self.c.delete(f"/api/batiments/{vide.id}/").status_code, 204)

@@ -1111,9 +1111,10 @@ export default function Boutique({ embedded = false } = {}) {
   const handleDelete = async (a) => {
     setDelConfirm(null)
     try {
-      await boutiqueAPI.deleteArticle(a.id)
+      const r = await boutiqueAPI.deleteArticle(a.id)
+      if (r?.data?.message) toast.success(r.data.message)
       load()
-    } catch(e) { toast.error(e.response?.data?.detail||'Impossible de supprimer') }
+    } catch(e) { toast.error(e.response?.data?.error||e.response?.data?.detail||'Impossible de supprimer') }
   }
 
   const addTo   = a => {setMsg(null);setPanier(p=>{const ex=p.find(x=>x.a.id===a.id);return ex?p.map(x=>x.a.id===a.id?{...x,q:x.q+1}:x):[...p,{a,q:1}]})}
