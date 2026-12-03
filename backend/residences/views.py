@@ -1242,6 +1242,17 @@ class BatimentViewSet(viewsets.ModelViewSet):
         is_admin = u.is_staff or u.is_superuser or (hasattr(u,"profile") and getattr(u.profile,"role","")=="admin")
         if not is_admin:
             return Response({"error":"Admin requis pour supprimer une résidence"}, status=403)
+        # 03/12/2026 : la suppression effaçait EN CASCADE l'historique d'occupation et les contrôles
+        # de la chambre (« qui a dormi où » perdu). Refusée tant qu'il y a un historique.
+        b = self.get_object()
+        nb_hist = OccupationHistory.objects.filter(batiment=b).count()
+        nb_ctrl = ControleChambre.objects.filter(batiment=b).count()
+        if b.personnel_id or nb_hist or nb_ctrl:
+            raisons = ([f"occupée par {b.personnel}"] if b.personnel_id else []) + \
+                      ([f"{nb_hist} séjour(s) dans l'historique"] if nb_hist else []) + \
+                      ([f"{nb_ctrl} contrôle(s)"] if nb_ctrl else [])
+            return Response({"error": f"Suppression impossible : {b.residence} a un historique ({', '.join(raisons)}). "
+                                      "Passez-la plutôt en « Maintenance » pour ne plus l'attribuer."}, status=409)
         return super().destroy(request, *args, **kwargs)
 
     @staticmethod

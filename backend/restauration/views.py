@@ -885,7 +885,18 @@ class ArticleBoutiqueViewSet(viewsets.ModelViewSet):
         return self._ecriture_admin(request) or super().partial_update(request, *args, **kwargs)
 
     def destroy(self, request, *args, **kwargs):
-        return self._ecriture_admin(request) or super().destroy(request, *args, **kwargs)
+        refus = self._ecriture_admin(request)
+        if refus:
+            return refus
+        # 03/12/2026 : supprimer un article effaçait EN CASCADE toutes ses ventes (historique de caisse).
+        # Un article déjà vendu est retiré de la vente (actif=False), ses ventes restent.
+        article = self.get_object()
+        if ConsommationBoutique.objects.filter(article=article).exists():
+            article.actif = False
+            article.save(update_fields=["actif"])
+            return Response({"ok": True, "archive": True,
+                             "message": f"« {article.nom} » retiré de la vente — ses ventes passées sont conservées."})
+        return super().destroy(request, *args, **kwargs)
 
     def get_queryset(self):
         from django.db.models import Sum
