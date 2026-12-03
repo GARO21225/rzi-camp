@@ -74,7 +74,52 @@ def appliquer_voyages_du_jour(today=None):
         except Exception:  # un trajet en erreur ne doit jamais bloquer les autres
             continue
     resultat["arrivees"] += _rattraper_arrivees_terminees(today)
+    try:
+        resultat["non_acheves"] = alerter_trajets_non_acheves(today)
+    except Exception:
+        resultat["non_acheves"] = 0
     return resultat
+
+
+def alerter_trajets_non_acheves(today=None):
+    """Un trajet dure UNE journée (demande d'Edgar, 03/12/2026) : un convoi / voyage encore « en route »
+    après son jour de départ n'a pas été clôturé (« 🏁 Arrivé » oublié). Admins + conducteur prévenus,
+    UNE fois par jour et par trajet, jusqu'à la clôture. Renvoie le nombre de trajets signalés."""
+    from collections import OrderedDict
+    from .models import Rotation
+    from .suivi_views import _notifier_admins
+    today = today or datetime.date.today()
+    groupes = OrderedDict()
+    for v in (Voyage.objects.select_related("personnel")
+              .filter(statut="en_voyage", date_depart__lt=today).order_by("date_depart", "id")):
+        groupes.setdefault(v.rotation_id or f"voyage-{v.id}", []).append(v)
+    n = 0
+    for cle, voyages in groupes.items():
+        if not cache.add(f"trajet_non_acheve:{cle}:{today.isoformat()}", 1, 26 * 3600):
+            continue   # déjà signalé aujourd'hui
+        v0 = voyages[0]
+        jours = (today - v0.date_depart).days
+        noms = ", ".join(f"{v.personnel.nom} {v.personnel.prenom}" for v in voyages[:5] if v.personnel)
+        if len(voyages) > 5:
+            noms += f" et {len(voyages) - 5} autre(s)"
+        quoi = f"le convoi {cle}" if v0.rotation_id else "le voyage"
+        message = (f"{quoi[0].upper() + quoi[1:]} {v0.origine or '?'} → {v0.destination or '?'} du {v0.date_depart:%d/%m/%Y} "
+                   f"est toujours « en route » depuis {jours} jour(s) ({noms}). Un trajet dure une journée : "
+                   f"clôturez-le dans Mobilité (bouton « 🏁 Arrivé »).")
+        titre = "⏰ Convoi non achevé — à clôturer"
+        _notifier_admins(titre, message, type_notif="alerte")
+        try:
+            r = Rotation.objects.select_related("conducteur_personnel__user").filter(rotation_id=v0.rotation_id).first() if v0.rotation_id else None
+            cond = r.conducteur_personnel if r else None
+            if cond and cond.user_id and not (cond.user.is_staff or getattr(getattr(cond.user, "profile", None), "role", "") == "admin"):
+                from evenements.models import SimpleNotification
+                SimpleNotification.objects.create(user=cond.user, personnel=cond, titre=titre, type_notif="alerte",
+                                                  message=f"Votre convoi du {v0.date_depart:%d/%m/%Y} ({v0.origine} → {v0.destination}) n'est pas clôturé : "
+                                                          f"indiquez l'arrivée dans « Ma conduite ».")
+        except Exception:
+            pass
+        n += 1
+    return n
 
 
 def _rattraper_arrivees_terminees(today):
