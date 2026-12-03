@@ -354,7 +354,9 @@ export default function MissionControl() {
   const changerStatut = async (id, action, body) => {
     try {
       const res = await api(`/api/voyages/${id}/${action}/`, {method:'POST', ...(body ? {body: JSON.stringify(body)} : {})})
-      const d = await res.json()
+      const d = await res.json().catch(() => ({}))
+      // fetch ne lève rien sur un refus (400/403) : sans ce test, « Statut mis à jour » s'affichait quand même.
+      if (!res.ok) { flash(d.error || d.detail || `Refusé (${res.status})`, false); return }
       flash(`Statut mis à jour`)
       if (d.alerte_chambre) toast.warning(`🏠 ${d.alerte_chambre}`, 10000)
       load()
@@ -613,7 +615,8 @@ export default function MissionControl() {
     const estAllerSeul = !/camp/i.test(rotRef?.destination||'') || /camp/i.test(rotRef?.origine||'')
     try {
       const res = await api('/api/voyages/retour_rotation/',{method:'POST',body:JSON.stringify({rotation_id:rotId})})
-      const d = await res.json()
+      const d = await res.json().catch(() => ({}))
+      if (!res.ok) { flash(d.error || d.detail || `Refusé (${res.status})`, false); return }
       flash(estAllerSeul ? `Convoi arrivé à destination ✅ (${d.rentres} arrivé(s))` : `Rotation revenue 🏠 (${d.rentres} rentré(s))`)
       if (d.echecs && d.echecs.length > 0) {
         toast.warning(`⚠️ ${d.echecs.length} n'ont pas pu ${estAllerSeul ? 'arriver' : 'revenir'} : ${d.echecs.join(' | ')}`, 8000)

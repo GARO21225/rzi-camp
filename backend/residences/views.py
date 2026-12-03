@@ -3132,7 +3132,10 @@ class OccupationHistoryAdminViewSet(viewsets.ModelViewSet):
     def update(self, request, *args, **kwargs):
         if not (request.user.is_staff or request.user.is_superuser or (hasattr(request.user,"profile") and request.user.profile.role=="admin")):
             return Response({"error":"Admin uniquement"}, status=403)
-        return super().partial_update(request, *args, **kwargs)
+        # Toujours partiel. NE PAS appeler super().partial_update() : il rappelle self.update()
+        # → récursion infinie (RecursionError → 500 sur toute modification, trouvé le 03/12/2026).
+        kwargs["partial"] = True
+        return super().update(request, *args, **kwargs)
 
 
 
@@ -3826,11 +3829,9 @@ class InductionRecordViewSet(viewsets.ModelViewSet):
         except Personnel.DoesNotExist:
             return Response({'error': f'Personnel {personnel_id} introuvable'}, status=404)
         except Exception as e:
-            import traceback
-            return Response({
-                'error': str(e), 
-                'traceback': traceback.format_exc()
-            }, status=500)
+            import logging
+            logging.getLogger(__name__).exception("update_etape induction")
+            return Response({'error': str(e)}, status=500)  # traceback dans les journaux, jamais au client
 
 
 # ═══════════════════════════════════════════════════════════════════
