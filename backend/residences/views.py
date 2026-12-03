@@ -3654,6 +3654,20 @@ class InductionRecordViewSet(viewsets.ModelViewSet):
         """Décision finale sur un dossier : administrateur ou service HSE (les mêmes droits que dans l'écran Induction)."""
         return self._is_admin(u) or getattr(getattr(u, "profile", None), "role", "") == "hse"
 
+    # 03/12/2026 : création / modification DIRECTES d'un dossier réservées à l'admin et au HSE. Avant,
+    # tout agent pouvait créer un dossier « valide » au nom de n'importe qui, ou passer le sien en
+    # « valide » (PATCH statut). Le parcours normal passe par update_etape / brouillon, qui contrôlent
+    # chaque étape ; l'écran n'utilise jamais ces routes génériques.
+    def create(self, request, *args, **kwargs):
+        if not self._is_admin_ou_hse(request.user):
+            return Response({"error": "Réservé à l'admin / HSE : utilisez le parcours d'induction."}, status=403)
+        return super().create(request, *args, **kwargs)
+
+    def update(self, request, *args, **kwargs):
+        if not self._is_admin_ou_hse(request.user):
+            return Response({"error": "Réservé à l'admin / HSE : utilisez le parcours d'induction."}, status=403)
+        return super().update(request, *args, **kwargs)
+
     @action(detail=True, methods=['post'])
     def valider(self, request, pk=None):
         """Admin / HSE valide une induction terminee (toutes les etapes + quiz reussi)."""

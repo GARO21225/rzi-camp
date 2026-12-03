@@ -106,3 +106,41 @@ class HistoriqueAdminTests(TestCase):
         u = User.objects.create_user("kone_sans_fiche", password="x", last_name="KONE", first_name="Awa")
         c = APIClient(); c.force_authenticate(u)
         self.assertEqual(c.get("/api/personnel/mon_profil/").status_code, 404)
+
+
+class InductionApiReserveeTests(TestCase):
+    """/api/induction/ (non utilisée par l'appli) : employés, documents, badges… étaient modifiables
+    par TOUT compte connecté. Réservés aux admins d'induction depuis le 03/12/2026."""
+    def test_agent_refuse_admin_accepte(self):
+        from django.contrib.auth.models import User
+        from rest_framework.test import APIClient
+        agent = User.objects.create_user("ind_ag", password="x")
+        c = APIClient(); c.force_authenticate(agent)
+        for url in ("/api/induction/employees/", "/api/induction/badges/", "/api/induction/employee-documents/",
+                    "/api/induction/employee-trainings/", "/api/induction/quiz-attempts/", "/api/induction/workflows/"):
+            self.assertEqual(c.get(url).status_code, 403, url)
+            self.assertIn(c.post(url, {}, format="json").status_code, (403, 405), url)
+        adm = User.objects.create_user("ind_adm", password="x", is_staff=True)
+        c.force_authenticate(adm)
+        self.assertEqual(c.get("/api/induction/employees/").status_code, 200)
+
+
+class InductionAutoValidationTests(TestCase):
+    """Un agent ne peut ni créer un dossier « valide » pour quelqu'un, ni valider le sien (PATCH statut)."""
+    def test_agent_ne_peut_pas_se_valider(self):
+        from django.contrib.auth.models import User
+        from rest_framework.test import APIClient
+        from residences.models import InductionRecord, Personnel
+        u = User.objects.create_user("auto_v", password="x")
+        p = Personnel.objects.create(nom="E", prenom="S", societe="R", user=u)
+        autre = Personnel.objects.create(nom="AUTRE", prenom="X", societe="R")
+        c = APIClient(); c.force_authenticate(u)
+        self.assertEqual(c.post("/api/induction-records/", {"personnel": autre.id, "statut": "valide"}, format="json").status_code, 403)
+        rec = InductionRecord.objects.create(personnel=p)
+        self.assertEqual(c.patch(f"/api/induction-records/{rec.id}/", {"statut": "valide"}, format="json").status_code, 403)
+        rec.refresh_from_db(); self.assertNotEqual(rec.statut, "valide")
+        hse = User.objects.create_user("hse_v", password="x")
+        from accounts.models import Profile
+        Profile.objects.update_or_create(user=hse, defaults={"role": "hse"})
+        c.force_authenticate(User.objects.get(pk=hse.pk))   # profil rechargé (rôle HSE)
+        self.assertEqual(c.patch(f"/api/induction-records/{rec.id}/", {"motif_refus": ""}, format="json").status_code, 200)
