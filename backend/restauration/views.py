@@ -770,8 +770,21 @@ class AuditLogViewSet(viewsets.ReadOnlyModelViewSet):
 # ── Bar & Boutique ──────────────────────────────────────────────────
 from .models import MenuJour, QRToken, RepasLog, AuditLog, ArticleBoutique, ConsommationBoutique, BonCaisse
 
+QTE_MAX_PAR_VENTE = 200   # au-delà : faute de frappe (une caisse de bar ne vend pas 1 000 bouteilles d'un coup)
+
+
 class ArticleSerializer(drf_serializers.ModelSerializer):
     """Sérialiseur robuste — image_url accepte URL ou base64 data URI"""
+
+    def validate_prix(self, v):
+        if v is not None and v < 0:
+            raise drf_serializers.ValidationError("Le prix ne peut pas être négatif.")
+        return v
+
+    def validate_stock(self, v):
+        if v is not None and v < 0:
+            raise drf_serializers.ValidationError("Le stock ne peut pas être négatif.")
+        return v
     total_vendu = drf_serializers.SerializerMethodField()
 
     def get_total_vendu(self, obj):
@@ -1009,7 +1022,17 @@ class ConsommationBoutiqueViewSet(viewsets.ModelViewSet):
             return Response({"detail": "Seul le gérant du bar ou l'administrateur enregistre une vente."}, status=403)
         art_id  = request.data.get('article')
         pers_id = request.data.get('personnel') or None
-        qte     = int(request.data.get('quantite') or 1)
+        # 03/12/2026 : quantité stricte. Avant : -5 → vente NÉGATIVE (caisse -2 500 FCFA, stock +5),
+        # 0 → facturé comme 1, « abc » → erreur 500, 100 000 → 50 000 000 FCFA encaissés.
+        try:
+            brut = request.data.get('quantite', 1)
+            qte = int(brut)
+            if str(brut).strip() not in (str(qte), f"{qte}.0"):
+                raise ValueError
+        except (TypeError, ValueError):
+            return Response({"detail": "Quantité invalide : un nombre entier est attendu."}, status=400)
+        if not 1 <= qte <= QTE_MAX_PAR_VENTE:
+            return Response({"detail": f"Quantité invalide : entre 1 et {QTE_MAX_PAR_VENTE} par ligne."}, status=400)
         mode    = str(request.data.get('mode_paiement') or 'especes')
         uid     = request.user.id if request.user and request.user.is_authenticated else None
 
@@ -1220,6 +1243,13 @@ class ConsommationBoutiqueViewSet(viewsets.ModelViewSet):
 
 
 class BonCaisseSerializer(drf_serializers.ModelSerializer):
+    def validate(self, data):
+        for champ in ("credit_initial", "credit_restant"):
+            v = data.get(champ)
+            if v is not None and v < 0:
+                raise drf_serializers.ValidationError({champ: "Le montant ne peut pas être négatif."})
+        return data
+
     personnel_nom  = drf_serializers.SerializerMethodField()
     personnel_info = drf_serializers.SerializerMethodField()
     credit_utilise = drf_serializers.ReadOnlyField()

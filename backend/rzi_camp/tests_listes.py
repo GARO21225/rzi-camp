@@ -132,3 +132,26 @@ class SuppressionPersonnelTests(TestCase):
         self.assertTrue(Batiment.objects.filter(pk=b.pk).exists())
         vide = Batiment.objects.create(residence="SPV", bloc="S")
         self.assertEqual(self.c.delete(f"/api/batiments/{vide.id}/").status_code, 204)
+
+
+class CaisseValidationTests(TestCase):
+    """Caisse du bar : plus de vente négative, nulle, décimale, absurde ; plus de prix / bon négatif."""
+    def test_quantites_et_montants(self):
+        from residences.models import Personnel
+        from restauration.models import ArticleBoutique, ConsommationBoutique
+        adm = User.objects.create_user("cv_adm", password="x", is_staff=True)
+        c = APIClient(); c.force_authenticate(adm)
+        p = Personnel.objects.create(nom="V", prenom="A", societe="R")
+        a = ArticleBoutique.objects.create(nom="Coca", prix=500, stock=10)
+        for q in (-5, 0, 2.5, "abc", 100000, None):
+            r = c.post("/api/boutique/consommations/", {"article": a.id, "quantite": q, "personnel": p.id, "mode_paiement": "especes"}, format="json")
+            self.assertEqual(r.status_code, 400, (q, r.content))
+        self.assertEqual(ConsommationBoutique.objects.count(), 0)
+        a.refresh_from_db(); self.assertEqual(a.stock, 10)
+        r = c.post("/api/boutique/consommations/", {"article": a.id, "quantite": 2, "mode_paiement": "especes"}, format="json")
+        self.assertEqual(r.status_code, 201, r.content); self.assertEqual(r.data["montant"], 1000)
+        r = c.post("/api/boutique/consommations/", {"article": a.id, "mode_paiement": "especes"}, format="json")
+        self.assertEqual(r.status_code, 201)                                       # quantité absente = 1
+        self.assertEqual(c.post("/api/boutique/articles/", {"nom": "Neg", "prix": -100, "stock": 1}, format="json").status_code, 400)
+        self.assertEqual(c.post("/api/boutique/articles/", {"nom": "Neg2", "prix": 100, "stock": -3}, format="json").status_code, 400)
+        self.assertEqual(c.post("/api/boutique/bons/", {"personnel": p.id, "credit_initial": -20000, "credit_restant": -20000, "annee": 2026}, format="json").status_code, 400)
