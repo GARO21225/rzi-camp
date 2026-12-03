@@ -535,6 +535,9 @@ class IncidentViewSet(viewsets.ModelViewSet):
         except Exception as e:
             from rest_framework.exceptions import ValidationError
             raise ValidationError({'detail': f'Erreur création incident: {str(e)}'})
+        # Sans ça, la réponse sérialisait le dict validé → AttributeError → 500 alors que l'incident
+        # était bien créé (le client réessayait → doublons). 03/12/2026.
+        serializer.instance = incident
 
         # Commentaire initial (optionnel)
         try:

@@ -249,6 +249,13 @@ class VoyageViewSet(viewsets.ModelViewSet):
         # bloque par cette regle, meme pour le compte d'un tiers.
         u = request.user
         is_admin = u.is_staff or u.is_superuser or (hasattr(u,"profile") and getattr(u.profile,"role","")=="admin")
+        if not is_admin:
+            # Un non-admin ne déclare que SON voyage (03/12/2026) : avant, il pouvait en créer un au nom
+            # d'un collègue (« X demande un voyage » envoyé aux admins sans que X n'ait rien demandé).
+            from residences.models import Personnel as _P
+            mien = _P.objects.filter(user=u).values_list("id", flat=True).first()
+            if not mien or str(personnel_id or "") != str(mien):
+                return Response({"error": "Vous ne pouvez déclarer un voyage que pour vous-même."}, status=403)
         if not is_admin and date_depart:
             from django.utils import timezone
             from datetime import datetime, timedelta
