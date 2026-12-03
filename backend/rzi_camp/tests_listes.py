@@ -168,3 +168,14 @@ class ListePersonnelAlleegeeTests(TestCase):
         self.assertEqual((ligne["qr_code_data"], ligne["a_qr_code_data"]), ("", True))
         self.assertTrue(c.get(f"/api/personnel/{p.id}/").json()["qr_code_data"].startswith("IMAGEQR"))
         self.assertTrue(c.get("/api/personnel/", {"complet": 1}).json()["results"][0]["qr_code_data"].startswith("IMAGEQR"))
+
+    def test_chambres_fiche_occupant_resumee(self):
+        from residences.models import Personnel, Batiment
+        adm = User.objects.create_user("lp_adm2", password="x", is_staff=True)
+        c = APIClient(); c.force_authenticate(adm)
+        p = Personnel.objects.create(nom="Occ", prenom="Upant", societe="SOC")
+        Batiment.objects.create(residence="R-TEST-1", personnel=p)
+        b = [x for x in c.get("/api/batiments/", {"page_size": 5000}).json().get("results", []) if x["residence"] == "R-TEST-1"]
+        d = b[0]["personnel_detail"]
+        self.assertEqual((d["nom"], d["prenom"], d["societe"]), ("OCC", "UPANT", "SOC"))
+        self.assertNotIn("qr_code_data", d); self.assertNotIn("password_genere", d)

@@ -256,8 +256,18 @@ class PersonnelSansQRSerializer(PersonnelSerializer):
         data.pop("qr_code_data", None)
         return data
 
+class PersonnelResumeSerializer(serializers.ModelSerializer):
+    """Fiche personnel imbriquée MINIMALE (liste des chambres, historique d'occupation) : les écrans
+    n'y lisent que nom / prénom / société. La fiche complète (rôles, induction, mobilité, résidence…)
+    faisait 198 Ko des 282 Ko de /api/batiments/ pour 300 chambres (03/12/2026)."""
+    matricule = serializers.CharField(source="numero", read_only=True)
+    class Meta:
+        model  = Personnel
+        fields = ("id", "nom", "prenom", "societe", "departement", "numero", "matricule",
+                  "telephone", "email", "type_personnel", "profil", "actif")
+
 class BatimentSerializer(serializers.ModelSerializer):
-    personnel_detail = PersonnelSansQRSerializer(source="personnel", read_only=True)
+    personnel_detail = PersonnelResumeSerializer(source="personnel", read_only=True)
     resident_principal = serializers.SerializerMethodField()
     residents_principaux = serializers.SerializerMethodField()
     class Meta:
@@ -432,7 +442,7 @@ class ControleChambreSerializer(serializers.ModelSerializer):
 
 
 class OccupationHistorySerializer(serializers.ModelSerializer):
-    personnel_detail = PersonnelSansQRSerializer(source="personnel", read_only=True)
+    personnel_detail = PersonnelResumeSerializer(source="personnel", read_only=True)
     class Meta:
         model  = OccupationHistory
         fields = "__all__"
