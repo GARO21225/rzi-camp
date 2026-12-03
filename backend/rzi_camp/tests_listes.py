@@ -220,3 +220,27 @@ class LoginRattachementPersonnelTests(TestCase):
         p = Personnel.objects.create(nom="B", prenom="A", societe="S", user=u)
         prof = APIClient().post("/api/auth/login/", {"username": "tech_l", "password": "Motdepasse123!"}, format="json").json()["user"]["profile"]
         self.assertEqual((prof["role"], prof.get("personnel_id")), ("technicien", p.id))
+
+
+class CreationPourAutruiTests(TestCase):
+    def test_agent_ne_cree_pas_de_voyage_pour_un_collegue(self):
+        import datetime
+        from residences.models import Personnel
+        u = User.objects.create_user("vo_ag", password="x")
+        moi = Personnel.objects.create(nom="MOI", prenom="A", societe="S", user=u)
+        autre = Personnel.objects.create(nom="AUTRE", prenom="B", societe="S")
+        c = APIClient(); c.force_authenticate(u)
+        J = (datetime.date.today() + datetime.timedelta(days=6)).isoformat()
+        R = (datetime.date.today() + datetime.timedelta(days=12)).isoformat()
+        base = {"date_depart": J, "date_retour_prevue": R, "origine": "Camp", "destination": "Abidjan"}
+        self.assertEqual(c.post("/api/voyages/", {**base, "personnel": autre.id}, format="json").status_code, 403)
+        self.assertNotEqual(c.post("/api/voyages/", {**base, "personnel": moi.id}, format="json").status_code, 403)
+
+    def test_creer_incident_repond_sans_erreur(self):
+        from maintenance.models import Incident
+        u = User.objects.create_user("inc_ag2", password="x")
+        c = APIClient(); c.force_authenticate(u)
+        r = c.post("/api/incidents/", {"titre": "Fuite", "description": "d", "residence": "X",
+                                         "categorie": Incident._meta.get_field("categorie").choices[0][0]}, format="json")
+        self.assertEqual(r.status_code, 201, r.content[:300])
+        self.assertEqual(r.json()["titre"], "Fuite")
