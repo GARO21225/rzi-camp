@@ -441,7 +441,7 @@ export const parametres = {
     }
     return _paramsPromesse.then(r => ({ ...r, data: JSON.parse(JSON.stringify(r.data)) }))
   },
-  save: (parametres) => { _paramsPromesse = null; return api.post('/api/parametres/sauver/', { parametres }) },
+  save: (parametres) => { _paramsPromesse = null; return api.post('/api/parametres/sauver/', { parametres }).finally(() => { _paramsPromesse = null }) },
 }
 
 // Cache court : Layout ET useReadOnly (à chaque changement de page)
