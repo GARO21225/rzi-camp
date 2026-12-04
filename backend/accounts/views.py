@@ -241,6 +241,11 @@ def assigner_role(request, user_id):
     if role == "admin":
         u.is_staff = True
         u.save(update_fields=["is_staff"])
+    elif u.is_staff and not u.is_superuser:
+        # Rétrogradation (04/12/2026) : is_staff restait à True → l'ancien admin gardait tous ses droits
+        # (même correction que PersonnelViewSet.assigner_role).
+        u.is_staff = False
+        u.save(update_fields=["is_staff"])
     return Response({"ok": True, "role": role})
 
 
