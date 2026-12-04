@@ -69,3 +69,6 @@ backups/
 deploy/backup.conf
 deploy/cle-secours/
 frontend/_*.cjs
+
+# Copie disque du cache Redis (créée en lançant redis-server en local) — jamais dans le dépôt
+dump.rdb
