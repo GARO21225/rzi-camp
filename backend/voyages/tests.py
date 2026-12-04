@@ -572,6 +572,14 @@ class JMPModeleTests(TestCase):
         self.assertEqual(c.get("/api/voyages/jmp/?rotation_id=JMPT2&type=pdf").status_code, 200)
 
 class DepartBloqueTantQueDemandesEnAttenteTests(TestCase):
+    def setUp(self):
+        # Teste le départ MANUEL : l'automatisme du jour (lancé par toute requête /api/voyages/, au plus
+        # toutes les 2 min) ferait partir d'office le voyageur validé d'aujourd'hui → « partis: 0 ».
+        # Le résultat dépendait de l'ordre des tests (créneau déjà pris ou non) — neutralisé ici.
+        from django.core.cache import cache
+        from voyages.automatisation import CLE_THROTTLE
+        cache.set(CLE_THROTTLE, 1, 600)
+
     def test_partir_refuse_si_voyageur_sans_statut(self):
         admin = User.objects.create_user("adminpart", password="x", is_staff=True)
         c = APIClient(); c.force_authenticate(admin)
