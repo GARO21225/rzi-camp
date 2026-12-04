@@ -903,3 +903,20 @@ class FileSMSTests(TestCase):
         self.assertEqual(envoyer_file(maximum=50), 1)
         self.assertEqual(SMSEnAttente.objects.count(), 0)
         self.assertEqual(SMSMessage.objects.filter(campagne="c1").count(), 3)
+
+
+class ParametresSecretsTests(TestCase):
+    """04/12/2026 : /api/parametres/ renvoyait à TOUT compte connecté le jeton SMS Pro, le jeton Meta,
+    la clé Resend et les secrets d'anciens fournisseurs."""
+    def test_agent_ne_voit_aucun_secret_admin_si(self):
+        from rest_framework.test import APIClient
+        for cle in ("sms_smspro_token", "sms_hsms_password", "sms_prosms_client_secret", "resend_api_key", "jmp_logo_base64"):
+            Parametre.objects.update_or_create(cle=cle, defaults={"valeur": "SECRET"})
+        agent = User.objects.create_user("ps_ag", password="x")
+        c = APIClient(); c.force_authenticate(agent)
+        lignes = c.get("/api/parametres/").json()
+        self.assertFalse([x["cle"] for x in lignes if x["valeur"] == "SECRET"])
+        self.assertIn("nom_application", [x["cle"] for x in lignes])
+        adm = User.objects.create_user("ps_adm", password="x", is_staff=True)
+        c.force_authenticate(adm)
+        self.assertIn("sms_smspro_token", [x["cle"] for x in c.get("/api/parametres/").json()])

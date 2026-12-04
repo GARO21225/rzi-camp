@@ -530,9 +530,8 @@ class Demande(models.Model):
             from evenements.models import SimpleNotification
             from accounts.models import Profile
             # Chercher tous les admins: is_staff OU role=admin
-            admin_users = set()
-            for u in User.objects.filter(is_staff=True): admin_users.add(u)
-            for p in Profile.objects.filter(role="admin").select_related("user"): admin_users.add(p.user)
+            from accounts.destinataires import comptes_admin
+            admin_users = set(comptes_admin())
             nom = self.demandeur.get_full_name() or self.demandeur.username
             for admin in admin_users:
                 SimpleNotification.objects.create(

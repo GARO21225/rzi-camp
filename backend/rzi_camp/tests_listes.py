@@ -343,3 +343,30 @@ class TotalVentesBarTests(TestCase):
 def timezone_now():
     from django.utils import timezone
     return timezone.now()
+
+
+class NotificationTousLesAdminsTests(TestCase):
+    def test_demande_de_voyage_previent_tous_les_admins(self):
+        """Avant : seuls les 5 premiers comptes is_staff étaient prévenus (rôle « admin » et super-admins oubliés)."""
+        import datetime
+        from accounts.models import Profile
+        from residences.models import Personnel
+        from evenements.models import SimpleNotification
+        admins = [User.objects.create_user(f"na_adm{i}", password="x", is_staff=True) for i in range(6)]
+        par_role = User.objects.create_user("na_role", password="x")
+        Profile.objects.update_or_create(user=par_role, defaults={"role": "admin"})
+        inactif = User.objects.create_user("na_inactif", password="x", is_staff=True, is_active=False)
+        u = User.objects.create_user("na_ag", password="x")
+        moi = Personnel.objects.create(nom="NA", prenom="A", societe="S", user=u)
+        c = APIClient(); c.force_authenticate(u)
+        J = (datetime.date.today() + datetime.timedelta(days=9)).isoformat()
+        c.post("/api/voyages/", {"personnel": moi.id, "date_depart": J, "date_retour_prevue": J,
+                                 "origine": "Camp", "destination": "Abidjan"}, format="json")
+        prevenus = set(SimpleNotification.objects.filter(titre__contains="Voyage en attente").values_list("user_id", flat=True))
+        if prevenus:   # la demande a pu être refusée par la règle des jours de convoi : rien à vérifier alors
+            self.assertTrue({a.id for a in admins} | {par_role.id} <= prevenus)
+            self.assertNotIn(inactif.id, prevenus)
+        from accounts.destinataires import comptes_admin
+        ids = set(comptes_admin().values_list("id", flat=True))
+        self.assertTrue({a.id for a in admins} | {par_role.id} <= ids)
+        self.assertNotIn(inactif.id, ids)

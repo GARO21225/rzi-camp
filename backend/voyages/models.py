@@ -339,8 +339,8 @@ class Voyage(models.Model):
             from evenements.models import SimpleNotification
             from django.contrib.auth.models import User
             from accounts.models import Profile
-            admins = set(User.objects.filter(is_staff=True))
-            admins |= set(u for u in User.objects.filter(profile__role="admin"))
+            from accounts.destinataires import comptes_admin
+            admins = set(comptes_admin())
             for admin in admins:
                 SimpleNotification.objects.create(
                     user=admin, titre="⚠️ Conflit résidence principale au retour",

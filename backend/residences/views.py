@@ -1927,7 +1927,8 @@ class BatimentViewSet(viewsets.ModelViewSet):
             try:
                 from evenements.models import SimpleNotification
                 from django.contrib.auth.models import User
-                admins = set(User.objects.filter(is_staff=True)) | set(User.objects.filter(profile__role="admin"))
+                from accounts.destinataires import comptes_admin
+                admins = set(comptes_admin())
                 for admin in admins:
                     SimpleNotification.objects.create(
                         user=admin, titre="Centre de mobilité — départ confirmé",
@@ -2326,9 +2327,8 @@ class PlainteViewSet(viewsets.ModelViewSet):
         # la plainte déposée par Edgar.
         try:
             from evenements.models import SimpleNotification
-            admins = (set(User.objects.filter(is_staff=True))
-                      | set(User.objects.filter(is_superuser=True))
-                      | set(User.objects.filter(profile__role="admin")))
+            from accounts.destinataires import comptes_admin
+            admins = set(comptes_admin())
             from accounts.notifications import sans_relais_whatsapp
             with sans_relais_whatsapp():   # copie WhatsApp envoyée juste dessous (réglage plaintes)
                 for a in admins:
@@ -2920,7 +2920,8 @@ class ControleChambreViewSet(viewsets.ModelViewSet):
             controle.save(update_fields=["plainte_generee"])
             try:
                 from evenements.models import SimpleNotification
-                admins = set(User.objects.filter(is_staff=True)) | set(User.objects.filter(is_superuser=True))
+                from accounts.destinataires import comptes_admin
+                admins = set(comptes_admin())
                 for a in admins:
                     SimpleNotification.objects.create(
                         user=a, titre="⚠️ Signal de mécontentement (propreté)",

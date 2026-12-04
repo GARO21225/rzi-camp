@@ -289,7 +289,8 @@ class VoyageViewSet(viewsets.ModelViewSet):
             from django.contrib.auth.models import User
             if is_admin:
                 return  # pas besoin de notifier "a valider", deja valide
-            for admin in User.objects.filter(is_staff=True)[:5]:
+            from accounts.destinataires import comptes_admin
+            for admin in comptes_admin():   # avant : les 5 premiers comptes is_staff seulement
                 SimpleNotification.objects.create(
                     user=admin,
                     titre="✈️ Voyage en attente de validation",
