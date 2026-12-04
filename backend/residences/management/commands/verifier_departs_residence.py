@@ -63,9 +63,8 @@ class Command(BaseCommand):
         # la notification "Départ prévu" ni l'alerte de retard, meme si
         # un resident, lui, recevait bien sa relance (compteur "relance(s)"
         # correct cote resident, mais 0 cote admin silencieusement).
-        admins = (set(User.objects.filter(is_staff=True))
-                  | set(User.objects.filter(is_superuser=True))
-                  | set(User.objects.filter(profile__role="admin")))
+        from accounts.destinataires import comptes_admin
+        admins = set(comptes_admin())
         relances, alertes = 0, 0
 
         # ── J-1 ET jour J : relance le resident, info l'admin ──
