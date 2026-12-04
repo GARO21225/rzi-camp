@@ -10,7 +10,14 @@
 // gère déjà la résilience réseau pour les données, ce n'est pas le rôle de
 // ce service worker).
 
-const CACHE_NAME = 'rzi-camp-static-v1'
+const CACHE_NAME = 'rzi-camp-static-v2'   // v2 : vide les caches remplis par l'ancienne règle
+const MAX_FICHIERS = 150
+
+// Chaque déploiement ajoute de nouveaux fichiers /assets/ : sans ménage, le cache grossissait à vie
+// sur chaque téléphone. On garde les MAX_FICHIERS derniers (ordre d'ajout).
+function elaguer(cache) {
+  return cache.keys().then((cles) => Promise.all(cles.slice(0, Math.max(0, cles.length - MAX_FICHIERS)).map((c) => cache.delete(c))))
+}
 
 self.addEventListener('install', (event) => {
   self.skipWaiting()
@@ -33,9 +40,10 @@ self.addEventListener('fetch', (event) => {
   // Ne jamais intercepter les appels API — toujours réseau direct.
   if (url.pathname.startsWith('/api/')) return
 
-  // Ne mettre en cache que les assets statiques buildés (JS/CSS hashés par Vite).
+  // Ne mettre en cache QUE les fichiers buildés par Vite (/assets/…, nom avec empreinte = immuables).
+  // Avant (04/12/2026) : tout .png/.svg aussi (logo, icônes…) → jamais remis à jour une fois en cache.
   if (event.request.method !== 'GET') return
-  if (!/\.(js|css|png|svg|woff2?)$/.test(url.pathname)) return
+  if (url.origin !== self.location.origin || !url.pathname.startsWith('/assets/')) return
 
   event.respondWith(
     caches.match(event.request).then((cached) => {
@@ -43,7 +51,7 @@ self.addEventListener('fetch', (event) => {
       return fetch(event.request).then((response) => {
         if (response.ok) {
           const clone = response.clone()
-          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone))
+          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone).then(() => elaguer(cache)))
         }
         return response
       }).catch(() => cached)

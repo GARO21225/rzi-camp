@@ -12,16 +12,16 @@ const json = (path) => api(path).then(r => {
 
 // Un appel par ressource ; chaque échec est isolé (réponse partielle acceptée) et nommé.
 const RESSOURCES = {
-  voyages: '/api/voyages/?page_size=200',
+  voyages: '/api/voyages/?page_size=1000',
   stats: '/api/voyages/stats/',
-  personnel: '/api/personnel/?page_size=500&actif=true&droit_mobilite=true',
+  personnel: '/api/personnel/?page_size=5000&actif=true&droit_mobilite=true',
   rotations: '/api/voyages/rotations/',
   rappels: '/api/voyages/rappels_rotation/',
   flotte: '/api/vehicules-flotte/',
   retoursAnticipes: '/api/voyages/retours_anticipes/',
   demandesAOrganiser: '/api/voyages/demandes_a_organiser/',
   itineraires: '/api/itineraires-modeles/',
-  demandesVoyageEnAttente: '/api/demandes/?type_demande=voyage&statut=en_attente&page_size=200',
+  demandesVoyageEnAttente: '/api/demandes/?type_demande=voyage&statut=en_attente&page_size=1000',
 }
 
 const liste = (v) => v?.results || v || []

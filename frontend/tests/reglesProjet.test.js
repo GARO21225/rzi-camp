@@ -40,6 +40,19 @@ describe('règles du projet', () => {
     expect(trouves.map(x => `${x.ou}  ${x.l.trim().slice(0, 90)}`)).toEqual([])
   })
 
+  it("idem dans les adresses : « ?page_size=N » < 1000 seulement pour les aperçus voulus", () => {
+    // 04/12/2026 : la règle ci-dessus ne voyait pas la forme « /api/…?page_size=500 » → Centre de mobilité
+    // limité aux 200 derniers voyages, rapports (CA du bar, incidents) calculés sur des listes coupées.
+    const permis = [
+      ['hooks/useOffline.js', /page_size=1\b/],            // test de connexion
+      ['pages/CentreOperationnel.jsx', /page_size=1\b/],   // seul le total (count) est lu
+      ['pages/Maintenance.jsx', /mon_residence=1/],        // ma chambre
+    ]
+    const trouves = chercher(/page_size=\d+/).filter(x => Number(x.l.match(/page_size=(\d+)/)[1]) < 1000)
+      .filter(x => !permis.some(([f, re]) => x.ou.startsWith(f + ':') && re.test(x.l)))
+    expect(trouves.map(x => `${x.ou}  ${x.l.trim().slice(0, 90)}`)).toEqual([])
+  })
+
   it('listes de personnel ≥ 5000 et de chambres ≥ 2000 (sinon des personnes / chambres manquent)', () => {
     const trop = chercher(/(personnel\w*|batiments|bats\w*|batAPI)\.list\(\{[^}]*page_size\s*:\s*\d+/i).filter(x => {
       const n = Number(x.l.match(/page_size\s*:\s*(\d+)/)[1])

@@ -434,7 +434,7 @@ export default function Dashboard() {
   // (la carte n'est pas critique pour le premier rendu utile du dashboard)
   const loadMap = useCallback(async () => {
     try {
-      const r = await fetch(`${BASE}/api/batiments/?page_size=500`, { headers: hdrs() }).then(r => r.json())
+      const r = await fetch(`${BASE}/api/batiments/?page_size=5000`, { headers: hdrs() }).then(r => r.json())
       setDbBats(r.results || r || [])
     } catch (e) {}
   }, [])
