@@ -33,7 +33,23 @@ def scan_reserve():
     return str(Parametre.get(CLE_SCAN_RESERVE, "1")).strip() not in ("0", "false", "False", "")
 
 
+def superviseur_valide(u):
+    """Compte encore légitime : actif, et sa fiche Personnel n'est ni archivée ni supprimée (un compte de
+    rôle « agent » sans fiche = fiche supprimée). Les admins / rôles sans fiche (Camp Boss…) restent valides."""
+    if not u or not u.is_active:
+        return False
+    if u.is_staff or u.is_superuser:
+        return True
+    from residences.models import Personnel
+    fiche = Personnel.objects.filter(user=u).only("actif").first()
+    if fiche is not None:
+        return bool(fiche.actif)
+    return getattr(getattr(u, "profile", None), "role", "") not in ("", "agent")
+
+
 def restaurants_supervises(u):
+    if not superviseur_valide(u):
+        return Restaurant.objects.none()
     return Restaurant.objects.filter(actif=True, superviseurs__user=u).distinct()
 
 
@@ -66,7 +82,8 @@ def _nom_user(u):
 
 def _ser(r):
     return {"id": r.id, "nom": r.nom, "ordre": r.ordre, "actif": r.actif,
-            "superviseurs": [{"id": s.user_id, "nom": _nom_user(s.user)} for s in r.superviseurs.all()]}
+            "superviseurs": [{"id": s.user_id, "nom": _nom_user(s.user)} for s in r.superviseurs.all()
+                             if superviseur_valide(s.user)]}
 
 
 class RestaurantViewSet(viewsets.ViewSet):

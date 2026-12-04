@@ -488,22 +488,51 @@ class PersonnelViewSet(viewsets.ModelViewSet):
             # donc DÉSACTIVÉE (archivée : hors des listes actives, chambres libérées, historique gardé) ;
             # seule une fiche sans historique (créée par erreur…) est réellement supprimée.
             historique = self._historique_personnel(obj)
+            # Convois À VENIR où la personne est désignée conducteur : on ne les modifie pas (le nom reste
+            # sur la fiche du convoi), mais l'admin est prévenu qu'il faut désigner un autre chauffeur.
+            from django.db.models import Q as _Q
+            from voyages.models import Rotation as _Rot
+            convois = list(_Rot.objects.filter(date_depart__gte=today).filter(
+                _Q(conducteur_personnel=obj) | _Q(conducteur_secondaire_personnel=obj))
+                .order_by("date_depart").values_list("rotation_id", "date_depart"))
+            alerte = ("" if not convois else " ⚠️ Conducteur des convois à venir : " + ", ".join(
+                f"{rid} ({d:%d/%m})" for rid, d in convois) + " — désignez un autre conducteur.")
             with transaction.atomic():
                 OccupationHistory.objects.filter(personnel=obj, date_depart__isnull=True).update(
                     date_depart=today, motif_depart="Fiche personnel archivée" if historique else "Fiche personnel supprimée")
                 Batiment.objects.filter(personnel=obj).update(
                     statut="Libre", personnel=None, occupant=None, societe=None,
                     date_arrivee=None, date_depart=None)
+                self._fermer_compte(obj)
                 if historique:
                     obj.actif = False
                     obj.save(update_fields=["actif"])
                     detail = ", ".join(f"{n} {lib}" for lib, n in historique.items())
-                    return Response({"ok": True, "archive": True,
-                                     "message": f"{personnel_info} désactivé(e) et archivé(e) — historique conservé ({detail})."})
+                    return Response({"ok": True, "archive": True, "convois_a_reaffecter": [c[0] for c in convois],
+                                     "message": f"{personnel_info} désactivé(e) et archivé(e) — historique conservé ({detail}).{alerte}"})
                 obj.delete()
-            return Response({"ok": True, "archive": False, "message": f"Personnel supprimé: {personnel_info}"})
+            return Response({"ok": True, "archive": False, "convois_a_reaffecter": [c[0] for c in convois],
+                             "message": f"Personnel supprimé: {personnel_info}.{alerte}"})
         except Exception as e:
             return Response({"error": f"Erreur: {str(e)}"}, status=400)
+
+    @staticmethod
+    def _fermer_compte(obj):
+        """Fiche supprimée ou archivée (04/12/2026) : son compte de connexion restait ACTIF — la personne
+        pouvait encore se connecter et restait « superviseur » d'un restaurant (nom affiché, scans possibles).
+        Désormais : affectations de superviseur retirées, compte désactivé et sessions coupées (sauf compte
+        admin, jamais bloqué par la suppression d'une fiche)."""
+        u = obj.user
+        if not u:
+            return
+        from restauration.models import SuperviseurRestaurant
+        SuperviseurRestaurant.objects.filter(user=u).delete()
+        if not (u.is_staff or u.is_superuser or getattr(getattr(u, "profile", None), "role", "") == "admin"):
+            if u.is_active:
+                u.is_active = False
+                u.save(update_fields=["is_active"])
+            from accounts.jetons import revoquer_sessions
+            revoquer_sessions(u)
 
     @staticmethod
     def _historique_personnel(obj):
@@ -542,6 +571,25 @@ class PersonnelViewSet(viewsets.ModelViewSet):
             return Response({"error": "Admin requis"}, status=403)
         kwargs["partial"] = True
         return super().update(request, *args, **kwargs)
+
+    def perform_update(self, serializer):
+        """Le compte de connexion SUIT l'état de la fiche (04/12/2026) : « Désactiver » laissait le compte
+        actif (connexion possible) ; « Réactiver » une fiche archivée laissait le compte fermé (plus de
+        connexion). Réactivation manuelle = l'admin le veut : l'échéance d'accès temporaire est levée."""
+        avant = serializer.instance.actif
+        obj = serializer.save()
+        if avant == obj.actif or not obj.user_id:
+            return
+        if obj.actif:
+            u = obj.user
+            if not u.is_active:
+                u.is_active = True
+                u.save(update_fields=["is_active"])
+            if getattr(obj, "acces_expire_le", None):
+                obj.acces_expire_le = None
+                obj.save(update_fields=["acces_expire_le"])
+        else:
+            self._fermer_compte(obj)
 
     @action(detail=True, methods=["post"])
     def toggle_active(self, request, pk=None):

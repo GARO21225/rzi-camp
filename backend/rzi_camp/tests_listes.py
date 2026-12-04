@@ -244,3 +244,63 @@ class CreationPourAutruiTests(TestCase):
                                          "categorie": Incident._meta.get_field("categorie").choices[0][0]}, format="json")
         self.assertEqual(r.status_code, 201, r.content[:300])
         self.assertEqual(r.json()["titre"], "Fuite")
+
+
+class SuperviseurFicheSupprimeeTests(TestCase):
+    """04/12/2026 : un superviseur de restaurant dont la fiche est supprimée / archivée restait affiché
+    (et son compte restait actif : connexion et scans possibles)."""
+    def setUp(self):
+        from restauration.models import Restaurant, SuperviseurRestaurant
+        from residences.models import Personnel
+        from accounts.models import Profile
+        self.adm = User.objects.create_user("sup_adm", password="x", is_staff=True, is_superuser=True)
+        self.c = APIClient(); self.c.force_authenticate(self.adm)
+        self.resto = Restaurant.objects.create(nom="Resto A")
+        self.u = User.objects.create_user("sup_u", password="x", first_name="Awa", last_name="Kone")
+        Profile.objects.update_or_create(user=self.u, defaults={"role": "agent"})
+        self.p = Personnel.objects.create(nom="KONE", prenom="AWA", societe="S", user=self.u)
+        SuperviseurRestaurant.objects.create(restaurant=self.resto, user=self.u)
+
+    def _noms(self):
+        r = self.c.get("/api/restaurants/")
+        lignes = r.json() if isinstance(r.json(), list) else r.json().get("results", [])
+        return [s["nom"] for x in lignes if x["id"] == self.resto.id for s in x["superviseurs"]]
+
+    def test_suppression_de_la_fiche_retire_le_superviseur_et_ferme_le_compte(self):
+        self.assertEqual(self._noms(), ["Awa Kone"])
+        self.assertIn(self.c.delete(f"/api/personnel/{self.p.id}/").status_code, (200, 204))
+        self.u.refresh_from_db()
+        self.assertFalse(self.u.is_active)
+        self.assertEqual(self._noms(), [])
+
+    def test_ancien_superviseur_au_compte_reste_actif_n_est_plus_affiche(self):
+        from residences.models import Personnel
+        Personnel.objects.filter(pk=self.p.pk).update(actif=False)   # fiche archivée AVANT la correction
+        self.assertEqual(self._noms(), [])
+        from restauration.restaurants import restaurants_supervises
+        self.assertFalse(restaurants_supervises(self.u).exists())   # ne peut plus scanner
+
+    def test_fiche_d_un_admin_ne_bloque_pas_son_compte(self):
+        from residences.models import Personnel
+        p = Personnel.objects.create(nom="ADM", prenom="X", societe="S", user=self.adm)
+        self.c.delete(f"/api/personnel/{p.id}/")
+        self.adm.refresh_from_db()
+        self.assertTrue(self.adm.is_active)
+
+
+    def test_conducteur_d_un_convoi_a_venir_signale(self):
+        import datetime
+        from voyages.models import Rotation
+        J = datetime.date.today() + datetime.timedelta(days=3)
+        Rotation.objects.create(rotation_id="CV9", origine="Camp", destination="Abidjan", date_depart=J,
+                                date_retour_prevue=J, conducteur="KONE Awa", conducteur_personnel=self.p)
+        r = self.c.delete(f"/api/personnel/{self.p.id}/").json()
+        self.assertEqual(r["convois_a_reaffecter"], ["CV9"])
+        self.assertIn("désignez un autre conducteur", r["message"])
+
+    def test_desactiver_puis_reactiver_la_fiche_suit_le_compte(self):
+        self.c.patch(f"/api/personnel/{self.p.id}/", {"actif": False}, format="json")
+        self.u.refresh_from_db(); self.assertFalse(self.u.is_active)
+        self.assertEqual(self._noms(), [])
+        self.c.patch(f"/api/personnel/{self.p.id}/", {"actif": True}, format="json")
+        self.u.refresh_from_db(); self.assertTrue(self.u.is_active)

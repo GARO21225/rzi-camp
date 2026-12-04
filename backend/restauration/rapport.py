@@ -95,6 +95,7 @@ def agreger(debut, fin, restaurant_ids=None, type_repas=None, today=None):
         resto_stats.setdefault(rid, {})[t] = n
     dernier_scan = {rid: dt for rid, dt in qs.values_list("restaurant_id").annotate(m=Max("date_validation"))}
     restaurants = []
+    from .restaurants import superviseur_valide
     for r in Restaurant.objects.filter(actif=True).prefetch_related("superviseurs__user"):
         if restaurant_ids is not None and r.id not in restaurant_ids:
             continue
@@ -103,7 +104,7 @@ def agreger(debut, fin, restaurant_ids=None, type_repas=None, today=None):
         restaurants.append({"id": r.id, "nom": r.nom, "total": tot_r, "part": round(tot_r / total * 100) if total else 0,
                             "petit_dejeuner": m.get("petit_dejeuner", 0), "dejeuner": m.get("dejeuner", 0), "diner": m.get("diner", 0),
                             "moyenne_par_jour": round(tot_r / nb_jours, 1),
-                            "superviseurs": [(s.user.get_full_name() or s.user.username) for s in r.superviseurs.all()],
+                            "superviseurs": [(s.user.get_full_name() or s.user.username) for s in r.superviseurs.all() if superviseur_valide(s.user)],
                             "dernier_scan": dernier_scan.get(r.id).isoformat() if dernier_scan.get(r.id) else None})
     sans_resto = resto_stats.get(None)
     if sans_resto:

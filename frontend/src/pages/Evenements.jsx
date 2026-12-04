@@ -158,7 +158,7 @@ export default function Evenements() {
   const [ticketsModal, setTicketsModal] = useState(null)  // évènement dont on imprime les tickets papier
   const [form, setForm] = useState({
     titre:'', description:'', type_event:'reunion', lieu:'Salle polyvalente Camp RZI',
-    date_debut:todayDT, date_fin:'', obligatoire:false, qr_requis:false, propose_boisson:false, groupe_diffusion:'', image_base64:''
+    date_debut:todayDT, date_fin:'', obligatoire:false, qr_requis:false, propose_boisson:false, envoyer_sms:false, groupe_diffusion:'', image_base64:''
   })
   const [imageAgrandie, setImageAgrandie] = useState(null)
   // Image facultative : réduite dans le téléphone / navigateur (1280 px, JPEG) avant l'envoi
@@ -209,6 +209,10 @@ export default function Evenements() {
       setForm(f => ({ ...f, image_base64: '' }))
       setTicketsCreation({ alcool:'', sucrerie:'', alcool_sucrerie:'' })
       setNotifResult(r.data.residents_notifies)
+      if (payload.envoyer_sms) {
+        if (r.data.sms_prevus > 0) toast.success(`📱 ${r.data.sms_prevus} SMS en cours d'envoi (environ 1 par seconde)`)
+        else toast.info('📱 Aucun SMS envoyé : activez « SMS pour les événements » dans Paramétrage, ou personne ciblée sans numéro.')
+      }
       load()
       // Tickets papier anonymes (personnes non inscrites) demandés dans le formulaire : créés puis imprimés
       if (totalTickets > 0 && r.data?.id) {
@@ -229,7 +233,7 @@ export default function Evenements() {
 
   const notifier = async (id, titre) => {
     const r = await evtAPI.notifier(id)
-    toast.success(`✅ ${r.data.residents_notifies} résident(s) ciblé(s) pour "${titre}" — ${r.data.nouveaux ?? 0} nouvelle(s) notification(s)${r.data.nouveaux === 0 ? ' (déjà tous notifiés)' : ''}`)
+    toast.success(`✅ ${r.data.residents_notifies} résident(s) ciblé(s) pour "${titre}" — ${r.data.nouveaux ?? 0} nouvelle(s) notification(s)${r.data.nouveaux === 0 ? ' (déjà tous notifiés)' : ''}${r.data.sms_prevus ? ` — 📱 ${r.data.sms_prevus} SMS en cours d'envoi` : ''}`)
   }
 
   const deleteEvt = async (id, titre) => {
@@ -628,6 +632,10 @@ export default function Evenements() {
               <div style={{ gridColumn:'1 / -1', display:'flex', alignItems:'center', gap:10 }}>
                 <input type="checkbox" id="oblig" checked={form.obligatoire} onChange={e=>setForm({...form,obligatoire:e.target.checked})} style={{ width:16, height:16 }}/>
                 <label htmlFor="oblig" style={{ fontSize:13, cursor:'pointer' }}>Participation obligatoire</label>
+              </div>
+              <div style={{ gridColumn:'1 / -1', display:'flex', alignItems:'center', gap:10 }}>
+                <input type="checkbox" id="envsms" checked={!!form.envoyer_sms} onChange={e=>setForm({...form,envoyer_sms:e.target.checked})} style={{ width:16, height:16 }}/>
+                <label htmlFor="envsms" style={{ fontSize:13, cursor:'pointer' }}>📱 Envoyer aussi par SMS <span style={{ fontSize:11, color:'#64748b' }}>(1 SMS par personne ciblée ayant un numéro — si « SMS pour les événements » est activé dans Paramétrage)</span></label>
               </div>
               <div style={{ gridColumn:'1 / -1', display:'flex', alignItems:'center', gap:10 }}>
                 <input type="checkbox" id="qrreq" checked={form.qr_requis} onChange={e=>setForm({...form,qr_requis:e.target.checked, propose_boisson: e.target.checked ? form.propose_boisson : false})} style={{ width:16, height:16 }}/>

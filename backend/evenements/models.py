@@ -76,6 +76,8 @@ class Evenement(models.Model):
     obligatoire = models.BooleanField(default=False)
     qr_requis = models.BooleanField(default=False,
                  help_text="Genere un QR individuel a usage unique par personne pour l'acces a cet evenement (ex: barbecue) - une fois scanne, le code ne peut plus etre reutilise")
+    envoyer_sms = models.BooleanField(default=False,
+        help_text="Prévenir aussi par SMS les personnes ciblées (si « SMS pour les événements » est activé dans Paramétrage)")
     propose_boisson = models.BooleanField(default=False,
                  help_text="Proposer un choix alcool/sucrerie a la generation du QR de chaque personne, pour la logistique de l'evenement")
     groupe_diffusion = models.ForeignKey(GroupeDiffusion, on_delete=models.SET_NULL, null=True, blank=True,
@@ -125,6 +127,7 @@ class Evenement(models.Model):
             residents = Personnel.objects.filter(batiments__statut="Occupé").distinct()
         created = 0
         self.total_cible = 0
+        nouveaux_ids = []
         urgent = self.type_event in ("alerte", "securite")
         titre_notif = ("🚨 " if urgent else "📅 ") + self.titre
         deja_prevenus = set()
@@ -136,6 +139,7 @@ class Evenement(models.Model):
             )
             if ok:
                 created += 1
+                nouveaux_ids.append(p.id)
                 # Notification « cloche » + son : sans cela, seul le personnel
                 # (fiche liée) voyait la ligne dans la liste, jamais de signal
                 # temps réel (le pulse ne suit que SimpleNotification).
@@ -166,6 +170,9 @@ class Evenement(models.Model):
                 user_id=uid, evenement=self, titre=titre_notif, message=(self.description or "")[:200],
                 type_notif="alerte" if urgent else "info",
             )
+        # SMS : seulement aux personnes notifiées POUR LA 1re FOIS (relancer « Notifier » ne renvoie rien).
+        from .sms_evenements import planifier_sms
+        self.sms_prevus = planifier_sms(self, nouveaux_ids)
         return created
 
 
