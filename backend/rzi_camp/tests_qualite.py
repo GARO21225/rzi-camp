@@ -85,3 +85,14 @@ class ReglesProjetTests(SimpleTestCase):
             await asyncio.gather(*[lim({"type": "http"}, None, None) for _ in range(20)])
         asyncio.run(tout())
         self.assertEqual(en_cours["max"], 3)
+
+    def test_traduction_rapport_rapide_sur_une_longue_page(self):
+        """04/12/2026 : un motif « (.+?) … » essayait chaque position d'un rapport d'une seule ligne
+        de ~40 000 caractères → aperçu des rapports à 8 s. Doit rester quasi instantané."""
+        import time
+        from accounts.traduction_rapport import en_anglais
+        page = "<div>" + "<td>Chambres occupées</td><td>42</td>" * 1200 + "<li>Resto A n&#x27;a aucun superviseur affecté — personne ne peut y scanner.</li></div>"
+        t = time.time()
+        sortie = en_anglais(page)
+        self.assertLess(time.time() - t, 1.0)
+        self.assertIn("Resto A has no supervisor assigned", sortie)

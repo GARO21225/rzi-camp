@@ -304,3 +304,20 @@ class SuperviseurFicheSupprimeeTests(TestCase):
         self.assertEqual(self._noms(), [])
         self.c.patch(f"/api/personnel/{self.p.id}/", {"actif": True}, format="json")
         self.u.refresh_from_db(); self.assertTrue(self.u.is_active)
+
+
+class StatsInductionTests(TestCase):
+    def test_compteurs_d_induction_du_tableau_de_bord(self):
+        from residences.models import Personnel, InductionRecord
+        adm = User.objects.create_user("si_adm", password="x", is_staff=True)
+        c = APIClient(); c.force_authenticate(adm)
+        a = Personnel.objects.create(nom="A", prenom="A", societe="ROXGOLD")
+        b = Personnel.objects.create(nom="B", prenom="B", societe="ROXGOLD")
+        Personnel.objects.create(nom="C", prenom="C", societe="SOUS", actif=False)
+        InductionRecord.objects.create(personnel=a, statut="valide")
+        InductionRecord.objects.create(personnel=b, statut="en_cours")
+        d = c.get("/api/personnel/stats_induction/").json()
+        self.assertEqual((d["total"], d["induits"], d["en_cours"]), (2, 1, 1))
+        self.assertEqual(d["par_societe"], [{"societe": "ROXGOLD", "total": 2, "induits": 1}])
+        ag = User.objects.create_user("si_ag", password="x"); c.force_authenticate(ag)
+        self.assertEqual(c.get("/api/personnel/stats_induction/").status_code, 403)

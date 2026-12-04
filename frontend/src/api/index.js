@@ -429,9 +429,19 @@ export const adminApi = {
 }
 
 // ── Paramétrage ──
+// Paramètres (≈ 26 Ko) : demandés par 7 composants à l'ouverture (nom de l'appli, motifs, bar…) →
+// 2 à 3 fois le même téléchargement par page (04/12/2026). Une seule requête partagée pendant 60 s,
+// oubliée dès qu'on enregistre. Chaque appelant reçoit sa propre copie (aucun effet de bord).
+let _paramsPromesse = null, _paramsDate = 0
 export const parametres = {
-  list: () => api.get('/api/parametres/'),
-  save: (parametres) => api.post('/api/parametres/sauver/', { parametres }),
+  list: () => {
+    if (!_paramsPromesse || Date.now() - _paramsDate > 60000) {
+      _paramsDate = Date.now()
+      _paramsPromesse = api.get('/api/parametres/').catch(e => { _paramsPromesse = null; throw e })
+    }
+    return _paramsPromesse.then(r => ({ ...r, data: JSON.parse(JSON.stringify(r.data)) }))
+  },
+  save: (parametres) => { _paramsPromesse = null; return api.post('/api/parametres/sauver/', { parametres }) },
 }
 
 // Cache court : Layout ET useReadOnly (à chaque changement de page)

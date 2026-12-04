@@ -375,7 +375,7 @@ export default function Dashboard() {
   const nav = useNavigate()
   const isMobile = useIsMobile()
   const [d, setD]           = useState({})
-  const [perso, setPerso]   = useState([])
+  const [perso, setPerso]   = useState({ total: 0, induits: 0, en_cours: 0, par_societe: [] })
   const [dbBats, setDbBats] = useState([])
   const [loading, setLoading] = useState(true)
   const [sync, setSync]     = useState(null)
@@ -421,8 +421,10 @@ export default function Dashboard() {
 
       // Personnel : champ minimal nécessaire seulement (pas de page_size énorme à l'avenir
       // si un endpoint d'agrégat /personnel/stats-induction/ est ajouté côté backend).
-      const rP = await fetch(`${BASE}/api/personnel/?page_size=500`, { headers: hdrs() }).then(r => r.json()).catch(() => null)
-      if (rP) setPerso(rP.results || rP || [])
+      // Compteurs calculés par le serveur (04/12/2026) : avant, toute la liste du personnel (188 Ko,
+      // tronquée à 500) pour lire un champ inexistant → induction toujours à 0 %.
+      const rP = await fetch(`${BASE}/api/personnel/stats_induction/`, { headers: hdrs() }).then(r => r.ok ? r.json() : null).catch(() => null)
+      if (rP) setPerso(rP)
     } catch (e) { console.error('Dashboard load error:', e) }
     setSync(new Date())
     setLoading(false)
@@ -464,9 +466,9 @@ export default function Dashboard() {
   const enVoyage  = d.voy?.en_voyage || 0
   const planifies = d.voy?.planifies || 0
 
-  const total   = perso.length
-  const induits = perso.filter(p => p.inductionrecord?.statut === 'valide').length
-  const enCours = perso.filter(p => p.inductionrecord?.statut === 'en_cours').length
+  const total   = perso.total || 0
+  const induits = perso.induits || 0
+  const enCours = perso.en_cours || 0
   const tauxInd = total ? Math.round(induits / total * 100) : 0
 
   // ── Alertes actives — fusionné depuis l'ancienne page Centre Opérationnel
@@ -539,15 +541,8 @@ export default function Dashboard() {
     } catch (e) { alert(e.message) } finally { setDeptBusy(null) }
   }
 
-  const bySoc = {}
-  perso.forEach(p => {
-    const s = p.societe || 'Autre'
-    if (!bySoc[s]) bySoc[s] = { total: 0, induits: 0 }
-    bySoc[s].total++
-    if (p.inductionrecord?.statut === 'valide') bySoc[s].induits++
-  })
-  const conf = Object.entries(bySoc)
-    .map(([s, v]) => ({ s, pct: Math.round(v.induits / v.total * 100), ...v }))
+  const conf = (perso.par_societe || [])
+    .map(v => ({ s: v.societe, pct: v.total ? Math.round(v.induits / v.total * 100) : 0, total: v.total, induits: v.induits }))
     .sort((a, b) => b.pct - a.pct).slice(0, 5)
 
   const unread = (d.notifs || []).filter(n => !n.lu).length

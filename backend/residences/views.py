@@ -591,6 +591,24 @@ class PersonnelViewSet(viewsets.ModelViewSet):
         else:
             self._fermer_compte(obj)
 
+    @action(detail=False, methods=["get"])
+    def stats_induction(self, request):
+        """Compteurs du tableau de bord (04/12/2026). Le tableau de bord téléchargeait toute la liste du
+        personnel (188 Ko, tronquée à 500) pour lire « p.inductionrecord », champ inexistant (relation
+        « induction ») → taux d'induction toujours 0 %. Ici : 3 requêtes de comptage."""
+        if not self._is_admin(request.user):
+            return Response({"error": "Admin requis"}, status=403)
+        from django.db.models import Count, Q
+        actifs = Personnel.objects.filter(actif=True)
+        par_soc = (actifs.values("societe").annotate(
+            total=Count("id"), induits=Count("id", filter=Q(induction__statut="valide"))).order_by())
+        return Response({
+            "total": actifs.count(),
+            "induits": actifs.filter(induction__statut="valide").count(),
+            "en_cours": actifs.filter(induction__statut="en_cours").count(),
+            "par_societe": [{"societe": x["societe"] or "Autre", "total": x["total"], "induits": x["induits"]} for x in par_soc],
+        })
+
     @action(detail=True, methods=["post"])
     def toggle_active(self, request, pk=None):
         """Activer/désactiver le compte User d'un Personnel"""
@@ -1164,6 +1182,10 @@ class BatimentViewSet(viewsets.ModelViewSet):
         u = req.user
         role = getattr(getattr(u, "profile", None), "role", None)
         is_admin = u.is_staff or u.is_superuser or role == "admin"
+        # « mon_residence=1 » = MA chambre, admin compris (04/12/2026) : pour un admin le paramètre était
+        # ignoré → les ~300 chambres du camp (158 Ko) renvoyées à chaque ouverture de Maintenance.
+        if str(params.get("mon_residence", "")).lower() in ("1", "true"):
+            return Batiment.objects.select_related("personnel__user__profile").filter(personnel__user=u)
         # Un non-admin ne doit voir QUE sa propre chambre/bâtiment - pas la
         # liste complète du camp (avant ce correctif, "mon_residence=1" était
         # un simple filtre optionnel que seul le frontend appliquait ; un

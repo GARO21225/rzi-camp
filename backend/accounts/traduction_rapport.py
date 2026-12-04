@@ -68,7 +68,9 @@ MOTIFS = [
     (r"Occupation du camp — (\d+) derniers jours", r"Camp occupancy — last \1 days"),
     (r"\(part le (\d\d/\d\d)\)", r"(leaves on \1)"),
     (r"(\d+(?:\.\d+)?) par jour actif", r"\1 per active day"),
-    (r"(.+?) n(?:'|&#x27;)a aucun superviseur affecté — personne ne peut y scanner\.", r"\1 has no supervisor assigned — nobody can scan there."),
+    # « [^<>]+? » et non « .+? » : sur un rapport d'une seule ligne de ~40 000 caractères, « .+? » essayait
+    # chaque position → 7,7 s pour CE motif (aperçu des rapports à 8 s, 04/12/2026). Le nom est entre 2 balises.
+    (r"([^<>]+?) n(?:'|&#x27;)a aucun superviseur affecté — personne ne peut y scanner\.", r"\1 has no supervisor assigned — nobody can scan there."),
     (r"(\d+) avis\b", r"\1 reviews"),
     (r"À surveiller \((\d+)", r"To watch (\1"),
     (r"Rapport généré automatiquement — ", "Report generated automatically — "),
