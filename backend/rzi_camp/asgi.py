@@ -222,7 +222,29 @@ PLANIFICATEUR_ACTIF = not (len(_sys.argv) > 1 and _sys.argv[1] == "test")
 if PLANIFICATEUR_ACTIF:
     _threading.Thread(target=_boucle_planificateur, daemon=True, name="planificateur").start()
 
-_http_app = CORSMiddleware(django_asgi_app)
+class LimiteRequetesSimultanees:
+    """Au plus N requêtes HTTP traitées EN MÊME TEMPS par processus ; les suivantes attendent leur tour
+    (quelques ms) au lieu d'échouer. Sans ça (test de charge 400 utilisateurs, 04/12/2026), Django en
+    ASGI ouvre un fil + une connexion PostgreSQL par requête en cours : 4 processus dépassaient les
+    max_connections de PostgreSQL → « too many clients » → erreurs 500. N = REQUETES_SIMULTANEES
+    (défaut 40) ; garder N × WEB_CONCURRENCY sous max_connections (docker-compose.yml) avec de la marge."""
+
+    def __init__(self, app, n=None):
+        self.app = app
+        self.n = int(n or os.environ.get("REQUETES_SIMULTANEES", "40"))
+        self._sem = None
+
+    async def __call__(self, scope, receive, send):
+        if scope.get("type") != "http":
+            return await self.app(scope, receive, send)
+        if self._sem is None:
+            import asyncio
+            self._sem = asyncio.Semaphore(self.n)
+        async with self._sem:
+            return await self.app(scope, receive, send)
+
+
+_http_app = CORSMiddleware(LimiteRequetesSimultanees(django_asgi_app))
 
 
 try:

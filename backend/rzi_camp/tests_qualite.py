@@ -66,3 +66,22 @@ class ReglesProjetTests(SimpleTestCase):
         src = inspect.getsource(asgi._boucle_planificateur)
         self.assertIn("verifier_departs_residence", src)
         self.assertNotRegex(src, r"except Exception:\s*\n\s*pass\b")
+
+    def test_limite_de_requetes_simultanees(self):
+        """Test de charge 400 utilisateurs (04/12/2026) : sans plafond, PostgreSQL refusait des connexions
+        (« too many clients ») → erreurs 500. Au plus N requêtes à la fois, les autres attendent."""
+        import asyncio
+        from rzi_camp.asgi import LimiteRequetesSimultanees
+        en_cours = {"n": 0, "max": 0}
+
+        async def appli(scope, receive, send):
+            en_cours["n"] += 1; en_cours["max"] = max(en_cours["max"], en_cours["n"])
+            await asyncio.sleep(0.01)
+            en_cours["n"] -= 1
+
+        lim = LimiteRequetesSimultanees(appli, n=3)
+
+        async def tout():
+            await asyncio.gather(*[lim({"type": "http"}, None, None) for _ in range(20)])
+        asyncio.run(tout())
+        self.assertEqual(en_cours["max"], 3)
