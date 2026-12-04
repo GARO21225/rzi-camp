@@ -59,6 +59,7 @@ const CHAMPS = [
       hint: 'test (aucun envoi réel — code visible à l\'écran, pour valider le flux gratuitement), ou smspro (SMS Pro Africa — envoi réel)' },
     { cle: 'canal_otp', label: "Canal d'envoi du code OTP", suffix: '', type: 'text',
       hint: 'sms, whatsapp ou email — whatsapp nécessite whatsapp_provider=meta ci-dessous, email nécessite la section Resend ci-dessous ET une adresse email renseignée sur la fiche de chaque agent' },
+    { cle: 'sms_evenements', label: 'SMS pour les événements', suffix: '', type: 'text', hint: 'oui / non — si oui, la case « 📱 Envoyer aussi par SMS » d\'un événement prévient chaque personne ciblée par SMS (1 SMS facturé par personne)' },
     { cle: 'sms_smspro_token', label: 'SMS Pro Africa — Jeton d\'API', suffix: '', type: 'password', hint: 'app.smspro.africa → paramètres du compte (Bearer token). Mettre « smspro » comme fournisseur SMS ci-dessus.' },
     { cle: 'sms_smspro_sender_id', label: 'SMS Pro Africa — Sender ID', suffix: '', type: 'text', hint: 'Facultatif — nom d\'expéditeur affiché sur le téléphone, s\'il est autorisé sur votre compte SMS Pro. Vide = expéditeur par défaut du compte.' },
   ]},

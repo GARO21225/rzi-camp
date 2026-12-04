@@ -434,3 +434,51 @@ class PageNotificationTests(TestCase):
         self.assertEqual(p("📅 Convoi R1 replanifié"), "/rotations")
         self.assertEqual(p("🖥️ Serveur : disque à agrandir"), "/status")
         self.assertEqual(p("Autre chose"), "/accueil")
+
+
+class SMSEvenementTests(TestCase):
+    """SMS d'un événement (04/12/2026) : paramètre « sms_evenements » + case « Envoyer aussi par SMS »."""
+    def setUp(self):
+        from accounts.models import Parametre
+        self.rf = APIRequestFactory()
+        self.admin = User.objects.create_superuser("adm_sms", "a@a.com", "pass")
+        self.p = Personnel.objects.create(nom="Koné", prenom="Awa", societe="R", numero="SMS1", telephone="0701234567")
+        sans_tel = Personnel.objects.create(nom="Sans", prenom="Tel", societe="R", numero="SMS2")
+        Batiment.objects.create(residence="S01", bloc="S", statut="Occupé", personnel=self.p)
+        Batiment.objects.create(residence="S02", bloc="S", statut="Occupé", personnel=sans_tel)
+        Parametre.objects.update_or_create(cle="sms_provider", defaults={"valeur": "test"})
+
+    def _creer(self, **extra):
+        data = {"titre": "Match de foot", "description": "Venez nombreux 🎉", "type_event": "sport",
+                "lieu": "Terrain", "date_debut": timezone.now().isoformat(), "notifier_residents": True, **extra}
+        req = self.rf.post("/api/evenements/", data, format="json")
+        force_authenticate(req, user=self.admin)
+        return EvenementViewSet.as_view({"post": "create"})(req)
+
+    def _activer(self, v="oui"):
+        from accounts.models import Parametre
+        Parametre.objects.update_or_create(cle="sms_evenements", defaults={"valeur": v})
+
+    def test_rien_sans_parametre_ou_sans_case(self):
+        from accounts.models import SMSMessage
+        self.assertEqual(self._creer(envoyer_sms=True).data["sms_prevus"], 0)      # paramètre « non » par défaut
+        self._activer()
+        self.assertEqual(self._creer(envoyer_sms=False).data["sms_prevus"], 0)     # case non cochée
+        self.assertEqual(SMSMessage.objects.count(), 0)
+
+    def test_sms_aux_personnes_avec_numero_une_seule_fois(self):
+        from accounts.models import SMSMessage
+        self._activer()
+        r = self._creer(envoyer_sms=True)
+        self.assertEqual(r.data["sms_prevus"], 1)                                   # celle sans numéro est ignorée
+        msg = SMSMessage.objects.get()
+        self.assertEqual((msg.destinataire, msg.campagne), ("0701234567", f"evenement-{r.data['id']}"))
+        from .sms_evenements import texte_sms_evenement
+        texte = texte_sms_evenement(Evenement.objects.get(pk=r.data["id"]))
+        self.assertIn("Match de foot", texte); self.assertIn("Terrain", texte)
+        self.assertNotIn("🎉", texte); self.assertLessEqual(len(texte), 160)
+        req = self.rf.post(f"/api/evenements/{r.data['id']}/notifier/", {}, format="json")
+        force_authenticate(req, user=self.admin)
+        r2 = EvenementViewSet.as_view({"post": "notifier"})(req, pk=r.data["id"])
+        self.assertEqual(r2.data["sms_prevus"], 0)                                  # relance : pas de 2e SMS
+        self.assertEqual(SMSMessage.objects.count(), 1)

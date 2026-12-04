@@ -151,6 +151,7 @@ class EvenementViewSet(viewsets.ModelViewSet):
             reponse.data["residents_notifies"] = getattr(evt, "total_cible", 0)
             reponse.data["copies_categories"] = getattr(evt, "copies_categories", 0)
             reponse.data["nouveaux"] = nouveaux
+            reponse.data["sms_prevus"] = getattr(evt, "sms_prevus", 0)
         return reponse
 
     def update(self, request, *args, **kwargs):
@@ -433,7 +434,8 @@ class EvenementViewSet(viewsets.ModelViewSet):
         evt = self.get_object()
         nouveaux = evt.notifier_residents()
         # total = public ciblé (déjà notifiés inclus) ; « nouveaux » = envois réellement créés
-        return Response({"ok":True,"residents_notifies":evt.total_cible,"nouveaux":nouveaux})
+        return Response({"ok":True,"residents_notifies":evt.total_cible,"nouveaux":nouveaux,
+                         "sms_prevus": getattr(evt, "sms_prevus", 0)})
 
     @action(detail=True, methods=["patch"])
     def changer_statut(self, request, pk=None):

@@ -52,6 +52,7 @@ def liste_parametres(request):
         'sms_provider': ('test', "Fournisseur SMS pour la connexion par code OTP : test (aucun envoi réel) ou smspro (SMS Pro Africa)"),
         'canal_otp': ('sms', "Canal d'envoi du code OTP : sms, whatsapp ou email"),
         'whatsapp_provider': ('auto', "Fournisseur pour le canal WhatsApp spécifiquement : meta (API WhatsApp Business officielle) — vide/auto désactive le canal WhatsApp"),
+        'sms_evenements': ('non', "SMS pour les événements — oui/non : si oui, la case « Envoyer aussi par SMS » d'un événement prévient chaque personne ciblée par SMS (SMS Pro, facturé par SMS)"),
         'whatsapp_notif_plaintes': ('oui', "Copie WhatsApp des notifications de plaintes (admins, occupant, personne affectée) — oui/non, nécessite whatsapp_provider=meta"),
         'whatsapp_notif_maintenance': ('oui', "Copie WhatsApp des notifications maintenance (incidents, tâches assignées) — oui/non, nécessite whatsapp_provider=meta"),
         'whatsapp_notif_voyages': ('oui', "Copie WhatsApp des notifications voyages / convois — oui/non, nécessite whatsapp_provider=meta"),
