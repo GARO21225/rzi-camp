@@ -282,3 +282,19 @@ class MesureServeur(models.Model):
     @property
     def ram_moyenne(self):
         return self.ram_somme // self.nb_mesures if self.nb_mesures else 0
+
+
+class SMSEnAttente(models.Model):
+    """File d'attente des SMS envoyés en nombre (SMS d'un événement…), 04/12/2026. Avant : un fil
+    d'exécution en mémoire, perdu dès que gunicorn recycle le processus (--max-requests 1000) →
+    une partie des SMS ne partait jamais. Vidée par le planificateur d'asgi.py, ≤ 50 SMS / minute
+    (limite SMS Pro : 60 requêtes / minute). Une ligne est supprimée une fois envoyée (réussie ou non :
+    le résultat est tracé dans SMSMessage)."""
+    numero = models.CharField(max_length=30)
+    texte = models.TextField()
+    type_message = models.CharField(max_length=20, default="notification")
+    campagne = models.CharField(max_length=100, blank=True, default="")
+    date_creation = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["id"]

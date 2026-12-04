@@ -888,3 +888,18 @@ class TexteSMSTests(TestCase):
         mock_post.return_value.json.return_value = {"status": "success", "message": None, "data": {}}
         ProviderFactory.get("smspro").envoyer("0701234567", "👋 Bonjour — test")
         self.assertEqual(mock_post.call_args.kwargs["data"]["message"], "Bonjour - test")
+
+
+class FileSMSTests(TestCase):
+    """SMS en nombre (04/12/2026) : file en base vidée par le planificateur — rien ne se perd si le
+    processus est recyclé, et jamais plus de N SMS par minute."""
+    def test_la_file_respecte_le_maximum_et_garde_le_reste(self):
+        from accounts.models import SMSEnAttente, SMSMessage
+        from accounts.sms_file import mettre_en_file, envoyer_file
+        Parametre.objects.update_or_create(cle="sms_provider", defaults={"valeur": "test"})
+        self.assertEqual(mettre_en_file(["0701000001", "0701000002", "0701000003", ""], "Bonjour", campagne="c1"), 3)
+        self.assertEqual(envoyer_file(maximum=2), 2)
+        self.assertEqual(SMSEnAttente.objects.count(), 1)
+        self.assertEqual(envoyer_file(maximum=50), 1)
+        self.assertEqual(SMSEnAttente.objects.count(), 0)
+        self.assertEqual(SMSMessage.objects.filter(campagne="c1").count(), 3)
