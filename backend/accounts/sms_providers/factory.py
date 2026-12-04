@@ -13,22 +13,16 @@ pays actif pour l'instant, PAYS_PROVIDERS_PAR_DEFAUT n'a qu'une entree
 toucher au reste.
 """
 from .test_provider import TestProvider
-from .orange import OrangeProvider
-from .africastalking import AfricasTalkingProvider
 from .meta_whatsapp import MetaWhatsAppProvider
-from .prosms import ProSMSProvider
-from .hsms import HSMSProvider
 from .smspro import SMSProAfricaProvider
 
 PROVIDERS = {
     "test": TestProvider,
-    "orange": OrangeProvider,
-    "africastalking": AfricasTalkingProvider,
     "meta": MetaWhatsAppProvider,
-    "prosms": ProSMSProvider,
-    "hsms": HSMSProvider,
     "smspro": SMSProAfricaProvider,
 }
+
+ANCIENS_FOURNISSEURS = {"hsms": "smspro", "prosms": "smspro", "orange": "smspro", "africastalking": "smspro", "twilio": "smspro"}
 
 # Fournisseur par defaut PAR PAYS - un seul pays actif (CI) pour
 # l'instant, conformement a la regle du prompt de ne pas activer
@@ -42,6 +36,9 @@ class ProviderFactory:
     @staticmethod
     def get(code: str):
         """Renvoie une instance du fournisseur demande, ou None si inconnu."""
+        # Fournisseurs retirés le 04/12/2026 (choix d'Edgar : UNIQUEMENT SMS Pro Africa) : une base
+        # encore réglée sur l'un d'eux bascule sur SMS Pro au lieu de ne plus rien envoyer.
+        code = ANCIENS_FOURNISSEURS.get(code, code)
         cls = PROVIDERS.get(code)
         return cls() if cls else None
 

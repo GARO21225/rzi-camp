@@ -46,7 +46,9 @@ def envoyer_sms(numero, message, canal=None, type_message="systeme", campagne=""
     (SMSMessage) - n'affectent jamais le comportement d'envoi lui-meme.
     """
     numero_normalise = normaliser(numero) or numero
+    from .sms_providers.factory import ANCIENS_FOURNISSEURS
     provider_code = Parametre.get('sms_provider', 'test')
+    provider_code = ANCIENS_FOURNISSEURS.get(provider_code, provider_code)
     canal = canal or Parametre.get('canal_otp', 'sms')
 
     if canal == 'whatsapp':
