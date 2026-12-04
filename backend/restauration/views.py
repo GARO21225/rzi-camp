@@ -1011,6 +1011,20 @@ class ConsommationBoutiqueViewSet(viewsets.ModelViewSet):
             qs = qs.filter(personnel__user=u)
         return qs
 
+    @action(detail=False, methods=["get"])
+    def total(self, request):
+        """Chiffre d'affaires des ventes, calculé par la base (04/12/2026) : la page Rapports additionnait
+        les 500 DERNIÈRES ventes téléchargées (total faux au-delà, période ignorée). ?debut=&fin= (AAAA-MM-JJ)."""
+        from django.db.models import Sum, Count
+        qs = self.get_queryset()
+        debut, fin = request.query_params.get("debut"), request.query_params.get("fin")
+        if debut:
+            qs = qs.filter(date_conso__date__gte=debut)
+        if fin:
+            qs = qs.filter(date_conso__date__lte=fin)
+        r = qs.aggregate(ca=Sum("montant"), nb=Count("id"))
+        return Response({"ca_total": int(r["ca"] or 0), "nb_ventes": r["nb"]})
+
     @transaction.atomic
     def create(self, request, *args, **kwargs):
         from django.db import connection

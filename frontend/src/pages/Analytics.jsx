@@ -37,9 +37,9 @@ function RapportHSESousTraitants() {
   React.useEffect(() => {
     const token = localStorage.getItem('access_token') || ''
     Promise.all([
-      fetch(`${BASE}/api/personnel/?page_size=500&type_personnel=sous_traitant`, {headers:{'Authorization':`Bearer ${token}`}}).then(r=>r.json()),
-      fetch(`${BASE}/api/maintenance/incidents/?page_size=500`, {headers:{'Authorization':`Bearer ${token}`}}).then(r=>r.json()),
-      fetch(`${BASE}/api/personnel/?page_size=500`, {headers:{'Authorization':`Bearer ${token}`}}).then(r=>r.json()),
+      fetch(`${BASE}/api/personnel/?page_size=5000&type_personnel=sous_traitant`, {headers:{'Authorization':`Bearer ${token}`}}).then(r=>r.json()),
+      fetch(`${BASE}/api/maintenance/incidents/?page_size=5000`, {headers:{'Authorization':`Bearer ${token}`}}).then(r=>r.json()),
+      fetch(`${BASE}/api/personnel/?page_size=5000`, {headers:{'Authorization':`Bearer ${token}`}}).then(r=>r.json()),
     ]).then(([stData, incData, allData]) => {
       const soustraitants = stData.results || stData || []
       const incidents = incData.results || incData || []

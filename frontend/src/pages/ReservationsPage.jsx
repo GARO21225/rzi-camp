@@ -269,7 +269,7 @@ export default function ReservationsPage() {
     try { setReservations(JSON.parse(localStorage.getItem(STORAGE_KEY)||'[]')) } catch(e) {}
     chargerFlotte()
     // Charger personnel
-    fetch(`${BASE}/api/personnel/?page_size=500`, {headers:hdrs()})
+    fetch(`${BASE}/api/personnel/?page_size=5000`, {headers:hdrs()})
       .then(r=>r.json()).then(d=>setPersonnel(d.results||d||[])).catch(()=>{})
   }, [])
 

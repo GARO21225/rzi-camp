@@ -66,8 +66,7 @@ function buildHTML(d, periode) {
   const top_conso = [...articles].sort((a,b)=>(b.total_vendu||0)-(a.total_vendu||0)).slice(0,8)
 
   // Consommations
-  const consos    = d.consommations || []
-  const ca_total  = consos.reduce((s,c)=>s+(c.montant||0),0)
+  const ca_total  = d.ca_total || 0
 
   // Barres SVG helper
   const maxBar = (arr,key) => Math.max(...arr.map(x=>x[1][key]||0), 1)
@@ -464,13 +463,14 @@ function RapportGlobalPdf() {
       setProgress('Résidences & hébergement...')
       const [rBat, rPerso, rInc, rIncList, rVoy, rVoyList, rArt, rConso] = await Promise.allSettled([
         fetch(`${BASE}/api/batiments/stats/`,          {headers:hdrs()}).then(j),
-        fetch(`${BASE}/api/personnel/?page_size=500`,  {headers:hdrs()}).then(j),
+        fetch(`${BASE}/api/personnel/?page_size=5000`,  {headers:hdrs()}).then(j),
         fetch(`${BASE}/api/incidents/stats-sql/`,      {headers:hdrs()}).then(j),
-        fetch(`${BASE}/api/incidents/?page_size=500`,  {headers:hdrs()}).then(j),
+        fetch(`${BASE}/api/incidents/?page_size=5000`,  {headers:hdrs()}).then(j),
         fetch(`${BASE}/api/voyages/stats/`,            {headers:hdrs()}).then(j),
-        fetch(`${BASE}/api/voyages/?page_size=200`,    {headers:hdrs()}).then(j),
-        fetch(`${BASE}/api/boutique/articles/?page_size=500`, {headers:hdrs()}).then(j),
-        fetch(`${BASE}/api/boutique/consommations/?page_size=500`, {headers:hdrs()}).then(j),
+        fetch(`${BASE}/api/voyages/?page_size=1000`,    {headers:hdrs()}).then(j),
+        fetch(`${BASE}/api/boutique/articles/?page_size=5000`, {headers:hdrs()}).then(j),
+        // Total calculé par le serveur sur la période (avant : somme des 500 dernières ventes seulement)
+        fetch(`${BASE}/api/boutique/consommations/total/?debut=${p.debut||''}&fin=${p.fin||''}`, {headers:hdrs()}).then(j),
       ])
 
       setProgress('Compilation du rapport...')
@@ -483,7 +483,7 @@ function RapportGlobalPdf() {
         voyages_stats:   rVoy.status==='fulfilled'    ? rVoy.value    : {},
         voyages:         rVoyList.status==='fulfilled'? (rVoyList.value?.results||rVoyList.value||[]) : [],
         articles:        rArt.status==='fulfilled'    ? (rArt.value?.results||rArt.value||[]) : [],
-        consommations:   rConso.status==='fulfilled'  ? (rConso.value?.results||rConso.value||[]) : [],
+        ca_total:        rConso.status==='fulfilled'  ? (rConso.value?.ca_total || 0) : 0,
       }
 
       setProgress('Génération du PDF...')

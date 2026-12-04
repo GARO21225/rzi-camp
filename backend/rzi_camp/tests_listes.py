@@ -321,3 +321,25 @@ class StatsInductionTests(TestCase):
         self.assertEqual(d["par_societe"], [{"societe": "ROXGOLD", "total": 2, "induits": 1}])
         ag = User.objects.create_user("si_ag", password="x"); c.force_authenticate(ag)
         self.assertEqual(c.get("/api/personnel/stats_induction/").status_code, 403)
+
+
+class TotalVentesBarTests(TestCase):
+    def test_total_calcule_par_la_base_sur_la_periode(self):
+        """La page Rapports additionnait les 500 dernières ventes téléchargées (total faux au-delà)."""
+        import datetime
+        from restauration.models import ArticleBoutique, ConsommationBoutique
+        adm = User.objects.create_user("tv_adm", password="x", is_staff=True)
+        c = APIClient(); c.force_authenticate(adm)
+        a = ArticleBoutique.objects.create(nom="Coca", prix=500, stock=999)
+        for _ in range(3):
+            ConsommationBoutique.objects.create(article=a, quantite=2, montant=1000)
+        vieille = ConsommationBoutique.objects.create(article=a, quantite=1, montant=500)
+        ConsommationBoutique.objects.filter(pk=vieille.pk).update(date_conso=timezone_now() - datetime.timedelta(days=40))
+        self.assertEqual(c.get("/api/boutique/consommations/total/").json(), {"ca_total": 3500, "nb_ventes": 4})
+        debut = (datetime.date.today() - datetime.timedelta(days=7)).isoformat()
+        self.assertEqual(c.get(f"/api/boutique/consommations/total/?debut={debut}").json()["ca_total"], 3000)
+
+
+def timezone_now():
+    from django.utils import timezone
+    return timezone.now()

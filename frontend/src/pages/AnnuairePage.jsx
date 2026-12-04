@@ -32,7 +32,7 @@ export default function AnnuairePage() {
   const [all,       setAll]       = useState([])
 
   useEffect(() => {
-    fetch(`${BASE}/api/personnel/?page_size=500`, {headers:hdrs()})
+    fetch(`${BASE}/api/personnel/?page_size=5000`, {headers:hdrs()})
       .then(r=>r.json()).then(d=>setAll(d.results||d||[])).catch(()=>{})
   }, [])
 
