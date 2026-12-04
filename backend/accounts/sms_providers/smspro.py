@@ -36,36 +36,70 @@ class SMSProAfricaProvider(SMSProvider):
         token = Parametre.get("sms_smspro_token", "")
         if not token:
             return False, "SMS Pro non configuré (jeton d'API manquant — à copier depuis app.smspro.africa, paramètres du compte)"
-        sender_id = Parametre.get("sms_smspro_sender_id", "")
-        if not sender_id:
-            return False, "SMS Pro non configuré (Sender ID manquant)"
+        # Sender ID FACULTATIF (04/12/2026) : vide → champ non envoyé, SMS Pro utilise l'expéditeur par
+        # défaut du compte ; s'il en exige un, son propre message d'erreur est renvoyé tel quel.
+        sender_id = (Parametre.get("sms_smspro_sender_id", "") or "").strip()
 
         destinataire = vers_international(numero).lstrip("+")
         if not destinataire.isdigit():
             return False, f"SMS Pro : numéro invalide ({numero})"
+        champs = {"recipient": destinataire, **({"sender_id": sender_id} if sender_id else {}),
+                  "type": "plain", "message": message}
         try:
-            resp = requests.post(
-                f"{self.BASE_URL}/sms/send",
-                headers={"Authorization": f"Bearer {token}", "Accept": "application/json"},
-                data={"recipient": destinataire, "sender_id": sender_id, "type": "plain", "message": message},
-                timeout=15,
-            )
-            try:
-                corps = resp.json()
-            except ValueError:
-                corps = {}
-            texte = (corps.get("message") or "") if isinstance(corps, dict) else ""
+            resp = self._poster(token, champs, en_json=False)
+            corps = self._json(resp)
+            # « The recipient field is required » alors que le champ est envoyé : le formulaire n'a pas été
+            # lu (constaté le 04/12/2026 en production) → un seul nouvel essai, mêmes champs, en JSON.
+            if self._champ_manquant(corps):
+                resp = self._poster(token, champs, en_json=True)
+                corps = self._json(resp)
+            texte = self._texte_erreur(corps)
             if resp.status_code == 401:
                 return False, "SMS Pro : jeton d'API invalide ou compte sans accès API."
             if resp.status_code == 429:
                 return False, "SMS Pro : limite de 60 envois par minute atteinte, réessayez dans une minute."
-            if resp.status_code >= 400 or (isinstance(corps, dict) and corps.get("status") == "error"):
-                return False, f"SMS Pro : envoi refusé ({resp.status_code}) — {texte or resp.text[:200]}"
-            if isinstance(corps, dict) and corps.get("status") == "success":
+            if resp.status_code >= 400 or corps.get("status") == "error" or corps.get("errors"):
+                return False, f"SMS Pro : envoi refusé ({resp.status_code}) — {texte or resp.text[:300]}"
+            if corps.get("status") == "success":
                 return True, "envoyé via SMS Pro"
-            return False, f"SMS Pro : réponse inattendue ({resp.status_code}) — {resp.text[:200]}"
+            return False, f"SMS Pro : réponse inattendue ({resp.status_code}) — {resp.text[:300]}"
         except requests.exceptions.RequestException as e:
             return False, f"Erreur réseau SMS Pro : {e}"
+
+    def _poster(self, token, champs, en_json):
+        """POST qui suit lui-même les redirections EN GARDANT le contenu (requests transforme un POST
+        redirigé en GET sans corps → SMS Pro voyait un formulaire vide)."""
+        url = f"{self.BASE_URL}/sms/send"
+        entetes = {"Authorization": f"Bearer {token}", "Accept": "application/json"}
+        corps = {"json": champs} if en_json else {"data": champs}
+        for _ in range(4):
+            resp = requests.post(url, headers=entetes, timeout=15, allow_redirects=False, **corps)
+            if resp.status_code in (301, 302, 303, 307, 308) and resp.headers.get("Location"):
+                url = requests.compat.urljoin(url, resp.headers["Location"])
+                continue
+            return resp
+        return resp
+
+    @staticmethod
+    def _json(resp):
+        try:
+            d = resp.json()
+        except ValueError:
+            return {}
+        return d if isinstance(d, dict) else {}
+
+    @staticmethod
+    def _champ_manquant(corps):
+        erreurs = corps.get("errors") or {}
+        texte = str(corps.get("message") or "") + str(erreurs)
+        return "recipient" in texte and "required" in texte
+
+    @staticmethod
+    def _texte_erreur(corps):
+        erreurs = corps.get("errors")
+        if isinstance(erreurs, dict) and erreurs:
+            return " ; ".join(f"{k} : {' '.join(v) if isinstance(v, list) else v}" for k, v in erreurs.items())
+        return str(corps.get("message") or "")
 
     def get_balance(self):
         return None

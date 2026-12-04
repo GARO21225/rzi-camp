@@ -46,55 +46,19 @@ class PhoneNumberServiceTests(TestCase):
 
 class ProviderFactoryTests(TestCase):
     def test_tous_les_fournisseurs_connus_sont_accessibles(self):
-        for code in ["test", "orange", "africastalking", "meta", "prosms", "hsms", "smspro"]:
+        for code in ["test", "meta", "smspro"]:
             provider = ProviderFactory.get(code)
             self.assertIsNotNone(provider, f"fournisseur {code} introuvable")
             self.assertEqual(provider.code, code)
 
+    def test_anciens_fournisseurs_basculent_sur_smspro(self):
+        """HSMS, proSMS, Orange, Africa's Talking retirés (04/12/2026) : une base encore réglée dessus
+        envoie par SMS Pro au lieu d'échouer."""
+        for code in ["hsms", "prosms", "orange", "africastalking"]:
+            self.assertEqual(ProviderFactory.get(code).code, "smspro")
+
     def test_fournisseur_inconnu_renvoie_none(self):
         self.assertIsNone(ProviderFactory.get("inexistant"))
-
-    def test_prosms_sans_config_echoue_proprement(self):
-        """proSMS est maintenant reellement implemente (documentation
-        officielle prosms.ci/documentation verifiee) - sans Client ID /
-        Client Secret configures, il doit echouer proprement, pas
-        pretendre reussir."""
-        provider = ProviderFactory.get("prosms")
-        ok, info = provider.envoyer("0701234567", "test")
-        self.assertFalse(ok)
-        self.assertIn("non configuré", info)
-
-    @patch("requests.post")
-    def test_prosms_envoi_reussi_mocke(self, mock_post):
-        """Simule la reponse 200 exacte documentee par prosms.ci - jamais
-        de vrai appel reseau dans les tests."""
-        Parametre.objects.update_or_create(cle="sms_prosms_client_id", defaults={"valeur": "cid"})
-        Parametre.objects.update_or_create(cle="sms_prosms_client_secret", defaults={"valeur": "csecret"})
-        mock_post.return_value.status_code = 200
-        mock_post.return_value.json.return_value = {
-            "success": True,
-            "data": {"campaign_id": 128, "recipients_count": 1, "sent": 1, "failed": 0, "credits_used": 1, "credits_remaining": 499},
-        }
-        provider = ProviderFactory.get("prosms")
-        ok, info = provider.envoyer("0701234567", "test")
-        self.assertTrue(ok)
-        self.assertIn("campagne #128", info)
-        # Verifie que le numero a bien ete converti au format international
-        # attendu par l'API (+225...), pas laisse au format local.
-        appel = mock_post.call_args
-        self.assertEqual(appel.kwargs["json"]["recipients"], ["+2250701234567"])
-        self.assertEqual(appel.kwargs["headers"]["X-Client-ID"], "cid")
-
-    @patch("requests.post")
-    def test_prosms_credits_insuffisants_402(self, mock_post):
-        Parametre.objects.update_or_create(cle="sms_prosms_client_id", defaults={"valeur": "cid"})
-        Parametre.objects.update_or_create(cle="sms_prosms_client_secret", defaults={"valeur": "csecret"})
-        mock_post.return_value.status_code = 402
-        mock_post.return_value.json.return_value = {"data": {"required": 5, "available": 0}}
-        provider = ProviderFactory.get("prosms")
-        ok, info = provider.envoyer("0701234567", "test")
-        self.assertFalse(ok)
-        self.assertIn("crédits SMS insuffisants", info)
 
     def test_smspro_sans_config_echoue_proprement(self):
         ok, info = ProviderFactory.get("smspro").envoyer("0701234567", "test")
@@ -116,6 +80,41 @@ class ProviderFactoryTests(TestCase):
         self.assertEqual(appel.kwargs["data"], {"recipient": "2250701234567", "sender_id": "ROXGOLD", "type": "plain", "message": "Bonjour"})
 
     @patch("requests.post")
+    def test_smspro_sans_sender_id_envoie_quand_meme(self, mock_post):
+        """Sender ID vide → envoi sans ce champ (expéditeur par défaut du compte SMS Pro)."""
+        Parametre.objects.update_or_create(cle="sms_smspro_token", defaults={"valeur": "tok"})
+        Parametre.objects.filter(cle="sms_smspro_sender_id").delete()
+        mock_post.return_value.status_code = 200
+        mock_post.return_value.json.return_value = {"status": "success", "message": None, "data": {}}
+        ok, info = ProviderFactory.get("smspro").envoyer("0701234567", "Code 1234")
+        self.assertTrue(ok, info)
+        self.assertNotIn("sender_id", mock_post.call_args.kwargs["data"])
+
+    @patch("requests.post")
+    def test_smspro_formulaire_non_lu_reessaie_en_json(self, mock_post):
+        """Production 04/12/2026 : « The recipient field is required. (and 1 more error) » → 2e essai en JSON."""
+        from unittest.mock import MagicMock
+        Parametre.objects.update_or_create(cle="sms_smspro_token", defaults={"valeur": "tok"})
+        r1 = MagicMock(status_code=200, headers={}); r1.json.return_value = {"status": "error", "message": "The recipient field is required. (and 1 more error)", "errors": {"recipient": ["The recipient field is required."], "message": ["The message field is required."]}}
+        r2 = MagicMock(status_code=200, headers={}); r2.json.return_value = {"status": "success", "message": None, "data": {}}
+        mock_post.side_effect = [r1, r2]
+        ok, info = ProviderFactory.get("smspro").envoyer("0701234567", "Code 1234")
+        self.assertTrue(ok, info)
+        self.assertEqual(mock_post.call_args_list[1].kwargs["json"]["recipient"], "2250701234567")
+
+    @patch("requests.post")
+    def test_smspro_redirection_garde_le_contenu(self, mock_post):
+        from unittest.mock import MagicMock
+        Parametre.objects.update_or_create(cle="sms_smspro_token", defaults={"valeur": "tok"})
+        r1 = MagicMock(status_code=301, headers={"Location": "https://app.smspro.africa/api/v3/sms/send/"})
+        r2 = MagicMock(status_code=200, headers={}); r2.json.return_value = {"status": "success", "message": None, "data": {}}
+        mock_post.side_effect = [r1, r2]
+        ok, info = ProviderFactory.get("smspro").envoyer("0701234567", "x")
+        self.assertTrue(ok, info)
+        self.assertEqual(mock_post.call_args_list[1].args[0], "https://app.smspro.africa/api/v3/sms/send/")
+        self.assertEqual(mock_post.call_args_list[1].kwargs["data"]["recipient"], "2250701234567")
+
+    @patch("requests.post")
     def test_smspro_erreur_et_limite(self, mock_post):
         Parametre.objects.update_or_create(cle="sms_smspro_token", defaults={"valeur": "tok"})
         Parametre.objects.update_or_create(cle="sms_smspro_sender_id", defaults={"valeur": "ROXGOLD"})
@@ -127,142 +126,6 @@ class ProviderFactoryTests(TestCase):
         mock_post.return_value.json.return_value = {"status": "error", "message": "Too Many Attempts."}
         ok, info = ProviderFactory.get("smspro").envoyer("0701234567", "x")
         self.assertFalse(ok); self.assertIn("60 envois par minute", info)
-
-    def test_hsms_sans_config_echoue_proprement(self):
-        """HSMS est maintenant reellement implemente (documentation
-        officielle hsms.ci/api/documentation/ verifiee) - sans Token/
-        Client ID/Client Secret configures, il doit echouer proprement."""
-        provider = ProviderFactory.get("hsms")
-        ok, info = provider.envoyer("0701234567", "test")
-        self.assertFalse(ok)
-        self.assertIn("non configuré", info)
-
-    @patch("requests.post")
-    def test_hsms_envoi_reussi_mocke(self, mock_post):
-        """Simule la reponse exacte documentee par hsms.ci API v2 (/api/v2/sms/send/) -
-        jamais de vrai appel reseau dans les tests."""
-        Parametre.objects.update_or_create(cle="sms_hsms_token", defaults={"valeur": "tok123"})
-        Parametre.objects.update_or_create(cle="sms_hsms_client_id", defaults={"valeur": "cid"})
-        Parametre.objects.update_or_create(cle="sms_hsms_client_secret", defaults={"valeur": "csecret"})
-        mock_post.return_value.status_code = 200
-        mock_post.return_value.content = b'{"success": true}'
-        mock_post.return_value.json.return_value = {
-            "success": True, "message": "SMS queued for delivery",
-            "tasks": {"2250701234567": {"ticket": "tk-1"}},
-            "total_queued": 1, "segments_per_message": 1, "encoding": "gsm",
-        }
-        provider = ProviderFactory.get("hsms")
-        ok, info = provider.envoyer("0701234567", "test")
-        self.assertTrue(ok)
-        # Verifie l'endpoint v2 et le format telephone exact attendu par HSMS (indicatif SANS le "+")
-        appel = mock_post.call_args
-        self.assertEqual(appel.args[0], "https://hsms.ci/api/v2/sms/send/")
-        self.assertEqual(appel.kwargs["json"]["telephone"], "2250701234567")
-        self.assertEqual(appel.kwargs["json"]["clientid"], "cid")
-        self.assertEqual(appel.kwargs["json"]["clientsecret"], "csecret")
-        self.assertEqual(appel.kwargs["headers"]["Authorization"], "Bearer tok123")
-        self.assertIn("tk-1", info)
-
-    @patch("requests.post")
-    def test_hsms_format_telephone_conforme_exemple_documente(self, mock_post):
-        """Regression : la documentation officielle HSMS (citee dans
-        hsms.py) donne l'exemple exact "0700000001" (local, 10 chiffres)
-        -> "2250700000001" (indicatif SANS "+", zero initial CONSERVE,
-        13 chiffres au total). vers_international() de phone.py retire ce
-        zero (produit "+225700000001", 12 chiffres) - format different et
-        rejete par HSMS en production ("Aucun destinataire valide"). Ce
-        test pin exactement l'exemple documente, independamment de
-        vers_international(), pour empecher toute regression future vers
-        le format E.164 tronque."""
-        Parametre.objects.update_or_create(cle="sms_hsms_token", defaults={"valeur": "tok123"})
-        Parametre.objects.update_or_create(cle="sms_hsms_client_id", defaults={"valeur": "cid"})
-        Parametre.objects.update_or_create(cle="sms_hsms_client_secret", defaults={"valeur": "csecret"})
-        mock_post.return_value.status_code = 200
-        mock_post.return_value.content = b'{"success": true}'
-        mock_post.return_value.json.return_value = {
-            "success": True, "tasks": {"2250700000001": {"ticket": "tk-doc"}},
-        }
-        provider = ProviderFactory.get("hsms")
-        ok, info = provider.envoyer("0700000001", "test")
-        self.assertTrue(ok)
-        appel = mock_post.call_args
-        self.assertEqual(appel.kwargs["json"]["telephone"], "2250700000001")
-
-    @patch("requests.post")
-    def test_hsms_solde_insuffisant_400(self, mock_post):
-        Parametre.objects.update_or_create(cle="sms_hsms_token", defaults={"valeur": "tok123"})
-        Parametre.objects.update_or_create(cle="sms_hsms_client_id", defaults={"valeur": "cid"})
-        Parametre.objects.update_or_create(cle="sms_hsms_client_secret", defaults={"valeur": "csecret"})
-        mock_post.return_value.status_code = 400
-        mock_post.return_value.content = b'{}'
-        mock_post.return_value.json.return_value = {"success": False, "message": "Solde insuffisant"}
-        provider = ProviderFactory.get("hsms")
-        ok, info = provider.envoyer("0701234567", "test")
-        self.assertFalse(ok)
-        self.assertIn("Solde insuffisant", info)
-
-    @patch("requests.post")
-    def test_hsms_token_expire_renouvele_automatiquement(self, mock_post):
-        """Si le token statique est rejete (401) et que email/mot de passe
-        sont configures, le provider doit obtenir un nouveau token via
-        /api/v2/sms/token/ et reessayer l'envoi avec celui-ci."""
-        Parametre.objects.update_or_create(cle="sms_hsms_token", defaults={"valeur": "tok-perime"})
-        Parametre.objects.update_or_create(cle="sms_hsms_client_id", defaults={"valeur": "cid"})
-        Parametre.objects.update_or_create(cle="sms_hsms_client_secret", defaults={"valeur": "csecret"})
-        Parametre.objects.update_or_create(cle="sms_hsms_email", defaults={"valeur": "user@example.com"})
-        Parametre.objects.update_or_create(cle="sms_hsms_password", defaults={"valeur": "secret"})
-
-        reponse_401 = MagicMock(status_code=401, content=b'{}')
-        reponse_401.json.return_value = {"success": False, "message": "Jeton invalide"}
-        reponse_token = MagicMock(status_code=200, content=b'{"token":"tok-neuf"}')
-        reponse_token.json.return_value = {"success": True, "token": "tok-neuf"}
-        reponse_ok = MagicMock(status_code=200, content=b'{"success": true}')
-        reponse_ok.json.return_value = {"success": True, "tasks": {"2250701234567": {"ticket": "tk-2"}}}
-
-        mock_post.side_effect = [reponse_401, reponse_token, reponse_ok]
-        provider = ProviderFactory.get("hsms")
-        ok, info = provider.envoyer("0701234567", "test")
-        self.assertTrue(ok)
-        # 3 appels : envoi (rejeté) -> obtention token -> envoi (accepté)
-        self.assertEqual(mock_post.call_count, 3)
-        self.assertEqual(mock_post.call_args_list[1].args[0], "https://hsms.ci/api/v2/sms/token/")
-        self.assertEqual(mock_post.call_args_list[1].kwargs["json"], {"email": "user@example.com", "password": "secret"})
-        self.assertEqual(mock_post.call_args_list[2].kwargs["headers"]["Authorization"], "Bearer tok-neuf")
-        # Le nouveau token doit être mis en cache
-        self.assertEqual(Parametre.get("sms_hsms_token"), "tok-neuf")
-
-    @patch("requests.post")
-    def test_hsms_solde_v2(self, mock_post):
-        Parametre.objects.update_or_create(cle="sms_hsms_token", defaults={"valeur": "tok123"})
-        Parametre.objects.update_or_create(cle="sms_hsms_client_id", defaults={"valeur": "cid"})
-        Parametre.objects.update_or_create(cle="sms_hsms_client_secret", defaults={"valeur": "csecret"})
-        mock_post.return_value.status_code = 200
-        mock_post.return_value.json.return_value = {"success": True, "balance": 1500, "app_name": "MyApp"}
-        provider = ProviderFactory.get("hsms")
-        solde = provider.get_balance()
-        self.assertEqual(solde, 1500)
-        appel = mock_post.call_args
-        self.assertEqual(appel.args[0], "https://hsms.ci/api/v2/sms/check-balance/")
-
-    @patch("requests.post")
-    def test_hsms_erreur_reseau_reelle_ne_plante_pas(self, mock_post):
-        """Régression : une VRAIE exception réseau (pas un status_code
-        d'erreur mocké) doit être rattrapée proprement et renvoyer
-        (False, message) — jamais remonter comme 500 côté demander_otp.
-        Un bug précédent référençait `requests.exceptions.RequestException`
-        dans le except de envoyer() sans que `requests` soit importé dans
-        ce scope : l'évaluation du except levait elle-même un NameError,
-        masquant l'erreur réseau réelle en 500 non géré."""
-        import requests
-        Parametre.objects.update_or_create(cle="sms_hsms_token", defaults={"valeur": "tok123"})
-        Parametre.objects.update_or_create(cle="sms_hsms_client_id", defaults={"valeur": "cid"})
-        Parametre.objects.update_or_create(cle="sms_hsms_client_secret", defaults={"valeur": "csecret"})
-        mock_post.side_effect = requests.exceptions.ConnectionError("DNS/connexion impossible vers hsms.ci")
-        provider = ProviderFactory.get("hsms")
-        ok, info = provider.envoyer("0701234567", "test")
-        self.assertFalse(ok)
-        self.assertIn("Erreur réseau HSMS", info)
-
 
 class EnvoyerSMSTests(TestCase):
     """Le point d'entree unique envoyer_sms() - signature et comportement inchanges."""
@@ -294,11 +157,11 @@ class EnvoyerSMSTests(TestCase):
         self.assertFalse(ok)
         self.assertIn("inconnu", info)
 
-    @patch("accounts.sms_providers.orange.OrangeProvider.envoyer")
+    @patch("accounts.sms_providers.smspro.SMSProAfricaProvider.envoyer")
     def test_provider_selection_bascule_correctement(self, mock_envoyer):
         """Changer sms_provider change bien le fournisseur appele, sans toucher au code appelant."""
-        mock_envoyer.return_value = (True, "envoyé via Orange SMS API")
-        Parametre.objects.update_or_create(cle="sms_provider", defaults={"valeur": "orange"})
+        mock_envoyer.return_value = (True, "envoyé via SMS Pro")
+        Parametre.objects.update_or_create(cle="sms_provider", defaults={"valeur": "smspro"})
         ok, info = envoyer_sms("0701234567", "test")
         self.assertTrue(ok)
         mock_envoyer.assert_called_once()
