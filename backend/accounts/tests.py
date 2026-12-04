@@ -920,3 +920,15 @@ class ParametresSecretsTests(TestCase):
         adm = User.objects.create_user("ps_adm", password="x", is_staff=True)
         c.force_authenticate(adm)
         self.assertIn("sms_smspro_token", [x["cle"] for x in c.get("/api/parametres/").json()])
+
+
+class RetrogradationAdminTests(TestCase):
+    def test_retrograder_un_admin_lui_retire_is_staff(self):
+        from rest_framework.test import APIClient
+        chef = User.objects.create_user("rg_chef", password="x", is_staff=True)
+        ex = User.objects.create_user("rg_ex", password="x")
+        c = APIClient(); c.force_authenticate(chef)
+        c.post(f"/api/admin/users/{ex.id}/role/", {"role": "admin"}, format="json")
+        ex.refresh_from_db(); self.assertTrue(ex.is_staff)
+        c.post(f"/api/admin/users/{ex.id}/role/", {"role": "agent"}, format="json")
+        ex.refresh_from_db(); self.assertFalse(ex.is_staff)
