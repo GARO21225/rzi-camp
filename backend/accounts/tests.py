@@ -91,6 +91,30 @@ class ProviderFactoryTests(TestCase):
         self.assertNotIn("sender_id", mock_post.call_args.kwargs["data"])
 
     @patch("requests.post")
+    def test_smspro_formulaire_non_lu_reessaie_en_json(self, mock_post):
+        """Production 04/12/2026 : « The recipient field is required. (and 1 more error) » → 2e essai en JSON."""
+        from unittest.mock import MagicMock
+        Parametre.objects.update_or_create(cle="sms_smspro_token", defaults={"valeur": "tok"})
+        r1 = MagicMock(status_code=200, headers={}); r1.json.return_value = {"status": "error", "message": "The recipient field is required. (and 1 more error)", "errors": {"recipient": ["The recipient field is required."], "message": ["The message field is required."]}}
+        r2 = MagicMock(status_code=200, headers={}); r2.json.return_value = {"status": "success", "message": None, "data": {}}
+        mock_post.side_effect = [r1, r2]
+        ok, info = ProviderFactory.get("smspro").envoyer("0701234567", "Code 1234")
+        self.assertTrue(ok, info)
+        self.assertEqual(mock_post.call_args_list[1].kwargs["json"]["recipient"], "2250701234567")
+
+    @patch("requests.post")
+    def test_smspro_redirection_garde_le_contenu(self, mock_post):
+        from unittest.mock import MagicMock
+        Parametre.objects.update_or_create(cle="sms_smspro_token", defaults={"valeur": "tok"})
+        r1 = MagicMock(status_code=301, headers={"Location": "https://app.smspro.africa/api/v3/sms/send/"})
+        r2 = MagicMock(status_code=200, headers={}); r2.json.return_value = {"status": "success", "message": None, "data": {}}
+        mock_post.side_effect = [r1, r2]
+        ok, info = ProviderFactory.get("smspro").envoyer("0701234567", "x")
+        self.assertTrue(ok, info)
+        self.assertEqual(mock_post.call_args_list[1].args[0], "https://app.smspro.africa/api/v3/sms/send/")
+        self.assertEqual(mock_post.call_args_list[1].kwargs["data"]["recipient"], "2250701234567")
+
+    @patch("requests.post")
     def test_smspro_erreur_et_limite(self, mock_post):
         Parametre.objects.update_or_create(cle="sms_smspro_token", defaults={"valeur": "tok"})
         Parametre.objects.update_or_create(cle="sms_smspro_sender_id", defaults={"valeur": "ROXGOLD"})
