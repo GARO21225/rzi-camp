@@ -297,3 +297,10 @@ class SuperviseurFicheSupprimeeTests(TestCase):
         r = self.c.delete(f"/api/personnel/{self.p.id}/").json()
         self.assertEqual(r["convois_a_reaffecter"], ["CV9"])
         self.assertIn("désignez un autre conducteur", r["message"])
+
+    def test_desactiver_puis_reactiver_la_fiche_suit_le_compte(self):
+        self.c.patch(f"/api/personnel/{self.p.id}/", {"actif": False}, format="json")
+        self.u.refresh_from_db(); self.assertFalse(self.u.is_active)
+        self.assertEqual(self._noms(), [])
+        self.c.patch(f"/api/personnel/{self.p.id}/", {"actif": True}, format="json")
+        self.u.refresh_from_db(); self.assertTrue(self.u.is_active)

@@ -572,6 +572,25 @@ class PersonnelViewSet(viewsets.ModelViewSet):
         kwargs["partial"] = True
         return super().update(request, *args, **kwargs)
 
+    def perform_update(self, serializer):
+        """Le compte de connexion SUIT l'état de la fiche (04/12/2026) : « Désactiver » laissait le compte
+        actif (connexion possible) ; « Réactiver » une fiche archivée laissait le compte fermé (plus de
+        connexion). Réactivation manuelle = l'admin le veut : l'échéance d'accès temporaire est levée."""
+        avant = serializer.instance.actif
+        obj = serializer.save()
+        if avant == obj.actif or not obj.user_id:
+            return
+        if obj.actif:
+            u = obj.user
+            if not u.is_active:
+                u.is_active = True
+                u.save(update_fields=["is_active"])
+            if getattr(obj, "acces_expire_le", None):
+                obj.acces_expire_le = None
+                obj.save(update_fields=["acces_expire_le"])
+        else:
+            self._fermer_compte(obj)
+
     @action(detail=True, methods=["post"])
     def toggle_active(self, request, pk=None):
         """Activer/désactiver le compte User d'un Personnel"""
