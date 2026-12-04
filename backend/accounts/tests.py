@@ -46,7 +46,7 @@ class PhoneNumberServiceTests(TestCase):
 
 class ProviderFactoryTests(TestCase):
     def test_tous_les_fournisseurs_connus_sont_accessibles(self):
-        for code in ["test", "orange", "africastalking", "meta", "prosms", "hsms"]:
+        for code in ["test", "orange", "africastalking", "meta", "prosms", "hsms", "smspro"]:
             provider = ProviderFactory.get(code)
             self.assertIsNotNone(provider, f"fournisseur {code} introuvable")
             self.assertEqual(provider.code, code)
@@ -95,6 +95,38 @@ class ProviderFactoryTests(TestCase):
         ok, info = provider.envoyer("0701234567", "test")
         self.assertFalse(ok)
         self.assertIn("crédits SMS insuffisants", info)
+
+    def test_smspro_sans_config_echoue_proprement(self):
+        ok, info = ProviderFactory.get("smspro").envoyer("0701234567", "test")
+        self.assertFalse(ok)
+        self.assertIn("non configuré", info)
+
+    @patch("requests.post")
+    def test_smspro_envoi_reussi_mocke(self, mock_post):
+        """Format exact de l'exemple officiel app.smspro.africa (formulaire, Bearer, numéro sans +)."""
+        Parametre.objects.update_or_create(cle="sms_smspro_token", defaults={"valeur": "tok"})
+        Parametre.objects.update_or_create(cle="sms_smspro_sender_id", defaults={"valeur": "ROXGOLD"})
+        mock_post.return_value.status_code = 200
+        mock_post.return_value.json.return_value = {"status": "success", "message": None, "data": {}}
+        ok, info = ProviderFactory.get("smspro").envoyer("0701234567", "Bonjour")
+        self.assertTrue(ok, info)
+        appel = mock_post.call_args
+        self.assertEqual(appel.args[0], "https://app.smspro.africa/api/v3/sms/send")
+        self.assertEqual(appel.kwargs["headers"]["Authorization"], "Bearer tok")
+        self.assertEqual(appel.kwargs["data"], {"recipient": "2250701234567", "sender_id": "ROXGOLD", "type": "plain", "message": "Bonjour"})
+
+    @patch("requests.post")
+    def test_smspro_erreur_et_limite(self, mock_post):
+        Parametre.objects.update_or_create(cle="sms_smspro_token", defaults={"valeur": "tok"})
+        Parametre.objects.update_or_create(cle="sms_smspro_sender_id", defaults={"valeur": "ROXGOLD"})
+        mock_post.return_value.status_code = 200
+        mock_post.return_value.json.return_value = {"status": "error", "message": "Sender ID non autorisé"}
+        ok, info = ProviderFactory.get("smspro").envoyer("0701234567", "x")
+        self.assertFalse(ok); self.assertIn("Sender ID non autorisé", info)
+        mock_post.return_value.status_code = 429
+        mock_post.return_value.json.return_value = {"status": "error", "message": "Too Many Attempts."}
+        ok, info = ProviderFactory.get("smspro").envoyer("0701234567", "x")
+        self.assertFalse(ok); self.assertIn("60 envois par minute", info)
 
     def test_hsms_sans_config_echoue_proprement(self):
         """HSMS est maintenant reellement implemente (documentation

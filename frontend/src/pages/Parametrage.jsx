@@ -56,9 +56,11 @@ const CHAMPS = [
   ]},
   { section: '📱 Connexion par SMS (OTP)', items: [
     { cle: 'sms_provider', label: 'Fournisseur SMS', suffix: '', type: 'text',
-      hint: 'test (aucun envoi réel — code visible à l\'écran, pour valider le flux gratuitement), orange, africastalking, prosms, hsms' },
+      hint: 'test (aucun envoi réel — code visible à l\'écran, pour valider le flux gratuitement), orange, africastalking, prosms, hsms, smspro (SMS Pro Africa)' },
     { cle: 'canal_otp', label: "Canal d'envoi du code OTP", suffix: '', type: 'text',
       hint: 'sms, whatsapp ou email — whatsapp nécessite whatsapp_provider=meta ci-dessous, email nécessite la section Resend ci-dessous ET une adresse email renseignée sur la fiche de chaque agent' },
+    { cle: 'sms_smspro_token', label: 'SMS Pro Africa — Jeton d\'API', suffix: '', type: 'password', hint: 'app.smspro.africa → paramètres du compte (Bearer token). Mettre « smspro » comme fournisseur SMS ci-dessus.' },
+    { cle: 'sms_smspro_sender_id', label: 'SMS Pro Africa — Sender ID', suffix: '', type: 'text', hint: 'Nom d\'expéditeur affiché sur le téléphone (doit être autorisé sur votre compte SMS Pro)' },
     { cle: 'sms_prosms_client_id', label: 'proSMS — Client ID', suffix: '', type: 'text', hint: 'Depuis prosms.ci/api-credentials — documentation confirmée et vérifiée' },
     { cle: 'sms_prosms_client_secret', label: 'proSMS — Client Secret', suffix: '', type: 'password', hint: '' },
     { cle: 'sms_prosms_sender_id', label: 'proSMS — Sender ID', suffix: '', type: 'text', hint: 'Max 11 caractères, doit être pré-approuvé sur prosms.ci sinon les envois sont rejetés (403)' },

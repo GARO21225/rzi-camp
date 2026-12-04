@@ -49,7 +49,7 @@ def liste_parametres(request):
         # Connexion par SMS (OTP) - 'test' n'envoie aucun SMS reel (journalise
         # seulement, code visible dans la reponse API en mode DEBUG) : permet
         # de valider tout le flux avant de payer/configurer un fournisseur.
-        'sms_provider': ('test', "Fournisseur SMS pour la connexion par code OTP : test, orange, africastalking, prosms, hsms"),
+        'sms_provider': ('test', "Fournisseur SMS pour la connexion par code OTP : test, orange, africastalking, prosms, hsms, smspro"),
         'canal_otp': ('sms', "Canal d'envoi du code OTP : sms, whatsapp ou email"),
         'whatsapp_provider': ('auto', "Fournisseur pour le canal WhatsApp spécifiquement : meta (API WhatsApp Business officielle) — vide/auto désactive le canal WhatsApp"),
         'whatsapp_notif_plaintes': ('oui', "Copie WhatsApp des notifications de plaintes (admins, occupant, personne affectée) — oui/non, nécessite whatsapp_provider=meta"),
@@ -77,6 +77,8 @@ def liste_parametres(request):
         'sms_orange_client_id': ('', 'Orange SMS API — Client ID (developer.orange.com)'),
         'sms_orange_client_secret': ('', 'Orange SMS API — Client Secret'),
         'sms_orange_from': ('', 'Orange SMS API — Numéro expéditeur court (ex: 225XXXXXXXX)'),
+        'sms_smspro_token': ('', 'SMS Pro Africa — jeton d\'API (app.smspro.africa, paramètres du compte)'),
+        'sms_smspro_sender_id': ('', 'SMS Pro Africa — Sender ID (nom d\'expéditeur affiché)'),
         'sms_prosms_client_id': ('', 'proSMS — Client ID (prosms.ci/api-credentials, confirmé et documenté)'),
         'sms_prosms_client_secret': ('', 'proSMS — Client Secret'),
         'sms_prosms_sender_id': ('', 'proSMS — Sender ID (doit être pré-approuvé sur prosms.ci, sinon rejeté)'),

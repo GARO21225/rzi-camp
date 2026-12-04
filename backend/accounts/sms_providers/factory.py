@@ -18,6 +18,7 @@ from .africastalking import AfricasTalkingProvider
 from .meta_whatsapp import MetaWhatsAppProvider
 from .prosms import ProSMSProvider
 from .hsms import HSMSProvider
+from .smspro import SMSProAfricaProvider
 
 PROVIDERS = {
     "test": TestProvider,
@@ -26,6 +27,7 @@ PROVIDERS = {
     "meta": MetaWhatsAppProvider,
     "prosms": ProSMSProvider,
     "hsms": HSMSProvider,
+    "smspro": SMSProAfricaProvider,
 }
 
 # Fournisseur par defaut PAR PAYS - un seul pays actif (CI) pour
