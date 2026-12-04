@@ -488,6 +488,15 @@ class PersonnelViewSet(viewsets.ModelViewSet):
             # donc DÉSACTIVÉE (archivée : hors des listes actives, chambres libérées, historique gardé) ;
             # seule une fiche sans historique (créée par erreur…) est réellement supprimée.
             historique = self._historique_personnel(obj)
+            # Convois À VENIR où la personne est désignée conducteur : on ne les modifie pas (le nom reste
+            # sur la fiche du convoi), mais l'admin est prévenu qu'il faut désigner un autre chauffeur.
+            from django.db.models import Q as _Q
+            from voyages.models import Rotation as _Rot
+            convois = list(_Rot.objects.filter(date_depart__gte=today).filter(
+                _Q(conducteur_personnel=obj) | _Q(conducteur_secondaire_personnel=obj))
+                .order_by("date_depart").values_list("rotation_id", "date_depart"))
+            alerte = ("" if not convois else " ⚠️ Conducteur des convois à venir : " + ", ".join(
+                f"{rid} ({d:%d/%m})" for rid, d in convois) + " — désignez un autre conducteur.")
             with transaction.atomic():
                 OccupationHistory.objects.filter(personnel=obj, date_depart__isnull=True).update(
                     date_depart=today, motif_depart="Fiche personnel archivée" if historique else "Fiche personnel supprimée")
@@ -499,10 +508,11 @@ class PersonnelViewSet(viewsets.ModelViewSet):
                     obj.actif = False
                     obj.save(update_fields=["actif"])
                     detail = ", ".join(f"{n} {lib}" for lib, n in historique.items())
-                    return Response({"ok": True, "archive": True,
-                                     "message": f"{personnel_info} désactivé(e) et archivé(e) — historique conservé ({detail})."})
+                    return Response({"ok": True, "archive": True, "convois_a_reaffecter": [c[0] for c in convois],
+                                     "message": f"{personnel_info} désactivé(e) et archivé(e) — historique conservé ({detail}).{alerte}"})
                 obj.delete()
-            return Response({"ok": True, "archive": False, "message": f"Personnel supprimé: {personnel_info}"})
+            return Response({"ok": True, "archive": False, "convois_a_reaffecter": [c[0] for c in convois],
+                             "message": f"Personnel supprimé: {personnel_info}.{alerte}"})
         except Exception as e:
             return Response({"error": f"Erreur: {str(e)}"}, status=400)
 

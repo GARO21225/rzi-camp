@@ -188,10 +188,15 @@ export default function Personnel() {
   const massSupprimerSelected = async () => {
     if (!await confirmDialog(`Supprimer ${selected_ids.size} membre(s) ? Les fiches qui ont un historique (voyages, bons, plaintes, inductions, EPI) seront désactivées et archivées, pas effacées.`)) return
     let supprimes = 0, archives = 0, echecs = 0
+    const convois = []
     for (const id of selected_ids) {
-      try { const r = await personnelAPI.delete(id); if (r.data?.archive) archives++; else supprimes++ }
+      try {
+        const r = await personnelAPI.delete(id); if (r.data?.archive) archives++; else supprimes++
+        convois.push(...(r.data?.convois_a_reaffecter || []))
+      }
       catch(e) { echecs++ }
     }
+    if (convois.length) toast.warning(`⚠️ Convois à venir sans conducteur valide : ${[...new Set(convois)].join(', ')} — désignez un autre conducteur.`, 10000)
     const parts = [supprimes && `${supprimes} supprimé(s)`, archives && `${archives} archivé(s) (historique conservé)`, echecs && `${echecs} échec(s)`].filter(Boolean)
     ;(echecs ? toast.warning : toast.success)(parts.join(' · ') || 'Aucune fiche traitée')
     setSelectedIds(new Set()); load()
@@ -267,7 +272,7 @@ export default function Personnel() {
     try {
       const r = await personnelAPI.delete(p.id)
       setConfirmDel(null)
-      if (r.data?.message) toast.success(r.data.message)
+      if (r.data?.message) (r.data.convois_a_reaffecter?.length ? toast.warning : toast.success)(r.data.message)
       load()
     } catch(e) { toast.error(e.response?.data?.error || e.response?.data?.detail || 'Erreur suppression') }
   }

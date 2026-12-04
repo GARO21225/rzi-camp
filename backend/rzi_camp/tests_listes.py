@@ -286,3 +286,14 @@ class SuperviseurFicheSupprimeeTests(TestCase):
         self.c.delete(f"/api/personnel/{p.id}/")
         self.adm.refresh_from_db()
         self.assertTrue(self.adm.is_active)
+
+
+    def test_conducteur_d_un_convoi_a_venir_signale(self):
+        import datetime
+        from voyages.models import Rotation
+        J = datetime.date.today() + datetime.timedelta(days=3)
+        Rotation.objects.create(rotation_id="CV9", origine="Camp", destination="Abidjan", date_depart=J,
+                                date_retour_prevue=J, conducteur="KONE Awa", conducteur_personnel=self.p)
+        r = self.c.delete(f"/api/personnel/{self.p.id}/").json()
+        self.assertEqual(r["convois_a_reaffecter"], ["CV9"])
+        self.assertIn("désignez un autre conducteur", r["message"])
