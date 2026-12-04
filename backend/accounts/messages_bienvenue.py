@@ -21,6 +21,11 @@ def _lien_connexion():
     return getattr(settings, "APP_URL", "https://app.roxgold-sitelife.com:5173")
 
 
+def _lien_android():
+    # Même adresse que URL_APK_ANDROID (frontend/src/utils/appliAndroid.js) : nginx → dernière APK.
+    return _lien_connexion().rstrip("/") + "/telecharger/android"
+
+
 def message_bienvenue_identifiants(nom_app, prenom, username, password):
     lien = _lien_connexion()
     # Texte SMS (04/12/2026, demande d'Edgar) : AUCUN emoji, court. Un emoji ou un caractère hors de
@@ -30,7 +35,9 @@ def message_bienvenue_identifiants(nom_app, prenom, username, password):
         f"Bienvenue sur {nom_app}, {prenom} !\n"
         f"Identifiant : {username}\n"
         f"Mot de passe : {password}\n"
-        f"Connexion : {lien}"
+        f"Connexion : {lien}\n"
+        f"Appli Android : {_lien_android()}\n"
+        "iPhone : ouvrez le lien Connexion dans Safari > Partager > Sur l'écran d'accueil"
     )
     corps_html = (
         f"<p>Bienvenue sur le site de vie <strong>{nom_app}</strong> 👋 {prenom}, on est ravis "
@@ -40,6 +47,8 @@ def message_bienvenue_identifiants(nom_app, prenom, username, password):
         f"<p>Identifiant : <strong>{username}</strong><br>"
         f"Mot de passe : <strong>{password}</strong></p>"
         f"<p>Connexion ici : <a href=\"{lien}\">{lien}</a></p>"
+        f"<p>📱 Appli Android : <a href=\"{_lien_android()}\">{_lien_android()}</a><br>"
+        "🍎 iPhone : ouvrez le lien de connexion dans Safari, touchez Partager puis « Sur l'écran d'accueil ».</p>"
         "<p>Conservez ce message, il ne sera plus jamais affiché.</p>"
     )
     return texte, corps_html

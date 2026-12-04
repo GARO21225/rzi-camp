@@ -873,7 +873,11 @@ class TexteSMSTests(TestCase):
         self.assertEqual(texte_sms(otp), otp)          # déjà propre : rien à retirer
         self.assertLessEqual(len(otp), 160)            # 1 seul SMS
         self.assertIn("123456", otp)
-        for t in (message_bienvenue_identifiants("Roxgold SiteLife", "Awa", "a_kone", "Xy#12345")[0],
+        bienvenue = message_bienvenue_identifiants("Roxgold SiteLife", "Awa", "a_kone", "Xy#12345")[0]
+        self.assertIn("/telecharger/android", bienvenue)
+        self.assertIn("Safari", bienvenue)
+        self.assertLessEqual(len(bienvenue), 306)      # 2 SMS au plus
+        for t in (bienvenue,
                   message_nouveaux_identifiants("Roxgold SiteLife", "Awa", "a_kone", "Xy#12345")[0]):
             self.assertEqual(texte_sms(t), t)
 
