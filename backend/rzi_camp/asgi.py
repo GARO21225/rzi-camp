@@ -199,6 +199,12 @@ def _boucle_planificateur():
         except Exception:
             _journal.exception("Planificateur : tâche en échec")
         try:
+            # SMS en nombre (événements…) : file d'attente en base, ≤ 50 / minute (limite SMS Pro 60/min)
+            from accounts.sms_file import envoyer_file
+            envoyer_file()
+        except Exception:
+            _journal.exception("Planificateur : envoi de la file de SMS en échec")
+        try:
             # Départs résidence (relance J-1 / jour J au résident, alerte admins si dépassé) : une fois par
             # jour dès 7 h. Avant le 03/12/2026, seulement via une ligne crontab à ajouter à la main sur le
             # serveur — jamais ajoutée → aucune alerte « Départ résidence dépassé ». Idempotente par jour.

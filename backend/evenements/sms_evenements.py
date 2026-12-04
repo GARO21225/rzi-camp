@@ -4,15 +4,10 @@ personnes ciblées QUI ONT UN NUMÉRO, si
   - le paramètre « sms_evenements » vaut oui (Paramétrage, désactivé par défaut : chaque SMS est payé) ;
   - la case « Envoyer aussi par SMS » de l'événement est cochée (Evenement.envoyer_sms).
 Seules les personnes notifiées pour la 1re fois reçoivent le SMS (relancer « Notifier » ne renvoie rien).
-Envoi en arrière-plan, 1 SMS par ~1,1 s : SMS Pro limite à 60 requêtes / minute.
+Envoi par la file d'attente accounts.SMSEnAttente (planificateur, ≤ 50 SMS / minute : limite SMS Pro 60/min).
 """
 import sys
-import threading
-import time
 
-from django.db import connection, transaction
-
-PAUSE_S = 1.1
 LONGUEUR_MAX = 160   # 1 seul SMS
 
 
@@ -48,22 +43,10 @@ def planifier_sms(evt, personnel_ids):
     if not cibles:
         return 0
     texte = texte_sms_evenement(evt)
-    campagne = f"evenement-{evt.id}"
+    # File d'attente en base, vidée chaque minute par le planificateur (≤ 50 SMS / min) : un fil
+    # d'exécution en mémoire était perdu au recyclage du processus gunicorn (envoi interrompu).
+    from accounts.sms_file import mettre_en_file, envoyer_file
+    nb = mettre_en_file(cibles, texte, campagne=f"evenement-{evt.id}")
     if len(sys.argv) > 1 and sys.argv[1] == "test":
-        envoyer_lot(cibles, texte, campagne, pause=0)   # pas de fil d'exécution pendant les tests
-    else:
-        transaction.on_commit(lambda: threading.Thread(
-            target=envoyer_lot, args=(cibles, texte, campagne), daemon=True, name="sms-evenement").start())
-    return len(cibles)
-
-
-def envoyer_lot(numeros, texte, campagne, pause=PAUSE_S):
-    from accounts.sms import envoyer_sms
-    try:
-        for i, numero in enumerate(numeros):
-            if i and pause:
-                time.sleep(pause)
-            envoyer_sms(numero, texte, canal="sms", type_message="notification", campagne=campagne)
-    finally:
-        if threading.current_thread() is not threading.main_thread():
-            connection.close()
+        envoyer_file(maximum=nb)   # pas de planificateur pendant les tests
+    return nb
