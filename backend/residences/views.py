@@ -494,6 +494,7 @@ class PersonnelViewSet(viewsets.ModelViewSet):
                 Batiment.objects.filter(personnel=obj).update(
                     statut="Libre", personnel=None, occupant=None, societe=None,
                     date_arrivee=None, date_depart=None)
+                self._fermer_compte(obj)
                 if historique:
                     obj.actif = False
                     obj.save(update_fields=["actif"])
@@ -504,6 +505,24 @@ class PersonnelViewSet(viewsets.ModelViewSet):
             return Response({"ok": True, "archive": False, "message": f"Personnel supprimé: {personnel_info}"})
         except Exception as e:
             return Response({"error": f"Erreur: {str(e)}"}, status=400)
+
+    @staticmethod
+    def _fermer_compte(obj):
+        """Fiche supprimée ou archivée (04/12/2026) : son compte de connexion restait ACTIF — la personne
+        pouvait encore se connecter et restait « superviseur » d'un restaurant (nom affiché, scans possibles).
+        Désormais : affectations de superviseur retirées, compte désactivé et sessions coupées (sauf compte
+        admin, jamais bloqué par la suppression d'une fiche)."""
+        u = obj.user
+        if not u:
+            return
+        from restauration.models import SuperviseurRestaurant
+        SuperviseurRestaurant.objects.filter(user=u).delete()
+        if not (u.is_staff or u.is_superuser or getattr(getattr(u, "profile", None), "role", "") == "admin"):
+            if u.is_active:
+                u.is_active = False
+                u.save(update_fields=["is_active"])
+            from accounts.jetons import revoquer_sessions
+            revoquer_sessions(u)
 
     @staticmethod
     def _historique_personnel(obj):
