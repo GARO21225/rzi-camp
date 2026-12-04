@@ -80,6 +80,17 @@ class ProviderFactoryTests(TestCase):
         self.assertEqual(appel.kwargs["data"], {"recipient": "2250701234567", "sender_id": "ROXGOLD", "type": "plain", "message": "Bonjour"})
 
     @patch("requests.post")
+    def test_smspro_sans_sender_id_envoie_quand_meme(self, mock_post):
+        """Sender ID vide → envoi sans ce champ (expéditeur par défaut du compte SMS Pro)."""
+        Parametre.objects.update_or_create(cle="sms_smspro_token", defaults={"valeur": "tok"})
+        Parametre.objects.filter(cle="sms_smspro_sender_id").delete()
+        mock_post.return_value.status_code = 200
+        mock_post.return_value.json.return_value = {"status": "success", "message": None, "data": {}}
+        ok, info = ProviderFactory.get("smspro").envoyer("0701234567", "Code 1234")
+        self.assertTrue(ok, info)
+        self.assertNotIn("sender_id", mock_post.call_args.kwargs["data"])
+
+    @patch("requests.post")
     def test_smspro_erreur_et_limite(self, mock_post):
         Parametre.objects.update_or_create(cle="sms_smspro_token", defaults={"valeur": "tok"})
         Parametre.objects.update_or_create(cle="sms_smspro_sender_id", defaults={"valeur": "ROXGOLD"})

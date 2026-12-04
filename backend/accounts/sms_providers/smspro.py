@@ -36,9 +36,9 @@ class SMSProAfricaProvider(SMSProvider):
         token = Parametre.get("sms_smspro_token", "")
         if not token:
             return False, "SMS Pro non configuré (jeton d'API manquant — à copier depuis app.smspro.africa, paramètres du compte)"
-        sender_id = Parametre.get("sms_smspro_sender_id", "")
-        if not sender_id:
-            return False, "SMS Pro non configuré (Sender ID manquant)"
+        # Sender ID FACULTATIF (04/12/2026) : vide → champ non envoyé, SMS Pro utilise l'expéditeur par
+        # défaut du compte ; s'il en exige un, son propre message d'erreur est renvoyé tel quel.
+        sender_id = (Parametre.get("sms_smspro_sender_id", "") or "").strip()
 
         destinataire = vers_international(numero).lstrip("+")
         if not destinataire.isdigit():
@@ -47,7 +47,8 @@ class SMSProAfricaProvider(SMSProvider):
             resp = requests.post(
                 f"{self.BASE_URL}/sms/send",
                 headers={"Authorization": f"Bearer {token}", "Accept": "application/json"},
-                data={"recipient": destinataire, "sender_id": sender_id, "type": "plain", "message": message},
+                data={"recipient": destinataire, **({"sender_id": sender_id} if sender_id else {}),
+                      "type": "plain", "message": message},
                 timeout=15,
             )
             try:
