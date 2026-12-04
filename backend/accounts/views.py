@@ -137,7 +137,23 @@ def liste_parametres(request):
     for cle, p in existants.items():
         if cle not in defauts:
             out.append({'cle': p.cle, 'valeur': p.valeur, 'description': p.description})
+    u = request.user
+    if not (u.is_staff or u.is_superuser or getattr(getattr(u, "profile", None), "role", "") == "admin"):
+        # SÉCURITÉ (04/12/2026) : la liste était lisible par TOUT compte connecté, secrets compris —
+        # jeton SMS Pro (envoi de SMS à nos frais), jeton WhatsApp Meta, clé Resend, et les mots de passe /
+        # secrets d'anciens fournisseurs restés en base. Un non-admin ne reçoit plus que les réglages
+        # d'affichage ; ni secret, ni le logo du JMP (17 Ko, inutile hors génération du JMP).
+        out = [x for x in out if not est_parametre_reserve(x['cle'])]
     return Response(out)
+
+
+import re as _re
+_RESERVE = _re.compile(r"(token|secret|password|passwd|api_?key|_key$|client_id|private|jmp_logo_base64)", _re.I)
+
+
+def est_parametre_reserve(cle):
+    """Paramètre jamais envoyé à un non-admin (secret ou lourd)."""
+    return bool(_RESERVE.search(cle or ""))
 
 @api_view(["POST"])
 @permission_classes([IsAdminUser])
