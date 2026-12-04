@@ -858,3 +858,29 @@ class RenommerProfilTests(TestCase):
     def test_non_admin_refuse(self):
         self.c.force_authenticate(self.simple)
         self.assertEqual(self.c.patch(f"/api/roles/{self.r1.id}/", {"label": "X"}, format="json").status_code, 403)
+
+
+class TexteSMSTests(TestCase):
+    def test_emojis_et_caracteres_hors_alphabet_retires(self):
+        from accounts.sms_texte import texte_sms
+        self.assertEqual(texte_sms("🔐 Roxgold — votre code : 123456 😄"), "Roxgold - votre code : 123456")
+        self.assertEqual(texte_sms("Fête «réussie» à l’hôtel, ça va"), "Fete \"réussie\" à l'hotel, ca va")
+
+    def test_textes_sms_sans_emoji_et_courts(self):
+        from accounts.messages_bienvenue import message_code_otp, message_bienvenue_identifiants, message_nouveaux_identifiants
+        from accounts.sms_texte import texte_sms
+        otp = message_code_otp("Roxgold SiteLife", "Awa", "123456", 10)[0]
+        self.assertEqual(texte_sms(otp), otp)          # déjà propre : rien à retirer
+        self.assertLessEqual(len(otp), 160)            # 1 seul SMS
+        self.assertIn("123456", otp)
+        for t in (message_bienvenue_identifiants("Roxgold SiteLife", "Awa", "a_kone", "Xy#12345")[0],
+                  message_nouveaux_identifiants("Roxgold SiteLife", "Awa", "a_kone", "Xy#12345")[0]):
+            self.assertEqual(texte_sms(t), t)
+
+    @patch("requests.post")
+    def test_smspro_envoie_un_texte_sans_emoji(self, mock_post):
+        Parametre.objects.update_or_create(cle="sms_smspro_token", defaults={"valeur": "tok"})
+        mock_post.return_value.status_code = 200
+        mock_post.return_value.json.return_value = {"status": "success", "message": None, "data": {}}
+        ProviderFactory.get("smspro").envoyer("0701234567", "👋 Bonjour — test")
+        self.assertEqual(mock_post.call_args.kwargs["data"]["message"], "Bonjour - test")

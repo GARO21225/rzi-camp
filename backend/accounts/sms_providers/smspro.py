@@ -43,6 +43,8 @@ class SMSProAfricaProvider(SMSProvider):
         destinataire = vers_international(numero).lstrip("+")
         if not destinataire.isdigit():
             return False, f"SMS Pro : numéro invalide ({numero})"
+        from ..sms_texte import texte_sms
+        message = texte_sms(message)   # jamais d'emoji ni de caractère hors alphabet SMS
         champs = {"recipient": destinataire, **({"sender_id": sender_id} if sender_id else {}),
                   "type": "plain", "message": message}
         try:
