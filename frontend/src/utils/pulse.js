@@ -65,10 +65,14 @@ const sigs = (d) => ({
   notifs: JSON.stringify(d.notifs), alertes: d.alertes?.sig, demandes: d.demandes?.sig, incidents: d.incidents?.sig, plaintes: d.plaintes?.sig, resto: d.resto?.sig,
 })
 
+let enCours = false        // réseau lent (> 3 s) : on n'empile pas un 2e appel derrière le 1er
+let ecouteursPoses = false // une seule fois, même après déconnexion / reconnexion
+
 async function tick() {
-  if (document.hidden || !localStorage.getItem('access_token')) return
+  if (enCours || document.hidden || !localStorage.getItem('access_token')) return
+  enCours = true
   try {
-    const { data } = await api.get('/api/pulse/')
+    const { data } = await api.get('/api/pulse/', { timeout: 15000 })
     const s = sigs(data)
     if (derniere) {
       const changes = Object.keys(s).filter(k => s[k] !== derniere[k])
@@ -80,16 +84,18 @@ async function tick() {
       }
     }
     derniere = { ...s, _dernier: data.notifs?.dernier || 0, _dernierEv: data.notifs?.dernier_ev || 0 }
-  } catch {}
+  } catch {} finally { enCours = false }
 }
 
 export function demarrerPulse() {
   if (timer) return
   tick()
   timer = setInterval(tick, INTERVALLE_MS)
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) tick() })
+  if (ecouteursPoses) return
+  ecouteursPoses = true
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && timer) tick() })
   // Le service worker signale un push reçu : on interroge tout de suite (le son part sans attendre le prochain cycle).
-  try { navigator.serviceWorker?.addEventListener('message', e => { if (e.data?.type === 'PUSH_RECU' || e.data?.type === 'NEW_EVENT') tick() }) } catch {}
+  try { navigator.serviceWorker?.addEventListener('message', e => { if (timer && (e.data?.type === 'PUSH_RECU' || e.data?.type === 'NEW_EVENT')) tick() }) } catch {}
 }
 export function arreterPulse() { clearInterval(timer); timer = null; derniere = null }
 
