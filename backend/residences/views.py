@@ -3299,7 +3299,13 @@ class DemandeViewSet(viewsets.ModelViewSet):
         # remarquer la premiere. Fusionne maintenant les deux correctement :
         # garde le demandeur=self.request.user ET restaure la notification
         # admin perdue, au lieu d'une seule des deux.
-        demande = serializer.save(demandeur=self.request.user)
+        # Le demandeur ne choisit PAS sa chambre (décision du 05/12/2026) :
+        # c'est l'admin qui l'attribue à la validation. Champ ignoré pour un
+        # non-admin, même envoyé directement à l'API.
+        u = self.request.user
+        is_admin = u.is_staff or u.is_superuser or (hasattr(u, "profile") and getattr(u.profile, "role", "") == "admin")
+        extra = {} if is_admin else {"residence_souhaitee": ""}
+        demande = serializer.save(demandeur=u, **extra)
         try:
             demande.notifier_admin()
         except Exception:

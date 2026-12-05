@@ -168,3 +168,18 @@ class AccesTemporairesTests(TestCase):
         self.assertFalse(User.objects.filter(personnel__societe="SOGEA", is_active=True).exists())
         self.assertTrue(User.objects.get(pk=adm.pk).is_active)
         self.assertEqual(c.post("/api/demandes/desactiver_expires/", {}, format="json").status_code, 200)   # ne plante plus
+
+
+class ChoixChambreDemandeTests(TestCase):
+    """05/12/2026 : le demandeur ne choisit pas sa chambre (l'admin l'attribue)."""
+
+    def test_agent_ne_peut_pas_choisir_sa_chambre(self):
+        from django.contrib.auth.models import User
+        from rest_framework.test import APIClient
+        from residences.models import Demande
+        u = User.objects.create_user("demandeur_ch", password="x")
+        c = APIClient(); c.force_authenticate(u)
+        r = c.post("/api/demandes/", {"type_demande": "reservation_residence",
+                                      "residence_souhaitee": "A-12"}, format="json")
+        self.assertEqual(r.status_code, 201, r.content)
+        self.assertEqual(Demande.objects.get(pk=r.data["id"]).residence_souhaitee, "")
