@@ -1,4 +1,4 @@
-"""Passage en production : efface plaintes, maintenance et événements passés (voir residences/vider_production.py).
+"""Passage en production : efface demandes, plaintes, maintenance et événements passés (voir residences/vider_production.py).
 
     python manage.py vider_avant_production              # essai à blanc : compte, ne supprime rien
     python manage.py vider_avant_production --confirmer  # exécution (sauvegarde de moins de 3 h exigée)
