@@ -177,7 +177,7 @@ function CarteRessources() {
   )
 }
 
-// Passage en production (ADMIN) : effacer plaintes, maintenance et événements passés des essais.
+// Passage en production (ADMIN) : effacer demandes, plaintes, maintenance et événements passés des essais.
 // Exige une sauvegarde de moins de 3 h (serveur) et la saisie du mot EFFACER.
 function CartePassageProduction() {
   const [e, setE] = useState(null)
@@ -203,7 +203,7 @@ function CartePassageProduction() {
       </div>
       <div style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 10 }}>
         <div style={{ fontSize: 13, color: 'var(--rzc-text-3)' }}>
-          Efface définitivement les données suivantes. Le personnel, les comptes, les chambres, les voyages, les demandes et les événements à venir ne sont jamais touchés.
+          Efface définitivement les données suivantes. Le personnel, les comptes, les chambres, les voyages et les événements à venir ne sont jamais touchés.
         </div>
         {Object.entries(e.a_effacer || {}).map(([k, n]) => (
           <Ligne key={k} label={e.libelles?.[k] || k}>{n}</Ligne>

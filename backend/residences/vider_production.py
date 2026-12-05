@@ -2,10 +2,11 @@
 saisis pendant les essais. Réservé aux ADMINS (écran Diagnostic → « Passage en production ») ;
 aussi en ligne de commande : python manage.py vider_avant_production [--confirmer].
 
-Effacé : toutes les plaintes ; tous les incidents de maintenance et leurs messages ; les événements
+Effacé : toutes les plaintes ; tout l'historique des DEMANDES (résidence, voyage, maintenance —
+demande du 05/12/2026 ; un voyage déjà créé depuis une demande est gardé, son lien passe à vide) ; tous les incidents de maintenance et leurs messages ; les événements
 terminés (fin passée, ou début avant aujourd'hui sans fin) avec leurs notifications et QR codes ;
-les notifications de la cloche sur les plaintes / la maintenance (🧹, 🔧, 💬 Maintenance).
-Jamais touché : personnel, comptes, chambres, voyages, demandes, restauration, inductions, paramètres, SOS.
+les notifications de la cloche sur les plaintes / la maintenance / les demandes (🧹, 🔧, 💬 Maintenance, 📋).
+Jamais touché : personnel, comptes, chambres, voyages, restauration, inductions, paramètres, SOS.
 Exige une sauvegarde automatique de moins de 3 h (pour pouvoir tout récupérer) ; une seule transaction.
 """
 import json
@@ -22,13 +23,14 @@ from rest_framework.response import Response
 
 AGE_MAX_SAUVEGARDE_H = 3
 PHRASE = "EFFACER"
-ORDRE = ("notifications", "plaintes", "incidents", "evenements")
+ORDRE = ("notifications", "demandes", "plaintes", "incidents", "evenements")
 LIBELLES = {
+    "demandes": "Historique des demandes",
     "plaintes": "Plaintes",
     "incidents": "Incidents de maintenance",
     "commentaires": "Messages / commentaires de maintenance",
     "evenements": "Événements passés",
-    "notifications": "Notifications de la cloche (plaintes / maintenance)",
+    "notifications": "Notifications de la cloche (plaintes / maintenance / demandes)",
 }
 
 
@@ -49,16 +51,18 @@ def age_derniere_sauvegarde_h():
 def selections():
     from evenements.models import Evenement, SimpleNotification
     from maintenance.models import CommentaireIncident, Incident
-    from residences.models import Plainte
+    from residences.models import Demande, Plainte
     maintenant = timezone.now()
     debut_jour = timezone.localtime(maintenant).replace(hour=0, minute=0, second=0, microsecond=0)
     return {
+        "demandes": Demande.objects.all(),
         "plaintes": Plainte.objects.all(),
         "incidents": Incident.objects.all(),
         "commentaires": CommentaireIncident.objects.all(),
         "evenements": Evenement.objects.filter(Q(date_fin__lt=maintenant) | Q(date_fin__isnull=True, date_debut__lt=debut_jour)),
         "notifications": SimpleNotification.objects.filter(
-            Q(titre__startswith="🧹") | Q(titre__startswith="🔧") | Q(titre__startswith="💬 Maintenance")),
+            Q(titre__startswith="🧹") | Q(titre__startswith="🔧") | Q(titre__startswith="💬 Maintenance")
+            | Q(titre__startswith="📋")),
     }
 
 
@@ -92,4 +96,4 @@ def vider_avant_production(request):
     efface = effacer()
     import logging
     logging.getLogger(__name__).warning("Passage en production : %s effacé par %s", efface, request.user.username)
-    return Response({"efface": efface, "detail": "Plaintes, maintenance et événements passés effacés."})
+    return Response({"efface": efface, "detail": "Demandes, plaintes, maintenance et événements passés effacés."})

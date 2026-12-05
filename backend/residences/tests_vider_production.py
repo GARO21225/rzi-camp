@@ -30,6 +30,8 @@ class ViderAvantProductionTests(TestCase):
         self.passe = Evenement.objects.create(titre="Fête passée", date_debut=now - timedelta(days=5), date_fin=now - timedelta(days=4))
         self.futur = Evenement.objects.create(titre="Réunion à venir", date_debut=now + timedelta(days=3))
         SimpleNotification.objects.create(user=self.agent, titre="🧹 Votre plainte a été traitée")
+        from residences.models import Demande
+        Demande.objects.create(type_demande="reservation_residence", demandeur=self.agent)
         SimpleNotification.objects.create(user=self.agent, titre="✅ Voyage validé")
         self.tmp = tempfile.TemporaryDirectory()
         self.env = mock.patch.dict(os.environ, {"SAUVEGARDES_DIR": self.tmp.name}); self.env.start()
@@ -54,14 +56,15 @@ class ViderAvantProductionTests(TestCase):
         from residences.models import Personnel, Plainte
         self.c.force_authenticate(self.admin)
         r = self.c.get(URL)
-        self.assertEqual(r.data["a_effacer"], {"plaintes": 1, "incidents": 1, "commentaires": 1, "evenements": 1, "notifications": 1})
+        self.assertEqual(r.data["a_effacer"], {"demandes": 1, "plaintes": 1, "incidents": 1, "commentaires": 1, "evenements": 1, "notifications": 1})
         self.assertFalse(r.data["sauvegarde_ok"])
         self.assertEqual(self.c.post(URL, {"confirmation": "EFFACER"}, format="json").status_code, 409)   # pas de sauvegarde
         self._sauvegarde(1)
         self.assertEqual(self.c.post(URL, {"confirmation": "oui"}, format="json").status_code, 400)       # mauvaise phrase
         r = self.c.post(URL, {"confirmation": "effacer"}, format="json")
         self.assertEqual(r.status_code, 200, r.data)
-        self.assertEqual(Plainte.objects.count() + Incident.objects.count() + CommentaireIncident.objects.count(), 0)
+        from residences.models import Demande
+        self.assertEqual(Plainte.objects.count() + Incident.objects.count() + CommentaireIncident.objects.count() + Demande.objects.count(), 0)
         self.assertEqual(list(Evenement.objects.values_list("titre", flat=True)), ["Réunion à venir"])
         self.assertEqual(list(SimpleNotification.objects.values_list("titre", flat=True)), ["✅ Voyage validé"])
         self.assertEqual(Personnel.objects.count(), 1)       # le réel n'est jamais touché
