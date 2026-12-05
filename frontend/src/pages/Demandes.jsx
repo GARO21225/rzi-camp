@@ -164,7 +164,9 @@ export default function Demandes() {
     // pour tout le monde sauf l'admin. chambres_disponibles est l'endpoint
     // dédié à cet usage précis (section 12), ouvert à tout utilisateur
     // connecté, donc on l'utilise ici à la place.
-    batAPI.chambresDisponibles(today).then(r => {
+    // Liste des chambres libres : seulement pour l'admin (attribution à la
+    // validation) — le demandeur ne choisit pas sa chambre (05/12/2026).
+    if (isAdmin) batAPI.chambresDisponibles(today).then(r => {
       const items = r.data.compatibles||[]
       setBats([...items].sort((a,b)=>a.residence.localeCompare(b.residence,undefined,{numeric:true})))
     }).catch(()=>setBats([]))
@@ -603,12 +605,8 @@ export default function Demandes() {
               </div>
 
               {createModal === 'reservation_residence' && (
-                <div style={{ marginBottom:12 }}>
-                  <label style={LBL}>Résidence souhaitée</label>
-                  <select value={form.residence_souhaitee} onChange={e=>setForm({...form,residence_souhaitee:e.target.value})} style={inp}>
-                    <option value="">— Sélectionner une résidence libre —</option>
-                    {bats.map(b=><option key={b.id} value={b.residence}>{b.residence} — {b.bloc}</option>)}
-                  </select>
+                <div style={{ marginBottom:12, fontSize:13, color:'#334155' }}>
+                  🏠 La chambre est attribuée par l'administration lors de la validation.
                 </div>
               )}
 
