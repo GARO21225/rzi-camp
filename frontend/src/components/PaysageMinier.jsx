@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useId } from 'react'
 
 // Décor « camp minier » partagé (accueil résident + tableau de bord admin).
 const NUIT = '#06142E'
@@ -14,7 +14,10 @@ const CSS = `
         .acc-paillette { opacity: .15; animation: accScintille 3.2s ease-in-out calc(var(--i) * 450ms) infinite; }
         @keyframes accAllume { from { opacity: 0 } to { opacity: 1 } }
         .acc-fenetre { animation: accAllume .4s ease-out calc(700ms + var(--i) * 90ms) both; }
+        @keyframes accLeve { from { transform: translateY(26px); opacity: 0 } to { transform: none; opacity: 1 } }
+        .acc-soleil { animation: accLeve 1.6s cubic-bezier(.23, 1, .32, 1) .2s both; }
         @media (prefers-reduced-motion: reduce) {
+          .acc-soleil { animation: none !important }
           .acc-molette, .acc-camion, .acc-paillette, .acc-fenetre { animation: none !important }
           .acc-camion { transform: translateX(120px) }
           .acc-paillette { opacity: .6 }
@@ -24,30 +27,41 @@ const CSS = `
 /** Décor minier en bas du bandeau : gradins de la fosse, chevalement (molette
  *  qui tourne), camion-benne qui traverse, paillettes d'or. SVG pur, animé
  *  uniquement en transform / opacity (fluide même sur un petit téléphone). */
-export default function PaysageMinier({ bas = 40, large = false }) {
+export default function PaysageMinier({ bas = 40, large = false, soleil = false, hauteur = 118 }) {
+  // Identifiants propres à chaque décor : deux décors sur la même page (dont un masqué)
+  // partageraient sinon leurs dégradés, et celui du décor masqué ne s'affiche pas.
+  const uid = useId().replace(/[^a-zA-Z0-9]/g, '')
   const paillettes = [[38, 18], [96, 30], [150, 12], [214, 26], [262, 8], [338, 22], [372, 34]]
   return (
     <>
     <style>{CSS}</style>
     <svg viewBox="0 0 400 110" preserveAspectRatio={large ? 'xMaxYMax meet' : 'xMidYMax slice'} aria-hidden="true"
-      style={{ position: 'absolute', left: 0, right: 0, bottom: bas, width: '100%', height: 118, pointerEvents: 'none' }}>
+      style={{ position: 'absolute', left: 0, right: 0, bottom: bas, width: '100%', height: hauteur, pointerEvents: 'none' }}>
       <defs>
-        <linearGradient id="accSol" x1="0" y1="0" x2="1" y2="0">
+        <linearGradient id={`accSol${uid}`} x1="0" y1="0" x2="1" y2="0">
           <stop offset="0" stopColor={OR} stopOpacity="0" />
           <stop offset=".5" stopColor={OR} stopOpacity=".9" />
           <stop offset="1" stopColor={OR} stopOpacity="0" />
         </linearGradient>
-        <linearGradient id="accRelief" x1="0" y1="0" x2="0" y2="1">
+        <linearGradient id={`accRelief${uid}`} x1="0" y1="0" x2="0" y2="1">
           <stop offset="0" stopColor="#12306A" />
           <stop offset="1" stopColor={NUIT} />
         </linearGradient>
+        <radialGradient id={`accSoleil${uid}`}><stop offset="0" stopColor="#FFE7A3" /><stop offset="1" stopColor={OR} /></radialGradient>
+        <radialGradient id={`accHalo${uid}`}><stop offset="0" stopColor={OR} stopOpacity=".45" /><stop offset="1" stopColor={OR} stopOpacity="0" /></radialGradient>
       </defs>
+      {soleil && (
+        <g className="acc-soleil">
+          <circle cx="150" cy="58" r="46" fill={`url(#accHalo${uid})`} />
+          <circle cx="150" cy="58" r="22" fill={`url(#accSoleil${uid})`} />
+        </g>
+      )}
       {paillettes.map(([x, y], i) => (
         <circle key={i} cx={x} cy={y} r={i % 3 ? 1.1 : 1.6} fill={OR} className="acc-paillette" style={{ '--i': i }} />
       ))}
       {/* Verse à stériles en gradins (fosse à ciel ouvert) */}
       <path d="M-10 110 V74 H22 L30 66 H58 L66 58 H96 L104 50 H132 L142 42 H170 L180 50 H200 L208 58 H222 L230 66 H246 V110 Z"
-        fill="url(#accRelief)" />
+        fill={`url(#accRelief${uid})`} />
       <path d="M22 74 L30 66 H58 L66 58 H96 L104 50 H132 L142 42 H170 L180 50 H200 L208 58 H222 L230 66"
         fill="none" stroke={OR} strokeOpacity=".35" strokeWidth=".8" />
       {/* Bâtiments du camp */}
@@ -77,7 +91,7 @@ export default function PaysageMinier({ bas = 40, large = false }) {
         <circle cx="10" cy="105" r="4" fill={NUIT} stroke={OR} strokeWidth="1" />
         <circle cx="35" cy="105" r="4" fill={NUIT} stroke={OR} strokeWidth="1" />
       </g>
-      <rect x="0" y="109" width="400" height="1.2" fill="url(#accSol)" />
+      <rect x="0" y="109" width="400" height="1.2" fill={`url(#accSol${uid})`} />
     </svg>
     </>
   )

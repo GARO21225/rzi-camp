@@ -5,6 +5,7 @@ import { auth } from '../api'
 import { useAppName } from '../hooks/useAppName'
 import ChoixLangue from '../components/ChoixLangue'
 import { URL_APK_ANDROID, estNavigateurAndroid } from '../utils/appliAndroid'
+import PaysageMinier from '../components/PaysageMinier'
 
 function ForgotModal({ onClose }) {
   const [step, setStep] = useState('request')
@@ -291,12 +292,15 @@ export default function Login() {
           backgroundImage:'linear-gradient(rgba(255,255,255,.3) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.3) 1px, transparent 1px)',
           backgroundSize:'40px 40px' }}/>
         <LoginFond/>
-        <div style={{ position:'relative', textAlign:'center', maxWidth:400 }}>
+        <PaysageMinier bas={0} soleil hauteur={220} />
+        <div style={{ position:'relative', textAlign:'center', maxWidth:400, marginBottom:120 }}>
           <div style={{ marginBottom:28 }}><LogoAnime taille={96}/></div>
-          <div className="lg-monte" style={{ '--d':1, fontSize:11, letterSpacing:4, color:'#f0a500', fontWeight:700,
-            textTransform:'uppercase', marginBottom:12 }}>
-            ROXGOLD · SANGO MINE - CÔTE D'IVOIRE
-          </div>
+<div style={{ marginBottom:14 }}><div className="lg-monte" style={{ '--d':1, display:'inline-flex', alignItems:'center', gap:8, padding:'5px 13px 5px 6px', borderRadius:99,
+              background:'rgba(240,165,0,.12)', border:'1px solid rgba(240,165,0,.38)', margin:'0' }}>
+              <span aria-hidden="true" style={{ width:22, height:22, borderRadius:'50%', display:'grid', placeItems:'center',
+                background:'linear-gradient(135deg,#f0a500,#c98a00)', fontSize:12 }}>⛏️</span>
+              <span style={{ fontSize:10.5, letterSpacing:2, color:'#F6E3B0', fontWeight:700, textTransform:'uppercase' }}>Camp minier · Roxgold Sango</span>
+            </div></div>
           <div style={{ fontSize:28, fontWeight:900, color:'var(--rzc-white)', lineHeight:1.2, marginBottom:16 }}>
             <Lettres texte={nomApp}/>
           </div>
@@ -327,9 +331,12 @@ export default function Login() {
           {/* Hero mobile : remplace le petit bandeau fixe */}
           <div className="login-mobile-hero" style={{ display:'none', textAlign:'center', marginBottom:26 }}>
             <LogoAnime taille={84}/>
-            <div className="lg-monte" style={{ '--d':0, fontSize:10.5, letterSpacing:3, color:'#f0a500', fontWeight:700, textTransform:'uppercase', margin:'18px 0 8px' }}>
-              ROXGOLD · SANGO
-            </div>
+<div><div className="lg-monte" style={{ '--d':0, display:'inline-flex', alignItems:'center', gap:8, padding:'5px 13px 5px 6px', borderRadius:99,
+              background:'rgba(240,165,0,.12)', border:'1px solid rgba(240,165,0,.38)', margin:'18px 0 10px' }}>
+              <span aria-hidden="true" style={{ width:22, height:22, borderRadius:'50%', display:'grid', placeItems:'center',
+                background:'linear-gradient(135deg,#f0a500,#c98a00)', fontSize:12 }}>⛏️</span>
+              <span style={{ fontSize:10.5, letterSpacing:2, color:'#F6E3B0', fontWeight:700, textTransform:'uppercase' }}>Camp minier · Roxgold Sango</span>
+            </div></div>
             <div style={{ fontSize:25, fontWeight:900, color:'var(--rzc-white)', lineHeight:1.15 }}>
               <Lettres texte={nomApp}/>
             </div>
@@ -339,7 +346,7 @@ export default function Login() {
               Connexion
             </div>
             <div style={{ fontSize:13, color:'rgba(255,255,255,.45)' }}>
-              Bienvenue — entrez vos identifiants
+              {(() => { const h = new Date().getHours(); return h < 12 ? '☀️ Bonjour' : h < 18 ? '⛅ Bon après-midi' : '🌙 Bonsoir' })()} et bienvenue au camp — entrez vos identifiants
             </div>
           </div>
 
@@ -521,6 +528,10 @@ export default function Login() {
             {nomApp} · Roxgold Mining Sango<br/>
             © {new Date().getFullYear()} — Usage interne uniquement
           </div>
+        </div>
+        {/* Décor minier en fin de page (téléphone) : sous le formulaire, jamais par-dessus */}
+        <div className="login-mobile-hero" aria-hidden="true" style={{ display:'none', position:'relative', width:'calc(100% + 40px)', height:150, margin:'18px -20px calc(-24px - var(--zone-bas, 0px))' }}>
+          <PaysageMinier bas={0} soleil hauteur={150} />
         </div>
       </div>
 
