@@ -7,6 +7,7 @@ import { useAppName } from '../hooks/useAppName'
 import MapSafe from '../components/MapSafe'
 import DepartResidentForm from '../components/DepartResidentForm'
 import { API_BASE } from '../api'
+import PaysageMinier from '../components/PaysageMinier'
 
 // ─────────────────────────────────────────────────────────────────
 //  CARTE DIGITAL TWIN — évolution de la carte Leaflet existante
@@ -212,25 +213,37 @@ function MobileDashboard({ nomApp, sync, loading, load, alertes, taux, occupes, 
     <div style={{ padding: '16px 14px 24px', display: 'flex', flexDirection: 'column', gap: 14,
       background: 'var(--rzc-fond-app, #f1f5f9)', minHeight: '100%' }}>
 
-      {/* Salutation */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-        <div>
-          <p style={{ margin: 0, fontSize: 13, color: 'var(--rzc-text-3, #5B6472)', fontWeight: 500, textTransform: 'capitalize' }}>
-            {new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}
-          </p>
-          <h1 style={{ margin: '3px 0 0', fontSize: 20, color: 'var(--rzc-text, #0F1A2E)', fontWeight: 700 }}>
-            {nomApp} · Roxgold Sango
-          </h1>
-          <p style={{ margin: '3px 0 0', fontSize: 12, color: 'var(--rzc-text-3, #5B6472)' }}>
-            {sync ? `Synchronisé ${sync.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}` : 'Chargement...'}
-          </p>
+      {/* Salutation — bandeau « camp minier » */}
+      <div style={{ position: 'relative', overflow: 'hidden', borderRadius: 18, padding: '16px 16px 122px', color: '#fff',
+        background: 'radial-gradient(120% 90% at 85% 0%, #0B2350 0%, #06142E 60%)', boxShadow: '0 10px 30px -14px rgba(6,20,46,.6)' }}>
+        <PaysageMinier bas={0} />
+        <div style={{ position: 'relative' }}>
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, marginBottom: 10, padding: '4px 11px 4px 5px',
+            borderRadius: 99, background: 'rgba(227,178,60,.12)', border: '1px solid rgba(227,178,60,.35)' }}>
+            <span aria-hidden="true" style={{ width: 20, height: 20, borderRadius: '50%', display: 'grid', placeItems: 'center',
+              background: 'linear-gradient(135deg, #E3B23C, #C9972B)', fontSize: 11 }}>⛏️</span>
+            <span style={{ fontSize: 10, fontWeight: 700, letterSpacing: 1.5, textTransform: 'uppercase', color: '#F6E3B0' }}>Camp minier · Roxgold Sango</span>
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
+            <div>
+              <p style={{ margin: 0, fontSize: 12, color: '#E3B23C', fontWeight: 600, letterSpacing: 1, textTransform: 'uppercase' }}>
+                {new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}
+              </p>
+              <h1 style={{ margin: '4px 0 0', fontSize: 21, color: '#fff', fontWeight: 700 }}>
+                {nomApp} <span style={{ color: '#E3B23C' }}>· Centre d'exploitation</span>
+              </h1>
+              <p style={{ margin: '4px 0 0', fontSize: 12, color: 'rgba(255,255,255,.7)' }}>
+                {sync ? `Synchronisé ${sync.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}` : 'Chargement...'}
+              </p>
+            </div>
+            <button onClick={load} disabled={loading} aria-label="Actualiser"
+              style={{ background: 'rgba(255,255,255,.1)', border: '1px solid rgba(227,178,60,.35)', borderRadius: 12,
+                width: 44, height: 44, flexShrink: 0, color: '#E3B23C',
+                display: 'flex', alignItems: 'center', justifyContent: 'center', opacity: loading ? .5 : 1 }}>
+              <Icon name="refresh" size={20} />
+            </button>
+          </div>
         </div>
-        <button onClick={load} disabled={loading} aria-label="Actualiser"
-          style={{ background: '#fff', border: '1px solid rgba(15,26,46,.12)', borderRadius: 12,
-            width: 44, height: 44, flexShrink: 0, color: 'var(--rzc-navy, #0F2A5C)',
-            display: 'flex', alignItems: 'center', justifyContent: 'center', opacity: loading ? .5 : 1 }}>
-          <Icon name="refresh" size={20} />
-        </button>
       </div>
 
       {/* Mon départ — relance J-1/en retard pour le résident connecté lui-même */}
@@ -583,9 +596,20 @@ export default function Dashboard() {
   return (
     <div className="rzc-dark-scope rzc-fade-in" style={{ padding: 22 }}>
 
-      {/* ── HEADER ── */}
+      {/* ── HEADER — bandeau « camp minier » ── */}
+      <div style={{ marginBottom: 22 }}>
+      <div style={{ position: 'relative', overflow: 'hidden', borderRadius: 18, padding: '18px 22px 104px', color: '#fff',
+        background: 'radial-gradient(120% 90% at 85% 0%, #0B2350 0%, #06142E 60%)', boxShadow: '0 10px 30px -14px rgba(6,20,46,.6)' }}>
+        <PaysageMinier bas={0} large />
+        <div style={{ position: 'relative' }}>
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, marginBottom: 10, padding: '4px 11px 4px 5px',
+            borderRadius: 99, background: 'rgba(227,178,60,.12)', border: '1px solid rgba(227,178,60,.35)' }}>
+            <span aria-hidden="true" style={{ width: 20, height: 20, borderRadius: '50%', display: 'grid', placeItems: 'center',
+              background: 'linear-gradient(135deg, #E3B23C, #C9972B)', fontSize: 11 }}>⛏️</span>
+            <span style={{ fontSize: 10, fontWeight: 700, letterSpacing: 1.5, textTransform: 'uppercase', color: '#F6E3B0' }}>Camp minier · Roxgold Sango</span>
+          </div>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center',
-        marginBottom: 22, flexWrap: 'wrap', gap: 12 }}>
+        flexWrap: 'wrap', gap: 12 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
           <div style={{ width: 42, height: 42, borderRadius: 10,
             background: 'linear-gradient(135deg, var(--rzc-ore-gold), var(--rzc-copper))',
@@ -593,10 +617,10 @@ export default function Dashboard() {
             ⛏️
           </div>
           <div>
-            <h1 style={{ fontSize: 19, fontWeight: 800, margin: 0, letterSpacing: '.3px' }}>
-              {nomApp.toUpperCase()} <span style={{ color: 'var(--rzc-text-4)', fontWeight: 500 }}>· Centre d'exploitation</span>
+            <h1 style={{ fontSize: 19, fontWeight: 800, margin: 0, letterSpacing: '.3px', color: '#fff' }}>
+              {nomApp.toUpperCase()} <span style={{ color: '#E3B23C', fontWeight: 500 }}>· Centre d'exploitation</span>
             </h1>
-            <p style={{ fontSize: 11.5, color: 'var(--rzc-text-3)', margin: '3px 0 0' }}>
+            <p style={{ fontSize: 11.5, color: 'rgba(255,255,255,.7)', margin: '3px 0 0' }}>
               Roxgold Sango · {sync ? `Synchronisé ${sync.toLocaleTimeString('fr-FR', { hour:'2-digit', minute:'2-digit' })}` : 'Chargement...'}
             </p>
           </div>
@@ -626,6 +650,9 @@ export default function Dashboard() {
             🖥️ Salle de contrôle
           </button>
         </div>
+      </div>
+      </div>
+      </div>
       </div>
 
       {/* ── MON DÉPART — relance J-1/en retard pour le résident connecté lui-même ── */}
