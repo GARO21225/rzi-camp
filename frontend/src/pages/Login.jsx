@@ -205,7 +205,7 @@ export default function Login() {
   }
 
   return (
-    <div style={{
+    <div className="lg-racine" style={{
       minHeight:'100dvh', display:'flex', alignItems:'stretch', position:'relative', overflow:'hidden',
       background:'#050f23',
       fontFamily:'"DM Sans", "Inter", system-ui, sans-serif',
@@ -223,6 +223,22 @@ export default function Login() {
           }
           .login-mobile-hero { display: block !important; }
           .lg-fond-mobile { display: block !important; }
+          /* Tout tient sur UN écran (05/12/2026 : l'écran défilait de haut en bas sur téléphone) */
+          .lg-racine { height: 100dvh; min-height: 0 !important; overscroll-behavior: none; }
+          .login-form-panel { overscroll-behavior: contain; padding-bottom: calc(118px + var(--zone-bas, 0px)) !important; }
+          .lg-langue { position: absolute; top: calc(12px + var(--zone-haut, 0px)); right: 16px; margin: 0 !important; z-index: 2; }
+          .lg-hero-m { margin-bottom: 14px !important; }
+          .lg-pied { display: none; }
+          .lg-titre-connexion { margin-bottom: 16px !important; }
+          .lg-decor-bas { position: absolute; left: 0; right: 0; bottom: var(--zone-bas, 0px); height: 110px; pointer-events: none; }
+        }
+        /* Petits écrans : pas de décor, toute la hauteur pour le formulaire */
+        @media (max-width:768px) and (max-height:700px) {
+          .lg-decor-bas { display: none !important; }
+          .login-form-panel { padding-bottom: calc(16px + var(--zone-bas, 0px)) !important; }
+          .lg-sous-titre { display: none; }
+          .lg-titre-connexion { margin-bottom: 12px !important; }
+          .lg-hero-m { margin-bottom: 8px !important; }
         }
         @media (min-width:769px) {
           .login-mobile-hero { display: none !important; }
@@ -279,7 +295,11 @@ export default function Login() {
       `}</style>
 
       {/* Fond animé : mobile (le panneau marque, lui, porte le sien sur desktop) */}
-      <div className="lg-fond-mobile" style={{ position:'absolute', inset:0 }}><LoginFond/></div>
+      <div className="lg-fond-mobile" style={{ position:'absolute', inset:0 }}>
+        <LoginFond/>
+        {/* Décor minier (téléphone) : derrière le panneau, dans l'espace réservé en bas */}
+        <div className="lg-decor-bas" aria-hidden="true"><PaysageMinier bas={0} soleil hauteur={110} /></div>
+      </div>
 
       {/* Panel gauche - branding desktop */}
       <div className="login-brand" style={{
@@ -327,12 +347,12 @@ export default function Login() {
         overflowY:'auto',
       }}>
         <div style={{ width:'100%', maxWidth:400 }}>
-          <div style={{ display:'flex', justifyContent:'flex-end', marginBottom:10 }}><ChoixLangue sombre /></div>
+          <div className="lg-langue" style={{ display:'flex', justifyContent:'flex-end', marginBottom:10 }}><ChoixLangue sombre /></div>
           {/* Hero mobile : remplace le petit bandeau fixe */}
-          <div className="login-mobile-hero" style={{ display:'none', textAlign:'center', marginBottom:26 }}>
-            <LogoAnime taille={84}/>
+          <div className="login-mobile-hero lg-hero-m" style={{ display:'none', textAlign:'center', marginBottom:26 }}>
+            <LogoAnime taille={64}/>
 <div><div className="lg-monte" style={{ '--d':0, display:'inline-flex', alignItems:'center', gap:8, padding:'5px 13px 5px 6px', borderRadius:99,
-              background:'rgba(240,165,0,.12)', border:'1px solid rgba(240,165,0,.38)', margin:'18px 0 10px' }}>
+              background:'rgba(240,165,0,.12)', border:'1px solid rgba(240,165,0,.38)', margin:'14px 0 8px' }}>
               <span aria-hidden="true" style={{ width:22, height:22, borderRadius:'50%', display:'grid', placeItems:'center',
                 background:'linear-gradient(135deg,#f0a500,#c98a00)', fontSize:12 }}>⛏️</span>
               <span style={{ fontSize:10.5, letterSpacing:2, color:'#F6E3B0', fontWeight:700, textTransform:'uppercase' }}>Camp minier · Roxgold Sango</span>
@@ -341,11 +361,11 @@ export default function Login() {
               <Lettres texte={nomApp}/>
             </div>
           </div>
-          <div className="lg-monte" style={{ '--d':1, marginBottom:28, textAlign:'center' }}>
+          <div className="lg-monte lg-titre-connexion" style={{ '--d':1, marginBottom:28, textAlign:'center' }}>
             <div style={{ fontSize:22, fontWeight:800, color:'var(--rzc-white)', marginBottom:6 }}>
               Connexion
             </div>
-            <div style={{ fontSize:13, color:'rgba(255,255,255,.45)' }}>
+            <div className="lg-sous-titre" style={{ fontSize:13, color:'rgba(255,255,255,.45)' }}>
               {(() => { const h = new Date().getHours(); return h < 12 ? '☀️ Bonjour' : h < 18 ? '⛅ Bon après-midi' : '🌙 Bonsoir' })()} et bienvenue au camp — entrez vos identifiants
             </div>
           </div>
@@ -523,15 +543,11 @@ export default function Login() {
             </a>
           )}
 
-          <div style={{ marginTop:32, textAlign:'center', fontSize:11,
+          <div className="lg-pied" style={{ marginTop:32, textAlign:'center', fontSize:11,
             color:'rgba(255,255,255,.25)', lineHeight:1.8 }}>
             {nomApp} · Roxgold Mining Sango<br/>
             © {new Date().getFullYear()} — Usage interne uniquement
           </div>
-        </div>
-        {/* Décor minier en fin de page (téléphone) : sous le formulaire, jamais par-dessus */}
-        <div className="login-mobile-hero" aria-hidden="true" style={{ display:'none', position:'relative', width:'calc(100% + 40px)', height:150, margin:'18px -20px calc(-24px - var(--zone-bas, 0px))' }}>
-          <PaysageMinier bas={0} soleil hauteur={150} />
         </div>
       </div>
 
