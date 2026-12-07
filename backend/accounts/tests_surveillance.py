@@ -99,3 +99,24 @@ class PushNatifEtatTests(TestCase):
         self.assertNotIn("SECRET", str(r.data))
         c.force_authenticate(User.objects.create_user("ag_fcm", password="x"))
         self.assertEqual(c.get("/api/push/natif-etat/").status_code, 403)
+
+
+class RapportGlobalLegerTests(TestCase):
+    """07/12/2026 : le rapport global ne télécharge plus les listes complètes — totaux calculés par le serveur."""
+    def test_totaux_serveur(self):
+        from maintenance.models import Incident
+        from residences.models import Personnel
+        admin = User.objects.create_user("adm_rg", password="x", is_staff=True)
+        cat = Incident._meta.get_field("categorie").choices[0][0]
+        for st in ("declare", "resolu", "cloture"):
+            Incident.objects.create(titre=st, description="x", categorie=cat, residence="A1", auteur=admin, statut=st)
+        Personnel.objects.create(nom="KONE", prenom="AWA", societe="ROXGOLD")
+        c = APIClient(); c.force_authenticate(admin)
+        r = c.get("/api/incidents/stats-sql/?details=1")
+        self.assertEqual(r.data["par_categorie"], {cat: 3})
+        self.assertIsNotNone(r.data["delai_moyen_jours"])
+        r = c.get("/api/incidents/?ouverts=1&page_size=25")
+        lignes = r.data.get("results", r.data)
+        self.assertEqual(sorted(x["statut"] for x in lignes), ["declare", "resolu"])   # clôturées exclues
+        r = c.get("/api/personnel/stats_induction/?apercu=1")
+        self.assertEqual((r.data["total"], r.data["apercu"][0]["nom"], r.data["apercu"][0]["induction"]), (1, "KONE", ""))

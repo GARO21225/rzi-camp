@@ -47,6 +47,10 @@ describe('règles du projet', () => {
       ['hooks/useOffline.js', /page_size=1\b/],            // test de connexion
       ['pages/CentreOperationnel.jsx', /page_size=1\b/],   // seul le total (count) est lu
       ['pages/Maintenance.jsx', /mon_residence=1/],        // ma chambre
+      // Rapport global : les TOTAUX viennent du serveur (stats-sql?details=1, voyages count) ; seules les
+      // lignes affichées sont téléchargées (25 pannes en cours, 20 derniers voyages).
+      ['pages/RapportsPage.jsx', /ouverts=1&page_size=25\b/],
+      ['pages/RapportsPage.jsx', /voyages\/\?page_size=20\b/],
     ]
     const trouves = chercher(/page_size=\d+/).filter(x => Number(x.l.match(/page_size=(\d+)/)[1]) < 1000)
       .filter(x => !permis.some(([f, re]) => x.ou.startsWith(f + ':') && re.test(x.l)))

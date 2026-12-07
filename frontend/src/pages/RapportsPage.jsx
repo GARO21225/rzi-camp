@@ -33,26 +33,24 @@ function buildHTML(d, periode) {
   const taux    = bat.taux_occupation ?? '—'
 
   // Personnel
-  const perso   = d.personnel || []
-  const total_p = perso.length
-  const induits = perso.filter(p=>p.inductionrecord?.statut==='valide').length
-  const enCours = perso.filter(p=>p.inductionrecord?.statut==='en_cours').length
-  const bySoc   = {}
-  perso.forEach(p=>{ const s=p.societe||'Autre'; if(!bySoc[s]) bySoc[s]={total:0,induits:0}; bySoc[s].total++; if(p.inductionrecord?.statut==='valide') bySoc[s].induits++ })
-  const societes = Object.entries(bySoc).sort((a,b)=>b[1].total-a[1].total)
+  // Compteurs calculés par le serveur (/api/personnel/stats_induction/?apercu=1) — avant : toute la liste
+  // téléchargée, et l'induction lue dans « inductionrecord » (inexistant) → toujours 0 %.
+  const ind     = d.induction || {}
+  const perso   = ind.apercu || []
+  const total_p = ind.total || 0
+  const induits = ind.induits || 0
+  const enCours = ind.en_cours || 0
+  const societes = (ind.par_societe || []).map(x => [x.societe, { total: x.total, induits: x.induits }]).sort((a,b)=>b[1].total-a[1].total)
 
   // Incidents
   const inc     = d.incidents_stats || {}
-  const incidents_list = d.incidents || []
-  const byCat   = {}; incidents_list.forEach(i=>{ if(i.categorie) byCat[i.categorie]=(byCat[i.categorie]||0)+1 })
-  const byPrio  = {}; incidents_list.forEach(i=>{ if(i.priorite)  byPrio[i.priorite]=(byPrio[i.priorite]||0)+1 })
+  const incidents_list = d.incidents || []          // pannes EN COURS seulement (25 au plus)
+  const nb_incidents = inc.total || 0
+  const byCat   = inc.par_categorie || {}
+  const byPrio  = inc.par_priorite || {}
 
   // Résolution moy
-  const resolus = incidents_list.filter(i=>['resolu','cloture'].includes(i.statut)&&i.date_creation)
-  const avgDays = resolus.length ? (resolus.reduce((s,i)=>{
-    const end = i.date_resolution ? new Date(i.date_resolution) : now
-    return s+(end-new Date(i.date_creation))/86400000
-  },0)/resolus.length).toFixed(1) : '—'
+  const avgDays = inc.delai_moyen_jours ?? '—'
 
   // Voyages
   const voy_stats = d.voyages_stats || {}
@@ -185,7 +183,7 @@ tr:last-child td{border-bottom:none}
   <div class="header-meta">
     <div class="header-meta-item"><label>Généré le</label><span>${dateStr}</span></div>
     <div class="header-meta-item"><label>À</label><span>${timeStr}</span></div>
-    <div class="header-meta-item"><label>Données</label><span>${total_p} membres · ${articles.length} articles · ${incidents_list.length} incidents</span></div>
+    <div class="header-meta-item"><label>Données</label><span>${total_p} membres · ${articles.length} articles · ${nb_incidents} incidents</span></div>
   </div>
 </div>
 
@@ -287,9 +285,9 @@ tr:last-child td{border-bottom:none}
         <td style="font-weight:600">${p.nom||''} ${p.prenom||''}</td>
         <td>${p.societe||'—'}</td>
         <td>${p.type_personnel||'—'}</td>
-        <td><span class="badge ${p.inductionrecord?.statut==='valide'?'badge-green':p.inductionrecord?.statut==='en_cours'?'badge-orange':'badge-gray'}">${p.inductionrecord?.statut==='valide'?'Induit':p.inductionrecord?.statut==='en_cours'?'En cours':'Non commencé'}</span></td>
+        <td><span class="badge ${p.induction==='valide'?'badge-green':p.induction==='en_cours'?'badge-orange':'badge-gray'}">${p.induction==='valide'?'Induit':p.induction==='en_cours'?'En cours':'Non commencé'}</span></td>
       </tr>`).join('')}
-      ${perso.length>30?`<tr><td colspan="5" style="text-align:center;color:#94a3b8;font-style:italic">... et ${perso.length-30} autres membres</td></tr>`:''}
+      ${total_p>perso.length?`<tr><td colspan="5" style="text-align:center;color:#94a3b8;font-style:italic">... et ${total_p-perso.length} autres membres</td></tr>`:''}
     </tbody>
   </table>
 </div>
@@ -298,7 +296,7 @@ tr:last-child td{border-bottom:none}
 <div class="section page-break">
   <div class="section-header">
     <div class="section-icon" style="background:#fee2e2">🔧</div>
-    <div><div class="section-title">Maintenance & Incidents</div><div class="section-sub">${incidents_list.length} incident(s) sur la période</div></div>
+    <div><div class="section-title">Maintenance & Incidents</div><div class="section-sub">${nb_incidents} incident(s)</div></div>
   </div>
   <div class="kpi-grid">
     <div class="kpi" style="background:#eff6ff;border-color:#3b82f6"><div class="kpi-val" style="color:#1e3a8a">${inc.declare||0}</div><div class="kpi-label" style="color:#3b82f6">Déclarés</div></div>
@@ -308,7 +306,7 @@ tr:last-child td{border-bottom:none}
     <div class="kpi" style="background:#fee2e2;border-color:#dc2626"><div class="kpi-val" style="color:#7f1d1d">${inc.critique||0}</div><div class="kpi-label" style="color:#dc2626">Critiques</div></div>
     <div class="kpi" style="background:#fff7ed;border-color:#ea580c"><div class="kpi-val" style="color:#9a3412">${inc.sla_depasse||0}</div><div class="kpi-label" style="color:#ea580c">SLA dépassés</div></div>
     <div class="kpi" style="background:#f8fafc;border-color:#64748b"><div class="kpi-val" style="color:#374151">${inc.cloture||0}</div><div class="kpi-label" style="color:#64748b">Clôturés</div></div>
-    <div class="kpi" style="background:#f0fdf4;border-color:#16a34a"><div class="kpi-val" style="color:#166534">${incidents_list.length>0?Math.round((inc.resolu||0)/incidents_list.length*100):0}%</div><div class="kpi-label" style="color:#059669">Taux résolution</div></div>
+    <div class="kpi" style="background:#f0fdf4;border-color:#16a34a"><div class="kpi-val" style="color:#166534">${nb_incidents>0?Math.round(((inc.resolu||0)+(inc.cloture||0))/nb_incidents*100):0}%</div><div class="kpi-label" style="color:#059669">Taux résolution</div></div>
   </div>
   <div class="two-col">
     <div class="card">
@@ -316,7 +314,7 @@ tr:last-child td{border-bottom:none}
       ${Object.entries(byCat).sort((a,b)=>b[1]-a[1]).slice(0,8).map(([cat,n])=>`
         <div class="bar-row">
           <div class="bar-label">${cat}</div>
-          <div class="bar-track"><div class="bar-fill" style="width:${Math.round(n/incidents_list.length*100)}%;background:#1e3a8a"></div></div>
+          <div class="bar-track"><div class="bar-fill" style="width:${Math.round(n/Math.max(nb_incidents,1)*100)}%;background:#1e3a8a"></div></div>
           <div class="bar-val" style="color:#1e3a8a">${n}</div>
         </div>`).join('')}
     </div>
@@ -325,7 +323,7 @@ tr:last-child td{border-bottom:none}
       ${[['critique','#dc2626'],['haute','#ea580c'],['moyenne','#f59e0b'],['basse','var(--rzc-text-3)']].map(([p,c])=>`
         <div class="bar-row">
           <div class="bar-label" style="text-transform:capitalize">${p}</div>
-          <div class="bar-track"><div class="bar-fill" style="width:${Math.round((byPrio[p]||0)/Math.max(incidents_list.length,1)*100)}%;background:${c}"></div></div>
+          <div class="bar-track"><div class="bar-fill" style="width:${Math.round((byPrio[p]||0)/Math.max(nb_incidents,1)*100)}%;background:${c}"></div></div>
           <div class="bar-val" style="color:${c}">${byPrio[p]||0}</div>
         </div>`).join('')}
     </div>
@@ -352,7 +350,7 @@ tr:last-child td{border-bottom:none}
 <div class="section page-break">
   <div class="section-header">
     <div class="section-icon" style="background:#dbeafe">🚌</div>
-    <div><div class="section-title">Rotations & Voyages</div><div class="section-sub">${voyages.length} voyage(s) sur la période</div></div>
+    <div><div class="section-title">Rotations & Voyages</div><div class="section-sub">${d.voyages_total ?? voyages.length} voyage(s)</div></div>
   </div>
   <div class="kpi-grid" style="grid-template-columns:repeat(5,1fr)">
     <div class="kpi" style="background:#eff6ff;border-color:#3b82f6"><div class="kpi-val" style="color:#1e3a8a">${voy_stats.planifies||0}</div><div class="kpi-label" style="color:#3b82f6">Planifiés</div></div>
@@ -463,11 +461,13 @@ function RapportGlobalPdf() {
       setProgress('Résidences & hébergement...')
       const [rBat, rPerso, rInc, rIncList, rVoy, rVoyList, rArt, rConso] = await Promise.allSettled([
         fetch(`${BASE}/api/batiments/stats/`,          {headers:hdrs()}).then(j),
-        fetch(`${BASE}/api/personnel/?page_size=5000`,  {headers:hdrs()}).then(j),
-        fetch(`${BASE}/api/incidents/stats-sql/`,      {headers:hdrs()}).then(j),
-        fetch(`${BASE}/api/incidents/?page_size=5000`,  {headers:hdrs()}).then(j),
+        // Compteurs calculés par le serveur + seulement les lignes affichées (07/12/2026) : avant, ~2 Mo
+        // de listes complètes (1 000 voyages, toutes les pannes, tout le personnel) pour quelques chiffres.
+        fetch(`${BASE}/api/personnel/stats_induction/?apercu=1`, {headers:hdrs()}).then(j),
+        fetch(`${BASE}/api/incidents/stats-sql/?details=1`, {headers:hdrs()}).then(j),
+        fetch(`${BASE}/api/incidents/?ouverts=1&page_size=25`, {headers:hdrs()}).then(j),
         fetch(`${BASE}/api/voyages/stats/`,            {headers:hdrs()}).then(j),
-        fetch(`${BASE}/api/voyages/?page_size=1000`,    {headers:hdrs()}).then(j),
+        fetch(`${BASE}/api/voyages/?page_size=20`,      {headers:hdrs()}).then(j),
         fetch(`${BASE}/api/boutique/articles/?page_size=5000`, {headers:hdrs()}).then(j),
         // Total calculé par le serveur sur la période (avant : somme des 500 dernières ventes seulement)
         fetch(`${BASE}/api/boutique/consommations/total/?debut=${p.debut||''}&fin=${p.fin||''}`, {headers:hdrs()}).then(j),
@@ -477,11 +477,12 @@ function RapportGlobalPdf() {
 
       const data = {
         batiments_stats: rBat.status==='fulfilled'    ? rBat.value    : {},
-        personnel:       rPerso.status==='fulfilled'  ? (rPerso.value?.results||rPerso.value||[]) : [],
+        induction:       rPerso.status==='fulfilled'  ? rPerso.value : {},
         incidents_stats: rInc.status==='fulfilled'    ? rInc.value    : {},
         incidents:       rIncList.status==='fulfilled'? (rIncList.value?.results||rIncList.value||[]) : [],
         voyages_stats:   rVoy.status==='fulfilled'    ? rVoy.value    : {},
         voyages:         rVoyList.status==='fulfilled'? (rVoyList.value?.results||rVoyList.value||[]) : [],
+        voyages_total:   rVoyList.status==='fulfilled'? rVoyList.value?.count : undefined,
         articles:        rArt.status==='fulfilled'    ? (rArt.value?.results||rArt.value||[]) : [],
         ca_total:        rConso.status==='fulfilled'  ? (rConso.value?.ca_total || 0) : 0,
       }

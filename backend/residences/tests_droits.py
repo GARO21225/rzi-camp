@@ -183,3 +183,47 @@ class ChoixChambreDemandeTests(TestCase):
                                       "residence_souhaitee": "A-12"}, format="json")
         self.assertEqual(r.status_code, 201, r.content)
         self.assertEqual(Demande.objects.get(pk=r.data["id"]).residence_souhaitee, "")
+
+
+class BadgesQrEnMasseTests(TestCase):
+    """07/12/2026 : « Badges QR en masse » pour Roxgold, sous-traitants ET visiteurs, selon les départements /
+    entreprises de Paramétrage."""
+    def setUp(self):
+        from residences.models import Departement, Entreprise
+        self.admin = User.objects.create_user("adm_masse", password="x", is_staff=True)
+        self.c = APIClient(); self.c.force_authenticate(self.admin)
+        mining, _ = Departement.objects.get_or_create(nom="Mining")
+        mota, _ = Entreprise.objects.update_or_create(nom="MOTA ENGIL", defaults={"departement": mining, "entreprise_mere": None})
+        Entreprise.objects.update_or_create(nom="NEEMBA", defaults={"entreprise_mere": mota, "departement": None})
+
+    def creer(self, **d):
+        return self.c.post("/api/declarer-soustraitants/", {"nombre": 2, "duree_h": 72, **d}, format="json")
+
+    def test_sous_traitant_herite_du_departement_de_l_entreprise_mere(self):
+        from residences.models import Personnel
+        r = self.creer(type_personnel="sous_traitant", societe="neemba")
+        self.assertEqual(r.status_code, 200, r.data)
+        p = Personnel.objects.get(pk=r.data["agents"][0]["id"])
+        self.assertEqual((p.type_personnel, p.societe, p.departement, p.prenom), ("sous_traitant", "NEEMBA", "Mining", "ST-01"))
+        self.assertIsNotNone(p.acces_expire_le)
+
+    def test_roxgold_exige_un_departement_et_peut_etre_sans_limite(self):
+        from residences.models import Personnel
+        self.assertEqual(self.creer(type_personnel="roxgold").status_code, 400)
+        r = self.creer(type_personnel="roxgold", departement="Mining", duree_h=0)
+        self.assertEqual(r.status_code, 200, r.data)
+        p = Personnel.objects.get(pk=r.data["agents"][1]["id"])
+        self.assertEqual((p.societe, p.departement, p.type_personnel, p.prenom), ("ROXGOLD", "Mining", "roxgold", "RX-02"))
+        self.assertIsNone(p.acces_expire_le)
+
+    def test_visiteur_rattache_au_departement_qui_l_accueille(self):
+        from residences.models import Personnel
+        self.assertEqual(self.creer(type_personnel="visiteur", societe="Ministère des Mines").status_code, 400)
+        r = self.creer(type_personnel="visiteur", societe="Ministère des Mines", departement="Mining")
+        self.assertEqual(r.status_code, 200, r.data)
+        p = Personnel.objects.get(pk=r.data["agents"][0]["id"])
+        self.assertEqual((p.type_personnel, p.departement, p.a_droit_mobilite), ("visiteur", "Mining", False))
+
+    def test_reserve_aux_admins(self):
+        self.c.force_authenticate(User.objects.create_user("ag_masse", password="x"))
+        self.assertEqual(self.creer(type_personnel="visiteur", societe="X", departement="Mining").status_code, 403)
