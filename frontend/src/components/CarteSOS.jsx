@@ -30,7 +30,12 @@ const icone = (couleur, actif) => L.divIcon({
   </div>`,
 })
 
-function Cadrage({ zone, alertes, focus }) {
+const iconeSecours = L.divIcon({
+  className: '', iconSize: [30, 30], iconAnchor: [15, 15],
+  html: '<span style="display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:#2563eb;border:3px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.4);font-size:14px">🚑</span>',
+})
+
+function Cadrage({ zone, alertes, focus, autres = [] }) {
   const map = useMap()
   const [fait, setFait] = useState(false)
   const dernierFocus = useRef(null)
@@ -44,13 +49,14 @@ function Cadrage({ zone, alertes, focus }) {
     }
     if (!focus) dernierFocus.current = null
     if (fait) return
-    const pts = [...(zone || []), ...alertes.filter(a => a.latitude != null).map(a => [a.latitude, a.longitude])].filter(coordValide)
+    const pts = [...(zone || []), ...alertes.filter(a => a.latitude != null).map(a => [a.latitude, a.longitude]), ...autres].filter(coordValide)
     if (pts.length) { try { map.fitBounds(L.latLngBounds(pts), { padding: [30, 30], maxZoom: 17 }); setFait(true) } catch { /* ignoré */ } }
   }, [zone, alertes, focus]) // eslint-disable-line react-hooks/exhaustive-deps
   return null
 }
 
-export default function CarteSOS({ zone, alertes, focusId, onChoisir, hauteur = 360 }) {
+// secours : secouristes guidés vers la personne ([{ latitude, longitude, nom }]) — vue de la personne en SOS
+export default function CarteSOS({ zone, alertes, focusId, onChoisir, hauteur = 360, secours = [] }) {
   const [geo, setGeo] = useState(null)
   const [fond, setFond] = useState('satellite')
   useEffect(() => { batiments.geojson().then(r => setGeo(r.data)).catch(() => {}) }, [])
@@ -90,7 +96,13 @@ export default function CarteSOS({ zone, alertes, focusId, onChoisir, hauteur = 
               </React.Fragment>
             )
           })}
-          <Cadrage zone={poly} alertes={visibles} focus={focus} />
+          {secours.filter(x => coordValide([x.latitude, x.longitude])).map((x, i) => (
+            <Marker key={`sec${i}`} position={[x.latitude, x.longitude]} icon={iconeSecours}>
+              <Tooltip direction="top" offset={[0, -14]} permanent>🚑 {x.nom || 'Secours'}</Tooltip>
+            </Marker>
+          ))}
+          <Cadrage zone={poly} alertes={visibles} focus={focus}
+            autres={secours.filter(x => coordValide([x.latitude, x.longitude])).map(x => [x.latitude, x.longitude])} />
         </MapContainer>
       </MapSafe>
       <div style={{ position: 'absolute', bottom: 26, right: 8, zIndex: 500, display: 'flex', flexDirection: 'column', gap: 4 }}>
@@ -105,7 +117,7 @@ export default function CarteSOS({ zone, alertes, focusId, onChoisir, hauteur = 
           Aucune personne en SOS localisée
         </div>
       )}
-      {!zone?.source && (
+      {zone !== null && !zone?.source && (
         <div style={{ position: 'absolute', left: 8, top: 8, zIndex: 500, background: 'rgba(255,255,255,.92)', borderRadius: 8, padding: '5px 10px', fontSize: 11.5, color: '#92400e', fontWeight: 600, maxWidth: '70%' }}>
           Périmètre du camp inconnu : placez les résidences sur la Carte SIG
         </div>

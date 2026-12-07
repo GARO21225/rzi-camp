@@ -12,6 +12,7 @@ from .models import AlerteSOS, SimpleNotification
 from .sos_camp import libelle as libelle_camp, situer, zone_camp
 
 POINTS_TRAJET_MAX = 200
+SECOURS_FRAIS_S = 180   # position du secouriste montrée à la victime si elle date de moins de 3 min
 
 PROFILS_SECOURS = ("securite", "medical", "hse")
 
@@ -37,8 +38,30 @@ def _carte(sos):
     return f"https://maps.google.com/?q={sos.latitude:.6f},{sos.longitude:.6f}"
 
 
+def _distance_m(a_lat, a_lng, b_lat, b_lng):
+    import math
+    if None in (a_lat, a_lng, b_lat, b_lng):
+        return None
+    p1, p2 = math.radians(a_lat), math.radians(b_lat)
+    dp, dl = p2 - p1, math.radians(b_lng - a_lng)
+    h = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+    return round(2 * 6371000 * math.asin(math.sqrt(h)))
+
+
+def _secours_en_route(sos):
+    """Secouriste guidé vers la personne (position récente), sinon None."""
+    if sos.statut == "clos" or sos.secours_date_position is None or sos.secours_latitude is None:
+        return None
+    if (timezone.now() - sos.secours_date_position).total_seconds() > SECOURS_FRAIS_S:
+        return None
+    return {"nom": sos.secours_nom, "latitude": sos.secours_latitude, "longitude": sos.secours_longitude,
+            "date_position": sos.secours_date_position.isoformat(),
+            "distance_m": _distance_m(sos.secours_latitude, sos.secours_longitude, sos.latitude, sos.longitude)}
+
+
 def _donnees(sos, zone=None):
     return {
+        "secours": _secours_en_route(sos),
         **situer(sos.latitude, sos.longitude, zone),
         "date_position": sos.date_position.isoformat() if sos.date_position else None,
         "trajet": sos.trajet or [],
@@ -164,4 +187,27 @@ def sos_position(request, pk):
             if a.pk != request.user.pk:
                 SimpleNotification.objects.create(user=a, titre=titre, type_notif="alerte",
                                                   message=f"{s.nom} · {libelle_camp(apres)} · position : {_carte(s)}")
+    return Response(_donnees(s))
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def sos_position_secours(request, pk):
+    """Guidage dans l'appli : le téléphone du secouriste (« Me guider ») renvoie sa position ; la personne
+    en SOS la voit (« Les secours arrivent »). Réservé aux profils qui traitent les SOS."""
+    if not _peut_traiter(request.user):
+        return Response({"detail": "Réservé aux admins, à la sécurité, au médical et au HSE."}, status=403)
+    s = AlerteSOS.objects.filter(pk=pk).first()
+    if not s:
+        return Response({"detail": "SOS introuvable."}, status=404)
+    if s.statut == "clos":
+        return Response({**_donnees(s), "suivi_termine": True})
+    lat, lng = _nombre(request.data.get("latitude"), -90, 90), _nombre(request.data.get("longitude"), -180, 180)
+    if lat is None or lng is None:
+        return Response({"detail": "Position invalide."}, status=400)
+    u = request.user
+    pers = getattr(u, "personnel", None)
+    s.secours_nom = (f"{pers.prenom} {pers.nom}".strip() if pers else "") or u.get_full_name() or u.username
+    s.secours_latitude, s.secours_longitude, s.secours_date_position = lat, lng, timezone.now()
+    s.save(update_fields=["secours_nom", "secours_latitude", "secours_longitude", "secours_date_position"])
     return Response(_donnees(s))

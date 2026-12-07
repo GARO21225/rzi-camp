@@ -231,6 +231,34 @@ class SosTests(TestCase):
         self.assertIn("0701234567", n.message)
         self.assertEqual(n.type_notif, "alerte")
 
+    def test_guidage_secours_visible_par_la_victime(self):
+        # « Me guider » : la position du secouriste est montrée à la personne en SOS (« Les secours arrivent »)
+        from datetime import timedelta
+        from django.utils import timezone
+        from evenements.models import AlerteSOS
+        self.c.force_authenticate(self.resident)
+        sid = self.c.post("/api/sos/", {"latitude": 8.111, "longitude": -6.822}, format="json").data["id"]
+        self.c.force_authenticate(self.autre)   # simple résident : refusé
+        self.assertEqual(self.c.post(f"/api/sos/{sid}/position-secours/", {"latitude": 8.11, "longitude": -6.82}, format="json").status_code, 403)
+        self.c.force_authenticate(self.secu)
+        self.assertEqual(self.c.post(f"/api/sos/{sid}/position-secours/", {"latitude": "x"}, format="json").status_code, 400)
+        r = self.c.post(f"/api/sos/{sid}/position-secours/", {"latitude": 8.112, "longitude": -6.822}, format="json")
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.data["secours"]["nom"], "ISSA BAMBA")
+        self.assertTrue(100 <= r.data["secours"]["distance_m"] <= 120)   # 0,001° de latitude ≈ 111 m
+        self.c.force_authenticate(self.resident)
+        sec = self.c.get("/api/sos/").data["alertes"][0]["secours"]
+        self.assertEqual(sec["nom"], "ISSA BAMBA")
+        # Position trop ancienne (secouriste qui a fermé le guidage) : plus affichée
+        AlerteSOS.objects.filter(pk=sid).update(secours_date_position=timezone.now() - timedelta(minutes=5))
+        self.assertIsNone(self.c.get("/api/sos/").data["alertes"][0]["secours"])
+        # SOS clos : plus de position enregistrée
+        self.c.force_authenticate(self.secu)
+        self.c.post(f"/api/sos/{sid}/prise-en-charge/", {"action": "clore"}, format="json")
+        r = self.c.post(f"/api/sos/{sid}/position-secours/", {"latitude": 8.112, "longitude": -6.822}, format="json")
+        self.assertTrue(r.data["suivi_termine"])
+        self.assertIsNone(r.data["secours"])
+
     def test_appuis_repetes_un_seul_sos(self):
         from evenements.models import AlerteSOS
         self.c.force_authenticate(self.resident)
