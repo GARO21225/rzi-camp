@@ -53,3 +53,29 @@ export function seuilFranchi(avant, apres) {
   if (avant == null || apres == null) return null
   return SEUILS_VIBRATION.find(s => avant > s && apres <= s) ?? null
 }
+
+// ── Annonces vocales ──
+export const SEUILS_VOIX = [500, 200, 100, 50]
+
+/** Distance dite à voix haute : « 150 mètres », « 1,2 kilomètre ». */
+export function distanceParlee(m) {
+  if (m == null) return ''
+  if (m >= 1000) { const km = (m / 1000).toFixed(1).replace('.', ',').replace(/,0$/, ''); return `${km} kilomètre${parseFloat(km) >= 2 ? 's' : ''}` }
+  const r = m >= 100 ? Math.round(m / 10) * 10 : Math.max(5, Math.round(m / 5) * 5)
+  return `${r} mètres`
+}
+
+/**
+ * Phrase à dire selon l'évolution de la distance (ou null) :
+ *  - début du guidage : « Guidage vers Kone Awa. 250 mètres, vers le nord. »
+ *  - seuil franchi (500, 200, 100, 50 m) : « Plus que 100 mètres, vers le nord-est. »
+ *  - arrivée : « Vous êtes sur place. »
+ */
+export function annonceGuidage({ avant, apres, cap, nom, arrive, dejaArrive }) {
+  const vers = cap != null ? `, vers ${direction(cap)}` : ''
+  if (arrive && !dejaArrive) return `Vous êtes sur place${nom ? `. ${nom} est tout près` : ''}.`
+  if (arrive || apres == null) return null
+  if (avant == null) return `Guidage vers ${nom || 'la personne en détresse'}. ${distanceParlee(apres)}${vers}.`
+  const s = SEUILS_VOIX.find(x => avant > x && apres <= x)
+  return s ? `Plus que ${distanceParlee(s)}${vers}.` : null
+}

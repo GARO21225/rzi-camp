@@ -8,6 +8,9 @@ import android.content.Intent;
 import android.net.Uri;
 import android.os.Build;
 import android.provider.Settings;
+import android.speech.tts.TextToSpeech;
+
+import java.util.Locale;
 
 import androidx.core.app.NotificationManagerCompat;
 
@@ -31,12 +34,56 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 @CapacitorPlugin(name = "Natif")
 public class NatifPlugin extends Plugin {
 
+    // Synthèse vocale (07/12/2026, guidage SOS) : la WebView Android n'a pas speechSynthesis.
+    // Moteur de synthèse du téléphone, en français ; une phrase remplace la précédente.
+    private TextToSpeech voix;
+    private boolean voixPrete = false;
+    private String phraseEnAttente = null;
+
+    private void dire(String texte) {
+        voix.speak(texte, TextToSpeech.QUEUE_FLUSH, null, "sitelife");
+    }
+
+    @PluginMethod
+    public void parler(PluginCall call) {
+        String texte = call.getString("texte", "");
+        if (texte == null || texte.isEmpty()) { call.resolve(); return; }
+        if (voix == null) {
+            phraseEnAttente = texte;
+            voix = new TextToSpeech(getContext(), statut -> {
+                voixPrete = statut == TextToSpeech.SUCCESS;
+                if (!voixPrete) return;
+                int r = voix.setLanguage(Locale.FRANCE);
+                if (r == TextToSpeech.LANG_MISSING_DATA || r == TextToSpeech.LANG_NOT_SUPPORTED) voix.setLanguage(Locale.FRENCH);
+                if (phraseEnAttente != null) { dire(phraseEnAttente); phraseEnAttente = null; }
+            });
+        } else if (voixPrete) {
+            dire(texte);
+        } else {
+            phraseEnAttente = texte;
+        }
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void taire(PluginCall call) {
+        if (voix != null && voixPrete) voix.stop();
+        phraseEnAttente = null;
+        call.resolve();
+    }
+
+    @Override
+    protected void handleOnDestroy() {
+        if (voix != null) { voix.shutdown(); voix = null; voixPrete = false; }
+    }
+
     @PluginMethod
     public void infos(PluginCall call) {
         int id = getContext().getResources().getIdentifier("google_app_id", "string", getContext().getPackageName());
         JSObject r = new JSObject();
         r.put("firebase", id != 0);
         r.put("reglages", true);   // cette APK sait contrôler / ouvrir les réglages de notification
+        r.put("voix", true);       // cette APK sait parler (guidage SOS, 07/12/2026)
         call.resolve(r);
     }
 
