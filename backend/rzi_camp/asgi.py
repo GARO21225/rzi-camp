@@ -199,6 +199,13 @@ def _boucle_planificateur():
         except Exception:
             _journal.exception("Planificateur : tâche en échec")
         try:
+            # Surveillance (07/12/2026) : rafale d'erreurs serveur, dossiers sans réponse depuis 24 h
+            from accounts.surveillance import alerter_si_erreurs, relancer_dossiers_en_attente
+            alerter_si_erreurs()
+            relancer_dossiers_en_attente()
+        except Exception:
+            _journal.exception("Planificateur : surveillance en échec")
+        try:
             # SMS en nombre (événements…) : file d'attente en base, ≤ 50 / minute (limite SMS Pro 60/min)
             from accounts.sms_file import envoyer_file
             envoyer_file()

@@ -3,7 +3,7 @@
 // Ensuite le téléphone partage sa position EN DIRECT (toutes les ~10 s) tant que le SOS est ouvert.
 // Admins / sécurité / médical / HSE : carte SIG du camp (au camp / hors camp), liste et prise en charge.
 import React, { lazy, Suspense, useEffect, useRef, useState } from 'react'
-import { sos as sosAPI } from '../api'
+import { sos as sosAPI, parametres as paramAPI } from '../api'
 import { demanderPosition } from '../utils/gps'
 import { vibrer } from '../utils/natif'
 import { useStore } from '../store'
@@ -37,6 +37,17 @@ export default function Sos() {
   const [focusId, setFocusId] = useState(null)
   const [suiviActif, setSuiviActif] = useState(false)
   const [guideId, setGuideId] = useState(null)      // secouriste : guidage dans l'appli vers ce SOS
+  // SOS sans internet (07/12/2026) : appel / SMS direct à la sécurité. Numéro gardé sur le téléphone
+  // (Paramétrage → « SOS — téléphone de la sécurité ») pour rester disponible hors réseau.
+  const [telSecu, setTelSecu] = useState(() => { try { return localStorage.getItem('rzc_tel_securite') || '' } catch { return '' } })
+  const [posSecours, setPosSecours] = useState(null)   // dernière position connue, pour le SMS de secours
+  useEffect(() => {
+    paramAPI.list().then(r => {
+      const v = ((r.data || []).find(x => x.cle === 'sos_telephone_securite')?.valeur || '').trim()
+      setTelSecu(v)
+      try { v ? localStorage.setItem('rzc_tel_securite', v) : localStorage.removeItem('rzc_tel_securite') } catch { /* ignoré */ }
+    }).catch(() => {})
+  }, [])
   const moi = useStore(s => s.user)
   const minuteur = useRef(null)
   const debut = useRef(0)
@@ -112,8 +123,21 @@ export default function Sos() {
       }
     } catch {
       setEtat('erreur')
+      // Pas de réseau : on cherche quand même la position pour le SMS de secours
+      demanderPosition({ timeout: 15000, maximumAge: 60000 }).then(p => {
+        if (p.ok) setPosSecours({ lat: p.coords.latitude, lng: p.coords.longitude, precision: p.coords.accuracy })
+      }).catch(() => {})
     }
   }
+
+  const texteSmsSecours = () => {
+    const qui = [moi?.first_name, moi?.last_name].filter(Boolean).join(' ') || moi?.username || ''
+    const ou = posSecours ? `Position : https://maps.google.com/?q=${posSecours.lat.toFixed(6)},${posSecours.lng.toFixed(6)} (+/-${Math.round(posSecours.precision)} m)`
+      : 'Position GPS inconnue.'
+    return `SOS SiteLife - ${qui} demande de l'aide d'urgence. ${ou}`
+  }
+  // iPhone : sms:numero&body=… ; Android : sms:numero?body=…
+  const lienSms = () => `sms:${telSecu}${/iPhone|iPad/i.test(navigator.userAgent) ? '&' : '?'}body=${encodeURIComponent(texteSmsSecours())}`
 
   const commencer = e => {
     e.preventDefault()
@@ -165,7 +189,14 @@ export default function Sos() {
           {etat === 'envoye' && (dernier?.statut === 'pris_en_charge'
             ? `✅ Pris en charge${dernier.pris_en_charge_par ? ` par ${dernier.pris_en_charge_par}` : ''}. Restez joignable.`
             : '✅ Alerte envoyée. Les secours sont prévenus.')}
-          {etat === 'erreur' && 'Échec de l\'envoi (pas de réseau ?). Appelez directement la sécurité.'}
+          {etat === 'erreur' && 'Échec de l\'envoi (pas de réseau ?). Prévenez la sécurité directement :'}
+          {etat === 'erreur' && telSecu && (
+            <div style={{ display: 'flex', gap: 8, justifyContent: 'center', flexWrap: 'wrap', marginTop: 10 }}>
+              <a href={`tel:${telSecu}`} style={{ ...lien(ROUGE, true), minHeight: 48, fontSize: 15 }}>📞 Appeler la sécurité</a>
+              <a href={lienSms()} style={{ ...lien(ROUGE, false), minHeight: 48, fontSize: 15 }}>💬 SMS avec ma position</a>
+            </div>
+          )}
+          {etat === 'erreur' && !telSecu && <div style={{ fontWeight: 500, fontSize: 13, color: '#64748b', marginTop: 4 }}>Numéro de la sécurité non renseigné (Paramétrage).</div>}
           {gps && <div style={{ fontWeight: 500, color: '#64748b', fontSize: 13, marginTop: 4 }}>{gps}</div>}
           {dernier?.secours && dernier.statut !== 'clos' && (
             <div style={{ marginTop: 10, background: '#eff6ff', border: '1.5px solid #93c5fd', borderRadius: 14, padding: '10px 14px', color: '#1e3a8a', fontWeight: 800 }}>
@@ -174,6 +205,9 @@ export default function Sos() {
                 à {texteDistance(dernier.secours.distance_m)} · {texteDuree(dernier.secours.distance_m)}
               </div>}
             </div>
+          )}
+          {etat !== 'erreur' && telSecu && (
+            <div style={{ marginTop: 8 }}><a href={`tel:${telSecu}`} style={{ color: '#0f2a5c', fontSize: 13.5, fontWeight: 700 }}>📞 Appeler la sécurité ({telSecu})</a></div>
           )}
           {suiviActif && <div style={{ fontWeight: 500, color: '#64748b', fontSize: 12.5, marginTop: 4 }}>
             Les secours voient votre position en direct sur la carte du camp. Gardez cette page ouverte jusqu&apos;à leur arrivée.

@@ -14,6 +14,7 @@ urlpatterns=router.urls + [
     path("push/test/", push_views.push_test),
     path("push/token-natif/", push_views.push_token_natif_enregistrer),
     path("push/token-natif/retirer/", push_views.push_token_natif_retirer),
+    path("push/natif-etat/", push_views.push_natif_etat),
     path("evenements/<int:pk>/image/", image_evenement),
     path("sos/", sos_views.sos),
     path("sos/<int:pk>/prise-en-charge/", sos_views.sos_prendre_en_charge),

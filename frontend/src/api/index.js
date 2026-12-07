@@ -127,6 +127,7 @@ export const pointsInteret = {
 // ── Réseau de circulation piéton (rampes, galeries, dallettes) ──────
 export const cheminsCirculation = {
   list:   ()      => api.get('/api/chemins-circulation/'),
+  couverture: (seuil = 30) => api.get('/api/chemins-circulation/couverture/', { params: { seuil } }),   // admins
   create: (d)     => api.post('/api/chemins-circulation/', d),
   delete: (id)    => api.delete(`/api/chemins-circulation/${id}/`),
   itineraire: (depart, arrivee) => api.post('/api/chemins-circulation/itineraire/', {depart, arrivee}),
@@ -433,6 +434,13 @@ export const adminApi = {
 // 2 à 3 fois le même téléchargement par page (04/12/2026). Une seule requête partagée pendant 60 s,
 // oubliée dès qu'on enregistre. Chaque appelant reçoit sa propre copie (aucun effet de bord).
 let _paramsPromesse = null, _paramsDate = 0
+// « 🗣️ Donner mon avis » (phase pilote) : tout connecté envoie, les admins lisent dans Diagnostic
+export const avisPilote = {
+  envoyer: (d) => api.post('/api/avis-pilote/', d),
+  liste: () => api.get('/api/avis-pilote/'),
+  traiter: (id, traite = true) => api.post(`/api/avis-pilote/${id}/traiter/`, { traite }),
+}
+
 export const parametres = {
   list: () => {
     if (!_paramsPromesse || Date.now() - _paramsDate > 60000) {

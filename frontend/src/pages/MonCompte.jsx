@@ -7,6 +7,7 @@ import { activerPushNatif, journalPush, LIBELLES_PUSH, pushNatifSupporte } from 
 import { etatNotifications, ouvrir, problemes, estXiaomi } from '../utils/reglagesNotif'
 import { pushAPI } from '../api'
 import { journalMaj, LIBELLES_MAJ, VERSION_INTERFACE, verifierMiseAJour, appliquerMaintenant } from '../utils/miseAJourAppli'
+import DonnerAvis from '../components/DonnerAvis'
 
 // ─── Config rôles ────────────────────────────────────────────────
 const ROLES = {
@@ -255,6 +256,8 @@ export default function MonCompte() {
           </div>
         )}
       </div>
+
+      <DonnerAvis page="/mon-compte" />
 
       {/* ══ Tabs ══════════════════════════════════════════════════ */}
       <div style={{ display:'flex', background:'var(--rzc-white)', border:'1px solid #e2e8f0', borderRadius:14, padding:5, marginBottom:20, gap:4 }}>

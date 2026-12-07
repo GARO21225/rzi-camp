@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react'
-import api, { sauvegardes as sauvegardesAPI, ressourcesServeur, passageProduction } from '../api'
+import api, { sauvegardes as sauvegardesAPI, ressourcesServeur, passageProduction, avisPilote, cheminsCirculation } from '../api'
 import { useStore } from '../store'
 import { isAdminUser } from '../constants/roleNav'
 
@@ -228,6 +228,92 @@ function CartePassageProduction() {
   )
 }
 
+// Notifications appli fermée (Firebase) : clé serveur posée ? téléphones enregistrés ?
+function CarteFirebase() {
+  const [d, setD] = useState(null)
+  useEffect(() => { api.get('/api/push/natif-etat/').then(r => setD(r.data)).catch(() => setD(null)) }, [])
+  if (!d) return null
+  const ok = d.cle_serveur === 'ok'
+  return (
+    <div style={{ background: 'var(--rzc-white)', border: '1px solid #e2e8f0', borderRadius: 14, overflow: 'hidden', marginBottom: 16 }}>
+      <div style={{ padding: '11px 18px', borderBottom: '1px solid #f1f5f9', fontWeight: 700, fontSize: 13 }}>🔔 Notifications appli fermée (Firebase)</div>
+      <div style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
+        <Ligne label="Clé Firebase sur le serveur" ok={ok}>{ok ? `✅ Projet ${d.projet}` : d.cle_serveur === 'invalide' ? '❌ Invalide (JSON mal collé)' : '❌ Absente'}</Ligne>
+        <Ligne label="Téléphones enregistrés" ok={d.appareils_android + d.appareils_ios > 0}>{d.appareils_android} Android · {d.appareils_ios} iPhone ({d.comptes_equipes} comptes)</Ligne>
+        {!ok && <div style={{ fontSize: 12.5, color: '#991b1b' }}>
+          Sans cette clé, rien n&apos;arrive sur un téléphone dont l&apos;appli est fermée. Firebase → Paramètres du projet → Comptes de service → « Générer une clé privée », puis coller le JSON dans <code>FCM_SERVICE_ACCOUNT_JSON</code> du fichier <code>.env</code> du serveur et relancer : <code>docker compose up -d</code>.
+        </div>}
+      </div>
+    </div>
+  )
+}
+
+// Avis de la phase pilote (« 🗣️ Donner mon avis » dans Mon compte)
+const TYPES_AVIS = { probleme: '🐞 Problème', suggestion: '💡 Idée', autre: '💬 Autre' }
+function CarteAvis() {
+  const [d, setD] = useState(null)
+  const [tous, setTous] = useState(false)
+  const charger = useCallback(() => { avisPilote.liste().then(r => setD(r.data)).catch(() => setD(null)) }, [])
+  useEffect(() => { charger() }, [charger])
+  if (!d) return null
+  const liste = d.avis.filter(a => tous || !a.traite)
+  return (
+    <div style={{ background: 'var(--rzc-white)', border: '1px solid #e2e8f0', borderRadius: 14, overflow: 'hidden', marginBottom: 16 }}>
+      <div style={{ padding: '11px 18px', borderBottom: '1px solid #f1f5f9', fontWeight: 700, fontSize: 13, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+        <span>🗣️ Avis de la phase pilote {d.non_traites > 0 && <span style={{ marginLeft: 6, background: '#dc2626', color: '#fff', borderRadius: 99, padding: '1px 9px', fontSize: 12 }}>{d.non_traites} à lire</span>}</span>
+        <button onClick={() => setTous(t => !t)} style={{ border: 'none', background: 'none', color: 'var(--rzc-navy)', fontWeight: 700, fontSize: 12.5, cursor: 'pointer' }}>{tous ? 'À lire seulement' : 'Tout afficher'}</button>
+      </div>
+      <div style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
+        {liste.length === 0 && <div style={{ color: 'var(--rzc-text-3)', fontSize: 13 }}>Aucun avis {tous ? '' : 'à lire'}.</div>}
+        {liste.map(a => (
+          <div key={a.id} style={{ background: 'var(--rzc-charcoal)', borderRadius: 10, padding: '10px 12px', opacity: a.traite ? .6 : 1 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: 12.5, color: 'var(--rzc-text-3)' }}>
+              <span><b style={{ color: 'var(--rzc-navy)' }}>{TYPES_AVIS[a.type_avis] || a.type_avis}</b> · {a.nom} · {quand(a.date_creation)}{a.page && ` · ${a.page}`}</span>
+            </div>
+            <div style={{ fontSize: 13.5, margin: '6px 0', whiteSpace: 'pre-wrap' }}>{a.message}</div>
+            <button onClick={() => avisPilote.traiter(a.id, !a.traite).then(charger)}
+              style={{ border: '1.5px solid #166534', background: a.traite ? '#fff' : '#166534', color: a.traite ? '#166534' : '#fff', borderRadius: 8, padding: '5px 12px', fontWeight: 700, fontSize: 12.5, cursor: 'pointer' }}>
+              {a.traite ? 'Remettre à lire' : '✓ Traité'}
+            </button>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+// Couverture des chemins du camp (qualité du guidage SOS / itinéraire à pied)
+function CarteCouverture() {
+  const [d, setD] = useState(null)
+  const [voir, setVoir] = useState(false)
+  useEffect(() => { cheminsCirculation.couverture(30).then(r => setD(r.data)).catch(() => setD(null)) }, [])
+  if (!d || !d.batiments) return null
+  const ok = d.pourcentage >= 90
+  return (
+    <div style={{ background: 'var(--rzc-white)', border: '1px solid #e2e8f0', borderRadius: 14, overflow: 'hidden', marginBottom: 16 }}>
+      <div style={{ padding: '11px 18px', borderBottom: '1px solid #f1f5f9', fontWeight: 700, fontSize: 13 }}>🧭 Chemins du camp — qualité du guidage SOS</div>
+      <div style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
+        <Ligne label={`Bâtiments à moins de ${d.seuil_m} m d'un chemin tracé`} ok={ok}>{d.couverts} / {d.batiments} ({d.pourcentage} %)</Ligne>
+        <Ligne label="Chemins praticables tracés">{d.chemins}</Ligne>
+        {d.loin.length > 0 && (
+          <>
+            <div style={{ fontSize: 12.5, color: 'var(--rzc-text-3)' }}>
+              Pour ces bâtiments, le guidage passe à vol d&apos;oiseau. Tracez les chemins manquants dans la Carte SIG (mode « Tracer un chemin »).
+            </div>
+            <button onClick={() => setVoir(v => !v)} style={{ alignSelf: 'flex-start', border: 'none', background: 'none', color: 'var(--rzc-navy)', fontWeight: 700, fontSize: 12.5, cursor: 'pointer', padding: 0 }}>
+              {voir ? 'Masquer la liste' : `Voir les ${d.loin.length} bâtiments`}
+            </button>
+            {voir && <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+              {d.loin.map(b => <span key={b.id} style={{ fontSize: 12, background: '#fef3c7', color: '#92400e', borderRadius: 99, padding: '2px 9px', fontWeight: 600 }}>
+                {b.residence}{b.distance_m != null ? ` · ${b.distance_m} m` : ''}</span>)}
+            </div>}
+          </>
+        )}
+      </div>
+    </div>
+  )
+}
+
 export default function StatusPage() {
   const admin = isAdminUser(useStore(s => s.user))
   const [diag, setDiag] = useState(null)
@@ -295,6 +381,12 @@ export default function StatusPage() {
           <CarteRessources />
 
           <CarteSauvegardes />
+
+          {admin && <CarteFirebase />}
+
+          {admin && <CarteAvis />}
+
+          {admin && <CarteCouverture />}
 
           {admin && <CartePassageProduction />}
 

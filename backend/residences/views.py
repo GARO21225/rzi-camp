@@ -919,6 +919,20 @@ class CheminCirculationViewSet(viewsets.ModelViewSet):
     def perform_create(self, serializer):
         serializer.save(cree_par=self.request.user)
 
+    @action(detail=False, methods=['get'])
+    def couverture(self, request):
+        """Qualité du guidage à pied (SOS, Carte SIG) : bâtiments à plus de `seuil` m (défaut 30)
+        de tout chemin praticable tracé — le guidage y passe à vol d'oiseau. Admins (07/12/2026)."""
+        u = request.user
+        if not (u.is_staff or u.is_superuser or getattr(getattr(u, "profile", None), "role", "") == "admin"):
+            return Response({"detail": "Réservé aux administrateurs."}, status=403)
+        from .couverture_chemins import couverture
+        try:
+            seuil = max(5, min(500, float(request.query_params.get("seuil", 30))))
+        except ValueError:
+            seuil = 30
+        return Response(couverture(seuil))
+
     @action(detail=False, methods=['post'])
     def itineraire(self, request):
         """
