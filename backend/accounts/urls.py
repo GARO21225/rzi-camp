@@ -13,6 +13,7 @@ from .analytics import analytics as analytics_vue
 from .sauvegardes_views import sauvegardes, telecharger_sauvegarde
 from residences.vider_production import vider_avant_production
 from .ressources_serveur import ressources as ressources_serveur
+from .avis_views import avis, avis_traiter
 
 urlpatterns = [
     path("", include(router.urls)),
@@ -35,6 +36,8 @@ urlpatterns = [
     path("sauvegardes/", sauvegardes, name="sauvegardes"),
     path("admin/vider-avant-production/", vider_avant_production, name="vider_avant_production"),
     path("serveur/ressources/", ressources_serveur, name="ressources_serveur"),
+    path("avis-pilote/", avis, name="avis_pilote"),
+    path("avis-pilote/<int:pk>/traiter/", avis_traiter, name="avis_pilote_traiter"),
     path("sauvegardes/<str:fichier>/telecharger/", telecharger_sauvegarde, name="telecharger_sauvegarde"),
 ]
 

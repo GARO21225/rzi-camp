@@ -298,3 +298,20 @@ class SMSEnAttente(models.Model):
 
     class Meta:
         ordering = ["id"]
+
+
+class AvisUtilisateur(models.Model):
+    """« 💬 Donner mon avis » (07/12/2026, phase pilote) : problème ou suggestion envoyé depuis l'appli
+    (Mon compte), lu par les admins dans Diagnostic. La page d'où vient l'avis aide à reproduire."""
+    TYPES = [("probleme", "Problème"), ("suggestion", "Suggestion"), ("autre", "Autre")]
+    user = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="avis_envoyes")
+    nom = models.CharField(max_length=200, blank=True, default="")
+    type_avis = models.CharField(max_length=20, choices=TYPES, default="probleme")
+    message = models.TextField(max_length=2000)
+    page = models.CharField(max_length=200, blank=True, default="")
+    appareil = models.CharField(max_length=300, blank=True, default="")
+    traite = models.BooleanField(default=False)
+    date_creation = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-date_creation"]

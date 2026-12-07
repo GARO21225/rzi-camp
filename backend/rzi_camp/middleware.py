@@ -59,6 +59,8 @@ class JsonErrorMiddleware:
             logger.warning("Donnee invalide sur %s :\n%s", request.path, tb)
             return JsonResponse({"error": f"Donnée invalide : {exception}"}, status=400)
         logger.error("JsonErrorMiddleware — exception non attrapee sur %s :\n%s", request.path, tb)
+        from accounts.surveillance import compter_erreur
+        compter_erreur()   # rafale d'erreurs → alerte aux admins (planificateur)
         corps = {"error": "Erreur serveur non geree", "type": type(exception).__name__, "chemin": request.path}
         # Le traceback (code, chemins, requêtes SQL) ne part JAMAIS en production : il reste dans les
         # journaux (docker compose logs backend). Avant le 03/12/2026, n'importe quel client le recevait.
