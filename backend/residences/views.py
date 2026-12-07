@@ -607,6 +607,11 @@ class PersonnelViewSet(viewsets.ModelViewSet):
             "induits": actifs.filter(induction__statut="valide").count(),
             "en_cours": actifs.filter(induction__statut="en_cours").count(),
             "par_societe": [{"societe": x["societe"] or "Autre", "total": x["total"], "induits": x["induits"]} for x in par_soc],
+            # Rapport global (07/12/2026) : les 30 premières fiches avec leur induction, sans télécharger toute la liste
+            **({"apercu": [{"id": x["id"], "nom": x["nom"], "prenom": x["prenom"], "societe": x["societe"],
+                            "type_personnel": x["type_personnel"], "induction": x["induction__statut"] or ""}
+                           for x in actifs.order_by("nom", "prenom").values("id", "nom", "prenom", "societe", "type_personnel", "induction__statut")[:30]]}
+               if request.query_params.get("apercu") else {}),
         })
 
     @action(detail=True, methods=["post"])
@@ -3628,23 +3633,49 @@ class DemandeViewSet(viewsets.ModelViewSet):
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def declarer_soustraitants_masse(request):
-    """Créer N sous-traitants temporaires pour une société"""
+    """« 🎫 Badges QR en masse » (07/12/2026, avant : sous-traitants seulement) : N accès temporaires avec
+    leur QR, rangés comme une fiche créée à la main, selon l'arborescence de Paramétrage →
+    Départements & sous-traitants :
+      - roxgold       : société ROXGOLD + département Roxgold (obligatoire) ;
+      - sous_traitant : entreprise (département déduit de l'entreprise, via l'entreprise mère au besoin) ;
+      - visiteur      : organisation du visiteur + département Roxgold qui l'accueille (obligatoire).
+    duree_h = 0 → sans date d'expiration (sinon désactivés à l'échéance, acces_temporaires)."""
     u = request.user
     is_admin = u.is_staff or u.is_superuser or (hasattr(u,"profile") and getattr(u.profile,"role","")=="admin")
     if not is_admin:
         return Response({"error":"Admin requis pour créer des comptes en masse"}, status=403)
-    societe = request.data.get('societe','').strip()
-    nombre  = int(request.data.get('nombre', 0))
-    duree_h = int(request.data.get('duree_h', 72))
-    if not societe: return Response({'error':'Société requise'}, status=400)
+    type_p = request.data.get('type_personnel') or 'sous_traitant'
+    if type_p not in ('roxgold', 'sous_traitant', 'visiteur'):
+        return Response({'error': 'Type invalide'}, status=400)
+    societe = 'ROXGOLD' if type_p == 'roxgold' else str(request.data.get('societe') or '').strip()
+    departement = str(request.data.get('departement') or '').strip()
+    try:
+        nombre  = int(request.data.get('nombre', 0))
+        duree_h = int(request.data.get('duree_h', 72))
+    except (TypeError, ValueError):
+        return Response({'error': 'Nombre ou durée invalide'}, status=400)
+    if not societe:
+        return Response({'error': "Entreprise requise" if type_p == 'sous_traitant' else "Organisation du visiteur requise"}, status=400)
+    if type_p == 'sous_traitant':
+        from .models import Entreprise
+        ent = Entreprise.objects.filter(nom__iexact=societe).first()
+        if ent:
+            societe = ent.nom
+            dep = ent.departement_effectif
+            departement = dep.nom if dep else departement
+    elif not departement:
+        return Response({'error': "Département Roxgold requis" if type_p == 'roxgold' else "Département qui accueille le visiteur requis"}, status=400)
     if not (1 <= nombre <= 100): return Response({'error':'Nombre invalide (1-100)'}, status=400)
+    if not (0 <= duree_h <= 24 * 366): return Response({'error':'Durée invalide'}, status=400)
 
     import random, string, datetime
     from django.utils import timezone
     from django.contrib.auth.models import User
 
-    prefix  = ''.join(c for c in societe.upper() if c.isalpha())[:3] or 'ST'
-    expire  = timezone.now() + datetime.timedelta(hours=duree_h)
+    code = {'roxgold': 'RX', 'sous_traitant': 'ST', 'visiteur': 'VIS'}[type_p]
+    base = (departement if type_p == 'roxgold' else societe)
+    prefix  = ''.join(c for c in base.upper() if c.isalpha())[:3] or code
+    expire  = timezone.now() + datetime.timedelta(hours=duree_h) if duree_h else None
     created = []
 
     for i in range(1, nombre+1):
@@ -3654,22 +3685,26 @@ def declarer_soustraitants_masse(request):
             login = f"{prefix}{i:02d}_{cnt}"; cnt += 1
         pwd  = ''.join(random.choices(string.ascii_letters+string.digits, k=8))
         user = User.objects.create_user(username=login, password=pwd,
-            first_name=societe, last_name=f'ST-{i:02d}', is_active=True)
+            first_name=societe, last_name=f'{code}-{i:02d}', is_active=True)
         try:
             from accounts.models import Profile
             Profile.objects.get_or_create(user=user, defaults={'role':'agent'})
-        except: pass
+        except Exception:
+            pass
         p = Personnel.objects.create(
-            nom=societe, prenom=f'ST-{i:02d}', societe=societe,
-            numero='', type_personnel='sous_traitant', user=user, actif=True, acces_expire_le=expire)
+            nom=societe, prenom=f'{code}-{i:02d}', societe=societe, departement=departement,
+            numero='', type_personnel=type_p, user=user, actif=True, acces_expire_le=expire)
         try: p.generer_qr()
-        except: pass
-        created.append({'id':p.id,'login':login,'pwd':pwd,
-            'nom':f"{societe} ST-{i:02d}",'expire':expire.strftime('%d/%m/%Y %H:%M')})
+        except Exception: pass
+        created.append({'id':p.id,'login':login,'pwd':pwd,'nom':p.nom,'prenom':p.prenom,'societe':societe,
+            'departement':departement,'type_personnel':type_p,'qr_code_data':p.qr_code_data or '',
+            'expire':expire.strftime('%d/%m/%Y %H:%M') if expire else ''})
 
-    return Response({'ok':True,'created':len(created),'societe':societe,
-        'expire':expire.strftime('%d/%m/%Y %H:%M'),'duree_h':duree_h,
-        'agents':created,'message':f"{len(created)} sous-traitants {societe} créés — accès {duree_h}h"})
+    libelle = {'roxgold': 'agents Roxgold', 'sous_traitant': 'sous-traitants', 'visiteur': 'visiteurs'}[type_p]
+    return Response({'ok':True,'created':len(created),'societe':societe,'departement':departement,'type_personnel':type_p,
+        'expire':expire.strftime('%d/%m/%Y %H:%M') if expire else 'sans limite','duree_h':duree_h,
+        'agents':created,'message':f"{len(created)} {libelle} {societe}{' · ' + departement if departement else ''} créés — "
+                                   f"{'accès ' + str(duree_h) + ' h' if duree_h else 'accès sans limite de durée'}"})
 
 
 # ── Induction QHSE ───────────────────────────────────────

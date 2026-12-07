@@ -185,6 +185,20 @@ def stats_incidents(request):
             stats = dict(zip(cols, row))
             stats['ouverts'] = stats['total'] - stats['cloture']
         stats['sla_depasse_liste'] = _sla_depasse_liste(request)
+        if request.query_params.get('details'):
+            # Rapport global (07/12/2026) : répartitions et délai moyen calculés ICI — le rapport téléchargeait
+            # toute la liste des pannes (≈ 0,8 Ko chacune, 600 Ko pour 800 pannes) pour ces seuls chiffres.
+            from django.db.models import Count, Q
+            from django.utils import timezone as _tz
+            qs = Incident.objects.all()
+            if not _est_admin(request.user):
+                qs = qs.filter(Q(auteur=request.user) | Q(assigne_a=request.user))
+            for col in ('categorie', 'priorite'):
+                stats[f'par_{col}'] = {x[col]: x['n'] for x in qs.values(col).annotate(n=Count('id')).order_by() if x[col]}
+            maintenant = _tz.now()
+            durees = [((fin or maintenant) - debut).total_seconds() / 86400 for debut, fin in
+                      qs.filter(statut__in=('resolu', 'cloture'), date_creation__isnull=False).values_list('date_creation', 'date_resolution')]
+            stats['delai_moyen_jours'] = round(sum(durees) / len(durees), 1) if durees else None
         return Response(stats)
     except Exception as e:
         return Response({'total':0,'declare':0,'assigne':0,'en_cours':0,
@@ -388,6 +402,7 @@ class IncidentViewSet(viewsets.ModelViewSet):
         assigne  = req.query_params.get('assigne')
 
         if statut:    qs = qs.filter(statut=statut)
+        if req.query_params.get('ouverts'): qs = qs.exclude(statut__in=('cloture', 'annule'))   # rapport global
         if priorite:  qs = qs.filter(priorite=priorite)
         if categorie: qs = qs.filter(categorie=categorie)
         if sla_only:  qs = qs.filter(sla_depasse=True)

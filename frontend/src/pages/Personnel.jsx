@@ -11,6 +11,8 @@ import { useReadOnly } from '../hooks/useReadOnly'
 import { toast, confirmDialog } from '../toast'
 import { useStore } from '../store'
 import { API_BASE } from '../api'
+import { htmlBadges, optionsBadges } from '../utils/badgesQr'
+import { ouvrirApercu } from '../utils/impression'
 
 // ── Error Boundary ───────────────────────────────────────
 class PersonnelBoundary extends React.Component {
@@ -54,7 +56,9 @@ export default function Personnel() {
   const [modal,        setModal]        = useState(null)   // null | 'new' | personnel object
   const [qrModal,      setQrModal]      = useState(null)
   const [masseModal,   setMasseModal]   = useState(false)
-  const [masseForm,    setMasseForm]    = useState({societe:'', nombre:5, duree_h:72})
+  // « 🎫 Badges QR en masse » : même arborescence que Paramétrage → Départements & sous-traitants
+  const MASSE_VIDE = {type_personnel:'sous_traitant', societe:'', departement:'', nombre:5, duree_h:72}
+  const [masseForm,    setMasseForm]    = useState(MASSE_VIDE)
   const [masseResult,  setMasseResult]  = useState(null)
   const [masseLoading, setMasseLoading] = useState(false)
   const [form,         setForm]         = useState({
@@ -707,6 +711,13 @@ export default function Personnel() {
           <h1 style={{margin:0,fontSize:20,fontWeight:700,color:'var(--rzc-text,#0F1A2E)'}}>Personnel</h1>
           <span style={{fontSize:12.5,color:'var(--rzc-text-3,#5B6472)',fontWeight:600}}>{filtered.length} membre(s)</span>
         </div>
+        {!lectureSeule && (
+          <button onClick={()=>{setMasseResult(null);setMasseModal(true)}}
+            style={{marginTop:10,width:'100%',minHeight:44,border:'1.5px dashed #d97706',background:'#fffbeb',color:'#92400e',
+              borderRadius:12,fontWeight:800,fontSize:13.5,cursor:'pointer'}}>
+            🎫 Badges QR en masse
+          </button>
+        )}
 
         <div style={{marginTop:12,background:'#fff',border:'1px solid rgba(15,26,46,.12)',borderRadius:12,
           display:'flex',alignItems:'center',gap:8,padding:'0 12px',height:42}}>
@@ -817,7 +828,7 @@ export default function Personnel() {
           <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
             <button onClick={()=>{setMasseResult(null);setMasseModal(true)}}
               style={{...btn('var(--rzc-copper)')}}>
-              👥 Sous-traitants masse
+              🎫 Badges QR en masse
             </button>
             {!lectureSeule && (
               <>
@@ -1377,68 +1388,106 @@ export default function Personnel() {
           </div>
         )}
 
-        {/* ══ MODAL SOUS-TRAITANTS EN MASSE ══ */}
-        {masseModal && (
+        {/* ══ MODAL BADGES QR EN MASSE (Roxgold / sous-traitants / visiteurs) ══ */}
+        {masseModal && (() => {
+          const f = masseForm
+          const set = (o) => setMasseForm(x => ({...x, ...o}))
+          const lab = {display:'block',fontSize:11,fontWeight:700,color:'var(--rzc-text-3)',marginBottom:5}
+          const pret = f.type_personnel === 'roxgold' ? !!f.departement
+            : f.type_personnel === 'visiteur' ? !!(f.societe.trim() && f.departement) : !!f.societe.trim()
+          const TYPES_MASSE = [['roxgold','🏢 ROXGOLD'],['sous_traitant','🧰 Sous-traitant'],['visiteur','🪪 Visiteur']]
+          const imprimerBadges = async () => {
+            const valeurs = {}
+            try { (await paramAPI.list()).data.forEach(x => { valeurs[x.cle] = x.valeur }) } catch { /* couleurs par défaut */ }
+            ouvrirApercu(htmlBadges(masseResult.agents || [], optionsBadges(valeurs)), 'Badges QR', { imprimer: true })
+          }
+          return (
           <div style={{position:'fixed',inset:0,background:'rgba(11,15,20,.82)',
             display:'flex',alignItems:'center',justifyContent:'center',zIndex:1000,padding:16}}
             onClick={e=>e.target===e.currentTarget&&setMasseModal(false)}>
-            <div style={{background:'var(--rzc-charcoal-l1)',border:'1px solid var(--rzc-border-light)',borderRadius:16,width:'100%',maxWidth:480,
+            <div style={{background:'var(--rzc-charcoal-l1)',border:'1px solid var(--rzc-border-light)',borderRadius:16,width:'100%',maxWidth:500,
               overflow:'hidden',boxShadow:'var(--rzc-shadow-lg)'}}>
               <div style={{background:'linear-gradient(135deg,#f59e0b,#d97706)',color:'#fff',
                 padding:'14px 20px',display:'flex',justifyContent:'space-between',alignItems:'center'}}>
                 <div>
-                  <div style={{fontWeight:700,fontSize:15}}>👥 Sous-Traitants en masse</div>
-                  <div style={{fontSize:11,opacity:.8,marginTop:2}}>
-                    Génère N accès temporaires pour une société
+                  <div style={{fontWeight:700,fontSize:15}}>🎫 Badges QR en masse</div>
+                  <div style={{fontSize:11,opacity:.85,marginTop:2}}>
+                    N accès avec leur QR — Roxgold, sous-traitant ou visiteur
                   </div>
                 </div>
-                <button onClick={()=>{setMasseModal(false);setMasseResult(null)}}
+                <button onClick={()=>{setMasseModal(false);setMasseResult(null)}} aria-label="Fermer"
                   style={{background:'rgba(255,255,255,.2)',border:'none',color:'#fff',
-                    width:28,height:28,borderRadius:8,cursor:'pointer',fontSize:16}}>✕</button>
+                    width:32,height:32,borderRadius:8,cursor:'pointer',fontSize:16}}>✕</button>
               </div>
               <div style={{padding:20}}>
                 {masseResult === null ? (
                   <div style={{display:'flex',flexDirection:'column',gap:14}}>
-                    <div style={{background:'var(--rzc-bright-gold-l)',borderRadius:10,padding:'10px 14px',
-                      fontSize:12,color:'var(--rzc-bright-gold)'}}>
-                      💡 Logins et mots de passe générés automatiquement
+                    <div style={{display:'flex',gap:6}}>
+                      {TYPES_MASSE.map(([v,l]) => (
+                        <button key={v} type="button" aria-pressed={f.type_personnel===v}
+                          onClick={()=>set({type_personnel:v, societe: v==='roxgold' ? 'ROXGOLD' : (f.societe==='ROXGOLD' ? '' : f.societe), departement: v==='sous_traitant' ? '' : f.departement, duree_h: v==='roxgold' ? 0 : (f.duree_h || 72)})}
+                          style={{flex:1,minHeight:44,borderRadius:10,cursor:'pointer',fontSize:13,fontWeight:700,
+                            border:`1.5px solid ${f.type_personnel===v ? 'var(--rzc-copper)' : 'var(--rzc-border-light)'}`,
+                            background: f.type_personnel===v ? 'var(--rzc-copper)' : 'transparent', color: f.type_personnel===v ? '#fff' : 'var(--rzc-text-2)'}}>{l}</button>
+                      ))}
                     </div>
-                    <div>
-                      <label style={{display:'block',fontSize:11,fontWeight:700,
-                        color:'var(--rzc-text-3)',marginBottom:5}}>SOCIÉTÉ *</label>
-                      <input value={masseForm.societe}
-                        onChange={e=>setMasseForm({...masseForm,societe:e.target.value})}
-                        placeholder="Ex: SGBCI Mining, SAPH..."
-                        style={inp}/>
-                    </div>
+                    {f.type_personnel === 'sous_traitant' && (
+                      <div>
+                        <label style={lab}>ENTREPRISE SOUS-TRAITANTE *</label>
+                        {ents.length ? (
+                          <SelectRecherche value={f.societe} style={inp} onChange={e=>{
+                            const ent = ents.find(x => x.nom === e.target.value)
+                            set({societe:e.target.value, departement: ent?.departement_effectif_nom || ''})
+                          }}>
+                            <option value="">— Choisir ou taper l'entreprise —</option>
+                            {ents.map(x=><option key={x.id} value={x.nom}>{x.nom}{x.entreprise_mere_nom ? ` (via ${x.entreprise_mere_nom})` : x.departement_nom ? ` (${x.departement_nom})` : ''}</option>)}
+                          </SelectRecherche>
+                        ) : <input value={f.societe} onChange={e=>set({societe:e.target.value})} placeholder="Ex: MOTA ENGIL" style={inp}/>}
+                        {f.departement && <div style={{fontSize:11.5,color:'var(--rzc-text-3)',marginTop:4}}>Département Roxgold : <b>{f.departement}</b> (déduit de l&apos;entreprise)</div>}
+                      </div>
+                    )}
+                    {f.type_personnel === 'visiteur' && (
+                      <div>
+                        <label style={lab}>ORGANISATION DU VISITEUR *</label>
+                        <input value={f.societe} onChange={e=>set({societe:e.target.value})} placeholder="Ex: Ministère des Mines, auditeur…" style={inp}/>
+                      </div>
+                    )}
+                    {f.type_personnel !== 'sous_traitant' && (
+                      <div>
+                        <label style={lab}>{f.type_personnel === 'visiteur' ? 'DÉPARTEMENT ROXGOLD QUI ACCUEILLE *' : 'DÉPARTEMENT ROXGOLD *'}</label>
+                        {deps.length ? (
+                          <SelectRecherche value={f.departement} onChange={e=>set({departement:e.target.value})} style={inp}>
+                            <option value="">— Choisir le département —</option>
+                            {deps.map(d=><option key={d.id} value={d.nom}>{d.nom}</option>)}
+                          </SelectRecherche>
+                        ) : <input value={f.departement} onChange={e=>set({departement:e.target.value})} placeholder="Ex: Mining" style={inp}/>}
+                      </div>
+                    )}
                     <div style={{display:'grid',gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap:12}}>
                       <div>
-                        <label style={{display:'block',fontSize:11,fontWeight:700,
-                          color:'var(--rzc-text-3)',marginBottom:5}}>NOMBRE</label>
-                        <input type="number" value={masseForm.nombre}
-                          onChange={e=>setMasseForm({...masseForm,nombre:parseInt(e.target.value)||1})}
-                          min={1} max={100} style={inp}/>
+                        <label style={lab}>NOMBRE</label>
+                        <input type="number" value={f.nombre} onChange={e=>set({nombre:parseInt(e.target.value)||1})} min={1} max={100} style={inp}/>
                       </div>
                       <div>
-                        <label style={{display:'block',fontSize:11,fontWeight:700,
-                          color:'var(--rzc-text-3)',marginBottom:5}}>DURÉE</label>
-                        <select value={masseForm.duree_h}
-                          onChange={e=>setMasseForm({...masseForm,duree_h:parseInt(e.target.value)})}
-                          style={inp}>
+                        <label style={lab}>DURÉE DE L&apos;ACCÈS</label>
+                        <select value={f.duree_h} onChange={e=>set({duree_h:parseInt(e.target.value)})} style={inp}>
                           <option value={24}>24 heures</option>
                           <option value={48}>48 heures</option>
                           <option value={72}>3 jours</option>
                           <option value={168}>1 semaine</option>
                           <option value={720}>1 mois</option>
+                          <option value={0}>Sans limite</option>
                         </select>
                       </div>
                     </div>
-                    <button disabled={masseLoading}
+                    <div style={{background:'var(--rzc-bright-gold-l)',borderRadius:10,padding:'10px 14px',fontSize:12,color:'var(--rzc-bright-gold)'}}>
+                      💡 Logins, mots de passe et QR générés automatiquement ; badges imprimables juste après.
+                    </div>
+                    <button disabled={masseLoading || !pret}
                       onClick={async () => {
-                        if (!masseForm.societe.trim()) { toast.success('Société requise'); return }
                         setMasseLoading(true)
                         try {
-                          const r = await personnelAPI.declarerMasse(masseForm)
+                          const r = await personnelAPI.declarerMasse(f)
                           setMasseResult(r.data)
                           load()
                         } catch(e) {
@@ -1447,10 +1496,10 @@ export default function Personnel() {
                           setMasseLoading(false)
                         }
                       }}
-                      style={{background:masseLoading?'var(--rzc-rock-gray)':'var(--rzc-copper)',color:'#fff',
-                        border:'none',padding:13,borderRadius:10,cursor:masseLoading?'wait':'pointer',
+                      style={{background:masseLoading||!pret?'var(--rzc-rock-gray)':'var(--rzc-copper)',color:'#fff',
+                        border:'none',padding:13,borderRadius:10,cursor:masseLoading?'wait':!pret?'not-allowed':'pointer',
                         fontSize:14,fontWeight:700,fontFamily:'inherit'}}>
-                      {masseLoading ? '⏳ Création...' : ("Créer " + masseForm.nombre + " agents — " + masseForm.societe)}
+                      {masseLoading ? '⏳ Création...' : `Créer ${f.nombre} badge${f.nombre>1?'s':''}${f.type_personnel==='roxgold' ? (f.departement ? ` — ROXGOLD ${f.departement}` : '') : (f.societe ? ` — ${f.societe}` : '')}`}
                     </button>
                   </div>
                 ) : (
@@ -1458,47 +1507,44 @@ export default function Personnel() {
                     <div style={{background:'var(--rzc-green-l)',border:'1px solid rgba(74,222,128,.3)',borderRadius:12,
                       padding:'12px 16px',marginBottom:16}}>
                       <div style={{fontWeight:700,color:'#15803D'}}>{masseResult.message}</div>
-                      <div style={{fontSize:11,color:'#15803D'}}>Expire: {masseResult.expire}</div>
+                      <div style={{fontSize:11,color:'#15803D'}}>Expire : {masseResult.expire}</div>
                     </div>
-                    <div style={{maxHeight:220,overflowY:'auto',border:'1px solid var(--rzc-border-light)',
-                      borderRadius:10,overflow:'hidden'}}>
+                    <div style={{maxHeight:220,overflowY:'auto',border:'1px solid var(--rzc-border-light)',borderRadius:10}}>
                       <table style={{width:'100%',borderCollapse:'collapse',fontSize:12}}>
                         <thead>
                           <tr style={{background:'rgba(15,26,46,.04)'}}>
                             {['#','Login','Mot de passe'].map(h=>(
-                              <th key={h} style={{padding:'8px 12px',textAlign:'left',
-                                color:'var(--rzc-text-3)',fontWeight:700}}>{h}</th>
+                              <th key={h} style={{padding:'8px 12px',textAlign:'left',color:'var(--rzc-text-3)',fontWeight:700}}>{h}</th>
                             ))}
                           </tr>
                         </thead>
                         <tbody>
                           {(masseResult.agents||[]).map((a,i)=>(
-                            <tr key={i} style={{borderTop:'1px solid var(--rzc-border)',
-                              background:i%2?'rgba(15,26,46,.02)':'transparent'}}>
+                            <tr key={i} style={{borderTop:'1px solid var(--rzc-border)',background:i%2?'rgba(15,26,46,.02)':'transparent'}}>
                               <td style={{padding:'7px 12px',color:'var(--rzc-text-4)'}}>{i+1}</td>
-                              <td style={{padding:'7px 12px',fontFamily:'monospace',
-                                fontWeight:700,color:'var(--rzc-bright-gold)'}}>{a.login}</td>
-                              <td style={{padding:'7px 12px',fontFamily:'monospace',
-                                color:'#DC2626'}}>{a.pwd}</td>
+                              <td style={{padding:'7px 12px',fontFamily:'monospace',fontWeight:700,color:'var(--rzc-bright-gold)'}}>{a.login}</td>
+                              <td style={{padding:'7px 12px',fontFamily:'monospace',color:'#DC2626'}}>{a.pwd}</td>
                             </tr>
                           ))}
                         </tbody>
                       </table>
                     </div>
-                    <div style={{display:'flex',gap:10,marginTop:14}}>
+                    <div style={{display:'flex',gap:8,marginTop:14,flexWrap:'wrap'}}>
+                      <button onClick={imprimerBadges} style={{flex:'1 1 100%',background:'var(--rzc-navy, #0f2a5c)',color:'#fff',border:'none',
+                        padding:12,borderRadius:9,cursor:'pointer',fontWeight:800,fontFamily:'inherit',fontSize:13}}>
+                        🖨️ Imprimer les badges QR
+                      </button>
                       <button onClick={()=>{
                         const txt = (masseResult.agents||[]).map(a=>a.login+' / '+a.pwd).join('\n')
                         navigator.clipboard.writeText(txt).then(()=>toast.success('Copié !'))
                       }} style={{flex:1,background:'var(--rzc-ore-gold)',color:'#1A1206',border:'none',
                         padding:11,borderRadius:9,cursor:'pointer',fontWeight:700,fontFamily:'inherit',fontSize:12}}>
-                        📋 Copier
+                        📋 Copier les identifiants
                       </button>
-                      <button onClick={()=>{
-                        setMasseResult(null)
-                        setMasseForm({societe:'',nombre:5,duree_h:72})
-                      }} style={{flex:1,background:'var(--rzc-copper)',color:'#fff',border:'none',
+                      <button onClick={()=>{ setMasseResult(null); setMasseForm(MASSE_VIDE) }}
+                        style={{flex:1,background:'var(--rzc-copper)',color:'#fff',border:'none',
                         padding:11,borderRadius:9,cursor:'pointer',fontWeight:700,fontFamily:'inherit',fontSize:12}}>
-                        👥 Nouvelle
+                        🎫 Nouveaux badges
                       </button>
                     </div>
                   </div>
@@ -1506,7 +1552,8 @@ export default function Personnel() {
               </div>
             </div>
           </div>
-        )}
+          )
+        })()}
 
       {/* ══ MODAL CONFIRMER SUPPRESSION ══ */}
       {confirmDel && (
