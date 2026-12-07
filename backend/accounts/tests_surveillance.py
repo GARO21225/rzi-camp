@@ -120,3 +120,30 @@ class RapportGlobalLegerTests(TestCase):
         self.assertEqual(sorted(x["statut"] for x in lignes), ["declare", "resolu"])   # clôturées exclues
         r = c.get("/api/personnel/stats_induction/?apercu=1")
         self.assertEqual((r.data["total"], r.data["apercu"][0]["nom"], r.data["apercu"][0]["induction"]), (1, "KONE", ""))
+
+
+class CorpsEnListeTests(TestCase):
+    """Balayage du 07/12/2026 : un corps JSON « [] » envoyé à une vue qui attend un objet donnait 500 sur
+    40 adresses (SOS, voyages, plaintes…). C'est une erreur du client → 400 avec un message clair."""
+    def test_liste_au_lieu_d_objet_400_et_non_500(self):
+        u = User.objects.create_user("ag_liste", password="x")
+        c = APIClient(); c.force_authenticate(u)
+        for url in ("/api/sos/", "/api/notifications/lire/", "/api/push/abonner/"):
+            r = c.post(url, [], format="json")
+            self.assertEqual(r.status_code, 400, url)
+            self.assertIn("objet JSON", r.json()["error"])
+
+
+class InductionDansListePersonnelTests(TestCase):
+    """07/12/2026 : Analytics, Annuaire et Induction QHSE lisent p.inductionrecord — jamais renvoyé → 0 %."""
+    def test_resume_induction_dans_la_liste(self):
+        from residences.models import InductionRecord, Personnel
+        admin = User.objects.create_user("adm_ind", password="x", is_staff=True)
+        p = Personnel.objects.create(nom="KONE", prenom="AWA", societe="ROXGOLD")
+        Personnel.objects.create(nom="BAMBA", prenom="ISSA", societe="ROXGOLD")
+        InductionRecord.objects.create(personnel=p, statut="valide", quiz_score=90)
+        c = APIClient(); c.force_authenticate(admin)
+        r = c.get("/api/personnel/?page_size=5000")
+        lignes = {x["nom"]: x for x in r.data.get("results", r.data)}
+        self.assertEqual((lignes["KONE"]["inductionrecord"]["statut"], lignes["KONE"]["inductionrecord"]["quiz_score"]), ("valide", 90))
+        self.assertIsNone(lignes["BAMBA"]["inductionrecord"])

@@ -53,6 +53,9 @@ class PersonnelSerializer(SansPhotosEnListe, serializers.ModelSerializer):
     # regenerer_compte() l'injectent deja manuellement dans LEUR propre
     # reponse, independamment de ce serializer).
     induction_requise = serializers.SerializerMethodField()
+    # Résumé de l'induction QHSE (07/12/2026) : Analytics, Annuaire et Induction QHSE lisaient
+    # « p.inductionrecord », jamais renvoyé → induction toujours à 0 % / « Non commencé ».
+    inductionrecord = serializers.SerializerMethodField()
     a_droit_mobilite = serializers.BooleanField(read_only=True)
     # Écriture : « mobilite » = true/false → accorde / retire le droit, quel que soit le type
     # (Roxgold/sous-traitant : le droit est par défaut, on le retire via mobilite_exclue ;
@@ -148,6 +151,14 @@ class PersonnelSerializer(SansPhotosEnListe, serializers.ModelSerializer):
         except: pass
         return None
 
+    def get_inductionrecord(self, obj):
+        try:
+            r = obj.induction
+        except Exception:
+            return None
+        return {"id": r.id, "statut": r.statut, "date_debut": r.date_debut, "date_fin": r.date_fin,
+                "quiz_score": r.quiz_score, "badge_emis": r.badge_emis, "badge_expire": r.badge_expire}
+
     def get_induction_requise(self, obj):
         """False si la personne est exemptée (« sans induction ») — source unique : InductionCampExemption.
         Les ids exemptés sont chargés une seule fois par sérialiseur (pas de requête par ligne)."""
@@ -241,7 +252,7 @@ class PersonnelSerializer(SansPhotosEnListe, serializers.ModelSerializer):
             "type_label", "email", "qr_code_data", "qr_code_string", "actif",
             "date_creation", "user_role", "user_active", "login_genere",
             "profil", "profil_label", "est_expatrie", "pays_origine",
-            "eligible_mobilite", "mobilite_exclue", "mobilite", "a_droit_mobilite", "residence_principale", "induction_requise",
+            "eligible_mobilite", "mobilite_exclue", "mobilite", "a_droit_mobilite", "residence_principale", "induction_requise", "inductionrecord",
         ]
         read_only_fields = ["qr_code_data", "qr_code_string", "date_creation"]
 
