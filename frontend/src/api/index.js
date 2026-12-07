@@ -595,6 +595,7 @@ export const sos = {
   envoyer: (donnees) => api.post('/api/sos/', donnees),
   priseEnCharge: (id, action = 'prendre') => api.post(`/api/sos/${id}/prise-en-charge/`, { action }),
   position: (id, donnees) => api.post(`/api/sos/${id}/position/`, donnees),   // suivi en direct
+  positionSecours: (id, donnees) => api.post(`/api/sos/${id}/position-secours/`, donnees),   // secouriste guidé dans l'appli
 }
 
 // Sauvegardes automatiques (accounts/sauvegardes_views.py) — admin

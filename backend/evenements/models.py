@@ -333,6 +333,12 @@ class AlerteSOS(models.Model):
     message = models.CharField(max_length=300, blank=True, default="")
     statut = models.CharField(max_length=20, choices=STATUTS, default="ouvert")
     pris_en_charge_par = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="sos_pris_en_charge")
+    # Secouriste guidé dans l'appli (« Me guider ») : sa position en direct, montrée à la personne en SOS
+    # (« Les secours arrivent · à 120 m »). Dernier secouriste en route seulement.
+    secours_nom = models.CharField(max_length=200, blank=True, default="")
+    secours_latitude = models.FloatField(null=True, blank=True)
+    secours_longitude = models.FloatField(null=True, blank=True)
+    secours_date_position = models.DateTimeField(null=True, blank=True)
     date_creation = models.DateTimeField(auto_now_add=True)
     date_prise_en_charge = models.DateTimeField(null=True, blank=True)
     date_cloture = models.DateTimeField(null=True, blank=True)

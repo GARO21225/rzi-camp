@@ -8,8 +8,10 @@ import { demanderPosition } from '../utils/gps'
 import { vibrer } from '../utils/natif'
 import { useStore } from '../store'
 import { etiquetteCamp, depuis } from '../utils/sosCarte'
+import { texteDistance, texteDuree } from '../utils/guidageSos'
 
 const CarteSOS = lazy(() => import('../components/CarteSOS'))
+const GuidageSOS = lazy(() => import('../components/GuidageSOS'))
 const INTERVALLE_SUIVI_MS = 10000
 
 const DUREE_APPUI_MS = 2000
@@ -33,6 +35,7 @@ export default function Sos() {
   const [liste, setListe] = useState({ peut_traiter: false, alertes: [] })
   const [focusId, setFocusId] = useState(null)
   const [suiviActif, setSuiviActif] = useState(false)
+  const [guideId, setGuideId] = useState(null)      // secouriste : guidage dans l'appli vers ce SOS
   const moi = useStore(s => s.user)
   const minuteur = useRef(null)
   const debut = useRef(0)
@@ -76,11 +79,14 @@ export default function Sos() {
   useEffect(() => {
     if (!dernier) return
     const maj = liste.alertes.find(a => a.id === dernier.id)
-    if (maj && maj.statut !== dernier.statut) {
-      setDernier(maj)
+    if (!maj) return
+    // « Les secours arrivent » : vibration quand un secouriste se met en route
+    if (maj.secours && !dernier.secours) vibrer('succes')
+    if (maj.statut !== dernier.statut) {
       if (maj.statut === 'pris_en_charge') vibrer('succes')
       if (maj.statut === 'clos') arreterSuivi()
     }
+    setDernier(maj)
   }, [liste]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const envoyer = async () => {
@@ -156,11 +162,25 @@ export default function Sos() {
             : '✅ Alerte envoyée. Les secours sont prévenus.')}
           {etat === 'erreur' && 'Échec de l\'envoi (pas de réseau ?). Appelez directement la sécurité.'}
           {gps && <div style={{ fontWeight: 500, color: '#64748b', fontSize: 13, marginTop: 4 }}>{gps}</div>}
+          {dernier?.secours && dernier.statut !== 'clos' && (
+            <div style={{ marginTop: 10, background: '#eff6ff', border: '1.5px solid #93c5fd', borderRadius: 14, padding: '10px 14px', color: '#1e3a8a', fontWeight: 800 }}>
+              🚑 Les secours arrivent{dernier.secours.nom ? ` : ${dernier.secours.nom}` : ''}
+              {dernier.secours.distance_m != null && <div style={{ fontWeight: 600, fontSize: 13.5, marginTop: 2 }}>
+                à {texteDistance(dernier.secours.distance_m)} · {texteDuree(dernier.secours.distance_m)}
+              </div>}
+            </div>
+          )}
           {suiviActif && <div style={{ fontWeight: 500, color: '#64748b', fontSize: 12.5, marginTop: 4 }}>
             Les secours voient votre position en direct sur la carte du camp. Gardez cette page ouverte jusqu&apos;à leur arrivée.
           </div>}
         </div>
       </div>
+
+      {!liste.peut_traiter && dernier?.secours && dernier.statut !== 'clos' && dernier.latitude != null && (
+        <Suspense fallback={<div style={{ height: 260 }} />}>
+          <CarteSOS zone={null} alertes={[dernier]} secours={[dernier.secours]} hauteur={260} />
+        </Suspense>
+      )}
 
       {liste.peut_traiter && (
         // Secours : quand une alerte est en cours, la carte passe AVANT le bouton SOS
@@ -195,7 +215,7 @@ export default function Sos() {
                   {a.telephone && <a href={`tel:${a.telephone}`} style={lien('#0f2a5c')}>📞 {a.telephone}</a>}
                   {a.carte && a.statut !== 'clos' && <button style={lien('#0f2a5c')}
                     onClick={() => { setFocusId(null); setTimeout(() => setFocusId(a.id), 0); zoneCarte.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }) }}>📍 Voir sur la carte</button>}
-                  {a.carte && <a href={a.carte} target="_blank" rel="noopener noreferrer" style={lien('#0f2a5c')}>🧭 Itinéraire</a>}
+                  {a.carte && a.statut !== 'clos' && <button onClick={() => setGuideId(a.id)} style={lien('#0f2a5c', true)}>🧭 Me guider</button>}
                   {a.statut === 'ouvert' && <button onClick={() => traiter(a.id, 'prendre')} style={lien(ROUGE, true)}>Je m&apos;en occupe</button>}
                   {a.statut === 'pris_en_charge' && <button onClick={() => traiter(a.id, 'clore')} style={lien('#166534', true)}>Clore</button>}
                 </div>
@@ -203,6 +223,12 @@ export default function Sos() {
             )
           })}
         </section>
+      )}
+
+      {guideId && (
+        <Suspense fallback={<div style={{ position: 'fixed', inset: 0, zIndex: 3000, background: '#0b1628', display: 'grid', placeItems: 'center', color: '#fff' }}>⏳ Chargement du guidage…</div>}>
+          <GuidageSOS alerte={liste.alertes.find(a => a.id === guideId)} onFermer={() => setGuideId(null)} onTraiter={traiter} />
+        </Suspense>
       )}
     </div>
   )
