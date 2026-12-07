@@ -228,6 +228,26 @@ function CartePassageProduction() {
   )
 }
 
+// Notifications appli fermée (Firebase) : clé serveur posée ? téléphones enregistrés ?
+function CarteFirebase() {
+  const [d, setD] = useState(null)
+  useEffect(() => { api.get('/api/push/natif-etat/').then(r => setD(r.data)).catch(() => setD(null)) }, [])
+  if (!d) return null
+  const ok = d.cle_serveur === 'ok'
+  return (
+    <div style={{ background: 'var(--rzc-white)', border: '1px solid #e2e8f0', borderRadius: 14, overflow: 'hidden', marginBottom: 16 }}>
+      <div style={{ padding: '11px 18px', borderBottom: '1px solid #f1f5f9', fontWeight: 700, fontSize: 13 }}>🔔 Notifications appli fermée (Firebase)</div>
+      <div style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
+        <Ligne label="Clé Firebase sur le serveur" ok={ok}>{ok ? `✅ Projet ${d.projet}` : d.cle_serveur === 'invalide' ? '❌ Invalide (JSON mal collé)' : '❌ Absente'}</Ligne>
+        <Ligne label="Téléphones enregistrés" ok={d.appareils_android + d.appareils_ios > 0}>{d.appareils_android} Android · {d.appareils_ios} iPhone ({d.comptes_equipes} comptes)</Ligne>
+        {!ok && <div style={{ fontSize: 12.5, color: '#991b1b' }}>
+          Sans cette clé, rien n&apos;arrive sur un téléphone dont l&apos;appli est fermée. Firebase → Paramètres du projet → Comptes de service → « Générer une clé privée », puis coller le JSON dans <code>FCM_SERVICE_ACCOUNT_JSON</code> du fichier <code>.env</code> du serveur et relancer : <code>docker compose up -d</code>.
+        </div>}
+      </div>
+    </div>
+  )
+}
+
 // Avis de la phase pilote (« 🗣️ Donner mon avis » dans Mon compte)
 const TYPES_AVIS = { probleme: '🐞 Problème', suggestion: '💡 Idée', autre: '💬 Autre' }
 function CarteAvis() {
@@ -361,6 +381,8 @@ export default function StatusPage() {
           <CarteRessources />
 
           <CarteSauvegardes />
+
+          {admin && <CarteFirebase />}
 
           {admin && <CarteAvis />}
 

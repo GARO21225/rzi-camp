@@ -62,3 +62,27 @@ def push_token_natif_enregistrer(request):
 def push_token_natif_retirer(request):
     AppareilPushNatif.objects.filter(user=request.user, token=request.data.get("token", "")).delete()
     return Response({"ok": True})
+
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def push_natif_etat(request):
+    """Diagnostic (admins, 07/12/2026) : notifications appli FERMÉE (Firebase) — clé serveur posée ?
+    combien de téléphones enregistrés ? Ne renvoie jamais la clé, seulement le nom du projet."""
+    u = request.user
+    if not (u.is_staff or u.is_superuser or getattr(getattr(u, "profile", None), "role", "") == "admin"):
+        return Response({"detail": "Réservé aux administrateurs."}, status=403)
+    import os
+    from django.db.models import Count
+    from .models import AppareilPushNatif
+    from .push_natif import _compte_service
+    brut = bool(os.environ.get("FCM_SERVICE_ACCOUNT_JSON"))
+    compte = _compte_service()
+    valide = bool(compte and compte.get("private_key") and compte.get("client_email") and compte.get("project_id"))
+    par = dict(AppareilPushNatif.objects.values_list("plateforme").annotate(n=Count("id")))
+    return Response({
+        "cle_serveur": "ok" if valide else ("invalide" if brut else "absente"),
+        "projet": compte.get("project_id") if valide else None,
+        "appareils_android": par.get("android", 0), "appareils_ios": par.get("ios", 0),
+        "comptes_equipes": AppareilPushNatif.objects.values("user").distinct().count(),
+    })

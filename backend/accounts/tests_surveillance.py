@@ -79,3 +79,23 @@ class CouvertureCheminsTests(TestCase):
         self.assertNotIn("A1", loin)
         c.force_authenticate(User.objects.create_user("ag_couv", password="x"))
         self.assertEqual(c.get("/api/chemins-circulation/couverture/").status_code, 403)
+
+
+class PushNatifEtatTests(TestCase):
+    def test_etat_firebase_sans_jamais_renvoyer_la_cle(self):
+        import json, os
+        from evenements.models import AppareilPushNatif
+        admin = User.objects.create_user("adm_fcm", password="x", is_staff=True)
+        AppareilPushNatif.objects.create(user=admin, token="t1", plateforme="android")
+        c = APIClient(); c.force_authenticate(admin)
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("FCM_SERVICE_ACCOUNT_JSON", None)
+            r = c.get("/api/push/natif-etat/")
+        self.assertEqual((r.data["cle_serveur"], r.data["appareils_android"]), ("absente", 1))
+        cle = json.dumps({"project_id": "sitelife-123", "client_email": "x@y", "private_key": "SECRET"})
+        with mock.patch.dict(os.environ, {"FCM_SERVICE_ACCOUNT_JSON": cle}):
+            r = c.get("/api/push/natif-etat/")
+        self.assertEqual((r.data["cle_serveur"], r.data["projet"]), ("ok", "sitelife-123"))
+        self.assertNotIn("SECRET", str(r.data))
+        c.force_authenticate(User.objects.create_user("ag_fcm", password="x"))
+        self.assertEqual(c.get("/api/push/natif-etat/").status_code, 403)
