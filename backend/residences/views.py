@@ -39,7 +39,7 @@ class PersonnelViewSet(viewsets.ModelViewSet):
         # obj.user.profile.role, obj.user.is_active et obj.user.username
         # pour CHAQUE personnel de la liste - sans ca, une liste de 200
         # personnes generait ~200-400 requetes supplementaires (N+1).
-        qs = Personnel.objects.select_related("user", "user__profile").all()
+        qs = Personnel.objects.select_related("user", "user__profile", "induction").all()
         t = self.request.query_params.get("type_personnel")
         if t: qs = qs.filter(type_personnel=t)
         actif = self.request.query_params.get("actif")

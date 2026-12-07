@@ -58,6 +58,16 @@ class JsonErrorMiddleware:
                 isinstance(exception, TypeError) and str(exception).startswith("Field '")):
             logger.warning("Donnee invalide sur %s :\n%s", request.path, tb)
             return JsonResponse({"error": f"Donnée invalide : {exception}"}, status=400)
+        # Corps JSON en LISTE envoyé à une vue qui attend un objet (« [] » → 'list' object has no attribute
+        # 'get') : erreur du client, pas du serveur (balayage du 07/12/2026 : 40 adresses en 500).
+        if isinstance(exception, AttributeError) and str(exception).startswith("'list' object has no attribute"):
+            try:
+                corps_liste = request.body.lstrip()[:1] == b"["
+            except Exception:
+                corps_liste = False
+            if corps_liste:
+                logger.warning("Corps en liste refusé sur %s", request.path)
+                return JsonResponse({"error": "Format invalide : un objet JSON {…} est attendu, pas une liste."}, status=400)
         logger.error("JsonErrorMiddleware — exception non attrapee sur %s :\n%s", request.path, tb)
         from accounts.surveillance import compter_erreur
         compter_erreur()   # rafale d'erreurs → alerte aux admins (planificateur)
