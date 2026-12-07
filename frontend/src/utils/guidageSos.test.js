@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { distanceM, longueurTrace, capDeg, direction, pointVise, texteDistance, texteDuree, seuilFranchi } from './guidageSos'
+import { distanceM, longueurTrace, capDeg, direction, pointVise, texteDistance, texteDuree, seuilFranchi, distanceParlee, annonceGuidage } from './guidageSos'
 
 describe('guidage SOS', () => {
   const camp = [8.111, -6.822]
@@ -29,5 +29,18 @@ describe('guidage SOS', () => {
     expect(seuilFranchi(95, 90)).toBe(null)
     expect(seuilFranchi(60, 40)).toBe(50)
     expect(seuilFranchi(null, 40)).toBe(null)
+  })
+  it('distance dite à voix haute', () => {
+    expect(distanceParlee(248)).toBe('250 mètres')
+    expect(distanceParlee(47)).toBe('45 mètres')
+    expect(distanceParlee(1000)).toBe('1 kilomètre')
+    expect(distanceParlee(2340)).toBe('2,3 kilomètres')
+  })
+  it('annonces vocales du guidage', () => {
+    expect(annonceGuidage({ avant: null, apres: 248, cap: 0, nom: 'Kone Awa' })).toBe('Guidage vers Kone Awa. 250 mètres, vers le nord.')
+    expect(annonceGuidage({ avant: 230, apres: 190, cap: 45 })).toBe('Plus que 200 mètres, vers le nord-est.')
+    expect(annonceGuidage({ avant: 190, apres: 150, cap: 45 })).toBe(null)
+    expect(annonceGuidage({ avant: 30, apres: 12, arrive: true, nom: 'Kone Awa' })).toBe('Vous êtes sur place. Kone Awa est tout près.')
+    expect(annonceGuidage({ avant: 12, apres: 10, arrive: true, dejaArrive: true })).toBe(null)
   })
 })

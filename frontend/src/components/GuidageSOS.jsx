@@ -1,7 +1,8 @@
 // Guidage SOS DANS l'appli (07/12/2026) : le secouriste est conduit jusqu'à la personne en SOS sans
 // quitter SiteLife. Sa position GPS en direct + celle de la victime (rafraîchie par la page Sos toutes
 // les 5 s), tracé par les chemins du camp (même moteur que la Carte SIG : /api/chemins-circulation/itineraire/),
-// sinon ligne droite. Distance restante, temps estimé, direction, vibrations à 100 m / 50 m / sur place.
+// sinon ligne droite. Distance restante, temps estimé, direction, vibrations à 100 m / 50 m / sur place,
+// annonces vocales (début, 500 / 200 / 100 / 50 m, sur place — utils/voix.js, bouton 🔊/🔇).
 // La position du secouriste est envoyée au serveur (~10 s) : la victime voit « Les secours arrivent ».
 // Chargé à part (lazy) avec Leaflet.
 import React, { useEffect, useRef, useState } from 'react'
@@ -11,7 +12,8 @@ import L from 'leaflet'
 import { sos as sosAPI, cheminsCirculation as cheminAPI } from '../api'
 import MapSafe, { coordValide } from './MapSafe'
 import { vibrer } from '../utils/natif'
-import { distanceM, longueurTrace, capDeg, direction, pointVise, texteDistance, texteDuree, seuilFranchi, DISTANCE_ARRIVEE_M } from '../utils/guidageSos'
+import { distanceM, longueurTrace, capDeg, direction, pointVise, texteDistance, texteDuree, seuilFranchi, DISTANCE_ARRIVEE_M, annonceGuidage, distanceParlee } from '../utils/guidageSos'
+import { parler, taire, voixActivee, activerVoix } from '../utils/voix'
 
 const NAVY = '#0f2a5c'
 const ROUGE = '#dc2626'
@@ -64,6 +66,9 @@ export default function GuidageSOS({ alerte, onFermer, onTraiter }) {
   const [recadrer, setRecadrer] = useState(0)
   const [fond, setFond] = useState('satellite')
   const [surPlace, setSurPlace] = useState(false)
+  const [voix, setVoix] = useState(voixActivee())
+  const voixAvant = useRef(null)
+  const voixArrivee = useRef(false)
   const calcul = useRef({ t: 0, depuis: null, vers: null, enCours: false })
   const envoi = useRef(0)
   const distAvant = useRef(null)
@@ -120,6 +125,23 @@ export default function GuidageSOS({ alerte, onFermer, onTraiter }) {
     distAvant.current = distDirecte
   }, [distDirecte]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Annonces vocales : distance PAR LE TRACÉ (une fois le tracé calculé), seuils franchis, arrivée
+  const nomParle = (alerte?.nom || '').toLowerCase().replace(/(^|[\s-])\S/g, c => c.toUpperCase())
+  useEffect(() => {
+    if (!source || reste == null || alerte?.statut === 'clos') return
+    const phrase = annonceGuidage({ avant: voixAvant.current, apres: reste, cap, nom: nomParle, arrive: surPlace, dejaArrive: voixArrivee.current })
+    if (phrase) parler(phrase)
+    if (surPlace) voixArrivee.current = true
+    voixAvant.current = reste
+  }, [source, Math.round(reste || 0) , surPlace]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => { taire() }, [])
+  const basculerVoix = () => {
+    const oui = !voix
+    activerVoix(oui); setVoix(oui)
+    if (oui) parler(reste != null ? `Voix activée. ${distanceParlee(reste)}.` : 'Voix activée.')
+    else taire()
+  }
+
   const loin = reste != null && reste > 2000
   const bouton = (c, plein) => ({ minHeight: 46, padding: '0 16px', borderRadius: 12, fontSize: 14.5, fontWeight: 800, cursor: 'pointer',
     border: plein ? 'none' : `1.5px solid ${c}`, background: plein ? c : '#fff', color: plein ? '#fff' : c,
@@ -139,6 +161,8 @@ export default function GuidageSOS({ alerte, onFermer, onTraiter }) {
             {alerte?.nom}{alerte?.chambre ? ` · ch. ${alerte.chambre}` : ''}
           </div>
         </div>
+        <button onClick={basculerVoix} aria-label={voix ? 'Couper les annonces vocales' : 'Activer les annonces vocales'} aria-pressed={voix}
+          style={{ width: 44, height: 44, borderRadius: 12, border: 'none', background: 'rgba(255,255,255,.14)', color: '#fff', fontSize: 18, cursor: 'pointer', flexShrink: 0 }}>{voix ? '🔊' : '🔇'}</button>
         {alerte?.telephone && <a href={`tel:${alerte.telephone}`} aria-label={`Appeler ${alerte.nom}`}
           style={{ width: 44, height: 44, borderRadius: 12, background: '#16a34a', color: '#fff', display: 'grid', placeItems: 'center', fontSize: 18, textDecoration: 'none', flexShrink: 0 }}>📞</a>}
       </div>

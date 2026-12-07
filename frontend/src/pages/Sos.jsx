@@ -8,7 +8,8 @@ import { demanderPosition } from '../utils/gps'
 import { vibrer } from '../utils/natif'
 import { useStore } from '../store'
 import { etiquetteCamp, depuis } from '../utils/sosCarte'
-import { texteDistance, texteDuree } from '../utils/guidageSos'
+import { texteDistance, texteDuree, distanceParlee } from '../utils/guidageSos'
+import { parler, debloquerVoix } from '../utils/voix'
 
 const CarteSOS = lazy(() => import('../components/CarteSOS'))
 const GuidageSOS = lazy(() => import('../components/GuidageSOS'))
@@ -81,7 +82,11 @@ export default function Sos() {
     const maj = liste.alertes.find(a => a.id === dernier.id)
     if (!maj) return
     // « Les secours arrivent » : vibration quand un secouriste se met en route
-    if (maj.secours && !dernier.secours) vibrer('succes')
+    if (maj.secours && !dernier.secours) {
+      vibrer('succes')
+      const qui = (maj.secours.nom || '').toLowerCase().replace(/(^|[\s-])\S/g, c => c.toUpperCase())
+      parler(`Les secours arrivent.${qui ? ` ${qui} est en route` : ''}${maj.secours.distance_m != null ? `, à ${distanceParlee(maj.secours.distance_m)}` : ''}.`)
+    }
     if (maj.statut !== dernier.statut) {
       if (maj.statut === 'pris_en_charge') vibrer('succes')
       if (maj.statut === 'clos') arreterSuivi()
@@ -113,7 +118,7 @@ export default function Sos() {
   const commencer = e => {
     e.preventDefault()
     if (etat === 'envoi') return
-    setEtat('appui'); vibrer('leger'); debut.current = Date.now()
+    setEtat('appui'); vibrer('leger'); debloquerVoix(); debut.current = Date.now()
     clearInterval(minuteur.current)
     minuteur.current = setInterval(() => {
       const x = Math.min(1, (Date.now() - debut.current) / DUREE_APPUI_MS)
@@ -215,7 +220,7 @@ export default function Sos() {
                   {a.telephone && <a href={`tel:${a.telephone}`} style={lien('#0f2a5c')}>📞 {a.telephone}</a>}
                   {a.carte && a.statut !== 'clos' && <button style={lien('#0f2a5c')}
                     onClick={() => { setFocusId(null); setTimeout(() => setFocusId(a.id), 0); zoneCarte.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }) }}>📍 Voir sur la carte</button>}
-                  {a.carte && a.statut !== 'clos' && <button onClick={() => setGuideId(a.id)} style={lien('#0f2a5c', true)}>🧭 Me guider</button>}
+                  {a.carte && a.statut !== 'clos' && <button onClick={() => { debloquerVoix(); setGuideId(a.id) }} style={lien('#0f2a5c', true)}>🧭 Me guider</button>}
                   {a.statut === 'ouvert' && <button onClick={() => traiter(a.id, 'prendre')} style={lien(ROUGE, true)}>Je m&apos;en occupe</button>}
                   {a.statut === 'pris_en_charge' && <button onClick={() => traiter(a.id, 'clore')} style={lien('#166534', true)}>Clore</button>}
                 </div>
