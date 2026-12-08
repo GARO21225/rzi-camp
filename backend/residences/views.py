@@ -44,6 +44,9 @@ class PersonnelViewSet(viewsets.ModelViewSet):
         if t: qs = qs.filter(type_personnel=t)
         actif = self.request.query_params.get("actif")
         if actif is not None: qs = qs.filter(actif=(actif.lower() == "true"))
+        masse = self.request.query_params.get("cree_en_masse")
+        if masse in ("1", "true"): qs = qs.filter(cree_en_masse=True)
+        elif masse in ("0", "false"): qs = qs.filter(cree_en_masse=False)
         droit_mobilite = self.request.query_params.get("droit_mobilite")
         if droit_mobilite and droit_mobilite.lower() == "true":
             from django.db.models import Q
@@ -3693,7 +3696,8 @@ def declarer_soustraitants_masse(request):
             pass
         p = Personnel.objects.create(
             nom=societe, prenom=f'{code}-{i:02d}', societe=societe, departement=departement,
-            numero='', type_personnel=type_p, user=user, actif=True, acces_expire_le=expire)
+            numero='', type_personnel=type_p, user=user, actif=True, acces_expire_le=expire,
+            cree_en_masse=True)
         try: p.generer_qr()
         except Exception: pass
         created.append({'id':p.id,'login':login,'pwd':pwd,'nom':p.nom,'prenom':p.prenom,'societe':societe,

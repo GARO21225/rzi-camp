@@ -253,8 +253,9 @@ class PersonnelSerializer(SansPhotosEnListe, serializers.ModelSerializer):
             "date_creation", "user_role", "user_active", "login_genere",
             "profil", "profil_label", "est_expatrie", "pays_origine",
             "eligible_mobilite", "mobilite_exclue", "mobilite", "a_droit_mobilite", "residence_principale", "induction_requise", "inductionrecord",
+            "cree_en_masse",
         ]
-        read_only_fields = ["qr_code_data", "qr_code_string", "date_creation"]
+        read_only_fields = ["qr_code_data", "qr_code_string", "date_creation", "cree_en_masse"]
 
 
 

@@ -89,6 +89,8 @@ class Personnel(models.Model):
     # Accès temporaire (sous-traitants créés en masse, 03/12/2026) : à cette date, fiche ET compte
     # de connexion désactivés par le planificateur (residences/acces_temporaires.py). Vide = permanent.
     acces_expire_le  = models.DateTimeField(null=True, blank=True, db_index=True)
+    # Fiche créée par « 🎫 Badges QR en masse » (08/12/2026) : filtre « Codes en masse » de Personnel.
+    cree_en_masse    = models.BooleanField(default=False, db_index=True)
     profil           = models.CharField(max_length=30,
                        default='agent', blank=True,
                        help_text="Profil metier libre, aligne sur les roles configures dans Parametrage -> Roles & Acces (RoleCustom) - PROFIL_CHOICES ci-dessus garde a titre de reference/valeurs par defaut, mais n'est plus applique comme contrainte stricte : un role personnalise cree par l'admin doit pouvoir etre assigne ici sans etre rejete.")
