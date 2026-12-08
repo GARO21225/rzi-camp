@@ -231,11 +231,12 @@ class PersonnelViewSet(viewsets.ModelViewSet):
                             qr_code_string,
                             login_genere,
                             password_genere,
-                            date_creation
+                            date_creation,
+                            cree_en_masse
                         )
                         VALUES (
                             %s, %s, %s, '', %s, %s, %s, %s, %s,
-                            '', TRUE, 'agent', FALSE, '', FALSE, FALSE, '', '', '', '', %s
+                            '', TRUE, 'agent', FALSE, '', FALSE, FALSE, '', '', '', '', %s, FALSE
                         )
                         RETURNING id
                         """,
