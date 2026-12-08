@@ -53,6 +53,8 @@ export default function Personnel() {
   const [inductionFilter,setInductionFilter]= useState('')
   const [expatrieFilter,setExpatrieFilter]  = useState('')
   const [mobiliteFilter,setMobiliteFilter]  = useState('')
+  const [masseFilter,  setMasseFilter]  = useState('')   // '' | 'masse' (codes en masse) | 'autres'
+  const [impressionEnCours, setImpressionEnCours] = useState(false)
   const [modal,        setModal]        = useState(null)   // null | 'new' | personnel object
   const [qrModal,      setQrModal]      = useState(null)
   const [masseModal,   setMasseModal]   = useState(false)
@@ -133,8 +135,35 @@ export default function Personnel() {
     const matchActif   = !actifFilter   || (actifFilter==='actif' ? p.actif : !p.actif)
     const matchExpatrie = !expatrieFilter || (expatrieFilter==='oui' ? p.est_expatrie : !p.est_expatrie)
     const matchMobilite = !mobiliteFilter || (mobiliteFilter==='oui' ? p.a_droit_mobilite : !p.a_droit_mobilite)
-    return matchSearch && matchType && matchSociete && matchProfil && matchActif && matchExpatrie && matchMobilite
-  }), [data, search, typeFilter, societeFilter, profilFilter, actifFilter, expatrieFilter, mobiliteFilter])
+    const matchMasse = !masseFilter || (masseFilter==='masse' ? !!p.cree_en_masse : !p.cree_en_masse)
+    // Induction : le filtre existait à l'écran mais n'était appliqué nulle part (08/12/2026).
+    const st = p.inductionrecord?.statut
+    const matchInduction = !inductionFilter ||
+      (inductionFilter==='induit' ? st==='valide' : inductionFilter==='en_cours' ? st==='en_cours' : !st)
+    return matchSearch && matchType && matchSociete && matchProfil && matchActif && matchExpatrie && matchMobilite && matchMasse && matchInduction
+  }), [data, search, typeFilter, societeFilter, profilFilter, actifFilter, expatrieFilter, mobiliteFilter, masseFilter, inductionFilter])
+
+  // Impression des badges QR d'une liste de fiches (sélection, ou liste filtrée sur téléphone).
+  // L'image du QR n'est pas dans la liste (allègement) : relue avec ?complet=1 pour ces fiches seulement.
+  const imprimerBadges = async (ids) => {
+    if (!ids.length || impressionEnCours) return
+    setImpressionEnCours(true)
+    try {
+      const voulus = new Set(ids)
+      const filtre = ids.length && ids.every(id => data.find(p => p.id === id)?.cree_en_masse) ? { cree_en_masse: 1 } : {}
+      const r = await personnelAPI.list({ page_size: 5000, complet: 1, ...filtre })
+      const gens = (r.data?.results || r.data || []).filter(p => voulus.has(p.id))
+      const sansQr = gens.filter(p => !p.qr_code_data).length
+      const avecQr = gens.filter(p => p.qr_code_data)
+      if (!avecQr.length) { toast.error('Aucun QR code pour cette sélection — générez-les depuis la fiche.'); return }
+      const valeurs = {}
+      try { (await paramAPI.list()).data.forEach(x => { valeurs[x.cle] = x.valeur }) } catch { /* couleurs par défaut */ }
+      ouvrirApercu(htmlBadges(avecQr, optionsBadges(valeurs)), 'Badges QR', { imprimer: true })
+      if (sansQr) toast.warning(`${sansQr} fiche(s) sans QR code non imprimée(s).`)
+    } catch (e) {
+      toast.error("Impossible de préparer l'impression des badges")
+    } finally { setImpressionEnCours(false) }
+  }
 
   // Sauvegarde
   const handleSave = async () => {
@@ -211,6 +240,8 @@ export default function Personnel() {
     const token = localStorage.getItem('access_token') || ''
     const hdrs = {'Content-Type':'application/json','Authorization':`Bearer ${token}`}
     
+    if (action === 'badges') { await imprimerBadges([...selected_ids]); setMassAction(''); return }
+
     if (action === 'export') {
       const sel = filtered.filter(p=>selected_ids.has(p.id))
       const asText = (v) => v ? `="${String(v).replace(/"/g,'""')}"` : ''
@@ -686,6 +717,7 @@ export default function Personnel() {
   // ── Chip actif (mobile) — dérivé des filtres existants plutôt qu'un
   // état séparé, pour ne jamais désynchroniser chip affiché / filtre réel.
   const mobileChip =
+    masseFilter==='masse'        ? 'masse' :
     typeFilter==='roxgold'       ? 'roxgold' :
     typeFilter==='sous_traitant' ? 'sous_traitant' :
     inductionFilter==='non_commence' ? 'induction' :
@@ -694,10 +726,11 @@ export default function Personnel() {
     setTypeFilter(chip==='roxgold' ? 'roxgold' : chip==='sous_traitant' ? 'sous_traitant' : '')
     setActifFilter(chip==='actifs' ? 'actif' : '')
     setInductionFilter(chip==='induction' ? 'non_commence' : '')
+    setMasseFilter(chip==='masse' ? 'masse' : '')
   }
   const MOBILE_CHIPS = [
     {v:'tous', l:'Tous'}, {v:'actifs', l:'Actifs'}, {v:'roxgold', l:'Roxgold'},
-    {v:'sous_traitant', l:'Sous-traitants'}, {v:'induction', l:'Induction à faire'},
+    {v:'sous_traitant', l:'Sous-traitants'}, {v:'masse', l:'🎫 Codes en masse'}, {v:'induction', l:'Induction à faire'},
   ]
 
   return (
@@ -740,6 +773,14 @@ export default function Personnel() {
             </button>
           ))}
         </div>
+
+        {masseFilter==='masse' && !lectureSeule && filtered.length > 0 && (
+          <button onClick={()=>imprimerBadges(filtered.map(p=>p.id))} disabled={impressionEnCours}
+            style={{marginTop:10,width:'100%',minHeight:44,border:'none',background:'#0F2A5C',color:'#fff',
+              borderRadius:12,fontWeight:800,fontSize:13.5,cursor:'pointer',opacity:impressionEnCours?.6:1}}>
+            {impressionEnCours ? '⏳ Préparation…' : `🖨️ Imprimer les badges QR (${filtered.length})`}
+          </button>
+        )}
 
         <div style={{display:'flex',flexDirection:'column',gap:10,marginTop:14}}>
           {loading ? (
@@ -881,8 +922,14 @@ export default function Personnel() {
             <option value="oui">🚐 Avec droit</option>
             <option value="non">🚫 Sans droit</option>
           </select>
-          {(typeFilter||profilFilter||societeFilter||actifFilter||inductionFilter||expatrieFilter||mobiliteFilter||search) && (
-            <button onClick={()=>{setTypeFilter('');setProfilFilter('');setSocieteFilter('');setActifFilter('');setInductionFilter('');setExpatrieFilter('');setMobiliteFilter('');setSearch('')}}
+          <select value={masseFilter} onChange={e=>{setMasseFilter(e.target.value); setSelectedIds(new Set())}}
+            style={{...inp,maxWidth:180}} aria-label="Origine de la fiche">
+            <option value="">Toutes les fiches</option>
+            <option value="masse">🎫 Codes en masse</option>
+            <option value="autres">👤 Autres fiches</option>
+          </select>
+          {(typeFilter||profilFilter||societeFilter||actifFilter||inductionFilter||expatrieFilter||mobiliteFilter||masseFilter||search) && (
+            <button onClick={()=>{setTypeFilter('');setProfilFilter('');setSocieteFilter('');setActifFilter('');setInductionFilter('');setExpatrieFilter('');setMobiliteFilter('');setMasseFilter('');setSearch('')}}
               style={{background:'var(--rzc-red-l)',color:'#DC2626',border:'1px solid rgba(220,38,38,.25)',borderRadius:9,
                 padding:'8px 14px',cursor:'pointer',fontSize:12,fontWeight:700,whiteSpace:'nowrap'}}>
               ✕ Reset
@@ -939,6 +986,7 @@ export default function Personnel() {
               </optgroup>
               <optgroup label="── Export" style={{color:'#000'}}>
                 <option value="export" style={{color:'#000'}}>📥 Exporter CSV</option>
+                <option value="badges" style={{color:'#000'}}>🖨️ Imprimer les badges QR</option>
               </optgroup>
             </select>
             {massAction && (
@@ -948,6 +996,11 @@ export default function Personnel() {
                 ✓ Appliquer
               </button>
             )}
+            <button onClick={()=>imprimerBadges([...selected_ids])} disabled={impressionEnCours}
+              style={{background:'#0F2A5C',color:'#fff',border:'none',padding:'5px 12px',
+                borderRadius:8,cursor:'pointer',fontSize:12,fontWeight:700,opacity:impressionEnCours?.6:1}}>
+              {impressionEnCours ? '⏳ Préparation…' : `🖨️ Imprimer les badges QR (${selected_ids.size})`}
+            </button>
             <button onClick={massSupprimerSelected}
               style={{background:'#dc2626',color:'#fff',border:'none',padding:'5px 12px',
                 borderRadius:8,cursor:'pointer',fontSize:12,fontWeight:700,marginLeft:'auto'}}>
@@ -1001,7 +1054,9 @@ export default function Personnel() {
                         style={{cursor:'pointer',width:16,height:16}}/>
                     </td>
                     <td style={{padding:'10px 14px'}}>
-                      <div style={{fontWeight:600,color:'var(--rzc-text)'}}>{p.nom} {p.prenom}</div>
+                      <div style={{fontWeight:600,color:'var(--rzc-text)'}}>{p.nom} {p.prenom}{p.cree_en_masse && (
+                        <span title="Code créé en masse" style={{marginLeft:6,fontSize:10,fontWeight:700,background:'#fffbeb',color:'#92400e',
+                          border:'1px solid #fcd34d',borderRadius:99,padding:'1px 7px'}}>🎫 masse</span>)}</div>
                       <div style={{fontSize:11,color:'var(--rzc-text-4)'}}>{p.email}</div>
                     </td>
                     <td style={{padding:'10px 14px'}}>

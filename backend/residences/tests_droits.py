@@ -227,3 +227,17 @@ class BadgesQrEnMasseTests(TestCase):
     def test_reserve_aux_admins(self):
         self.c.force_authenticate(User.objects.create_user("ag_masse", password="x"))
         self.assertEqual(self.creer(type_personnel="visiteur", societe="X", departement="Mining").status_code, 403)
+
+    def test_fiches_marquees_codes_en_masse_et_filtrables(self):
+        """08/12/2026 : filtre « Codes en masse » de Personnel (impression groupée des badges)."""
+        from residences.models import Personnel
+        r = self.creer(type_personnel="sous_traitant", societe="neemba")
+        ids = {a["id"] for a in r.data["agents"]}
+        self.assertTrue(all(Personnel.objects.get(pk=i).cree_en_masse for i in ids))
+        autre = Personnel.objects.create(nom="Kone", prenom="Ali", societe="ROXGOLD", type_personnel="roxgold")
+        liste = self.c.get("/api/personnel/?cree_en_masse=1&page_size=1000").data
+        liste = liste.get("results", liste)
+        self.assertEqual({p["id"] for p in liste}, ids)
+        self.assertTrue(all(p["cree_en_masse"] for p in liste))
+        autres = self.c.get("/api/personnel/?cree_en_masse=0&page_size=1000").data
+        self.assertIn(autre.id, {p["id"] for p in autres.get("results", autres)})
