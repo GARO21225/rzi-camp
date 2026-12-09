@@ -1,0 +1,45 @@
+name: Démo publique (image)
+
+# Construit l'image de la DÉMO PUBLIQUE (deploy/demo/Dockerfile) et vérifie qu'elle démarre :
+# page d'accueil, mention « démo », connexion avec un compte de démonstration, aucun nom de
+# client réel dans les sociétés. Ne publie rien et ne touche pas à la production.
+
+on:
+  push:
+    paths: ["deploy/demo/**", ".github/workflows/demo-image.yml"]
+  pull_request:
+    paths: ["deploy/demo/**", ".github/workflows/demo-image.yml"]
+  workflow_dispatch:
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Construire l'image de démo
+        run: docker build -f deploy/demo/Dockerfile -t sitelife-demo .
+
+      - name: Démarrer et vérifier
+        run: |
+          docker run -d --name demo -p 10000:10000 sitelife-demo
+          for i in $(seq 1 90); do
+            curl -sf http://127.0.0.1:10000/robots.txt >/dev/null && \
+            curl -sf -X POST http://127.0.0.1:10000/api/auth/login/ -H 'Content-Type: application/json' \
+                 -d '{"username":"admin","password":"admin123"}' >/dev/null && break
+            sleep 2
+          done
+          docker logs demo | tail -20
+          curl -s http://127.0.0.1:10000/login | grep -q bandeau-demo.js
+          curl -sI http://127.0.0.1:10000/login | grep -qi "x-robots-tag: noindex"
+          T=$(curl -s -X POST http://127.0.0.1:10000/api/auth/login/ -H 'Content-Type: application/json' \
+                -d '{"username":"admin","password":"admin123"}' | python3 -c "import sys,json; print(json.load(sys.stdin)['access'])")
+          N=$(curl -s -H "Authorization: Bearer $T" "http://127.0.0.1:10000/api/personnel/?page_size=2000" \
+                | python3 -c "import sys,json; d=json.load(sys.stdin); d=d.get('results', d); print(len(d))")
+          echo "Personnel de démo : $N"; test "$N" -ge 40
+          if curl -s -H "Authorization: Bearer $T" "http://127.0.0.1:10000/api/personnel/?page_size=2000" \
+               | grep -qiE '"societe":"[^"]*(roxgold|mota|orica|sgbci|saph|brgm)'; then
+            echo "Nom d'entreprise réel dans la démo"; exit 1
+          fi
+          echo "Démo OK"

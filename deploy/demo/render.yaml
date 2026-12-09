@@ -1,0 +1,17 @@
+# DÉMO PUBLIQUE de SiteLife sur Render (offre gratuite). À utiliser dans Render :
+# New + → Blueprint → ce dépôt → « Blueprint Path » = deploy/demo/render.yaml
+# Rien à voir avec la production (VPS, docker-compose.yml) ni avec le render.yaml de la racine.
+services:
+  - type: web
+    name: sitelife-demo
+    runtime: docker
+    plan: free
+    dockerfilePath: ./deploy/demo/Dockerfile
+    dockerContext: .
+    healthCheckPath: /robots.txt
+    autoDeploy: false
+    envVars:
+      - key: SECRET_KEY
+        generateValue: true
+      - key: DEMO_REMISE_H
+        value: "3"
