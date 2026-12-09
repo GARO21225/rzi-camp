@@ -11,7 +11,9 @@ Elle est totalement séparée de la production (VPS, `docker-compose.yml`) : aut
   - `seed_db --demo` : chambres du plan SIG et comptes de test ;
   - `donnees_demo.py` : 40 personnes, voyages, pannes, événements et un SOS d'exercice.
   - Les noms des entreprises réelles sont remplacés par des noms fictifs.
-- **Remise à zéro automatique** : au démarrage, puis toutes les 3 h (variable `DEMO_REMISE_H`). Ce qu'un visiteur modifie disparaît ensuite.
+- **Remise à zéro automatique** : au démarrage, puis toutes les 3 h (variable `DEMO_REMISE_H`, `0` = seulement au démarrage). Ce qu'un visiteur modifie disparaît ensuite.
+  - La base neuve est gardée comme modèle : une remise à zéro n'est qu'une copie, faite DANS le fichier en service (API de sauvegarde SQLite), sans relancer Django.
+  - Le modèle n'est refait que s'il a plus de 24 h (`DEMO_MODELE_H`), pour que les dates restent celles du jour.
 - **Nom neutre** : « SiteLife (démo) », « Camp Démo », et un logo SiteLife DÉMO à la place du logo du camp.
   - Seule l'image de démo est modifiée (`neutraliser-marque.sh`), jamais le dépôt.
   - Il reste le type de personnel « Agent Roxgold » et le filtre « Roxgold » de la liste du personnel (libellés internes).
@@ -47,6 +49,21 @@ Elle est totalement séparée de la production (VPS, `docker-compose.yml`) : aut
 **Mettre à jour la démo** après des changements dans l'application : **Settings** de l'espace → **Factory rebuild**. Le Dockerfile récupère alors le code de `main` sur GitHub.
 
 **Limite de l'offre gratuite** : après 48 h sans visite, l'espace se met en veille. La visite suivante le relance en 1 à 2 minutes, avec des données neuves. Ouvrez le lien vous-même juste avant de le montrer en entretien.
+
+## Mettre la démo en ligne sur Back4app Containers (gratuit, sans carte bancaire)
+
+Back4app sert la même image que Hugging Face. L'offre gratuite n'a que 256 Mo de mémoire, mais la démo en utilise environ 130 Mo, remise à zéro comprise : seule la toute première préparation de la base, et une fois par jour sa réfection, relancent Django.
+
+1. Créez un compte sur **back4app.com** (« Sign up with GitHub »).
+2. **Build new app** → **Containers as a Service** → autorisez l'accès au dépôt `rzi-camp`, puis choisissez-le.
+3. Réglages de l'application :
+   - branche : `main` ;
+   - **Root directory** : `deploy/demo/huggingface` (ce dossier contient le Dockerfile) ;
+   - port : `7860` ;
+   - variable d'environnement facultative : `DEMO_REMISE_H` = `3`.
+4. **Create App**. Après la construction, Back4app donne l'adresse publique de la démo.
+
+**Mettre à jour la démo** : relancez un déploiement (**Redeploy**) depuis le tableau de bord Back4app.
 
 ## Mettre la démo en ligne sur Render (gratuit, une carte bancaire peut être demandée)
 
