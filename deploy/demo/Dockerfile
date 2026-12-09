@@ -22,7 +22,8 @@ COPY backend/requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY backend/ .
 COPY deploy/demo/reglages_demo.py ./reglages_demo.py
-RUN rm -f db.sqlite3 && mkdir -p /data /demo
+# Dossiers où l'appli écrit : ouverts à tous, pour tourner aussi sans être root (Hugging Face)
+RUN rm -f db.sqlite3 && mkdir -p /data /demo /app/media && chmod 777 /data /app/media
 COPY --from=interface /app/dist /usr/share/nginx/html-demo
 COPY deploy/demo/bandeau-demo.js deploy/demo/robots.txt /usr/share/nginx/html-demo/
 COPY deploy/demo/demarrer.sh deploy/demo/donnees_demo.py deploy/demo/nginx.conf.modele /demo/

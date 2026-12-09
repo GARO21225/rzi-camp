@@ -6,6 +6,7 @@ Elle est totalement séparée de la production (VPS, `docker-compose.yml`) : aut
 ## Ce que contient la démo
 
 - **Un seul conteneur** : l'interface (nginx) et l'API (daphne) ensemble, avec une base SQLite jetable.
+  - Il tourne aussi sans les droits administrateur (Hugging Face le lance en utilisateur 1000) : tout ce qui s'écrit va dans `/data`, `/app/media` ou `/tmp`.
 - **Uniquement des données fictives** :
   - `seed_db --demo` : chambres du plan SIG et comptes de test ;
   - `donnees_demo.py` : 40 personnes, voyages, pannes, événements et un SOS d'exercice.
@@ -21,7 +22,33 @@ Elle est totalement séparée de la production (VPS, `docker-compose.yml`) : aut
 - **Pas d'indexation** par Google (`robots.txt` + en-tête `X-Robots-Tag`) : la démo se partage par lien.
 - **Aucun envoi** de SMS, de WhatsApp, d'e-mail ni de notification push : aucun fournisseur n'est configuré.
 
-## Mettre la démo en ligne sur Render (gratuit, depuis un téléphone)
+## Mettre la démo en ligne sur Hugging Face (gratuit, sans carte bancaire, depuis un téléphone)
+
+1. Créez un compte gratuit sur **huggingface.co** (avec une adresse e-mail).
+2. Menu → **New Space**, puis remplissez ainsi :
+   - nom : `sitelife-demo` ;
+   - **Space SDK** : **Docker**, puis **Blank** ;
+   - matériel : **CPU basic · Free** ;
+   - visibilité : **Public**.
+
+   Touchez **Create Space**.
+3. Dans l'espace, onglet **Files** → **+ Add file** → **Create a new file** :
+   - nom du fichier : `Dockerfile` ;
+   - contenu : tout le texte de
+     https://raw.githubusercontent.com/GARO21225/rzi-camp/main/deploy/demo/huggingface/Dockerfile
+     (ouvrir le lien, tout sélectionner, copier, coller) ;
+   - touchez **Commit new file**.
+4. Toujours dans **Files**, ouvrez `README.md` → **Edit**. Remplacez tout son contenu par le texte de
+   https://raw.githubusercontent.com/GARO21225/rzi-camp/main/deploy/demo/huggingface/README.md
+   puis touchez **Commit**.
+5. La construction démarre toute seule (10 à 15 minutes, suivie dans l'onglet **Logs**).
+   - L'adresse à partager est `https://<votre-pseudo>-sitelife-demo.hf.space`. Elle ouvre la démo en plein écran, sans la page Hugging Face autour.
+
+**Mettre à jour la démo** après des changements dans l'application : **Settings** de l'espace → **Factory rebuild**. Le Dockerfile récupère alors le code de `main` sur GitHub.
+
+**Limite de l'offre gratuite** : après 48 h sans visite, l'espace se met en veille. La visite suivante le relance en 1 à 2 minutes, avec des données neuves. Ouvrez le lien vous-même juste avant de le montrer en entretien.
+
+## Mettre la démo en ligne sur Render (gratuit, une carte bancaire peut être demandée)
 
 1. Créer un compte sur render.com (« Sign in with GitHub »).
 2. **New +** → **Blueprint** → choisir le dépôt `rzi-camp`.
@@ -58,5 +85,6 @@ docker run -d -p 10000:10000 --name sitelife-demo sitelife-demo
 | `bandeau-demo.js` | Mention « DÉMO » et boutons de connexion, ajoutés par nginx |
 | `nginx.conf.modele` | Interface + API sur le même port (`$PORT`), sans indexation |
 | `render.yaml` | Blueprint Render (offre gratuite) |
+| `huggingface/Dockerfile`, `huggingface/README.md` | Les deux fichiers de l'espace Hugging Face : le Dockerfile récupère le code sur GitHub |
 
-La vérification `.github/workflows/demo-image.yml` construit l'image et la teste à chaque changement de ce dossier.
+La vérification `.github/workflows/demo-image.yml` construit les deux images (Render et Hugging Face) et les teste à chaque changement de ce dossier. L'image Hugging Face est lancée en utilisateur 1000 sur le port 7860, comme chez Hugging Face.
