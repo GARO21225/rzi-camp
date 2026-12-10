@@ -330,6 +330,19 @@ class EvenementViewSet(viewsets.ModelViewSet):
                     "boissons_total": total, "boissons_servies": qr.nb_scans, "boissons_restantes": 0,
                 }, status=400)
             maintenant = timezone.now()
+            delai = qr.evenement.delai_entre_scans or 0
+            if delai and qr.dernier_scan_le:
+                ecoule = (maintenant - qr.dernier_scan_le).total_seconds()
+                if ecoule < delai:
+                    attente = int(delai - ecoule) + 1
+                    attente_txt = f"{attente // 60} min {attente % 60:02d} s" if attente >= 60 else f"{attente} s"
+                    return Response({
+                        "valid": False, "trop_tot": True, "attente_s": attente,
+                        "erreur": f"Ce code vient d'être scanné (il y a {int(ecoule)} s). Prochaine boisson possible dans {attente_txt}.",
+                        "personnel_nom": qr.titulaire,
+                        "preference_boisson": qr.get_preference_boisson_display() if qr.preference_boisson else None,
+                        "boissons_total": total, "boissons_servies": qr.nb_scans, "boissons_restantes": total - qr.nb_scans,
+                    }, status=400)
             qr.nb_scans += 1
             if not qr.utilise:
                 qr.utilise, qr.utilise_le = True, maintenant

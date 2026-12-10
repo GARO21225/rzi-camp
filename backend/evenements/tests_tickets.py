@@ -72,7 +72,7 @@ class BoissonsParQrTests(TestCase):
         self.adm = User.objects.create_user("bq_adm", password="x", is_staff=True)
         self.c = APIClient(); self.c.force_authenticate(self.adm)
         self.evt = Evenement.objects.create(titre="Soirée", date_debut=timezone.now() + timedelta(days=1),
-                                            qr_requis=True, propose_boisson=True, boissons_par_qr=3)
+                                            qr_requis=True, propose_boisson=True, boissons_par_qr=3, delai_entre_scans=0)
         self.scan = f"/api/evenements/{self.evt.id}/scanner_qr/"
 
     def test_qr_personnel_scanne_autant_de_fois_que_de_boissons(self):
@@ -115,7 +115,7 @@ class BoissonsParCategorieEtStatsTests(TestCase):
         self.adm = User.objects.create_user("bs_adm", password="x", is_staff=True, first_name="Ali", last_name="Bar")
         self.c = APIClient(); self.c.force_authenticate(self.adm)
         self.evt = Evenement.objects.create(titre="Fête", date_debut=timezone.now(), qr_requis=True, propose_boisson=True,
-                                            boissons_par_qr=1, boissons_categories={"alcool": 2, "sucrerie": 3})
+                                            boissons_par_qr=1, boissons_categories={"alcool": 2, "sucrerie": 3}, delai_entre_scans=0)
         self.scan = f"/api/evenements/{self.evt.id}/scanner_qr/"
 
     def test_nombre_par_categorie_pour_tickets_et_qr(self):
@@ -152,6 +152,32 @@ class BoissonsParCategorieEtStatsTests(TestCase):
         self.assertEqual(self.c.get(f"/api/evenements/{self.evt.id}/export_scannes_csv/").status_code, 200)
         agent = APIClient(); agent.force_authenticate(User.objects.create_user("bs_ag", password="x"))
         self.assertEqual(agent.get(f"/api/evenements/{self.evt.id}/stats-boissons/").status_code, 403)
+
+
+class DelaiEntreScansTests(TestCase):
+    """10/12/2026 : un même code ne peut pas être rescanné avant le délai (défaut 1 min)."""
+    def test_deuxieme_scan_trop_tot_refuse_sans_compter(self):
+        from unittest import mock
+        adm = User.objects.create_user("dl_adm", password="x", is_staff=True)
+        c = APIClient(); c.force_authenticate(adm)
+        evt = Evenement.objects.create(titre="Fête", date_debut=timezone.now(), boissons_par_qr=3)
+        self.assertEqual(evt.delai_entre_scans, 60)
+        c.post(f"/api/evenements/{evt.id}/tickets-papier/", {"alcool": 1}, format="json")
+        scan = f"/api/evenements/{evt.id}/scanner_qr/"
+        t0 = timezone.now()
+        with mock.patch("django.utils.timezone.now", return_value=t0):
+            self.assertTrue(c.post(scan, {"token": "1"}, format="json").data["valid"])
+        with mock.patch("django.utils.timezone.now", return_value=t0 + timedelta(seconds=20)):
+            r = c.post(scan, {"token": "1"}, format="json")
+            self.assertEqual((r.status_code, r.data["trop_tot"], r.data["attente_s"]), (400, True, 41))
+            self.assertIn("41 s", r.data["erreur"])
+        self.assertEqual(QREvenement.objects.get(evenement=evt, numero=1).nb_scans, 1)   # pas compté
+        with mock.patch("django.utils.timezone.now", return_value=t0 + timedelta(seconds=61)):
+            r = c.post(scan, {"token": "1"}, format="json")
+            self.assertTrue(r.data["valid"]); self.assertEqual(r.data["boissons_servies"], 2)
+        # Réglage : 2 min, ou aucun délai
+        self.assertEqual(c.patch(f"/api/evenements/{evt.id}/", {"delai_entre_scans": 120}, format="json").status_code, 200)
+        self.assertEqual(c.patch(f"/api/evenements/{evt.id}/", {"delai_entre_scans": -5}, format="json").status_code, 400)
 
 
 class SuppressionEvenementTests(TestCase):
