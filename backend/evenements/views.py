@@ -476,6 +476,52 @@ class EvenementViewSet(viewsets.ModelViewSet):
             return Response({"error": "Non habilité."}, status=403)
         return Response(_stats_boissons(self.get_object()))
 
+    # ── Tombola (10/12/2026, « un truc de ouf ») ─────────────────────────────────────────────
+    @action(detail=True, methods=["get", "post"])
+    def tombola(self, request, pk=None):
+        """GET : participants possibles + historique. POST {lot, source, exclure_gagnants} : tire UN
+        gagnant au hasard (module secrets) et renvoie aussi des noms pour l'animation à l'écran."""
+        if not self._is_admin(request.user):
+            return Response({"error": "Réservé aux administrateurs."}, status=403)
+        import secrets
+        from .models import QREvenement, TirageTombola
+        evt = self.get_object()
+        source = request.data.get("source") if request.method == "POST" else request.query_params.get("source")
+        source = source if source in ("presents", "tous") else "presents"
+        exclure = str(request.data.get("exclure_gagnants", request.query_params.get("exclure_gagnants", "1"))).lower() not in ("0", "false", "non")
+        qs = QREvenement.objects.filter(evenement=evt).select_related("personnel")
+        if source == "presents":
+            qs = qs.filter(nb_scans__gt=0)
+        if exclure:
+            qs = qs.exclude(tirages__evenement=evt, tirages__annule=False)
+        def resume(t):
+            return {"id": t.id, "lot": t.lot, "gagnant": t.gagnant, "societe": t.societe, "source": t.source,
+                    "nb_participants": t.nb_participants, "annule": t.annule, "tire_le": t.tire_le}
+        if request.method == "GET":
+            return Response({"participants": qs.count(), "source": source,
+                             "tirages": [resume(t) for t in TirageTombola.objects.filter(evenement=evt)]})
+        lot = str(request.data.get("lot") or "").strip()[:150]
+        candidats = list(qs.only("id", "numero", "personnel__nom", "personnel__prenom", "personnel__societe"))
+        if not candidats:
+            return Response({"error": "Aucun participant : personne n'a encore été scanné." if source == "presents"
+                             else "Aucun QR ni ticket pour cet évènement."}, status=400)
+        gagnant = secrets.choice(candidats)
+        tirage = TirageTombola.objects.create(
+            evenement=evt, lot=lot, source=source, qr=gagnant, gagnant=gagnant.titulaire,
+            societe=gagnant.personnel.societe if gagnant.personnel_id else "", nb_participants=len(candidats), tire_par=request.user)
+        autres = [c.titulaire for c in candidats if c.id != gagnant.id]
+        defilement = [secrets.choice(autres) for _ in range(40)] if autres else []
+        return Response({**resume(tirage), "defilement": defilement}, status=201)
+
+    @action(detail=True, methods=["post"], url_path=r"tombola/(?P<tirage_id>\d+)/annuler")
+    def tombola_annuler(self, request, pk=None, tirage_id=None):
+        """Gagnant absent : le tirage reste dans l'historique, barré, et ne compte plus."""
+        if not self._is_admin(request.user):
+            return Response({"error": "Réservé aux administrateurs."}, status=403)
+        from .models import TirageTombola
+        n = TirageTombola.objects.filter(evenement_id=pk, id=tirage_id).update(annule=True)
+        return Response({"ok": bool(n)}, status=200 if n else 404)
+
     # ── Tickets papier (02/12/2026, demande d'Edgar) ─────────────────────────────────────────
     # En PLUS des QR personnels (inchangés) : l'admin choisit un nombre de tickets par catégorie
     # de boisson, l'appli crée autant de tickets anonymes numérotés (QR à usage unique) et les

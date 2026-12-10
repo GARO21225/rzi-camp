@@ -7,6 +7,7 @@ import { useIsMobile } from '../hooks/useIsMobile'
 import { useNavigate } from 'react-router-dom'
 import TicketsPapier from '../components/TicketsPapier'
 const StatsBoissons = lazy(() => import('../components/StatsBoissons'))
+const Tombola = lazy(() => import('../components/Tombola'))
 import { imprimerHtml } from '../utils/impression'
 import { planchesTickets } from '../utils/ticketsPapier'
 import { DELAIS_SCAN } from '../utils/delaisScan'
@@ -162,6 +163,7 @@ export default function Evenements() {
   const [ticketsCreation, setTicketsCreation] = useState({ alcool:'', sucrerie:'', alcool_sucrerie:'' })  // tickets papier saisis dans « Créer un événement »
   const [ticketsModal, setTicketsModal] = useState(null)  // évènement dont on imprime les tickets papier
   const [statsModal, setStatsModal] = useState(null)      // évènement dont on affiche les statistiques des boissons
+  const [tombola, setTombola] = useState(null)            // 🎰 tombola en direct (plein écran)
   const [form, setForm] = useState({
     titre:'', description:'', type_event:'reunion', lieu:'Salle polyvalente Camp RZI',
     date_debut:todayDT, date_fin:'', obligatoire:false, qr_requis:false, boissons_par_qr:1, boissons_categories:{}, delai_entre_scans:60, propose_boisson:false, envoyer_sms:false, groupe_diffusion:'', image_base64:''
@@ -493,6 +495,10 @@ export default function Evenements() {
                           📷 Scanner
                         </button>
                       )}
+                      <button onClick={()=>setTombola(evt)}
+                        style={{ background:'linear-gradient(135deg,#f5b301,#d97706)', color:'#1a1206', border:'none', padding:'5px 10px', borderRadius:7, cursor:'pointer', fontSize:11, fontWeight:800 }}>
+                        🎰 Tombola
+                      </button>
                       <button onClick={()=>setStatsModal(evt)}
                         style={{ background:'rgba(22,163,74,.1)', color:'#15803d', border:'1px solid rgba(22,163,74,.25)', padding:'5px 10px', borderRadius:7, cursor:'pointer', fontSize:11, fontWeight:700 }}>
                         📊 Stats boissons
@@ -856,6 +862,7 @@ export default function Evenements() {
 
       {ticketsModal && <TicketsPapier evt={ticketsModal} onFermer={()=>setTicketsModal(null)} onChange={load} />}
       {statsModal && <Suspense fallback={null}><StatsBoissons evt={statsModal} onFermer={()=>setStatsModal(null)} /></Suspense>}
+      {tombola && <Suspense fallback={null}><Tombola evt={tombola} onFermer={()=>setTombola(null)} /></Suspense>}
 
       {listeScannesModal && (
         <div style={{ position:'fixed', inset:0, background:'rgba(0,0,0,.6)', display:'flex', alignItems:'center', justifyContent:'center', zIndex:1000, padding:16 }}

@@ -325,6 +325,26 @@ class ScanBoisson(models.Model):
         ordering = ["scanne_le"]
 
 
+class TirageTombola(models.Model):
+    """Tombola d'un évènement (10/12/2026) : un gagnant tiré au sort parmi les QR / tickets (présents =
+    scannés au moins une fois, ou tous). Annulé (gagnant absent) = gardé dans l'historique, le code peut
+    regagner ; ne compte plus comme gagnant."""
+    SOURCES = [("presents", "Présents (QR / tickets scannés)"), ("tous", "Tous les QR / tickets")]
+    evenement = models.ForeignKey(Evenement, on_delete=models.CASCADE, related_name="tirages")
+    lot = models.CharField(max_length=150, blank=True)
+    source = models.CharField(max_length=10, choices=SOURCES, default="presents")
+    qr = models.ForeignKey(QREvenement, on_delete=models.SET_NULL, null=True, blank=True, related_name="tirages")
+    gagnant = models.CharField(max_length=200)
+    societe = models.CharField(max_length=200, blank=True)
+    nb_participants = models.PositiveIntegerField(default=0)
+    annule = models.BooleanField(default=False)
+    tire_le = models.DateTimeField(auto_now_add=True)
+    tire_par = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+
+    class Meta:
+        ordering = ["-tire_le"]
+
+
 class VapidCle(models.Model):
     """Paire de clés VAPID du serveur (Web Push). Générée automatiquement au premier usage, jamais exposée
     par l'API (seule la clé publique est servie). Une seule ligne."""

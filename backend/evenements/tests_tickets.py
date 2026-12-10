@@ -180,6 +180,40 @@ class DelaiEntreScansTests(TestCase):
         self.assertEqual(c.patch(f"/api/evenements/{evt.id}/", {"delai_entre_scans": -5}, format="json").status_code, 400)
 
 
+class TombolaTests(TestCase):
+    """10/12/2026 : tirage au sort parmi les présents (scannés) ou tous les codes."""
+    def setUp(self):
+        self.adm = User.objects.create_user("tb_adm", password="x", is_staff=True)
+        self.c = APIClient(); self.c.force_authenticate(self.adm)
+        self.evt = Evenement.objects.create(titre="Fête", date_debut=timezone.now(), delai_entre_scans=0)
+        self.c.post(f"/api/evenements/{self.evt.id}/tickets-papier/", {"alcool": 3}, format="json")
+        self.url = f"/api/evenements/{self.evt.id}/tombola/"
+
+    def test_presents_seulement_et_pas_deux_fois_le_meme(self):
+        self.assertEqual(self.c.post(self.url, {"lot": "TV"}, format="json").status_code, 400)   # personne scanné
+        for n in ("1", "2"):
+            self.c.post(f"/api/evenements/{self.evt.id}/scanner_qr/", {"token": n}, format="json")
+        self.assertEqual(self.c.get(self.url).data["participants"], 2)
+        r1 = self.c.post(self.url, {"lot": "TV"}, format="json")
+        self.assertEqual((r1.status_code, r1.data["lot"], r1.data["nb_participants"]), (201, "TV", 2))
+        self.assertIn(r1.data["gagnant"], ("Ticket papier n°1", "Ticket papier n°2"))
+        r2 = self.c.post(self.url, {"lot": "Radio"}, format="json")
+        self.assertNotEqual(r1.data["gagnant"], r2.data["gagnant"])
+        self.assertEqual(self.c.post(self.url, {"lot": "Montre"}, format="json").status_code, 400)  # plus personne
+        # Gagnant absent : annulé, il redevient éligible
+        self.assertEqual(self.c.post(f"{self.url}{r1.data['id']}/annuler/").status_code, 200)
+        d = self.c.get(self.url).data
+        self.assertEqual(d["participants"], 1)
+        self.assertTrue(next(t for t in d["tirages"] if t["id"] == r1.data["id"])["annule"])
+        # « Tous » : les 3 tickets, scannés ou non
+        self.assertEqual(self.c.get(self.url, {"source": "tous", "exclure_gagnants": "0"}).data["participants"], 3)
+
+    def test_reserve_aux_admins(self):
+        ag = APIClient(); ag.force_authenticate(User.objects.create_user("tb_ag", password="x"))
+        self.assertEqual(ag.post(self.url, {"lot": "TV"}, format="json").status_code, 403)
+        self.assertEqual(ag.get(self.url).status_code, 403)
+
+
 class SuppressionEvenementTests(TestCase):
     def test_supprimer_un_evenement_efface_ses_notifications_cloche(self):
         from evenements.models import SimpleNotification
