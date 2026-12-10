@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react'
+import React, { useState, useEffect, useRef, lazy, Suspense } from 'react'
 import { alarme } from '../utils/pulse'
 import { evenements as evtAPI, alertes as alertesAPI, groupesDiffusion as groupesAPI, personnel as personnelAPI, API_BASE } from '../api'
 import { useStore } from '../store'
@@ -6,6 +6,7 @@ import { toast, confirmDialog } from '../toast'
 import { useIsMobile } from '../hooks/useIsMobile'
 import { useNavigate } from 'react-router-dom'
 import TicketsPapier from '../components/TicketsPapier'
+const StatsBoissons = lazy(() => import('../components/StatsBoissons'))
 import { imprimerHtml } from '../utils/impression'
 import { planchesTickets } from '../utils/ticketsPapier'
 
@@ -158,9 +159,10 @@ export default function Evenements() {
   const [scanResult, setScanResult] = useState(null)
   const [ticketsCreation, setTicketsCreation] = useState({ alcool:'', sucrerie:'', alcool_sucrerie:'' })  // tickets papier saisis dans « Créer un événement »
   const [ticketsModal, setTicketsModal] = useState(null)  // évènement dont on imprime les tickets papier
+  const [statsModal, setStatsModal] = useState(null)      // évènement dont on affiche les statistiques des boissons
   const [form, setForm] = useState({
     titre:'', description:'', type_event:'reunion', lieu:'Salle polyvalente Camp RZI',
-    date_debut:todayDT, date_fin:'', obligatoire:false, qr_requis:false, boissons_par_qr:1, propose_boisson:false, envoyer_sms:false, groupe_diffusion:'', image_base64:''
+    date_debut:todayDT, date_fin:'', obligatoire:false, qr_requis:false, boissons_par_qr:1, boissons_categories:{}, propose_boisson:false, envoyer_sms:false, groupe_diffusion:'', image_base64:''
   })
   const [imageAgrandie, setImageAgrandie] = useState(null)
   // Image facultative : réduite dans le téléphone / navigateur (1280 px, JPEG) avant l'envoi
@@ -202,7 +204,9 @@ export default function Evenements() {
   const createEvt = async () => {
     if (!form.titre||!form.date_debut) return toast.error('Titre et date de début obligatoires')
     // Champs facultatifs vides → null : « date_fin: '' » faisait échouer TOUTE création sans date de fin
-    const payload = { ...form, boissons_par_qr: Math.min(50, Math.max(1, parseInt(form.boissons_par_qr, 10) || 1)), date_fin: form.date_fin || null, groupe_diffusion: form.groupe_diffusion || null, notifier_residents: true }
+    const boissonsCat = Object.fromEntries(Object.entries(form.boissons_categories || {})
+      .map(([k, v]) => [k, Math.min(50, Math.max(0, parseInt(v, 10) || 0))]).filter(([, v]) => v > 0))
+    const payload = { ...form, boissons_categories: boissonsCat, boissons_par_qr: Math.min(50, Math.max(1, parseInt(form.boissons_par_qr, 10) || 1)), date_fin: form.date_fin || null, groupe_diffusion: form.groupe_diffusion || null, notifier_residents: true }
     const nb = Object.fromEntries(Object.entries(ticketsCreation).map(([k, v]) => [k, Math.max(0, parseInt(v, 10) || 0)]))
     const totalTickets = Object.values(nb).reduce((a, b) => a + b, 0)
     try {
@@ -487,6 +491,10 @@ export default function Evenements() {
                           📷 Scanner
                         </button>
                       )}
+                      <button onClick={()=>setStatsModal(evt)}
+                        style={{ background:'rgba(22,163,74,.1)', color:'#15803d', border:'1px solid rgba(22,163,74,.25)', padding:'5px 10px', borderRadius:7, cursor:'pointer', fontSize:11, fontWeight:700 }}>
+                        📊 Stats boissons
+                      </button>
                       {/* Tickets anonymes pour des personnes NON inscrites : sur tout évènement, sans « QR requis » */}
                       {!estTermine && (
                         <button onClick={()=>setTicketsModal(evt)}
@@ -614,18 +622,23 @@ export default function Evenements() {
                     <label key={k} style={{ fontSize:12, fontWeight:700, minWidth:0 }}>{l}
                       <input type="number" min="0" max="2000" inputMode="numeric" placeholder="0" value={ticketsCreation[k]}
                         onChange={e=>setTicketsCreation(t=>({...t,[k]:e.target.value}))} style={{ ...inp, marginTop:4, textAlign:'center', fontWeight:700 }}/>
+                      <span style={{ display:'block', fontSize:10.5, fontWeight:600, color:'var(--text-dim)', marginTop:6 }}>🍹 Boissons / code</span>
+                      <input type="number" min="1" max="50" inputMode="numeric" placeholder={String(form.boissons_par_qr || 1)}
+                        value={form.boissons_categories?.[k] ?? ''} aria-label={`Boissons par code — ${l}`}
+                        onChange={e=>setForm({...form, boissons_categories:{...(form.boissons_categories||{}), [k]:e.target.value}})}
+                        style={{ ...inp, marginTop:3, textAlign:'center', fontWeight:700 }}/>
                     </label>
                   ))}
                 </div>
                 <div style={{ fontSize:10.5, color:'var(--text-dim)', marginTop:5 }}>Imprimés à la création (A4, 15 par page). Laisser 0 si aucun.</div>
                 <label style={{ display:'flex', alignItems:'center', gap:10, marginTop:10, fontSize:12.5, fontWeight:700 }}>
-                  🍹 Boissons par personne
+                  🍹 Boissons par personne (par défaut)
                   <input type="number" min="1" max="50" inputMode="numeric" value={form.boissons_par_qr}
                     onChange={e=>setForm({...form, boissons_par_qr:e.target.value})} aria-label="Nombre de boissons par QR ou ticket"
                     style={{ ...inp, width:70, textAlign:'center', fontWeight:800 }}/>
                 </label>
                 <div style={{ fontSize:10.5, color:'var(--text-dim)', marginTop:3 }}>
-                  = nombre de scans acceptés par QR personnel et par ticket papier (1 scan = 1 boisson servie). Imprimé sur les tickets.
+                  = nombre de scans acceptés par QR personnel et par ticket papier (1 scan = 1 boisson servie), sauf nombre propre à une catégorie ci-dessus. Imprimé sur les tickets.
                 </div>
               </div>
               <div style={{ gridColumn:'1 / -1' }}>
@@ -832,6 +845,7 @@ export default function Evenements() {
       )}
 
       {ticketsModal && <TicketsPapier evt={ticketsModal} onFermer={()=>setTicketsModal(null)} onChange={load} />}
+      {statsModal && <Suspense fallback={null}><StatsBoissons evt={statsModal} onFermer={()=>setStatsModal(null)} /></Suspense>}
 
       {listeScannesModal && (
         <div style={{ position:'fixed', inset:0, background:'rgba(0,0,0,.6)', display:'flex', alignItems:'center', justifyContent:'center', zIndex:1000, padding:16 }}
@@ -848,6 +862,10 @@ export default function Evenements() {
                 <>
                   <div style={{display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:12}}>
                     <div style={{fontSize:13, fontWeight:700}}>{personnesScannees.nb_scannes} / {personnesScannees.nb_generes} scannés{personnesScannees.nb_boissons_servies > personnesScannees.nb_scannes ? ` · 🍹 ${personnesScannees.nb_boissons_servies} boissons` : ''}</div>
+                    <button onClick={()=>setStatsModal(listeScannesModal)}
+                      style={{background:'rgba(22,163,74,.1)', color:'#15803d', border:'1px solid rgba(22,163,74,.25)', padding:'6px 12px', borderRadius:8, fontSize:11.5, fontWeight:700, cursor:'pointer', marginLeft:'auto', marginRight:6}}>
+                      📊 Stats
+                    </button>
                     <a href={evtAPI.exportScannesCsvUrl(listeScannesModal.id)} target="_blank" rel="noreferrer"
                       style={{background:'#f1f5f9', color:'#475569', border:'1px solid var(--border)', padding:'6px 12px', borderRadius:8, textDecoration:'none', fontSize:11.5, fontWeight:700}}>
                       ⬇ Export Excel

@@ -81,6 +81,8 @@ class Evenement(models.Model):
     # 10/12/2026 (demande d'Edgar) : nombre de boissons par QR / ticket = nombre de scans acceptés.
     boissons_par_qr = models.PositiveSmallIntegerField(default=1,
                  help_text="Nombre de boissons servies par QR personnel / ticket papier = nombre de scans acceptés")
+    # Nombre propre à une catégorie de boisson ({"alcool": 2, "sucrerie": 3}) ; absente = boissons_par_qr.
+    boissons_categories = models.JSONField(default=dict, blank=True)
     propose_boisson = models.BooleanField(default=False,
                  help_text="Proposer un choix alcool/sucrerie a la generation du QR de chaque personne, pour la logistique de l'evenement")
     groupe_diffusion = models.ForeignKey(GroupeDiffusion, on_delete=models.SET_NULL, null=True, blank=True,
@@ -88,6 +90,14 @@ class Evenement(models.Model):
     cree_par = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, related_name="evenements_crees")
     date_creation = models.DateTimeField(auto_now_add=True)
     history = HistoricalRecords()
+
+    def boissons_pour(self, categorie=""):
+        """Boissons (= scans) d'un QR de cette catégorie : réglage de la catégorie, sinon réglage général."""
+        try:
+            n = int((self.boissons_categories or {}).get(categorie) or 0)
+        except (TypeError, ValueError):
+            n = 0
+        return max(1, n or self.boissons_par_qr or 1)
 
     class Meta:
         ordering = ["-date_debut"]
@@ -281,7 +291,7 @@ class QREvenement(models.Model):
 
     @property
     def boissons_total(self):
-        return max(1, self.boissons_max or self.evenement.boissons_par_qr or 1)
+        return max(1, self.boissons_max or self.evenement.boissons_pour(self.preference_boisson))
 
     @property
     def boissons_restantes(self):
@@ -298,6 +308,17 @@ class QREvenement(models.Model):
             return f"{self.personnel.nom} {self.personnel.prenom}"
         return f"Ticket papier n°{self.numero or '?'}"
 
+
+
+class ScanBoisson(models.Model):
+    """Journal des scans d'un QR / ticket d'événement (1 ligne = 1 boisson servie) : statistiques par
+    heure et par agent (10/12/2026)."""
+    qr = models.ForeignKey(QREvenement, on_delete=models.CASCADE, related_name="scans")
+    scanne_le = models.DateTimeField(db_index=True)
+    valide_par = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+
+    class Meta:
+        ordering = ["scanne_le"]
 
 
 class VapidCle(models.Model):
