@@ -57,10 +57,6 @@ SiteLife est une application web et mobile qui gère la vie d'un camp minier ré
 3. Avant chaque envoi, la même vérification tourne automatiquement : lint, tests, build, migrations, tests backend. Un hook bloque le push en cas d'échec.
 4. Chaque erreur trouvée devient un **test automatique** et une **règle écrite** dans [`CLAUDE.md`](CLAUDE.md), pour qu'elle ne revienne pas. Ce fichier est la mémoire du projet ; [`docs/06-JOURNAL-ERREURS.md`](docs/06-JOURNAL-ERREURS.md) raconte ce qui a cassé et pourquoi.
 
-## Contact
-
-KOUAME Yao Edgar Ghislain · edgar.kouame225@gmail.com · +225 07 08 93 76 08
-
 ---
 
 # Documentation technique
