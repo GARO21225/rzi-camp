@@ -13,6 +13,17 @@ export default function TicketsPapier({ evt, onFermer, onChange }) {
   const [compte, setCompte] = useState(null)
   const [saisie, setSaisie] = useState(VIDE)
   const [occupe, setOccupe] = useState('')
+  // Boissons par personne (= scans acceptés) : réglage de l'évènement, imprimé sur les nouveaux tickets.
+  const [boissons, setBoissons] = useState(String(evt.boissons_par_qr || 1))
+  const nbBoissons = Math.min(50, Math.max(1, parseInt(boissons, 10) || 1))
+  const enregistrerBoissons = async () => {
+    if (nbBoissons === (evt.boissons_par_qr || 1)) return
+    try {
+      await evtAPI.update(evt.id, { boissons_par_qr: nbBoissons })
+      evt.boissons_par_qr = nbBoissons; onChange?.()
+      toast.success(`🍹 ${nbBoissons} boisson(s) par personne`)
+    } catch (e) { toast.error(e.response?.data?.boissons_par_qr?.[0] || 'Réglage non enregistré') }
+  }
 
   const charger = () => evtAPI.ticketsPapier(evt.id).then(r => setCompte(r.data.par_categorie)).catch(e => toast.error(e.response?.data?.error || 'Chargement impossible'))
   useEffect(() => { charger() }, [evt.id]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -36,7 +47,8 @@ export default function TicketsPapier({ evt, onFermer, onChange }) {
     if (!total) return toast.error('Indiquez au moins un ticket.')
     setOccupe('creer')
     try {
-      const r = await evtAPI.creerTicketsPapier(evt.id, nombres)
+      await enregistrerBoissons()
+      const r = await evtAPI.creerTicketsPapier(evt.id, { ...nombres, boissons: nbBoissons })
       setCompte(r.data.par_categorie); setSaisie(VIDE); onChange?.()
       toast.success(`${r.data.crees} tickets créés (n° ${r.data.de} à ${r.data.a})`)
       setOccupe('')
@@ -57,10 +69,18 @@ export default function TicketsPapier({ evt, onFermer, onChange }) {
         </div>
         <div style={{ padding: 18 }}>
           <p style={{ margin: '0 0 14px', fontSize: 12.5, color: '#475569', lineHeight: 1.45 }}>
-            Tickets <b>anonymes</b> pour des personnes <b>non inscrites</b> : indiquez combien en imprimer par catégorie. Chaque ticket porte un QR à <b>usage unique</b>, scanné à l'entrée
-            avec « 📷 Scanner » (ou son numéro saisi à la main). Impression sur feuille A4 ordinaire, {TICKETS_PAR_PAGE} tickets par page, à découper.
+            Tickets <b>anonymes</b> pour des personnes <b>non inscrites</b> : indiquez combien en imprimer par catégorie. Chaque ticket porte un QR scanné au service
+            avec « 📷 Scanner » (ou son numéro saisi à la main) : <b>1 scan = 1 boisson</b>, autant de scans que de boissons prévues. Impression sur feuille A4 ordinaire, {TICKETS_PAR_PAGE} tickets par page, à découper.
             Les QR personnels (« Mon QR ») continuent de fonctionner comme avant.
           </p>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', border: '1.5px solid #d08800', borderRadius: 12, background: '#fffbeb', marginBottom: 10 }}>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontWeight: 800, fontSize: 14, color: '#0f172a' }}>🍹 Boissons par personne</div>
+              <div style={{ fontSize: 11.5, color: '#64748b', marginTop: 2 }}>Nombre de scans acceptés par ticket et par QR personnel. Les tickets déjà imprimés gardent leur nombre.</div>
+            </div>
+            <input type="number" min="1" max="50" inputMode="numeric" aria-label="Boissons par personne"
+              value={boissons} onChange={e => setBoissons(e.target.value)} onBlur={enregistrerBoissons} style={champ} />
+          </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             {CATEGORIES_TICKETS.map(c => {
               const k = compte?.[c.cle]
@@ -70,6 +90,7 @@ export default function TicketsPapier({ evt, onFermer, onChange }) {
                     <div style={{ fontWeight: 800, fontSize: 14, color: '#0f172a' }}>{c.icone} {c.label}</div>
                     <div style={{ fontSize: 11.5, color: '#64748b', marginTop: 2 }}>
                       {k ? `${k.tickets} ticket(s) papier · ${k.personnels} QR perso · ${k.scannes} scanné(s)` : '…'}
+                      {k && k.boissons_prevues > k.tickets + k.personnels ? ` · 🍹 ${k.boissons_servies}/${k.boissons_prevues} boissons` : ''}
                     </div>
                   </div>
                   <input type="number" min="0" max="2000" inputMode="numeric" placeholder="0" aria-label={`Nombre de tickets ${c.label}`}

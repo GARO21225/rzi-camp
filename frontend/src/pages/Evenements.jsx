@@ -65,7 +65,9 @@ function EvtQRScanner({ evenementId, onResult }) {
             const r = await evtAPI.scannerQr(evenementId, decoded)
             if (!alive.current) return
             setPhase(r.data.valid ? 'ok' : 'already')
-            setMsg(r.data.valid ? '' : (r.data.erreur||''))
+            setMsg(r.data.valid
+              ? (r.data.boissons_total > 1 ? `Boisson ${r.data.boissons_servies}/${r.data.boissons_total} · reste ${r.data.boissons_restantes}` : '')
+              : (r.data.erreur||''))
             onResult({ ok:true, ...r.data })
           } catch (e) {
             if (!alive.current) return
@@ -93,7 +95,7 @@ function EvtQRScanner({ evenementId, onResult }) {
     init:    { bg:'#1e293b', icon:'📡', text:'Démarrage…' },
     scan:    { bg:'#1e293b', icon:'📷', text:'Scanner actif' },
     loading: { bg:'#78350f', icon:'⏳', text:'Validation…' },
-    ok:      { bg:'#14532d', icon:'✅', text:'Accès validé' },
+    ok:      { bg:'#14532d', icon:'✅', text: msg||'Accès validé' },
     already: { bg:'#7c2d12', icon:'⛔', text: msg||'Déjà scanné' },
     error:   { bg:'#450a0a', icon:'❌', text: msg||'QR non reconnu' },
     nocam:   { bg:'#1e1e2e', icon:'📵', text:'Caméra indisponible' },
@@ -158,7 +160,7 @@ export default function Evenements() {
   const [ticketsModal, setTicketsModal] = useState(null)  // évènement dont on imprime les tickets papier
   const [form, setForm] = useState({
     titre:'', description:'', type_event:'reunion', lieu:'Salle polyvalente Camp RZI',
-    date_debut:todayDT, date_fin:'', obligatoire:false, qr_requis:false, propose_boisson:false, envoyer_sms:false, groupe_diffusion:'', image_base64:''
+    date_debut:todayDT, date_fin:'', obligatoire:false, qr_requis:false, boissons_par_qr:1, propose_boisson:false, envoyer_sms:false, groupe_diffusion:'', image_base64:''
   })
   const [imageAgrandie, setImageAgrandie] = useState(null)
   // Image facultative : réduite dans le téléphone / navigateur (1280 px, JPEG) avant l'envoi
@@ -200,7 +202,7 @@ export default function Evenements() {
   const createEvt = async () => {
     if (!form.titre||!form.date_debut) return toast.error('Titre et date de début obligatoires')
     // Champs facultatifs vides → null : « date_fin: '' » faisait échouer TOUTE création sans date de fin
-    const payload = { ...form, date_fin: form.date_fin || null, groupe_diffusion: form.groupe_diffusion || null, notifier_residents: true }
+    const payload = { ...form, boissons_par_qr: Math.min(50, Math.max(1, parseInt(form.boissons_par_qr, 10) || 1)), date_fin: form.date_fin || null, groupe_diffusion: form.groupe_diffusion || null, notifier_residents: true }
     const nb = Object.fromEntries(Object.entries(ticketsCreation).map(([k, v]) => [k, Math.max(0, parseInt(v, 10) || 0)]))
     const totalTickets = Object.values(nb).reduce((a, b) => a + b, 0)
     try {
@@ -451,7 +453,7 @@ export default function Evenements() {
                         isAdmin ? (
                           <span onClick={()=>{setListeScannesModal(evt); chargerPersonnesScannees(evt.id)}}
                             style={{ color:'#7c3aed', fontWeight:700, cursor:'pointer', textDecoration:'underline' }}>
-                            🎫 {evt.nb_qr_scannes} / {evt.nb_qr_generes} scannés — voir la liste
+                            🎫 {evt.nb_qr_scannes} / {evt.nb_qr_generes} scannés{evt.boissons_par_qr > 1 ? ` · 🍹 ${evt.nb_boissons_servies || 0} boissons servies` : ''} — voir la liste
                           </span>
                         ) : (
                           <span style={{ color:'#7c3aed', fontWeight:700 }}>🎫 {evt.nb_qr_scannes} / {evt.nb_qr_generes} scannés</span>
@@ -615,7 +617,16 @@ export default function Evenements() {
                     </label>
                   ))}
                 </div>
-                <div style={{ fontSize:10.5, color:'var(--text-dim)', marginTop:5 }}>Imprimés à la création (A4, 15 par page, QR à usage unique). Laisser 0 si aucun.</div>
+                <div style={{ fontSize:10.5, color:'var(--text-dim)', marginTop:5 }}>Imprimés à la création (A4, 15 par page). Laisser 0 si aucun.</div>
+                <label style={{ display:'flex', alignItems:'center', gap:10, marginTop:10, fontSize:12.5, fontWeight:700 }}>
+                  🍹 Boissons par personne
+                  <input type="number" min="1" max="50" inputMode="numeric" value={form.boissons_par_qr}
+                    onChange={e=>setForm({...form, boissons_par_qr:e.target.value})} aria-label="Nombre de boissons par QR ou ticket"
+                    style={{ ...inp, width:70, textAlign:'center', fontWeight:800 }}/>
+                </label>
+                <div style={{ fontSize:10.5, color:'var(--text-dim)', marginTop:3 }}>
+                  = nombre de scans acceptés par QR personnel et par ticket papier (1 scan = 1 boisson servie). Imprimé sur les tickets.
+                </div>
               </div>
               <div style={{ gridColumn:'1 / -1' }}>
                 <label style={{ display:'block', fontSize:11, color:'var(--text-dim)', marginBottom:4, fontFamily:'monospace', textTransform:'uppercase', letterSpacing:1 }}>
@@ -639,7 +650,7 @@ export default function Evenements() {
               </div>
               <div style={{ gridColumn:'1 / -1', display:'flex', alignItems:'center', gap:10 }}>
                 <input type="checkbox" id="qrreq" checked={form.qr_requis} onChange={e=>setForm({...form,qr_requis:e.target.checked, propose_boisson: e.target.checked ? form.propose_boisson : false})} style={{ width:16, height:16 }}/>
-                <label htmlFor="qrreq" style={{ fontSize:13, cursor:'pointer' }}>🎫 QR à l'entrée (usage unique — ex: barbecue)</label>
+                <label htmlFor="qrreq" style={{ fontSize:13, cursor:'pointer' }}>🎫 QR à l'entrée (« Mon QR » — ex: barbecue)</label>
               </div>
               {form.qr_requis && (
                 <div style={{ gridColumn:'1 / -1', marginLeft:26, fontSize:11.5, color:'#0f2a5c', background:'rgba(15,42,92,.06)', borderRadius:8, padding:'7px 10px', lineHeight:1.4 }}>
@@ -754,10 +765,14 @@ export default function Evenements() {
               ) : (
                 <>
                   <img src={'data:image/png;base64,'+qrResult.qr_image_base64} alt="QR" style={{ width:200, height:200, margin:'0 auto 12px', display:'block' }}/>
-                  {qrResult.utilise ? (
-                    <div style={{ color:'#dc2626', fontWeight:700, fontSize:13 }}>⚠️ Déjà scanné le {qrResult.utilise_le ? new Date(qrResult.utilise_le).toLocaleString('fr-FR') : ''}</div>
+                  {qrResult.boissons_total > 0 && qrResult.boissons_restantes === 0 ? (
+                    <div style={{ color:'#dc2626', fontWeight:700, fontSize:13 }}>⚠️ Toutes vos boissons ont été servies ({qrResult.nb_scans}/{qrResult.boissons_total})</div>
                   ) : (
-                    <div style={{ color:'#16a34a', fontWeight:700, fontSize:13 }}>Présentez ce code à l'entrée — usage unique</div>
+                    <div style={{ color:'#16a34a', fontWeight:700, fontSize:13 }}>
+                      Présentez ce code au service — {(qrResult.boissons_total || 1) > 1
+                        ? `🍹 ${qrResult.boissons_restantes ?? qrResult.boissons_total} boisson(s) sur ${qrResult.boissons_total}`
+                        : 'usage unique'}
+                    </div>
                   )}
                   {qrResult.preference_boisson_label && <div style={{ fontSize:12, color:'var(--text-dim)', marginTop:6 }}>{qrResult.preference_boisson_label}</div>}
                 </>
@@ -794,7 +809,12 @@ export default function Evenements() {
                   border:`1px solid ${scanResult.valid ? '#16a34a40' : '#dc262640'}` }}>
                   {scanResult.valid ? (
                     <>
-                      <div style={{ color:'#16a34a', fontWeight:700, fontSize:14 }}>✅ Accès validé</div>
+                      <div style={{ color:'#16a34a', fontWeight:700, fontSize:14 }}>✅ {scanResult.boissons_total > 1 ? `Boisson ${scanResult.boissons_servies}/${scanResult.boissons_total} servie` : 'Accès validé'}</div>
+                      {scanResult.boissons_total > 1 && (
+                        <div style={{ fontSize:13, fontWeight:800, marginTop:2, color: scanResult.boissons_restantes ? '#0f172a' : '#b45309' }}>
+                          {scanResult.boissons_restantes ? `🍹 Reste ${scanResult.boissons_restantes} boisson(s)` : '🍹 Dernière boisson de ce code'}
+                        </div>
+                      )}
                       <div style={{ fontSize:13, marginTop:4 }}>{scanResult.personnel_nom}{scanResult.personnel_societe ? ` · ${scanResult.personnel_societe}` : ''}</div>
                       {scanResult.preference_boisson && <div style={{ fontSize: scanResult.ticket_papier ? 20 : 12, fontWeight: scanResult.ticket_papier ? 900 : 400, color: scanResult.ticket_papier ? '#0f172a' : 'var(--text-dim)', marginTop:4 }}>{scanResult.preference_boisson}</div>}
                     </>
@@ -827,7 +847,7 @@ export default function Evenements() {
               ) : (
                 <>
                   <div style={{display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:12}}>
-                    <div style={{fontSize:13, fontWeight:700}}>{personnesScannees.nb_scannes} / {personnesScannees.nb_generes} scannés</div>
+                    <div style={{fontSize:13, fontWeight:700}}>{personnesScannees.nb_scannes} / {personnesScannees.nb_generes} scannés{personnesScannees.nb_boissons_servies > personnesScannees.nb_scannes ? ` · 🍹 ${personnesScannees.nb_boissons_servies} boissons` : ''}</div>
                     <a href={evtAPI.exportScannesCsvUrl(listeScannesModal.id)} target="_blank" rel="noreferrer"
                       style={{background:'#f1f5f9', color:'#475569', border:'1px solid var(--border)', padding:'6px 12px', borderRadius:8, textDecoration:'none', fontSize:11.5, fontWeight:700}}>
                       ⬇ Export Excel
@@ -839,6 +859,7 @@ export default function Evenements() {
                         <div key={k} style={{flex:'1 1 120px', background:'var(--surface2)', borderRadius:8, padding:'6px 10px', fontSize:11.5}}>
                           <div style={{fontWeight:800}}>{c.label}</div>
                           <div style={{color:'var(--text-dim)'}}>{c.scannes} / {c.personnels + c.tickets} scannés{c.tickets ? ` · ${c.tickets} papier` : ''}</div>
+                          {c.boissons_prevues > c.personnels + c.tickets && <div style={{color:'var(--text-dim)'}}>🍹 {c.boissons_servies} / {c.boissons_prevues} boissons</div>}
                         </div>
                       ))}
                     </div>
@@ -854,7 +875,8 @@ export default function Evenements() {
                             <div style={{fontSize:11, color:'var(--text-dim)'}}>{p.personnel_societe}{p.preference_boisson ? ` · ${p.preference_boisson}` : ''}</div>
                           </div>
                           <div style={{fontSize:11, color:'var(--text-dim)', textAlign:'right'}}>
-                            {p.utilise_le ? new Date(p.utilise_le).toLocaleString('fr-FR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}) : ''}
+                            {p.boissons_total > 1 && <div style={{fontWeight:800, color: p.nb_scans >= p.boissons_total ? '#b45309' : '#0f172a'}}>🍹 {p.nb_scans}/{p.boissons_total}</div>}
+                            {(p.dernier_scan_le || p.utilise_le) ? new Date(p.dernier_scan_le || p.utilise_le).toLocaleString('fr-FR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}) : ''}
                           </div>
                         </div>
                       ))}

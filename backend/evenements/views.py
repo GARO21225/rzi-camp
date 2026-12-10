@@ -76,14 +76,20 @@ def _compte_par_categorie(evenement_id):
     """{categorie: {personnels, tickets, scannes}} — QR personnels et tickets papier confondus pour « scannés »."""
     from django.db.models import Count, Q
     from .models import QREvenement
-    res = {c: {"label": l, "personnels": 0, "tickets": 0, "scannes": 0} for c, l in QREvenement.BOISSON_CHOICES}
+    from django.db.models import Sum, Value
+    from django.db.models.functions import Coalesce
+    defaut = Evenement.objects.filter(pk=evenement_id).values_list("boissons_par_qr", flat=True).first() or 1
+    res = {c: {"label": l, "personnels": 0, "tickets": 0, "scannes": 0, "boissons_prevues": 0, "boissons_servies": 0}
+           for c, l in QREvenement.BOISSON_CHOICES}
     lignes = (QREvenement.objects.filter(evenement_id=evenement_id).exclude(preference_boisson="")
               .values("preference_boisson")
               .annotate(perso=Count("id", filter=Q(personnel__isnull=False)), tick=Count("id", filter=Q(personnel__isnull=True)),
-                        scan=Count("id", filter=Q(utilise=True))))
+                        scan=Count("id", filter=Q(utilise=True)),
+                        prevues=Sum(Coalesce("boissons_max", Value(defaut))), servies=Sum("nb_scans")))
     for l in lignes:
         if l["preference_boisson"] in res:
-            res[l["preference_boisson"]].update(personnels=l["perso"], tickets=l["tick"], scannes=l["scan"])
+            res[l["preference_boisson"]].update(personnels=l["perso"], tickets=l["tick"], scannes=l["scan"],
+                                                boissons_prevues=l["prevues"] or 0, boissons_servies=l["servies"] or 0)
     return res
 
 class EvenementViewSet(viewsets.ModelViewSet):
@@ -258,20 +264,30 @@ class EvenementViewSet(viewsets.ModelViewSet):
                 qr = QREvenement.objects.select_for_update().filter(evenement_id=pk, personnel__isnull=True, numero=int(num.group(1))).first()
             if not qr:
                 return Response({"valid": False, "erreur": "Code invalide pour cet évènement."}, status=404)
-            if qr.utilise:
+            # 10/12/2026 : autant de scans que de boissons prévues (réglage de l'événement, ou nombre
+            # imprimé sur le ticket papier). Au-delà : refusé.
+            total = qr.boissons_total
+            if qr.nb_scans >= total:
+                dernier = qr.dernier_scan_le or qr.utilise_le
                 return Response({
                     "valid": False,
-                    "erreur": f"Ce code a déjà été scanné ({qr.utilise_le.strftime('%d/%m/%Y à %H:%M') if qr.utilise_le else ''}).",
+                    "erreur": (f"Toutes les boissons ont déjà été servies ({qr.nb_scans}/{total})"
+                               + (f" — dernier passage le {timezone.localtime(dernier).strftime('%d/%m/%Y à %H:%M')}" if dernier else "") + "."),
                     "personnel_nom": qr.titulaire,
                     "preference_boisson": qr.get_preference_boisson_display() if qr.preference_boisson else None,
+                    "boissons_total": total, "boissons_servies": qr.nb_scans, "boissons_restantes": 0,
                 }, status=400)
-            qr.utilise = True
-            qr.utilise_le = timezone.now()
+            maintenant = timezone.now()
+            qr.nb_scans += 1
+            if not qr.utilise:
+                qr.utilise, qr.utilise_le = True, maintenant
+            qr.dernier_scan_le = maintenant
             qr.valide_par = request.user
-            qr.save(update_fields=["utilise","utilise_le","valide_par"])
+            qr.save(update_fields=["utilise","utilise_le","nb_scans","dernier_scan_le","valide_par"])
 
         return Response({
             "valid": True,
+            "boissons_total": total, "boissons_servies": qr.nb_scans, "boissons_restantes": total - qr.nb_scans,
             "personnel_nom": qr.titulaire,
             "personnel_societe": qr.personnel.societe if qr.personnel_id else "",
             "ticket_papier": qr.est_ticket_papier,
@@ -289,17 +305,20 @@ class EvenementViewSet(viewsets.ModelViewSet):
         if not self._is_admin(request.user):
             return Response({"error":"Non habilité."}, status=403)
         from .models import QREvenement
-        qs = QREvenement.objects.filter(evenement_id=pk, utilise=True).select_related("personnel","valide_par").order_by("utilise_le")
+        qs = QREvenement.objects.filter(evenement_id=pk, utilise=True).select_related("personnel","valide_par","evenement").order_by("utilise_le")
         result = [{
             "id": q.id,
             "personnel_nom": q.titulaire,
             "personnel_societe": q.personnel.societe if q.personnel_id else "Ticket papier",
             "preference_boisson": q.get_preference_boisson_display() if q.preference_boisson else None,
             "utilise_le": q.utilise_le,
+            "dernier_scan_le": q.dernier_scan_le,
+            "nb_scans": q.nb_scans, "boissons_total": q.boissons_total,
             "valide_par_nom": (q.valide_par.get_full_name() or q.valide_par.username) if q.valide_par else None,
         } for q in qs]
         total_generes = QREvenement.objects.filter(evenement_id=pk).count()
         return Response({"nb_scannes": len(result), "nb_generes": total_generes, "personnes": result,
+                         "nb_boissons_servies": sum(p["nb_scans"] for p in result),
                          "par_categorie": _compte_par_categorie(pk)})
 
     @action(detail=True, methods=["get"], permission_classes=[TokenInQueryOrHeader])
@@ -330,14 +349,14 @@ class EvenementViewSet(viewsets.ModelViewSet):
         evt = Evenement.objects.filter(pk=pk).first()
         if not evt:
             return Response({"error":"Événement introuvable."}, status=404)
-        qs = QREvenement.objects.filter(evenement_id=pk, utilise=True).select_related("personnel","valide_par").order_by("utilise_le")
+        qs = QREvenement.objects.filter(evenement_id=pk, utilise=True).select_related("personnel","valide_par","evenement").order_by("utilise_le")
 
         wb = openpyxl.Workbook()
         ws = wb.active
         ws.title = "Scannés"
         header_font = Font(bold=True, color="FFFFFF")
         header_fill = PatternFill(fgColor="1E3A8A", fill_type="solid")
-        headers = ["Nom", "Société", "Préférence boisson", "Heure de scan", "Scanné par"]
+        headers = ["Nom", "Société", "Préférence boisson", "1er scan", "Boissons servies", "Dernier scan", "Scanné par"]
         for col, h in enumerate(headers, 1):
             cell = ws.cell(row=1, column=col, value=h)
             cell.font, cell.fill = header_font, header_fill
@@ -346,6 +365,8 @@ class EvenementViewSet(viewsets.ModelViewSet):
                 q.titulaire, q.personnel.societe if q.personnel_id else "Ticket papier",
                 q.get_preference_boisson_display() if q.preference_boisson else "",
                 q.utilise_le.strftime("%d/%m/%Y %H:%M") if q.utilise_le else "",
+                f"{q.nb_scans}/{q.boissons_total}",
+                q.dernier_scan_le.strftime("%d/%m/%Y %H:%M") if q.dernier_scan_le else "",
                 (q.valide_par.get_full_name() or q.valide_par.username) if q.valide_par else "",
             ])
 
@@ -386,6 +407,14 @@ class EvenementViewSet(viewsets.ModelViewSet):
                 nombres[c] = n
             if not sum(nombres.values()):
                 return Response({"error": "Indiquez au moins un ticket."}, status=400)
+            # Boissons par ticket : imprimé sur le ticket, donc figé à la création (défaut = réglage de l'événement).
+            from .serializers import MAX_BOISSONS_PAR_QR
+            try:
+                boissons = int(request.data.get("boissons") or evt.boissons_par_qr or 1)
+            except (TypeError, ValueError):
+                return Response({"error": "Nombre de boissons invalide."}, status=400)
+            if not 1 <= boissons <= MAX_BOISSONS_PAR_QR:
+                return Response({"error": f"Entre 1 et {MAX_BOISSONS_PAR_QR} boissons par ticket."}, status=400)
             with transaction.atomic():
                 type(evt).objects.select_for_update().filter(pk=evt.pk).first()   # numérotation sans doublon
                 suivant = (QREvenement.objects.filter(evenement=evt, personnel__isnull=True).aggregate(m=Max("numero"))["m"] or 0) + 1
@@ -394,13 +423,13 @@ class EvenementViewSet(viewsets.ModelViewSet):
                 for c in cats:
                     for _ in range(nombres[c]):
                         nouveaux.append(QREvenement(evenement=evt, personnel=None, numero=suivant,
-                                                    token=uuid.uuid4().hex, preference_boisson=c))
+                                                    token=uuid.uuid4().hex, preference_boisson=c, boissons_max=boissons))
                         suivant += 1
                 QREvenement.objects.bulk_create(nouveaux)
-            return Response({"crees": len(nouveaux), "de": premier, "a": suivant - 1,
+            return Response({"crees": len(nouveaux), "de": premier, "a": suivant - 1, "boissons": boissons,
                              "par_categorie": _compte_par_categorie(evt.pk)}, status=201)
 
-        qs = QREvenement.objects.filter(evenement=evt, personnel__isnull=True).order_by("numero")
+        qs = QREvenement.objects.filter(evenement=evt, personnel__isnull=True).select_related("evenement").order_by("numero")
         p = request.query_params
         if p.get("categorie") in cats:
             qs = qs.filter(preference_boisson=p["categorie"])
@@ -417,7 +446,8 @@ class EvenementViewSet(viewsets.ModelViewSet):
         tickets = []
         for q in qs[:MAX_TICKETS_PAPIER * 3]:
             t = {"numero": q.numero, "categorie": q.preference_boisson, "categorie_label": q.get_preference_boisson_display(),
-                 "utilise": q.utilise, "utilise_le": q.utilise_le}
+                 "utilise": q.utilise, "utilise_le": q.utilise_le,
+                 "boissons": q.boissons_total, "nb_scans": q.nb_scans}
             if avec_qr:
                 t["qr"] = _qr_svg_base64(q.token)
             tickets.append(t)

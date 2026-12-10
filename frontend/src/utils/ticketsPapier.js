@@ -34,7 +34,7 @@ function ticket(t, evt) {
       <div class="no">N° ${esc(numeroTicket(t.numero))}</div>
     </div>
   </div>
-  <div class="pd">Usage unique · à présenter à l'entrée</div>
+  <div class="pd">${(t.boissons || 1) > 1 ? `<b>${t.boissons} BOISSONS</b> · 1 scan par boisson` : 'Usage unique · 1 boisson'}</div>
 </div>`
 }
 
@@ -57,6 +57,7 @@ export function planchesTickets(tickets, evt) {
   .ti { font-weight: 800; font-size: 9.5pt; line-height: 1.15; max-height: 2.3em; overflow: hidden; }
   .dt { font-size: 7pt; color: #374151; margin-top: 1mm; line-height: 1.2; }
   .no { font-family: 'Courier New', monospace; font-weight: 900; font-size: 13pt; margin-top: 1.5mm; }
+  .pd b { font-size: 9pt; color: #111827; }
   .pd { font-size: 6.5pt; color: #4b5563; text-align: center; padding: 1mm 0 1.6mm; }
 </style></head><body>${pages.map(p => `<div class="pg">${p.map(t => ticket(t, evt)).join('')}</div>`).join('')}</body></html>`
 }

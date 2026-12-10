@@ -1,6 +1,8 @@
 from rest_framework import serializers
 from .models import Evenement, Notification, AlerteCampus, QREvenement, GroupeDiffusion
 
+MAX_BOISSONS_PAR_QR = 50   # boissons (= scans) par QR / ticket
+
 class GroupeDiffusionSerializer(serializers.ModelSerializer):
     nb_personnes = serializers.SerializerMethodField()
     class Meta:
@@ -21,13 +23,14 @@ class EvenementSerializer(serializers.ModelSerializer):
     groupe_diffusion_nom = serializers.CharField(source="groupe_diffusion.nom", read_only=True, default=None)
     nb_qr_generes = serializers.SerializerMethodField()
     nb_qr_scannes = serializers.SerializerMethodField()
+    nb_boissons_servies = serializers.SerializerMethodField()
     # L'image n'est plus renvoyée en base64 dans les listes (trop lourd sur mobile) : adresse à la place.
     image_url = serializers.SerializerMethodField()
     def get_image_url(self, obj):
         return obj.chemin_image()
     class Meta:
         model = Evenement
-        fields = ["id","titre","description","type_event","type_label","statut","statut_label","date_debut","date_fin","lieu","image_base64","image_url","obligatoire","qr_requis","propose_boisson","envoyer_sms","groupe_diffusion","groupe_diffusion_nom","cree_par","cree_par_nom","date_creation","nb_notifies","nb_qr_generes","nb_qr_scannes"]
+        fields = ["id","titre","description","type_event","type_label","statut","statut_label","date_debut","date_fin","lieu","image_base64","image_url","obligatoire","qr_requis","boissons_par_qr","propose_boisson","envoyer_sms","groupe_diffusion","groupe_diffusion_nom","cree_par","cree_par_nom","date_creation","nb_notifies","nb_qr_generes","nb_qr_scannes","nb_boissons_servies"]
         read_only_fields = ["cree_par","date_creation"]
         extra_kwargs = {"image_base64": {"write_only": True, "required": False}}
     def validate_image_base64(self, v):
@@ -41,6 +44,13 @@ class EvenementSerializer(serializers.ModelSerializer):
         return obj.qr_codes.count() if obj.qr_requis else None
     def get_nb_qr_scannes(self, obj):
         return obj.qr_codes.filter(utilise=True).count() if obj.qr_requis else None
+    def get_nb_boissons_servies(self, obj):
+        from django.db.models import Sum
+        return obj.qr_codes.aggregate(n=Sum("nb_scans"))["n"] or 0
+    def validate_boissons_par_qr(self, v):
+        if v is None or v < 1 or v > MAX_BOISSONS_PAR_QR:
+            raise serializers.ValidationError(f"Entre 1 et {MAX_BOISSONS_PAR_QR} boissons par QR.")
+        return v
     def get_type_label(self,obj): return dict(Evenement.TYPE_CHOICES).get(obj.type_event,obj.type_event)
     def get_statut_label(self,obj): return dict(Evenement.STATUT).get(obj.statut,obj.statut)
     def get_nb_notifies(self,obj):
@@ -78,9 +88,12 @@ class QREvenementSerializer(serializers.ModelSerializer):
     personnel_nom = serializers.SerializerMethodField()
     evenement_titre = serializers.CharField(source="evenement.titre", read_only=True)
     preference_boisson_label = serializers.CharField(source="get_preference_boisson_display", read_only=True)
+    boissons_total = serializers.IntegerField(read_only=True)
+    boissons_restantes = serializers.IntegerField(read_only=True)
     class Meta:
         model = QREvenement
-        fields = ["id","evenement","evenement_titre","personnel","personnel_nom","token","preference_boisson","preference_boisson_label","cree_le","utilise","utilise_le"]
-        read_only_fields = ["token","utilise","utilise_le"]
+        fields = ["id","evenement","evenement_titre","personnel","personnel_nom","token","preference_boisson","preference_boisson_label","cree_le","utilise","utilise_le",
+                  "nb_scans","dernier_scan_le","boissons_total","boissons_restantes"]
+        read_only_fields = ["token","utilise","utilise_le","nb_scans","dernier_scan_le"]
     def get_personnel_nom(self, obj):
         return f"{obj.personnel.nom} {obj.personnel.prenom}" if obj.personnel else "—"
