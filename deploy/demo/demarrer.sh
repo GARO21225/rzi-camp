@@ -15,7 +15,14 @@ export DEMO_DB=/data/db.sqlite3
 unset DATABASE_URL
 mkdir -p /data
 
-redis-server --save '' --appendonly no --maxmemory 64mb --dir /tmp >/dev/null &
+# nginx d'abord : la page répond pendant la préparation de la base (jusqu'à ~3 min sur une petite
+# machine). Back4app prend le premier port ouvert pour celui de l'appli et abandonne si rien ne
+# répond à temps ; d'où aussi redis limité à 127.0.0.1 (sinon son port 6379 était retenu).
+envsubst '${PORT}' < /demo/nginx.conf.modele > /tmp/nginx-demo.conf
+nginx -e stderr -c /tmp/nginx-demo.conf -g 'daemon off;' &
+NGINX_PID=$!
+
+redis-server --bind 127.0.0.1 --save '' --appendonly no --maxmemory 64mb --dir /tmp >/dev/null &
 for i in 1 2 3 4 5 6 7 8 9 10; do redis-cli ping >/dev/null 2>&1 && break; sleep 0.5; done
 
 # Remise à zéro sans arrêter l'API : les visiteurs ne voient jamais une base à moitié remplie.
@@ -58,6 +65,5 @@ fi
 
 daphne -b 127.0.0.1 -p 8000 rzi_camp.asgi:application &
 
-envsubst '${PORT}' < /demo/nginx.conf.modele > /tmp/nginx-demo.conf
 echo "[demo] prête sur le port $PORT"
-exec nginx -e stderr -c /tmp/nginx-demo.conf -g 'daemon off;'
+wait "$NGINX_PID"
