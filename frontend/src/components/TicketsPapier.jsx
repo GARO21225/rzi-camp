@@ -14,15 +14,22 @@ export default function TicketsPapier({ evt, onFermer, onChange }) {
   const [saisie, setSaisie] = useState(VIDE)
   const [occupe, setOccupe] = useState('')
   // Boissons par personne (= scans acceptés) : réglage de l'évènement, imprimé sur les nouveaux tickets.
+  // Nombre général + nombre propre à chaque catégorie (vide = nombre général).
   const [boissons, setBoissons] = useState(String(evt.boissons_par_qr || 1))
-  const nbBoissons = Math.min(50, Math.max(1, parseInt(boissons, 10) || 1))
+  const [boissonsCat, setBoissonsCat] = useState(() => Object.fromEntries(
+    CATEGORIES_TICKETS.map(c => [c.cle, evt.boissons_categories?.[c.cle] ? String(evt.boissons_categories[c.cle]) : ''])))
+  const borne = (v, min) => Math.min(50, Math.max(min, parseInt(v, 10) || 0))
+  const nbBoissons = borne(boissons, 1)
+  const reglageCat = Object.fromEntries(Object.entries(boissonsCat).map(([k, v]) => [k, borne(v, 0)]).filter(([, v]) => v > 0))
+  const boissonsDe = (cle) => reglageCat[cle] || nbBoissons
   const enregistrerBoissons = async () => {
-    if (nbBoissons === (evt.boissons_par_qr || 1)) return
+    const avant = JSON.stringify([evt.boissons_par_qr || 1, evt.boissons_categories || {}])
+    if (avant === JSON.stringify([nbBoissons, reglageCat])) return
     try {
-      await evtAPI.update(evt.id, { boissons_par_qr: nbBoissons })
-      evt.boissons_par_qr = nbBoissons; onChange?.()
-      toast.success(`🍹 ${nbBoissons} boisson(s) par personne`)
-    } catch (e) { toast.error(e.response?.data?.boissons_par_qr?.[0] || 'Réglage non enregistré') }
+      await evtAPI.update(evt.id, { boissons_par_qr: nbBoissons, boissons_categories: reglageCat })
+      evt.boissons_par_qr = nbBoissons; evt.boissons_categories = reglageCat; onChange?.()
+      toast.success('🍹 Nombre de boissons enregistré')
+    } catch (e) { toast.error(e.response?.data?.boissons_categories?.[0] || e.response?.data?.boissons_par_qr?.[0] || 'Réglage non enregistré') }
   }
 
   const charger = () => evtAPI.ticketsPapier(evt.id).then(r => setCompte(r.data.par_categorie)).catch(e => toast.error(e.response?.data?.error || 'Chargement impossible'))
@@ -48,7 +55,8 @@ export default function TicketsPapier({ evt, onFermer, onChange }) {
     setOccupe('creer')
     try {
       await enregistrerBoissons()
-      const r = await evtAPI.creerTicketsPapier(evt.id, { ...nombres, boissons: nbBoissons })
+      const r = await evtAPI.creerTicketsPapier(evt.id, { ...nombres,
+        boissons_categories: Object.fromEntries(CATEGORIES_TICKETS.map(c => [c.cle, boissonsDe(c.cle)])) })
       setCompte(r.data.par_categorie); setSaisie(VIDE); onChange?.()
       toast.success(`${r.data.crees} tickets créés (n° ${r.data.de} à ${r.data.a})`)
       setOccupe('')
@@ -75,8 +83,8 @@ export default function TicketsPapier({ evt, onFermer, onChange }) {
           </p>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', border: '1.5px solid #d08800', borderRadius: 12, background: '#fffbeb', marginBottom: 10 }}>
             <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontWeight: 800, fontSize: 14, color: '#0f172a' }}>🍹 Boissons par personne</div>
-              <div style={{ fontSize: 11.5, color: '#64748b', marginTop: 2 }}>Nombre de scans acceptés par ticket et par QR personnel. Les tickets déjà imprimés gardent leur nombre.</div>
+              <div style={{ fontWeight: 800, fontSize: 14, color: '#0f172a' }}>🍹 Boissons par personne (par défaut)</div>
+              <div style={{ fontSize: 11.5, color: '#64748b', marginTop: 2 }}>Nombre de scans acceptés par ticket et par QR personnel, sauf nombre propre à une catégorie (🍹 ci-dessous). Les tickets déjà imprimés gardent leur nombre.</div>
             </div>
             <input type="number" min="1" max="50" inputMode="numeric" aria-label="Boissons par personne"
               value={boissons} onChange={e => setBoissons(e.target.value)} onBlur={enregistrerBoissons} style={champ} />
@@ -92,6 +100,12 @@ export default function TicketsPapier({ evt, onFermer, onChange }) {
                       {k ? `${k.tickets} ticket(s) papier · ${k.personnels} QR perso · ${k.scannes} scanné(s)` : '…'}
                       {k && k.boissons_prevues > k.tickets + k.personnels ? ` · 🍹 ${k.boissons_servies}/${k.boissons_prevues} boissons` : ''}
                     </div>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 6, fontSize: 11.5, fontWeight: 700, color: '#92400e' }}>
+                      🍹 Boissons / code
+                      <input type="number" min="1" max="50" inputMode="numeric" placeholder={String(nbBoissons)} aria-label={`Boissons par code ${c.label}`}
+                        value={boissonsCat[c.cle]} onChange={e => setBoissonsCat(s => ({ ...s, [c.cle]: e.target.value }))} onBlur={enregistrerBoissons}
+                        style={{ ...champ, width: 54, padding: '4px 4px', fontSize: 13 }} />
+                    </label>
                   </div>
                   <input type="number" min="0" max="2000" inputMode="numeric" placeholder="0" aria-label={`Nombre de tickets ${c.label}`}
                     value={saisie[c.cle]} onChange={e => setSaisie(s => ({ ...s, [c.cle]: e.target.value }))} style={champ} />

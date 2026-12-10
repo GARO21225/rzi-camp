@@ -76,21 +76,73 @@ def _compte_par_categorie(evenement_id):
     """{categorie: {personnels, tickets, scannes}} — QR personnels et tickets papier confondus pour « scannés »."""
     from django.db.models import Count, Q
     from .models import QREvenement
-    from django.db.models import Sum, Value
+    from django.db.models import Sum, Value, Case, When, IntegerField
     from django.db.models.functions import Coalesce
-    defaut = Evenement.objects.filter(pk=evenement_id).values_list("boissons_par_qr", flat=True).first() or 1
+    evt = Evenement.objects.filter(pk=evenement_id).first()
+    # Boissons prévues d'un QR sans nombre imprimé = réglage de SA catégorie (sinon réglage général)
+    defaut = Case(*[When(preference_boisson=c, then=Value(evt.boissons_pour(c) if evt else 1))
+                    for c, _ in QREvenement.BOISSON_CHOICES],
+                  default=Value(evt.boissons_pour("") if evt else 1), output_field=IntegerField())
     res = {c: {"label": l, "personnels": 0, "tickets": 0, "scannes": 0, "boissons_prevues": 0, "boissons_servies": 0}
            for c, l in QREvenement.BOISSON_CHOICES}
     lignes = (QREvenement.objects.filter(evenement_id=evenement_id).exclude(preference_boisson="")
               .values("preference_boisson")
               .annotate(perso=Count("id", filter=Q(personnel__isnull=False)), tick=Count("id", filter=Q(personnel__isnull=True)),
                         scan=Count("id", filter=Q(utilise=True)),
-                        prevues=Sum(Coalesce("boissons_max", Value(defaut))), servies=Sum("nb_scans")))
+                        prevues=Sum(Coalesce("boissons_max", defaut)), servies=Sum("nb_scans")))
     for l in lignes:
         if l["preference_boisson"] in res:
             res[l["preference_boisson"]].update(personnels=l["perso"], tickets=l["tick"], scannes=l["scan"],
                                                 boissons_prevues=l["prevues"] or 0, boissons_servies=l["servies"] or 0)
     return res
+
+def _stats_boissons(evt):
+    from django.db.models import Count
+    from django.db.models.functions import TruncHour
+    from django.utils import timezone
+    from .models import QREvenement, ScanBoisson
+    qrs = list(QREvenement.objects.filter(evenement=evt).select_related("evenement")
+               .only("id", "personnel_id", "preference_boisson", "nb_scans", "boissons_max", "evenement__boissons_par_qr",
+                     "evenement__boissons_categories"))
+    def bloc():
+        return {"codes": 0, "qr_personnels": 0, "tickets_papier": 0, "servis": 0, "epuises": 0, "jamais_scannes": 0,
+                "boissons_prevues": 0, "boissons_servies": 0, "boissons_restantes": 0}
+    total, cats = bloc(), {}
+    labels = dict(QREvenement.BOISSON_CHOICES)
+    for q in qrs:
+        b = cats.setdefault(q.preference_boisson or "", bloc())
+        prevues, servies = q.boissons_total, min(q.nb_scans, q.boissons_total)
+        for x in (total, b):
+            x["codes"] += 1
+            x["tickets_papier" if q.personnel_id is None else "qr_personnels"] += 1
+            x["servis"] += 1 if q.nb_scans else 0
+            x["epuises"] += 1 if q.nb_scans >= prevues else 0
+            x["jamais_scannes"] += 0 if q.nb_scans else 1
+            x["boissons_prevues"] += prevues
+            x["boissons_servies"] += servies
+            x["boissons_restantes"] += prevues - servies
+    def taux(x):
+        x["taux"] = round(100 * x["boissons_servies"] / x["boissons_prevues"]) if x["boissons_prevues"] else 0
+        return x
+    scans = ScanBoisson.objects.filter(qr__evenement=evt)
+    par_heure = [{"heure": timezone.localtime(l["h"]).strftime("%d/%m %Hh"), "boissons": l["n"]}
+                 for l in scans.annotate(h=TruncHour("scanne_le")).values("h").annotate(n=Count("id")).order_by("h")]
+    par_agent = [{"agent": (f"{l['valide_par__first_name']} {l['valide_par__last_name']}".strip() or l["valide_par__username"] or "—"),
+                  "boissons": l["n"]}
+                 for l in scans.values("valide_par__username", "valide_par__first_name", "valide_par__last_name")
+                                .annotate(n=Count("id")).order_by("-n")]
+    premier = scans.order_by("scanne_le").values_list("scanne_le", flat=True).first()
+    dernier = scans.order_by("-scanne_le").values_list("scanne_le", flat=True).first()
+    return {
+        "evenement": evt.titre,
+        "reglage": {"general": evt.boissons_par_qr,
+                    "par_categorie": {c: evt.boissons_pour(c) for c, _ in QREvenement.BOISSON_CHOICES}},
+        "total": taux(total),
+        "par_categorie": [{"categorie": c, "label": labels.get(c, "Sans préférence"), **taux(v)} for c, v in cats.items()],
+        "par_heure": par_heure, "par_agent": par_agent,
+        "premier_scan": premier, "dernier_scan": dernier,
+    }
+
 
 class EvenementViewSet(viewsets.ModelViewSet):
     serializer_class = EvenementSerializer
@@ -284,6 +336,8 @@ class EvenementViewSet(viewsets.ModelViewSet):
             qr.dernier_scan_le = maintenant
             qr.valide_par = request.user
             qr.save(update_fields=["utilise","utilise_le","nb_scans","dernier_scan_le","valide_par"])
+            from .models import ScanBoisson
+            ScanBoisson.objects.create(qr=qr, scanne_le=maintenant, valide_par=request.user)
 
         return Response({
             "valid": True,
@@ -370,6 +424,27 @@ class EvenementViewSet(viewsets.ModelViewSet):
                 (q.valide_par.get_full_name() or q.valide_par.username) if q.valide_par else "",
             ])
 
+        # 2e feuille : statistiques des boissons (10/12/2026)
+        st = _stats_boissons(evt)
+        ws2 = wb.create_sheet("Statistiques")
+        def entete(ligne):
+            ws2.append(ligne)
+            for cell in ws2[ws2.max_row]:
+                cell.font, cell.fill = header_font, header_fill
+        entete(["Catégorie", "Codes", "QR perso", "Tickets papier", "Servis (≥1)", "Épuisés", "Jamais scannés",
+                "Boissons prévues", "Boissons servies", "Boissons restantes", "Taux %"])
+        for c in st["par_categorie"] + [{"label": "TOTAL", **st["total"]}]:
+            ws2.append([c["label"], c["codes"], c["qr_personnels"], c["tickets_papier"], c["servis"], c["epuises"],
+                        c["jamais_scannes"], c["boissons_prevues"], c["boissons_servies"], c["boissons_restantes"], c["taux"]])
+        ws2.append([])
+        entete(["Heure", "Boissons servies"])
+        for h in st["par_heure"]:
+            ws2.append([h["heure"], h["boissons"]])
+        ws2.append([])
+        entete(["Agent", "Boissons servies"])
+        for a in st["par_agent"]:
+            ws2.append([a["agent"], a["boissons"]])
+
         buf = io.BytesIO()
         wb.save(buf)
         buf.seek(0)
@@ -379,6 +454,14 @@ class EvenementViewSet(viewsets.ModelViewSet):
         )
         response["Content-Disposition"] = f'attachment; filename="scannes_{evt.titre}.xlsx"'
         return response
+
+    @action(detail=True, methods=["get"], url_path="stats-boissons")
+    def stats_boissons(self, request, pk=None):
+        """Statistiques de distribution des boissons (10/12/2026) : prévues / servies / restantes par
+        catégorie et par type de code, passages par heure, par agent, codes épuisés / jamais scannés."""
+        if not self._is_admin(request.user):
+            return Response({"error": "Non habilité."}, status=403)
+        return Response(_stats_boissons(self.get_object()))
 
     # ── Tickets papier (02/12/2026, demande d'Edgar) ─────────────────────────────────────────
     # En PLUS des QR personnels (inchangés) : l'admin choisit un nombre de tickets par catégorie
@@ -407,13 +490,19 @@ class EvenementViewSet(viewsets.ModelViewSet):
                 nombres[c] = n
             if not sum(nombres.values()):
                 return Response({"error": "Indiquez au moins un ticket."}, status=400)
-            # Boissons par ticket : imprimé sur le ticket, donc figé à la création (défaut = réglage de l'événement).
+            # Boissons par ticket : imprimé sur le ticket, donc figé à la création. Par catégorie
+            # (« boissons_categories »: {"alcool": 2}), sinon « boissons » pour toutes, sinon réglage de l'événement.
             from .serializers import MAX_BOISSONS_PAR_QR
+            par_cat = request.data.get("boissons_categories") or {}
+            if not isinstance(par_cat, dict):
+                return Response({"error": "Nombre de boissons invalide."}, status=400)
+            boissons_cat = {}
             try:
-                boissons = int(request.data.get("boissons") or evt.boissons_par_qr or 1)
+                for c in cats:
+                    boissons_cat[c] = int(par_cat.get(c) or request.data.get("boissons") or evt.boissons_pour(c))
             except (TypeError, ValueError):
                 return Response({"error": "Nombre de boissons invalide."}, status=400)
-            if not 1 <= boissons <= MAX_BOISSONS_PAR_QR:
+            if any(not 1 <= b <= MAX_BOISSONS_PAR_QR for b in boissons_cat.values()):
                 return Response({"error": f"Entre 1 et {MAX_BOISSONS_PAR_QR} boissons par ticket."}, status=400)
             with transaction.atomic():
                 type(evt).objects.select_for_update().filter(pk=evt.pk).first()   # numérotation sans doublon
@@ -423,10 +512,11 @@ class EvenementViewSet(viewsets.ModelViewSet):
                 for c in cats:
                     for _ in range(nombres[c]):
                         nouveaux.append(QREvenement(evenement=evt, personnel=None, numero=suivant,
-                                                    token=uuid.uuid4().hex, preference_boisson=c, boissons_max=boissons))
+                                                    token=uuid.uuid4().hex, preference_boisson=c, boissons_max=boissons_cat[c]))
                         suivant += 1
                 QREvenement.objects.bulk_create(nouveaux)
-            return Response({"crees": len(nouveaux), "de": premier, "a": suivant - 1, "boissons": boissons,
+            return Response({"crees": len(nouveaux), "de": premier, "a": suivant - 1,
+                             "boissons": {c: boissons_cat[c] for c in cats if nombres[c]},
                              "par_categorie": _compte_par_categorie(evt.pk)}, status=201)
 
         qs = QREvenement.objects.filter(evenement=evt, personnel__isnull=True).select_related("evenement").order_by("numero")

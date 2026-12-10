@@ -93,7 +93,7 @@ class BoissonsParQrTests(TestCase):
     def test_ticket_papier_garde_le_nombre_imprime(self):
         url = f"/api/evenements/{self.evt.id}/tickets-papier/"
         r = self.c.post(url, {"sucrerie": 2, "boissons": 2}, format="json")
-        self.assertEqual((r.status_code, r.data["boissons"]), (201, 2))
+        self.assertEqual((r.status_code, r.data["boissons"]), (201, {"sucrerie": 2}))
         self.c.patch(f"/api/evenements/{self.evt.id}/", {"boissons_par_qr": 5}, format="json")
         self.assertTrue(self.c.post(self.scan, {"token": "1"}, format="json").data["valid"])
         self.assertTrue(self.c.post(self.scan, {"token": "1"}, format="json").data["valid"])
@@ -102,11 +102,56 @@ class BoissonsParQrTests(TestCase):
         self.assertEqual((t["tickets"][0]["boissons"], t["tickets"][0]["nb_scans"]), (2, 2))
         self.assertEqual(t["par_categorie"]["sucrerie"]["boissons_prevues"], 4)
         # Sans nombre précisé : réglage de l'événement au moment de la création
-        self.assertEqual(self.c.post(url, {"alcool": 1}, format="json").data["boissons"], 5)
+        self.assertEqual(self.c.post(url, {"alcool": 1}, format="json").data["boissons"], {"alcool": 5})
 
     def test_bornes(self):
         self.assertEqual(self.c.patch(f"/api/evenements/{self.evt.id}/", {"boissons_par_qr": 0}, format="json").status_code, 400)
         self.assertEqual(self.c.post(f"/api/evenements/{self.evt.id}/tickets-papier/", {"alcool": 1, "boissons": 999}, format="json").status_code, 400)
+
+
+class BoissonsParCategorieEtStatsTests(TestCase):
+    """10/12/2026 : nombre de boissons propre à chaque catégorie + statistiques de distribution."""
+    def setUp(self):
+        self.adm = User.objects.create_user("bs_adm", password="x", is_staff=True, first_name="Ali", last_name="Bar")
+        self.c = APIClient(); self.c.force_authenticate(self.adm)
+        self.evt = Evenement.objects.create(titre="Fête", date_debut=timezone.now(), qr_requis=True, propose_boisson=True,
+                                            boissons_par_qr=1, boissons_categories={"alcool": 2, "sucrerie": 3})
+        self.scan = f"/api/evenements/{self.evt.id}/scanner_qr/"
+
+    def test_nombre_par_categorie_pour_tickets_et_qr(self):
+        r = self.c.post(f"/api/evenements/{self.evt.id}/tickets-papier/", {"alcool": 1, "sucrerie": 1, "alcool_sucrerie": 1}, format="json")
+        self.assertEqual(r.data["boissons"], {"alcool": 2, "sucrerie": 3, "alcool_sucrerie": 1})
+        for n, attendu in ((1, 2), (2, 3), (3, 1)):
+            for _ in range(attendu):
+                self.assertTrue(self.c.post(self.scan, {"token": str(n)}, format="json").data["valid"])
+            self.assertEqual(self.c.post(self.scan, {"token": str(n)}, format="json").status_code, 400)
+        # Nombre forcé pour une catégorie à la création des tickets
+        r = self.c.post(f"/api/evenements/{self.evt.id}/tickets-papier/", {"alcool": 1, "boissons_categories": {"alcool": 5}}, format="json")
+        self.assertEqual(r.data["boissons"], {"alcool": 5})
+        Personnel.objects.create(nom="K", prenom="A", societe="R", user=self.adm)
+        tok = self.c.post(f"/api/evenements/{self.evt.id}/generer_qr/", {"preference_boisson": "sucrerie"}, format="json").data
+        self.assertEqual(tok["boissons_total"], 3)
+
+    def test_reglage_valide(self):
+        u = f"/api/evenements/{self.evt.id}/"
+        self.assertEqual(self.c.patch(u, {"boissons_categories": {"alcool": 0, "sucrerie": 4}}, format="json").data["boissons_categories"], {"sucrerie": 4})
+        self.assertEqual(self.c.patch(u, {"boissons_categories": {"vin": 2}}, format="json").status_code, 400)
+        self.assertEqual(self.c.patch(u, {"boissons_categories": {"alcool": 99}}, format="json").status_code, 400)
+
+    def test_statistiques(self):
+        self.c.post(f"/api/evenements/{self.evt.id}/tickets-papier/", {"alcool": 2, "sucrerie": 1}, format="json")
+        for t in ("1", "1", "2", "3"):
+            self.c.post(self.scan, {"token": t}, format="json")
+        st = self.c.get(f"/api/evenements/{self.evt.id}/stats-boissons/").data
+        self.assertEqual((st["total"]["codes"], st["total"]["boissons_prevues"], st["total"]["boissons_servies"]), (3, 7, 4))
+        self.assertEqual((st["total"]["epuises"], st["total"]["jamais_scannes"], st["total"]["taux"]), (1, 0, 57))
+        alcool = next(c for c in st["par_categorie"] if c["categorie"] == "alcool")
+        self.assertEqual((alcool["boissons_prevues"], alcool["boissons_servies"], alcool["boissons_restantes"]), (4, 3, 1))
+        self.assertEqual(sum(h["boissons"] for h in st["par_heure"]), 4)
+        self.assertEqual(st["par_agent"], [{"agent": "Ali Bar", "boissons": 4}])
+        self.assertEqual(self.c.get(f"/api/evenements/{self.evt.id}/export_scannes_csv/").status_code, 200)
+        agent = APIClient(); agent.force_authenticate(User.objects.create_user("bs_ag", password="x"))
+        self.assertEqual(agent.get(f"/api/evenements/{self.evt.id}/stats-boissons/").status_code, 403)
 
 
 class SuppressionEvenementTests(TestCase):

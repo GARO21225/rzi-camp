@@ -30,7 +30,7 @@ class EvenementSerializer(serializers.ModelSerializer):
         return obj.chemin_image()
     class Meta:
         model = Evenement
-        fields = ["id","titre","description","type_event","type_label","statut","statut_label","date_debut","date_fin","lieu","image_base64","image_url","obligatoire","qr_requis","boissons_par_qr","propose_boisson","envoyer_sms","groupe_diffusion","groupe_diffusion_nom","cree_par","cree_par_nom","date_creation","nb_notifies","nb_qr_generes","nb_qr_scannes","nb_boissons_servies"]
+        fields = ["id","titre","description","type_event","type_label","statut","statut_label","date_debut","date_fin","lieu","image_base64","image_url","obligatoire","qr_requis","boissons_par_qr","boissons_categories","propose_boisson","envoyer_sms","groupe_diffusion","groupe_diffusion_nom","cree_par","cree_par_nom","date_creation","nb_notifies","nb_qr_generes","nb_qr_scannes","nb_boissons_servies"]
         read_only_fields = ["cree_par","date_creation"]
         extra_kwargs = {"image_base64": {"write_only": True, "required": False}}
     def validate_image_base64(self, v):
@@ -47,6 +47,25 @@ class EvenementSerializer(serializers.ModelSerializer):
     def get_nb_boissons_servies(self, obj):
         from django.db.models import Sum
         return obj.qr_codes.aggregate(n=Sum("nb_scans"))["n"] or 0
+    def validate_boissons_categories(self, v):
+        if v in (None, ""):
+            return {}
+        if not isinstance(v, dict):
+            raise serializers.ValidationError("Format attendu : {catégorie: nombre}.")
+        propres = {}
+        for c, n in v.items():
+            if c not in dict(QREvenement.BOISSON_CHOICES):
+                raise serializers.ValidationError(f"Catégorie inconnue : {c}.")
+            if n in (None, "", 0, "0"):
+                continue   # vide = réglage général
+            try:
+                n = int(n)
+            except (TypeError, ValueError):
+                raise serializers.ValidationError("Nombre de boissons invalide.")
+            if not 1 <= n <= MAX_BOISSONS_PAR_QR:
+                raise serializers.ValidationError(f"Entre 1 et {MAX_BOISSONS_PAR_QR} boissons par QR.")
+            propres[c] = n
+        return propres
     def validate_boissons_par_qr(self, v):
         if v is None or v < 1 or v > MAX_BOISSONS_PAR_QR:
             raise serializers.ValidationError(f"Entre 1 et {MAX_BOISSONS_PAR_QR} boissons par QR.")
