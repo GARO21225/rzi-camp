@@ -1,3 +1,66 @@
+# SiteLife : gestion d'un camp minier, développée avec l'IA
+
+**Auteur : KOUAME Yao Edgar Ghislain**, ingénieur géomètre-topographe devenu développeur d'applications assisté par IA.
+
+SiteLife est une application web et mobile qui gère la vie d'un camp minier résidentiel : hébergement, convois, maintenance, restauration et bar, événements, alerte SOS géolocalisée et induction HSE. Elle est en **phase pilote au camp de Roxgold Sango** (Côte d'Ivoire). J'ai rédigé le besoin avec ChatGPT, fait écrire le code par **Claude Code**, puis relu, testé et mis en production chaque changement.
+
+> **English summary** — SiteLife is a full-stack camp-management app (Django REST, PostgreSQL, React, Android/iOS via Capacitor), built with Claude Code and piloted at a gold-mine camp in Côte d'Ivoire. Every change goes through a pull request and CI on PostgreSQL before production. Screenshots and a 2-minute demo video are below.
+
+## En chiffres
+
+| | |
+|---|---|
+| Historique | **1 677 commits**, **114 demandes de fusion**, chacune vérifiée par l'intégration continue avant la mise en production |
+| Tests | **457 tests backend** (Django, exécutés sur PostgreSQL) et **109 tests frontend** (Vitest) |
+| Charge | test à **400 utilisateurs simultanés** sans erreur |
+| Plateformes | web, appli Android (APK signée, construite par GitHub Actions) et iPhone |
+
+## Captures (données fictives)
+
+| Tableau de bord | Carte SIG du camp |
+|---|---|
+| ![Tableau de bord](portfolio/02-tableau-de-bord.jpg) | ![Carte SIG](portfolio/03-carte-sig.jpg) |
+| **Maintenance** | **Alerte SOS** |
+| ![Maintenance](portfolio/05-maintenance.jpg) | ![SOS](portfolio/07-sos.jpg) |
+| **Mobilité et convois** | **Événements** |
+| ![Mobilité](portfolio/06-mobilite.jpg) | ![Événements](portfolio/08-evenements.jpg) |
+
+| Accueil mobile | SOS mobile | Maintenance mobile |
+|---|---|---|
+| ![](portfolio/09-mobile-accueil.jpg) | ![](portfolio/10-mobile-sos.jpg) | ![](portfolio/11-mobile-maintenance.jpg) |
+
+🎬 **Vidéo de démonstration (2 min)** : [portfolio/SiteLife_demo.mp4](portfolio/SiteLife_demo.mp4)
+
+## Stack
+
+- **Serveur** : Python, Django REST Framework, PostgreSQL, Django Channels (WebSocket), servi en ASGI (Daphne), Redis.
+- **Interface** : React 18 + Vite, Zustand, Leaflet ; applis Android et iPhone avec Capacitor, mode hors ligne, mise à jour automatique de l'interface.
+- **Communication** : notifications push (Web Push et Firebase), SMS, WhatsApp.
+- **Exploitation** : Docker Compose, nginx, sauvegardes automatiques, surveillance des erreurs et des ressources du serveur, GitHub Actions.
+
+## Problèmes de production résolus (exemples)
+
+- **Fuite de connexions PostgreSQL sous ASGI** : à 200 utilisateurs, environ 50 % des requêtes échouaient. J'ai trouvé la cause, un réglage de connexions persistantes qui ne convient pas à ASGI, et je suis revenu à 0 erreur. J'ai ensuite ajouté une limite de requêtes simultanées, validée par un test de charge à 400 utilisateurs.
+- **Bugs que SQLite cachait** : j'ai fait tourner les tests sur PostgreSQL, comme la production. Ils ont révélé une vente au bar en erreur 500, causée par une colonne jamais créée, et une migration qui bloquait une installation neuve.
+- **Sécurité des données** :
+  - des clés secrètes (SMS, WhatsApp, e-mail) étaient lisibles par tout utilisateur connecté ;
+  - des routes laissaient un agent valider son propre dossier ;
+  - les traces d'erreur s'affichaient en production.
+
+  Tout est corrigé et protégé par des tests dédiés. De plus, un changement de mot de passe déconnecte désormais les autres appareils.
+- **Performance** : une page de rapports téléchargeait 2,1 Mo pour afficher quelques compteurs ; elle n'en charge plus que 50 Ko.
+
+## Ma méthode avec l'IA
+
+1. Je décris le besoin du terrain précisément : ce qui doit se passer et pour qui.
+2. Claude Code écrit le code ; je relis le diff d'un œil critique.
+3. Avant chaque envoi, la même vérification tourne automatiquement : lint, tests, build, migrations, tests backend. Un hook bloque le push en cas d'échec.
+4. Chaque erreur trouvée devient un **test automatique** et une **règle écrite** dans [`CLAUDE.md`](CLAUDE.md), pour qu'elle ne revienne pas. Ce fichier est la mémoire du projet ; [`docs/06-JOURNAL-ERREURS.md`](docs/06-JOURNAL-ERREURS.md) raconte ce qui a cassé et pourquoi.
+
+---
+
+# Documentation technique
+
 # 🏔 ROXGOLD SITELIFE — ERP GIS Industriel
 ## Roxgold Côte d'Ivoire · Charte graphique officielle
 
