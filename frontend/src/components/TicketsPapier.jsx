@@ -6,6 +6,7 @@ import { evenements as evtAPI } from '../api'
 import { toast } from '../toast'
 import { imprimerHtml } from '../utils/impression'
 import { planchesTickets, CATEGORIES_TICKETS, TICKETS_PAR_PAGE } from '../utils/ticketsPapier'
+import { DELAIS_SCAN } from '../utils/delaisScan'
 
 const VIDE = { alcool: '', sucrerie: '', alcool_sucrerie: '' }
 
@@ -22,6 +23,15 @@ export default function TicketsPapier({ evt, onFermer, onChange }) {
   const nbBoissons = borne(boissons, 1)
   const reglageCat = Object.fromEntries(Object.entries(boissonsCat).map(([k, v]) => [k, borne(v, 0)]).filter(([, v]) => v > 0))
   const boissonsDe = (cle) => reglageCat[cle] || nbBoissons
+  const [delai, setDelai] = useState(evt.delai_entre_scans ?? 60)
+  const changerDelai = async (v) => {
+    setDelai(v)
+    try {
+      await evtAPI.update(evt.id, { delai_entre_scans: v })
+      evt.delai_entre_scans = v; onChange?.()
+      toast.success(v ? `⏱️ ${DELAIS_SCAN.find(d => d.v === v)?.l || v + ' s'} minimum entre 2 scans du même code` : '⏱️ Aucun délai entre deux scans')
+    } catch (e) { toast.error(e.response?.data?.delai_entre_scans?.[0] || 'Réglage non enregistré') }
+  }
   const enregistrerBoissons = async () => {
     const avant = JSON.stringify([evt.boissons_par_qr || 1, evt.boissons_categories || {}])
     if (avant === JSON.stringify([nbBoissons, reglageCat])) return
@@ -89,6 +99,15 @@ export default function TicketsPapier({ evt, onFermer, onChange }) {
             <input type="number" min="1" max="50" inputMode="numeric" aria-label="Boissons par personne"
               value={boissons} onChange={e => setBoissons(e.target.value)} onBlur={enregistrerBoissons} style={champ} />
           </div>
+          <label style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', border: '1px solid #e2e8f0', borderRadius: 12, background: '#f8fafc', marginBottom: 10, fontSize: 13, fontWeight: 800, color: '#0f172a' }}>
+            <span style={{ flex: 1, minWidth: 0 }}>⏱️ Délai entre 2 scans du même code
+              <span style={{ display: 'block', fontSize: 11.5, fontWeight: 400, color: '#64748b', marginTop: 2 }}>Rescanné trop tôt = refusé, non compté.</span>
+            </span>
+            <select value={delai} onChange={e => changerDelai(Number(e.target.value))} aria-label="Délai entre deux scans du même code"
+              style={{ border: '1px solid #cbd5e1', borderRadius: 8, padding: '8px 6px', fontSize: 13.5, fontWeight: 700, background: '#fff' }}>
+              {DELAIS_SCAN.map(d => <option key={d.v} value={d.v}>{d.l}</option>)}
+            </select>
+          </label>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             {CATEGORIES_TICKETS.map(c => {
               const k = compte?.[c.cle]

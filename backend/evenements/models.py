@@ -83,6 +83,10 @@ class Evenement(models.Model):
                  help_text="Nombre de boissons servies par QR personnel / ticket papier = nombre de scans acceptés")
     # Nombre propre à une catégorie de boisson ({"alcool": 2, "sucrerie": 3}) ; absente = boissons_par_qr.
     boissons_categories = models.JSONField(default=dict, blank=True)
+    # Délai minimum entre deux scans du MÊME code (10/12/2026, demande d'Edgar : 1 à 2 min) — évite qu'un
+    # code soit « flashé » deux fois de suite par erreur ou passé à un voisin dans la file. 0 = aucun délai.
+    delai_entre_scans = models.PositiveIntegerField(default=60,
+                 help_text="Secondes minimum entre deux scans du même QR / ticket (0 = aucun)")
     propose_boisson = models.BooleanField(default=False,
                  help_text="Proposer un choix alcool/sucrerie a la generation du QR de chaque personne, pour la logistique de l'evenement")
     groupe_diffusion = models.ForeignKey(GroupeDiffusion, on_delete=models.SET_NULL, null=True, blank=True,

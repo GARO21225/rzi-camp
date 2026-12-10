@@ -9,6 +9,7 @@ import TicketsPapier from '../components/TicketsPapier'
 const StatsBoissons = lazy(() => import('../components/StatsBoissons'))
 import { imprimerHtml } from '../utils/impression'
 import { planchesTickets } from '../utils/ticketsPapier'
+import { DELAIS_SCAN } from '../utils/delaisScan'
 
 const TYPE_COLORS = {
   reunion:{ bg:'rgba(37,99,235,.12)', color:'var(--rzc-blue)', icon:'👥' },
@@ -65,14 +66,14 @@ function EvtQRScanner({ evenementId, onResult }) {
           try {
             const r = await evtAPI.scannerQr(evenementId, decoded)
             if (!alive.current) return
-            setPhase(r.data.valid ? 'ok' : 'already')
+            setPhase(r.data.valid ? 'ok' : r.data.trop_tot ? 'tropTot' : 'already')
             setMsg(r.data.valid
               ? (r.data.boissons_total > 1 ? `Boisson ${r.data.boissons_servies}/${r.data.boissons_total} · reste ${r.data.boissons_restantes}` : '')
               : (r.data.erreur||''))
             onResult({ ok:true, ...r.data })
           } catch (e) {
             if (!alive.current) return
-            setPhase('error')
+            setPhase(e.response?.data?.trop_tot ? 'tropTot' : 'error')
             setMsg(e.response?.data?.erreur || 'Code non reconnu')
             onResult({ ok:false, ...(e.response?.data||{}) })
           }
@@ -98,6 +99,7 @@ function EvtQRScanner({ evenementId, onResult }) {
     loading: { bg:'#78350f', icon:'⏳', text:'Validation…' },
     ok:      { bg:'#14532d', icon:'✅', text: msg||'Accès validé' },
     already: { bg:'#7c2d12', icon:'⛔', text: msg||'Déjà scanné' },
+    tropTot: { bg:'#92400e', icon:'⏱️', text: msg||'Trop tôt pour ce code' },
     error:   { bg:'#450a0a', icon:'❌', text: msg||'QR non reconnu' },
     nocam:   { bg:'#1e1e2e', icon:'📵', text:'Caméra indisponible' },
   }
@@ -162,7 +164,7 @@ export default function Evenements() {
   const [statsModal, setStatsModal] = useState(null)      // évènement dont on affiche les statistiques des boissons
   const [form, setForm] = useState({
     titre:'', description:'', type_event:'reunion', lieu:'Salle polyvalente Camp RZI',
-    date_debut:todayDT, date_fin:'', obligatoire:false, qr_requis:false, boissons_par_qr:1, boissons_categories:{}, propose_boisson:false, envoyer_sms:false, groupe_diffusion:'', image_base64:''
+    date_debut:todayDT, date_fin:'', obligatoire:false, qr_requis:false, boissons_par_qr:1, boissons_categories:{}, delai_entre_scans:60, propose_boisson:false, envoyer_sms:false, groupe_diffusion:'', image_base64:''
   })
   const [imageAgrandie, setImageAgrandie] = useState(null)
   // Image facultative : réduite dans le téléphone / navigateur (1280 px, JPEG) avant l'envoi
@@ -640,6 +642,14 @@ export default function Evenements() {
                 <div style={{ fontSize:10.5, color:'var(--text-dim)', marginTop:3 }}>
                   = nombre de scans acceptés par QR personnel et par ticket papier (1 scan = 1 boisson servie), sauf nombre propre à une catégorie ci-dessus. Imprimé sur les tickets.
                 </div>
+                <label style={{ display:'flex', alignItems:'center', gap:10, marginTop:10, fontSize:12.5, fontWeight:700 }}>
+                  ⏱️ Délai entre 2 scans du même code
+                  <select value={form.delai_entre_scans} onChange={e=>setForm({...form, delai_entre_scans:Number(e.target.value)})}
+                    aria-label="Délai entre deux scans du même code" style={{ ...inp, width:'auto', fontWeight:700 }}>
+                    {DELAIS_SCAN.map(d => <option key={d.v} value={d.v}>{d.l}</option>)}
+                  </select>
+                </label>
+                <div style={{ fontSize:10.5, color:'var(--text-dim)', marginTop:3 }}>Un code rescanné trop tôt est refusé (et non compté) : évite les doubles « flash » par erreur.</div>
               </div>
               <div style={{ gridColumn:'1 / -1' }}>
                 <label style={{ display:'block', fontSize:11, color:'var(--text-dim)', marginBottom:4, fontFamily:'monospace', textTransform:'uppercase', letterSpacing:1 }}>
@@ -818,8 +828,8 @@ export default function Evenements() {
                 }}
                 placeholder="Code, ou n° du ticket papier, puis Entrée" style={{ ...inp, marginBottom:14 }}/>
               {scanResult && (
-                <div style={{ padding:14, borderRadius:9, background: scanResult.valid ? '#16a34a15' : '#dc262615',
-                  border:`1px solid ${scanResult.valid ? '#16a34a40' : '#dc262640'}` }}>
+                <div style={{ padding:14, borderRadius:9, background: scanResult.valid ? '#16a34a15' : scanResult.trop_tot ? '#f59e0b1a' : '#dc262615',
+                  border:`1px solid ${scanResult.valid ? '#16a34a40' : scanResult.trop_tot ? '#f59e0b55' : '#dc262640'}` }}>
                   {scanResult.valid ? (
                     <>
                       <div style={{ color:'#16a34a', fontWeight:700, fontSize:14 }}>✅ {scanResult.boissons_total > 1 ? `Boisson ${scanResult.boissons_servies}/${scanResult.boissons_total} servie` : 'Accès validé'}</div>
@@ -833,7 +843,7 @@ export default function Evenements() {
                     </>
                   ) : (
                     <>
-                      <div style={{ color:'#dc2626', fontWeight:700, fontSize:14 }}>❌ {scanResult.erreur}</div>
+                      <div style={{ color: scanResult.trop_tot ? '#b45309' : '#dc2626', fontWeight:700, fontSize:14 }}>{scanResult.trop_tot ? '⏱️' : '❌'} {scanResult.erreur}</div>
                       {scanResult.personnel_nom && <div style={{ fontSize:13, marginTop:4 }}>{scanResult.personnel_nom}{scanResult.preference_boisson ? ` · ${scanResult.preference_boisson}` : ''}</div>}
                     </>
                   )}
