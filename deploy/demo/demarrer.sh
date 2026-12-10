@@ -9,7 +9,7 @@ cd /app
 export PORT="${PORT:-10000}"
 export DEBUG=False
 export SECRET_KEY="${SECRET_KEY:-$(python -c 'import secrets; print(secrets.token_urlsafe(50))')}"
-export REDIS_URL=redis://127.0.0.1:6379/0
+export REDIS_URL='unix:///tmp/redis.sock?db=0'
 export DJANGO_SETTINGS_MODULE=reglages_demo
 export DEMO_DB=/data/db.sqlite3
 unset DATABASE_URL
@@ -17,13 +17,14 @@ mkdir -p /data
 
 # nginx d'abord : la page répond pendant la préparation de la base (jusqu'à ~3 min sur une petite
 # machine). Back4app prend le premier port ouvert pour celui de l'appli et abandonne si rien ne
-# répond à temps ; d'où aussi redis limité à 127.0.0.1 (sinon son port 6379 était retenu).
+# répond à temps ; d'où aussi redis et l'API sur des sockets Unix : aucun autre port ouvert que celui de nginx
+# (sinon Back4app retenait le 6379 de redis).
 envsubst '${PORT}' < /demo/nginx.conf.modele > /tmp/nginx-demo.conf
 nginx -e stderr -c /tmp/nginx-demo.conf -g 'daemon off;' &
 NGINX_PID=$!
 
-redis-server --bind 127.0.0.1 --save '' --appendonly no --maxmemory 64mb --dir /tmp >/dev/null &
-for i in 1 2 3 4 5 6 7 8 9 10; do redis-cli ping >/dev/null 2>&1 && break; sleep 0.5; done
+redis-server --port 0 --unixsocket /tmp/redis.sock --unixsocketperm 700 --save '' --appendonly no --maxmemory 64mb --dir /tmp >/dev/null &
+for i in 1 2 3 4 5 6 7 8 9 10; do redis-cli -s /tmp/redis.sock ping >/dev/null 2>&1 && break; sleep 0.5; done
 
 # Remise à zéro sans arrêter l'API : les visiteurs ne voient jamais une base à moitié remplie.
 #
@@ -53,7 +54,7 @@ dst = sqlite3.connect('/data/db.sqlite3', timeout=60)
 src.backup(dst)
 dst.close(); src.close()"
   find /app/media -mindepth 1 -delete 2>/dev/null || true
-  redis-cli flushall >/dev/null || true
+  redis-cli -s /tmp/redis.sock flushall >/dev/null || true
   echo "[demo] base de démonstration remise à neuf : $(date -u)"
 }
 preparer_base
@@ -63,7 +64,8 @@ if [ "${DEMO_REMISE_H:-3}" -gt 0 ] 2>/dev/null; then
   ( while sleep "$(( ${DEMO_REMISE_H:-3} * 3600 ))"; do preparer_base || echo "[demo] remise à zéro en échec"; done ) &
 fi
 
-daphne -b 127.0.0.1 -p 8000 rzi_camp.asgi:application &
+rm -f /tmp/daphne.sock
+daphne -u /tmp/daphne.sock rzi_camp.asgi:application &
 
 echo "[demo] prête sur le port $PORT"
 wait "$NGINX_PID"

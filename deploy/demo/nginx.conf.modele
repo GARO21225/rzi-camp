@@ -1,6 +1,6 @@
 # DÉMO PUBLIQUE : configuration nginx COMPLÈTE (lancée avec « nginx -c »), interface + API dans le
 # même conteneur. ${PORT} est remplacé au démarrage (demarrer.sh, envsubst) ; l'API (daphne) écoute en
-# interne sur 127.0.0.1:8000. Tout fichier écrit par nginx va dans /tmp : marche aussi sans être root
+# interne sur le socket Unix /tmp/daphne.sock. Tout fichier écrit par nginx va dans /tmp : marche aussi sans être root
 # (Hugging Face lance le conteneur en utilisateur 1000).
 worker_processes 1;
 pid /tmp/nginx.pid;
@@ -52,7 +52,7 @@ http {
         }
 
         location /api/ {
-            proxy_pass http://127.0.0.1:8000;
+            proxy_pass http://unix:/tmp/daphne.sock;
             proxy_http_version 1.1;
             proxy_set_header Connection "";
             proxy_set_header Host 127.0.0.1:8000;
@@ -62,12 +62,12 @@ http {
         }
 
         location ^~ /media/ {
-            proxy_pass http://127.0.0.1:8000;
+            proxy_pass http://unix:/tmp/daphne.sock;
             proxy_set_header Host 127.0.0.1:8000;
         }
 
         location /ws/ {
-            proxy_pass http://127.0.0.1:8000;
+            proxy_pass http://unix:/tmp/daphne.sock;
             proxy_http_version 1.1;
             proxy_set_header Upgrade $http_upgrade;
             proxy_set_header Connection "upgrade";
