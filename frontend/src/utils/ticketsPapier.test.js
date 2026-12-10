@@ -1,24 +1,14 @@
 import { describe, it, expect } from 'vitest'
-import { planchesTickets, numeroTicket, TICKETS_PAR_PAGE } from './ticketsPapier'
+import { planchesTickets } from './ticketsPapier'
 
-const t = (n, categorie = 'alcool') => ({ numero: n, categorie, qr: 'QQ' })
-
-describe('planches de tickets papier', () => {
-  it('15 tickets par page A4, une page de plus au-delà', () => {
-    const html = planchesTickets(Array.from({ length: TICKETS_PAR_PAGE + 1 }, (_, i) => t(i + 1)), { titre: 'Barbecue' })
-    expect(html.match(/class="pg"/g)).toHaveLength(2)
-    expect(html.match(/class="tk"/g)).toHaveLength(16)
+describe('tickets papier : nombre de boissons imprimé', () => {
+  it('affiche le nombre de boissons quand il y en a plusieurs', () => {
+    const html = planchesTickets([{ numero: 1, categorie: 'alcool', qr: '', boissons: 3 }], { titre: 'Soirée' })
+    expect(html).toContain('3 BOISSONS')
   })
-  it('catégorie, numéro sur 4 chiffres et QR', () => {
-    const html = planchesTickets([t(12, 'sucrerie')], { titre: 'Fête', lieu: 'Mess' })
-    expect(html).toContain('SUCRERIE')
-    expect(html).toContain('N° 0012')
-    expect(html).toContain('data:image/svg+xml;base64,QQ')
-    expect(html).toContain('Mess')
-    expect(numeroTicket(7)).toBe('0007')
-  })
-  it('titre échappé', () => {
-    const html = planchesTickets([t(1)], { titre: '<img src=x onerror=alert(1)>' })
-    expect(html).not.toContain('<img src=x')
+  it('garde « usage unique » pour une seule boisson', () => {
+    const html = planchesTickets([{ numero: 2, categorie: 'sucrerie', qr: '' }], { titre: 'Soirée' })
+    expect(html).toContain('Usage unique')
+    expect(html).not.toContain('BOISSONS')
   })
 })

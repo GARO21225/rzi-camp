@@ -66,6 +66,49 @@ class TicketsPapierTests(TestCase):
         self.assertEqual(self.c.post(self.url, {"alcool": 1}, format="json").status_code, 201)
 
 
+class BoissonsParQrTests(TestCase):
+    """10/12/2026 : nombre de boissons par QR / ticket = nombre de scans acceptés."""
+    def setUp(self):
+        self.adm = User.objects.create_user("bq_adm", password="x", is_staff=True)
+        self.c = APIClient(); self.c.force_authenticate(self.adm)
+        self.evt = Evenement.objects.create(titre="Soirée", date_debut=timezone.now() + timedelta(days=1),
+                                            qr_requis=True, propose_boisson=True, boissons_par_qr=3)
+        self.scan = f"/api/evenements/{self.evt.id}/scanner_qr/"
+
+    def test_qr_personnel_scanne_autant_de_fois_que_de_boissons(self):
+        Personnel.objects.create(nom="K", prenom="A", societe="R", user=self.adm)
+        tok = self.c.post(f"/api/evenements/{self.evt.id}/generer_qr/", {"preference_boisson": "alcool"}, format="json").data["token"]
+        for i in (1, 2, 3):
+            r = self.c.post(self.scan, {"token": tok}, format="json")
+            self.assertTrue(r.data["valid"]); self.assertEqual((r.data["boissons_servies"], r.data["boissons_restantes"]), (i, 3 - i))
+        r = self.c.post(self.scan, {"token": tok}, format="json")
+        self.assertEqual(r.status_code, 400); self.assertIn("3/3", r.data["erreur"])
+        # Réglage relevé après coup : le QR personnel suit l'événement
+        self.c.patch(f"/api/evenements/{self.evt.id}/", {"boissons_par_qr": 4}, format="json")
+        self.assertTrue(self.c.post(self.scan, {"token": tok}, format="json").data["valid"])
+        d = self.c.get(f"/api/evenements/{self.evt.id}/personnes_scannees/").data
+        self.assertEqual((d["nb_scannes"], d["nb_boissons_servies"]), (1, 4))
+        self.assertEqual(d["par_categorie"]["alcool"]["boissons_servies"], 4)
+
+    def test_ticket_papier_garde_le_nombre_imprime(self):
+        url = f"/api/evenements/{self.evt.id}/tickets-papier/"
+        r = self.c.post(url, {"sucrerie": 2, "boissons": 2}, format="json")
+        self.assertEqual((r.status_code, r.data["boissons"]), (201, 2))
+        self.c.patch(f"/api/evenements/{self.evt.id}/", {"boissons_par_qr": 5}, format="json")
+        self.assertTrue(self.c.post(self.scan, {"token": "1"}, format="json").data["valid"])
+        self.assertTrue(self.c.post(self.scan, {"token": "1"}, format="json").data["valid"])
+        self.assertEqual(self.c.post(self.scan, {"token": "1"}, format="json").status_code, 400)
+        t = self.c.get(url).data
+        self.assertEqual((t["tickets"][0]["boissons"], t["tickets"][0]["nb_scans"]), (2, 2))
+        self.assertEqual(t["par_categorie"]["sucrerie"]["boissons_prevues"], 4)
+        # Sans nombre précisé : réglage de l'événement au moment de la création
+        self.assertEqual(self.c.post(url, {"alcool": 1}, format="json").data["boissons"], 5)
+
+    def test_bornes(self):
+        self.assertEqual(self.c.patch(f"/api/evenements/{self.evt.id}/", {"boissons_par_qr": 0}, format="json").status_code, 400)
+        self.assertEqual(self.c.post(f"/api/evenements/{self.evt.id}/tickets-papier/", {"alcool": 1, "boissons": 999}, format="json").status_code, 400)
+
+
 class SuppressionEvenementTests(TestCase):
     def test_supprimer_un_evenement_efface_ses_notifications_cloche(self):
         from evenements.models import SimpleNotification

@@ -78,6 +78,9 @@ class Evenement(models.Model):
                  help_text="Genere un QR individuel a usage unique par personne pour l'acces a cet evenement (ex: barbecue) - une fois scanne, le code ne peut plus etre reutilise")
     envoyer_sms = models.BooleanField(default=False,
         help_text="Prévenir aussi par SMS les personnes ciblées (si « SMS pour les événements » est activé dans Paramétrage)")
+    # 10/12/2026 (demande d'Edgar) : nombre de boissons par QR / ticket = nombre de scans acceptés.
+    boissons_par_qr = models.PositiveSmallIntegerField(default=1,
+                 help_text="Nombre de boissons servies par QR personnel / ticket papier = nombre de scans acceptés")
     propose_boisson = models.BooleanField(default=False,
                  help_text="Proposer un choix alcool/sucrerie a la generation du QR de chaque personne, pour la logistique de l'evenement")
     groupe_diffusion = models.ForeignKey(GroupeDiffusion, on_delete=models.SET_NULL, null=True, blank=True,
@@ -259,8 +262,14 @@ class QREvenement(models.Model):
     token       = models.CharField(max_length=64, unique=True)
     preference_boisson = models.CharField(max_length=20, choices=BOISSON_CHOICES, blank=True, default="")
     cree_le     = models.DateTimeField(auto_now_add=True)
+    # utilise / utilise_le = PREMIER scan ; nb_scans = boissons déjà servies (10/12/2026).
     utilise     = models.BooleanField(default=False)
     utilise_le  = models.DateTimeField(blank=True, null=True)
+    nb_scans    = models.PositiveSmallIntegerField(default=0)
+    dernier_scan_le = models.DateTimeField(blank=True, null=True)
+    # Ticket papier : nombre de boissons IMPRIMÉ sur le ticket, figé à sa création.
+    # Vide (QR personnel) = réglage de l'événement (boissons_par_qr), modifiable à tout moment.
+    boissons_max = models.PositiveSmallIntegerField(blank=True, null=True)
     valide_par  = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="qr_evenements_valides")
 
     class Meta:
@@ -269,6 +278,14 @@ class QREvenement(models.Model):
 
     def __str__(self):
         return f"QR {self.evenement.titre} - {self.titulaire}"
+
+    @property
+    def boissons_total(self):
+        return max(1, self.boissons_max or self.evenement.boissons_par_qr or 1)
+
+    @property
+    def boissons_restantes(self):
+        return max(0, self.boissons_total - (self.nb_scans or 0))
 
     @property
     def est_ticket_papier(self):
