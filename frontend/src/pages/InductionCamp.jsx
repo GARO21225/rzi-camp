@@ -356,8 +356,8 @@ export default function InductionCamp() {
       background:linear-gradient(115deg,transparent 30%,rgba(255,255,255,.45) 48%,rgba(255,255,255,.45) 52%,transparent 70%);
       transform:translateX(-100%);transition:transform .6s ease; }
     @media (hover: hover) and (pointer: fine) { .ic-btn-primary:hover::before { transform:translateX(100%); } }
-    .ic-btn-primary:hover { background:linear-gradient(135deg,#ffb800,#dba52f);
-      box-shadow:0 8px 28px rgba(212,160,23,.55),inset 0 1px 0 rgba(255,255,255,.4);transform:translateY(-2px); }
+    @media (hover: hover) and (pointer: fine) { .ic-btn-primary:hover { background:linear-gradient(135deg,#ffb800,#dba52f);
+      box-shadow:0 8px 28px rgba(212,160,23,.55),inset 0 1px 0 rgba(255,255,255,.4);transform:translateY(-2px); } }
     .ic-btn-primary:disabled { background:rgba(255,255,255,.14);color:#E2E8F0;box-shadow:none;transform:none;cursor:not-allowed; }
     .ic-btn-primary:disabled::before { display:none; }
     .ic-btn-ghost { background:rgba(255,255,255,.08);color:#fff;border:1px solid rgba(255,255,255,.16);
@@ -373,8 +373,8 @@ export default function InductionCamp() {
     select.ic-input option { background:var(--rzc-navy); }
     .ic-card-glass { background:rgba(255,255,255,.05);backdrop-filter:blur(20px);
       border:1px solid rgba(255,255,255,.12);transition:background-color .25s cubic-bezier(.34,1.56,.64,1), color .25s cubic-bezier(.34,1.56,.64,1), border-color .25s cubic-bezier(.34,1.56,.64,1), box-shadow .25s cubic-bezier(.34,1.56,.64,1), opacity .25s cubic-bezier(.34,1.56,.64,1), transform .25s cubic-bezier(.34,1.56,.64,1); }
-    .ic-card-glass:hover { border-color:rgba(212,160,23,.35);
-      box-shadow:0 12px 32px rgba(0,0,0,.35),0 0 0 1px rgba(212,160,23,.1);transform:translateY(-2px); }
+    @media (hover: hover) and (pointer: fine) { .ic-card-glass:hover { border-color:rgba(212,160,23,.35);
+      box-shadow:0 12px 32px rgba(0,0,0,.35),0 0 0 1px rgba(212,160,23,.1);transform:translateY(-2px); } }
   `
 
   // ── Écran certificat final ────────────────────────────────────────

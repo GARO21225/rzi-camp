@@ -211,7 +211,7 @@ img, svg { max-width: 100%; height: auto; }
 
 /* ── Progress ── */
 .progress { height:6px; background:var(--border); border-radius:99px; overflow:hidden; }
-.progress-bar { height:100%; border-radius:99px; transition:width .5s; }
+.progress-bar { height:100%; border-radius:99px; transition:clip-path .3s cubic-bezier(.23,1,.32,1); } /* largeur réglée par clip-path, jamais par width */
 
 /* ── Animations ── */
 @keyframes fadeIn { from{opacity:0;transform:translateY(6px)} to{opacity:1;transform:translateY(0)} }

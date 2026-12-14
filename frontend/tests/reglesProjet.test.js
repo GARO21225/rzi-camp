@@ -12,6 +12,13 @@ const fichiers = (dir = SRC) => fs.readdirSync(dir, { withFileTypes: true }).fla
   return /\.(jsx?|tsx?)$/.test(e.name) && !/\.test\./.test(e.name) ? [p] : []
 })
 const tous = fichiers().map(p => ({ p: path.relative(SRC, p), lignes: fs.readFileSync(p, 'utf8').split('\n') }))
+// Feuilles de style aussi (index.css…) pour les règles d'animation
+const css = (dir = SRC) => fs.readdirSync(dir, { withFileTypes: true }).flatMap(e => {
+  const p = path.join(dir, e.name)
+  if (e.isDirectory()) return e.name === 'node_modules' ? [] : css(p)
+  return /\.css$/.test(e.name) ? [{ p: path.relative(SRC, p), lignes: fs.readFileSync(p, 'utf8').split('\n') }] : []
+})
+const chercherPartout = (re) => [...tous, ...css()].flatMap(f => f.lignes.flatMap((l, i) => (re.test(l) ? [{ ou: `${f.p}:${i + 1}`, l }] : [])))
 const chercher = (re) => tous.flatMap(f => f.lignes.flatMap((l, i) => (re.test(l) ? [{ ou: `${f.p}:${i + 1}`, l }] : [])))
 
 describe('règles du projet', () => {
@@ -24,12 +31,12 @@ describe('règles du projet', () => {
 
   it("pas de « transition: all » ni de transition sans propriété (anime aussi la taille, la position… hors carte graphique)", () => {
     // Revue des animations du 14/12/2026 : 53 occurrences remplacées par des propriétés précises.
-    const trouves = chercher(/transition:\s*['"`]?\s*(all\b|\.?\d+(\.\d+)?m?s\s*['"`,;}])/)
+    const trouves = chercherPartout(/transition:\s*['"`]?\s*(all\b|\.?\d+(\.\d+)?m?s\s*['"`,;}])/)
     expect(trouves.map(x => `${x.ou}  ${x.l.trim().slice(0, 90)}`), 'lister les propriétés : background-color .15s ease-out, transform …').toEqual([])
   })
 
   it("barres de progression : pas d'animation de « width » (recalcul de mise en page à chaque image) → clip-path", () => {
-    const trouves = chercher(/transition:\s*['"`][^'"`]*\bwidth\b/)
+    const trouves = chercherPartout(/transition:\s*['"`]?[^'"`;]*\bwidth\b/)
     expect(trouves.map(x => `${x.ou}  ${x.l.trim().slice(0, 90)}`), "width:'100%' + clipPath:`inset(0 ${100 - pct}% 0 0 round 99px)` + transition clip-path").toEqual([])
   })
 

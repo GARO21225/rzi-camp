@@ -1150,7 +1150,7 @@ function InductionPageInner() {
                   style={{marginTop:24,background:'linear-gradient(135deg,#F0A500,#C9972B)',color:'#0F2A5C',border:'none',
                     padding:'12px 30px',borderRadius:12,cursor:'pointer',fontSize:15,fontWeight:700,
                     boxShadow:'0 4px 20px rgba(240,165,0,.4)',transition:'background-color .2s cubic-bezier(.34,1.56,.64,1), color .2s cubic-bezier(.34,1.56,.64,1), border-color .2s cubic-bezier(.34,1.56,.64,1), box-shadow .2s cubic-bezier(.34,1.56,.64,1), opacity .2s cubic-bezier(.34,1.56,.64,1), transform .2s cubic-bezier(.34,1.56,.64,1)'}}
-                  onMouseEnter={e=>{e.currentTarget.style.transform='translateY(-2px)';e.currentTarget.style.boxShadow='0 8px 26px rgba(240,165,0,.6)'}}
+                  onMouseEnter={e=>{if(!window.matchMedia?.('(hover: hover) and (pointer: fine)').matches)return;e.currentTarget.style.transform='translateY(-2px)';e.currentTarget.style.boxShadow='0 8px 26px rgba(240,165,0,.6)'}}
                   onMouseLeave={e=>{e.currentTarget.style.transform='none';e.currentTarget.style.boxShadow='0 4px 20px rgba(240,165,0,.4)'}}
                   onMouseDown={e=>e.currentTarget.style.transform='scale(.95)'}
                   onMouseUp={e=>e.currentTarget.style.transform='translateY(-2px)'}>

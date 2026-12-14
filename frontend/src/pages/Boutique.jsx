@@ -2298,7 +2298,7 @@ export default function Boutique({ embedded = false } = {}) {
                         <div style={{fontSize:12,fontWeight:600,color:'#111827',marginBottom:2}}>{a.nom}</div>
                         <div style={{background:'#f3f4f6',borderRadius:99,height:6,overflow:'hidden'}}>
                           <div style={{
-                            width:'100%', clipPath:`inset(0 ${100 - Math.min(100, Math.max(0, Math.round(conso/maxConso*100)))}% 0 0 round 99px)`,
+                            width:'100%', clipPath:`inset(0 ${100 - Math.min(100, Math.max(0, Math.round(conso/maxConso*100)))}% 0 0 round 99px)`, backgroundSize:`${Math.max(1, Math.round(conso/maxConso*100))}% 100%`, backgroundRepeat:'no-repeat',
                             height:'100%',borderRadius:99,
                             background:'linear-gradient(90deg,#7c3aed,#a78bfa)',
                             transition:'clip-path .3s cubic-bezier(.23,1,.32,1)'
