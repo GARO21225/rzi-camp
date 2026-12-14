@@ -306,7 +306,9 @@ export default function MissionControl() {
         if (await confirmDialog(`${data.error}\n\nCréer quand même ce voyage ?`, {titre:'📅 Jour hors programme'})) return creerIndividuel(true)
         return
       }
-      if (res.ok) {
+      if (res.ok && data.echecs?.length && !data.voyages_crees) {
+        flash(`Voyage NON créé : ${data.echecs[0].erreur || 'erreur serveur'}`, false)
+      } else if (res.ok) {
         flash('Voyage individuel créé')
         setShowCreate(null)
         setFormIndiv({personnel_id:'',destination:'Abidjan',origine:'Camp Roxgold Sango',

@@ -640,6 +640,20 @@ class JoursCirculationEtMaConduiteTests(TestCase):
         r = c.post("/api/voyages/creer_rotation/", {**base, "forcer_jour": True}, format="json")
         self.assertNotEqual(r.json().get("code"), "jour_non_autorise")
 
+    def test_voyage_individuel_non_cree_est_signale(self):
+        """Revue du 14/12/2026 : un échec de création était avalé → « Voyage individuel créé » affiché à tort."""
+        from unittest import mock
+        admin = User.objects.create_user("adm2", password="x", is_staff=True)
+        p = Personnel.objects.create(nom="K", prenom="A", societe="ROXGOLD")
+        c = APIClient(); c.force_authenticate(admin)
+        d = datetime.date.today() + datetime.timedelta(days=10)
+        corps = {"origine": "Camp Roxgold Sango", "destination": "Abidjan", "date_depart": str(d), "vehicule": "4x4",
+                 "type_voyage": "individuel", "passagers": [p.id], "forcer_jour": True}
+        with mock.patch("voyages.views.Voyage.objects.create", side_effect=RuntimeError("base indisponible")):
+            r = c.post("/api/voyages/creer_rotation/", corps, format="json")
+        self.assertEqual(r.json()["voyages_crees"], 0)
+        self.assertEqual(r.json()["echecs"][0]["personnel_id"], p.id)
+
 
 class DatesPasseesEtRetourPassagerTests(TestCase):
     """Pas d'antidatage ; date de retour d'un passager = trajet inverse soumis aux jours de circulation."""

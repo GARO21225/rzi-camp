@@ -3,6 +3,8 @@ from django.db import models
 from django.contrib.auth.models import User
 from simple_history.models import HistoricalRecords
 import qrcode, io, base64, unicodedata, re, secrets, string
+import logging
+logger = logging.getLogger(__name__)
 
 def slugify_fr(text):
     """Remove accents and special chars"""
@@ -543,7 +545,7 @@ class Demande(models.Model):
                     type_notif="demande",
                 )
         except Exception:
-            pass
+            logger.warning("notifier_admin : échec ignoré (non bloquant)", exc_info=True)
 
     def notifier_demandeur(self, message):
         """Notifie le demandeur du traitement"""
@@ -556,7 +558,7 @@ class Demande(models.Model):
                 type_notif="demande",
             )
         except Exception:
-            pass
+            logger.warning("notifier_demandeur : échec ignoré (non bloquant)", exc_info=True)
 
 
 class PlainteCategorie(models.Model):

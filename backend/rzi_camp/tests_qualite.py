@@ -50,6 +50,19 @@ class ReglesProjetTests(SimpleTestCase):
                   if "tests" not in p.name and re.search(r"SimpleNotification\.objects\.bulk_create", txt)]
         self.assertEqual(fautes, [])
 
+    def test_pas_d_erreur_avalee_en_silence(self):
+        """Revue du 14/12/2026 : « except Exception: pass » cachait de vrais échecs (voyage individuel annoncé
+        « créé » alors qu'il ne l'était pas, comptes non créés à l'import CSV). Non bloquant = journaliser
+        (logger.warning(..., exc_info=True)), jamais se taire. Exception voulue listée avec sa raison."""
+        permis = {
+            "accounts/surveillance.py",   # compteur des erreurs 500 : appelé PENDANT le traitement d'une erreur
+        }
+        motif = re.compile(r"^\s*except Exception(?: as \w+)?:\s*\n\s*pass\s*$", re.M)
+        fautes = [f"{p.relative_to(RACINE)}" for p, txt in _sources()
+                  if "tests" not in p.name and not p.name.startswith("test")
+                  and p.relative_to(RACINE).as_posix() not in permis and motif.search(txt)]
+        self.assertEqual(fautes, [], "remplacer pass par logger.warning(\"…\", exc_info=True)")
+
     def test_planificateur_jamais_lance_pendant_les_tests(self):
         """Importer asgi.py (tests_cors) lançait la boucle de tâches dans le processus de test : elle faisait
         partir des voyageurs sur la base de test au passage de la minute (test de convoi instable)."""

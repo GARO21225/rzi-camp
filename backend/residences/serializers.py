@@ -1,7 +1,11 @@
+import logging
 from rzi_camp.allegement import SansPhotosEnListe
 from rest_framework import serializers
 from .models import (Departement, Entreprise, Batiment, Personnel, OccupationHistory, InductionRecord, ResidentPrincipal, Plainte, PlainteCategorie, ControleChambre,
     InductionCampConfig, InductionInfra, InductionRegle, InductionQuizQuestion, PointInteret, CheminCirculation, EquipementEPI)
+
+logger = logging.getLogger(__name__)
+
 
 class PointInteretSerializer(serializers.ModelSerializer):
     categorie_label = serializers.CharField(source="get_categorie_display", read_only=True)
@@ -128,7 +132,7 @@ class PersonnelSerializer(SansPhotosEnListe, serializers.ModelSerializer):
                 if instance.user_id and instance.user.email:
                     data['email'] = instance.user.email
             except Exception:
-                pass
+                logger.warning("_avec_fallback_email : échec ignoré (non bloquant)", exc_info=True)
         return data
 
     def to_representation(self, instance):

@@ -11,6 +11,8 @@ from django.utils import timezone
 import datetime
 import re
 import html as _h
+import logging
+logger = logging.getLogger(__name__)
 
 TYPES = {
     "synthese":    "📊 Synthèse générale (tout)",
@@ -447,4 +449,4 @@ def _dus_silencieux():
     try:
         envoyer_rapports_dus()
     except Exception:
-        pass
+        logger.warning("_dus_silencieux : échec ignoré (non bloquant)", exc_info=True)

@@ -10,6 +10,8 @@ from rest_framework.response import Response
 
 from .models import Restaurant, SuperviseurRestaurant
 from .rapport import agreger, bornes
+import logging
+logger = logging.getLogger(__name__)
 
 CLE_SCAN_RESERVE = "resto_scan_superviseurs_only"
 ROLES_CAMP_BOSS = ("camp_boss",)
@@ -171,7 +173,7 @@ class RestaurantViewSet(viewsets.ViewSet):
                     SimpleNotification.objects.create(user=u, type_notif="info", titre=f"🍽️ Superviseur — {resto.nom}"[:200],
                                                       message=f"{_nom_user(par)} vous a affecté superviseur du {resto.nom} : vous scannez les QR des agents à l'entrée.")
         except Exception:
-            pass
+            logger.warning("_prevenir : échec ignoré (non bloquant)", exc_info=True)
 
     @action(detail=False, methods=["get"])
     def mes(self, request):

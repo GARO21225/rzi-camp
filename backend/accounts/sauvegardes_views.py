@@ -18,6 +18,8 @@ from django.http import FileResponse
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
+import logging
+logger = logging.getLogger(__name__)
 
 MOTIF_DUMP = re.compile(r"^rzi_camp_\d{8}_\d{6}\.dump$")
 AGE_MAX_H = 26   # au-delà : la sauvegarde quotidienne n'a pas tourné
@@ -47,7 +49,7 @@ def etat_sauvegardes():
             derniere = datetime.strptime(liste[0]["date"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=tz.utc)
             age_h = round((datetime.now(tz.utc) - derniere).total_seconds() / 3600, 1)
         except Exception:
-            pass
+            logger.warning("etat_sauvegardes : échec ignoré (non bloquant)", exc_info=True)
     libre, total = etat.get("disque_libre") or 0, etat.get("disque_total") or 0
     disque_faible = bool(total) and (libre < 2 * 1024 ** 3 or libre < total * 0.10)
     try:

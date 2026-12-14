@@ -19,6 +19,8 @@ contenu d'un OTP, uniquement son type.
 from .models import Parametre
 from .sms_providers import ProviderFactory
 from .phone import normaliser
+import logging
+logger = logging.getLogger(__name__)
 
 
 class SMSNonConfigureError(Exception):
@@ -98,5 +100,5 @@ def _tracer_et_renvoyer(numero, message, canal, type_message, campagne, fourniss
             date_envoi=timezone.now() if ok else None,
         )
     except Exception:
-        pass
+        logger.warning("_tracer_et_renvoyer : échec ignoré (non bloquant)", exc_info=True)
     return ok, info

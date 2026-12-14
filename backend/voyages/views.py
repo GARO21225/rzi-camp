@@ -10,6 +10,8 @@ from django.db.models import Q
 from django.utils import timezone
 from .models import Voyage, Rotation
 from .serializers import VoyageSerializer
+import logging
+logger = logging.getLogger(__name__)
 
 STATUT_MAP = {
     "planifie":"Planifié",
@@ -298,7 +300,7 @@ class VoyageViewSet(viewsets.ModelViewSet):
                     type_notif="voyage", lu=False
                 )
         except Exception:
-            pass
+            logger.warning("perform_create : échec ignoré (non bloquant)", exc_info=True)
 
     @action(detail=True, methods=['post'])
     def valider(self, request, pk=None):
@@ -326,7 +328,7 @@ class VoyageViewSet(viewsets.ModelViewSet):
                     type_notif="voyage",
                 )
         except Exception:
-            pass
+            logger.warning("valider : échec ignoré (non bloquant)", exc_info=True)
         return Response(VoyageSerializer(voyage).data)
 
     @action(detail=True, methods=['post'])
@@ -366,7 +368,7 @@ class VoyageViewSet(viewsets.ModelViewSet):
                     type_notif="voyage",
                 )
         except Exception:
-            pass
+            logger.warning("refuser : échec ignoré (non bloquant)", exc_info=True)
         return Response(VoyageSerializer(voyage).data)
 
     @action(detail=True, methods=['get'], permission_classes=[TokenInQueryOrHeader])
@@ -478,7 +480,7 @@ class VoyageViewSet(viewsets.ModelViewSet):
                     type_notif="voyage",
                 )
         except Exception:
-            pass
+            logger.warning("changer_convoi : échec ignoré (non bloquant)", exc_info=True)
         return Response(VoyageSerializer(voyage).data)
 
     def destroy(self, request, *args, **kwargs):
@@ -1450,6 +1452,7 @@ class VoyageViewSet(viewsets.ModelViewSet):
                 statut="planifie", enregistre_par=request.user,
             )
 
+        echecs = []
         for pid in passagers_ids:
             try:
                 v = Voyage.objects.create(
@@ -1467,9 +1470,12 @@ class VoyageViewSet(viewsets.ModelViewSet):
                     **extra_validation,
                 )
                 created.append(v.id)
-            except Exception:
-                pass
-        return Response({"rotation_id":rotation_id,"voyages_crees":len(created),"ids":created,"exclus":exclus},status=201)
+            except Exception as e:
+                # Revue du 14/12/2026 : l'échec était avalé → « Voyage créé » affiché alors que rien n'était créé.
+                logger.exception("creer_rotation : voyage non créé pour le personnel %s", pid)
+                echecs.append({"personnel_id": pid, "erreur": str(e)[:200]})
+        return Response({"rotation_id":rotation_id,"voyages_crees":len(created),"ids":created,"exclus":exclus,
+                         "echecs":echecs},status=201)
 
     @action(detail=False, methods=["post"])
     def rejoindre_rotation(self, request):
@@ -1736,7 +1742,7 @@ class VoyageViewSet(viewsets.ModelViewSet):
                     SimpleNotification.objects.create(user_id=pers.user_id, titre=f"🚐 Vous conduisez le convoi {rotation.rotation_id}",
                                                       message=f"{rotation.origine or 'Camp'} → {rotation.destination or '?'} le {rotation.date_depart:%d/%m/%Y}.", type_notif="voyage")
         except Exception:
-            pass
+            logger.warning("personne : échec ignoré (non bloquant)", exc_info=True)
         return Response({"ok": True, "rotation_id": rotation.rotation_id, "avant": avant, "apres": apres})
 
     @action(detail=False, methods=["post"])
@@ -1850,7 +1856,7 @@ class VoyageViewSet(viewsets.ModelViewSet):
                     SimpleNotification.objects.create(user_id=x, type_notif="voyage", titre=f"📅 Convoi {rid} replanifié",
                                                       message=f"{avant}  →  {apres}" + (f" · {motif}" if motif else ""))
             except Exception:
-                pass
+                logger.warning("lire_date : échec ignoré (non bloquant)", exc_info=True)
             ok.append({"rotation_id": rid, "avant": avant, "apres": apres})
         return Response({"ok": ok, "echecs": echecs}, status=200 if ok else 400)
 

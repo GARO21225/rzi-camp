@@ -9,6 +9,8 @@ from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from .pulse import pulse
 from accounts import appli_views
+import logging
+logger = logging.getLogger(__name__)
 
 
 
@@ -31,7 +33,7 @@ def _profil_utilisateur(user):
             profile['personnel_nom'] = f'{pers.nom} {pers.prenom}'
             profile['droit_mobilite'] = bool(pers.a_droit_mobilite)
     except Exception:
-        pass
+        logger.warning("_profil_utilisateur : échec ignoré (non bloquant)", exc_info=True)
     return profile
 
 
@@ -382,7 +384,7 @@ def backup_status(request):
                 except Exception:
                     counts[table] = None
     except Exception:
-        pass
+        logger.warning("backup_status : échec ignoré (non bloquant)", exc_info=True)
     return Response({'backup_endpoint_configured': configured, 'row_counts': counts})
 
 

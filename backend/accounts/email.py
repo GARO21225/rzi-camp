@@ -14,6 +14,8 @@ jamais le contenu d'un OTP, uniquement son type.
 """
 from .models import Parametre
 from .email_providers import EmailProviderFactory
+import logging
+logger = logging.getLogger(__name__)
 
 
 def envoyer_email(destinataire, sujet, corps_html, corps_texte="", type_message="systeme", campagne=""):
@@ -51,5 +53,5 @@ def _tracer_et_renvoyer(destinataire, type_message, campagne, fournisseur, ok, i
             date_envoi=timezone.now() if ok else None,
         )
     except Exception:
-        pass
+        logger.warning("_tracer_et_renvoyer : échec ignoré (non bloquant)", exc_info=True)
     return ok, info

@@ -2,6 +2,8 @@ import re
 
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
+import logging
+logger = logging.getLogger(__name__)
 
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
@@ -40,7 +42,7 @@ def envoyer_notification(request):
                 )
                 count += 1
             except Exception:
-                pass
+                logger.warning("envoyer_notification : échec ignoré (non bloquant)", exc_info=True)
 
         return Response({'sent': count, 'titre': titre})
     except Exception as e:
@@ -726,7 +728,7 @@ class NotificationViewSet(viewsets.ReadOnlyModelViewSet):
                             'source': 'event',
                         })
             except Exception:
-                pass
+                logger.warning("compteur : échec ignoré (non bloquant)", exc_info=True)
 
             # System notifications
             try:
@@ -750,7 +752,7 @@ class NotificationViewSet(viewsets.ReadOnlyModelViewSet):
                         'source': 'system',
                     })
             except Exception:
-                pass
+                logger.warning("compteur : échec ignoré (non bloquant)", exc_info=True)
 
             # Alertes expiration induction (>11 mois = expire dans 30j) — admins / HSE seulement.
             # Avant le 02/12/2026 : SQL brut sur une colonne inexistante (ir.mis_a_jour) → erreur avalée,
@@ -784,7 +786,7 @@ class NotificationViewSet(viewsets.ReadOnlyModelViewSet):
                             'source': 'induction_expiry',
                         })
             except Exception:
-                pass
+                logger.warning("compteur : échec ignoré (non bloquant)", exc_info=True)
 
             all_notifs.sort(key=lambda x: x['date_envoi'], reverse=True)
 
@@ -792,7 +794,7 @@ class NotificationViewSet(viewsets.ReadOnlyModelViewSet):
                 alertes = AlerteCampus.objects.filter(active=True).order_by('-date_creation')[:3]
                 alertes_data = [{'id':a.id,'message':a.message,'type_alerte':a.type_alerte} for a in alertes]
             except Exception:
-                pass
+                logger.warning("compteur : échec ignoré (non bloquant)", exc_info=True)
 
             try:
                 import django.utils.timezone as tz
@@ -802,7 +804,7 @@ class NotificationViewSet(viewsets.ReadOnlyModelViewSet):
                 if evt:
                     prochain = {'id':evt.id,'titre':evt.titre,'date_debut':evt.date_debut.isoformat(),'lieu':evt.lieu}
             except Exception:
-                pass
+                logger.warning("compteur : échec ignoré (non bloquant)", exc_info=True)
 
             return Response({'non_lues':count,'alertes':alertes_data,'prochain_evenement':prochain,'notifications':all_notifs[:20]})
         except Exception as e:
