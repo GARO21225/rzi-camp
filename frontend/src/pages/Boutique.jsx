@@ -832,9 +832,9 @@ function ArticleModal({ article, categories, onSave, onClose }) {
               <div style={{fontSize:11,color:'var(--rzc-text-4)'}}>Visible dans la caisse et le catalogue</div>
             </div>
             <button type="button" onClick={()=>setForm({...form,actif:!form.actif})}
-              style={{width:48,height:26,borderRadius:99,border:'none',cursor:'pointer',transition:'all .2s',
+              style={{width:48,height:26,borderRadius:99,border:'none',cursor:'pointer',transition:'background-color .2s ease-out, color .2s ease-out, border-color .2s ease-out, box-shadow .2s ease-out, opacity .2s ease-out, transform .2s ease-out',
                 background:form.actif?'#16a34a':'var(--rzc-border-light)',position:'relative',flexShrink:0}}>
-              <div style={{width:20,height:20,borderRadius:'50%',background:'var(--rzc-white)',position:'absolute',top:3,transition:'all .2s',
+              <div style={{width:20,height:20,borderRadius:'50%',background:'var(--rzc-white)',position:'absolute',top:3,transition:'background-color .2s ease-out, color .2s ease-out, border-color .2s ease-out, box-shadow .2s ease-out, opacity .2s ease-out, transform .2s ease-out',
                 left:form.actif?25:3,boxShadow:'0 1px 4px rgba(0,0,0,.2)'}}/>
             </button>
           </div>
@@ -904,7 +904,7 @@ function ArticleCard({ a, qty, onAdd, compact=false }) {
   return (
     <div style={{background:'var(--rzc-white)',borderRadius:16,overflow:'hidden',border:`2px solid ${inCart?cfg.c:'var(--rzc-charcoal)'}`,
       boxShadow:inCart?`0 0 0 3px ${cfg.c}25,0 4px 20px rgba(0,0,0,.12)`:'0 2px 10px rgba(0,0,0,.08)',
-      transition:'all .18s ease',position:'relative',display:'flex',flexDirection:'column'}}
+      transition:'background-color .18s ease-out, color .18s ease-out, border-color .18s ease-out, box-shadow .18s ease-out, opacity .18s ease-out, transform .18s ease-out',position:'relative',display:'flex',flexDirection:'column'}}
       onMouseEnter={e=>{e.currentTarget.style.transform='translateY(-3px)';e.currentTarget.style.boxShadow=`0 10px 28px rgba(0,0,0,.15)`}}
       onMouseLeave={e=>{e.currentTarget.style.transform='';e.currentTarget.style.boxShadow=inCart?`0 0 0 3px ${cfg.c}25,0 4px 20px rgba(0,0,0,.12)`:'0 2px 10px rgba(0,0,0,.08)'}}>
 
@@ -1396,7 +1396,7 @@ export default function Boutique({ embedded = false } = {}) {
                       onDrop={reorganize ? e=>handleDrop(e,cat) : undefined}
                       onDragLeave={()=>setDragOverCat(null)}
                       style={{
-                        borderRadius:12, transition:'all .2s',
+                        borderRadius:12, transition:'background-color .2s ease-out, color .2s ease-out, border-color .2s ease-out, box-shadow .2s ease-out, opacity .2s ease-out, transform .2s ease-out',
                         border: reorganize && dragOverCat===cat ? `3px dashed ${cfg.c}` : '3px solid transparent',
                         background: reorganize && dragOverCat===cat ? `${cfg.c}12` : 'transparent',
                         padding: reorganize ? 8 : 0,
@@ -1421,7 +1421,7 @@ export default function Boutique({ embedded = false } = {}) {
                             style={{
                               opacity: draggingId===a.id ? .45 : 1,
                               transform: draggingId===a.id ? 'scale(.95)' : '',
-                              transition:'all .15s',
+                              transition:'background-color .15s ease-out, color .15s ease-out, border-color .15s ease-out, box-shadow .15s ease-out, opacity .15s ease-out, transform .15s ease-out',
                               cursor: reorganize && !isMobile ? 'grab' : 'default',
                             }}>
                             <ArticleCard a={a} qty={qty(a)} onAdd={reorganize ? ()=>{} : addTo}
@@ -1890,7 +1890,7 @@ export default function Boutique({ embedded = false } = {}) {
                   onDrop={reorganize ? e=>handleDrop(e,cat) : undefined}
                   onDragLeave={()=>setDragOverCat(null)}
                   style={{
-                    borderRadius:12, transition:'all .2s',
+                    borderRadius:12, transition:'background-color .2s ease-out, color .2s ease-out, border-color .2s ease-out, box-shadow .2s ease-out, opacity .2s ease-out, transform .2s ease-out',
                     border: reorganize && dragOverCat===cat ? `3px dashed ${cfg.c}` : '3px solid transparent',
                     background: reorganize && dragOverCat===cat ? `${cfg.c}10` : 'transparent',
                     padding: reorganize ? 6 : 0,
@@ -1924,7 +1924,7 @@ export default function Boutique({ embedded = false } = {}) {
                         style={{
                           opacity: draggingId===a.id ? .45 : 1,
                           transform: draggingId===a.id ? 'scale(.95)rotate(2deg)' : '',
-                          transition:'all .15s',
+                          transition:'background-color .15s ease-out, color .15s ease-out, border-color .15s ease-out, box-shadow .15s ease-out, opacity .15s ease-out, transform .15s ease-out',
                           cursor: reorganize && !isMobile ? 'grab' : 'default',
                         }}>
                         <ArticleCard a={a} qty={qty(a)}
@@ -2543,7 +2543,7 @@ export default function Boutique({ embedded = false } = {}) {
                         background:isCurrent?`${cfg.c}15`:'var(--rzc-white)',
                         display:'flex',alignItems:'center',gap:8,
                         opacity:isCurrent?1:.85, fontFamily:'inherit',
-                        transition:'all .15s',
+                        transition:'background-color .15s ease-out, color .15s ease-out, border-color .15s ease-out, box-shadow .15s ease-out, opacity .15s ease-out, transform .15s ease-out',
                       }}
                       onMouseEnter={e=>{if(!isCurrent){e.currentTarget.style.borderColor=cfg.c;e.currentTarget.style.background=`${cfg.c}10`}}}
                       onMouseLeave={e=>{if(!isCurrent){e.currentTarget.style.borderColor='var(--rzc-border-light)';e.currentTarget.style.background='var(--rzc-white)'}}}>

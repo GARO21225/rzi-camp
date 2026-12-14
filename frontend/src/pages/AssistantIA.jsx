@@ -225,7 +225,7 @@ export default function AssistantIA() {
             <button key={s} onClick={() => send(s)}
               style={{ background:'var(--rzc-white)', border:'1.5px solid #e2e8f0', borderRadius:99,
                 padding:'6px 14px', cursor:'pointer', fontSize:11, color:'var(--rzc-navy)',
-                fontWeight:600, transition:'all .15s', flexShrink:0, whiteSpace:'nowrap' }}>
+                fontWeight:600, transition:'background-color .15s ease-out, color .15s ease-out, border-color .15s ease-out, box-shadow .15s ease-out, opacity .15s ease-out, transform .15s ease-out', flexShrink:0, whiteSpace:'nowrap' }}>
               {s}
             </button>
           ))}
@@ -255,7 +255,7 @@ export default function AssistantIA() {
             border:'none', borderRadius:12, width:48, height:48,
             cursor: (!input.trim()||loading) ? 'not-allowed' : 'pointer',
             fontSize:20, display:'flex', alignItems:'center', justifyContent:'center',
-            flexShrink:0, transition:'all .2s' }}>
+            flexShrink:0, transition:'background-color .2s ease-out, color .2s ease-out, border-color .2s ease-out, box-shadow .2s ease-out, opacity .2s ease-out, transform .2s ease-out' }}>
           {loading ? '⏳' : '➤'}
         </button>
       </div>

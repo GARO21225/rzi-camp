@@ -22,6 +22,12 @@ describe('règles du projet', () => {
     expect(trouves.map(x => x.ou), "utiliser gridColumn:'1 / -1' (toute la ligne)").toEqual([])
   })
 
+  it("pas de « transition: all » ni de transition sans propriété (anime aussi la taille, la position… hors carte graphique)", () => {
+    // Revue des animations du 14/12/2026 : 53 occurrences remplacées par des propriétés précises.
+    const trouves = chercher(/transition:\s*['"`]?\s*(all\b|\.?\d+(\.\d+)?m?s\s*['"`,;}])/)
+    expect(trouves.map(x => `${x.ou}  ${x.l.trim().slice(0, 90)}`), 'lister les propriétés : background-color .15s ease-out, transform …').toEqual([])
+  })
+
   it('les pages sont chargées à la demande (lazy) dans App.jsx, jamais importées en haut', () => {
     const app = fs.readFileSync(path.join(SRC, 'App.jsx'), 'utf8')
     const statiques = [...app.matchAll(/^import\s+(\w+)\s+from\s+['"]\.\/pages\/(\w+)['"]/gm)].map(m => m[2])

@@ -109,7 +109,7 @@ export default function AnnuairePage() {
                     border: selected?.id===p.id ? '2px solid #1e3a8a' : '2px solid #f1f5f9',
                     borderRadius:12, padding:'14px 16px', cursor:'pointer',
                     display:'flex', alignItems:'center', gap:14,
-                    transition:'all .15s', boxShadow:'0 1px 4px rgba(0,0,0,.05)'}}>
+                    transition:'background-color .15s ease-out, color .15s ease-out, border-color .15s ease-out, box-shadow .15s ease-out, opacity .15s ease-out, transform .15s ease-out', boxShadow:'0 1px 4px rgba(0,0,0,.05)'}}>
                   {/* Avatar */}
                   <div style={{width:44,height:44,borderRadius:12,
                     background:`linear-gradient(135deg,#1e3a8a,#2563eb)`,

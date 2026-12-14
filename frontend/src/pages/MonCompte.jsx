@@ -263,7 +263,7 @@ export default function MonCompte() {
       <div style={{ display:'flex', background:'var(--rzc-white)', border:'1px solid #e2e8f0', borderRadius:14, padding:5, marginBottom:20, gap:4 }}>
         {[['profil','👤 Profil'],['securite','🔐 Sécurité']].map(([k,l]) => (
           <button key={k} onClick={() => { setTab(k); setMsg(null) }}
-            style={{ flex:1, padding:'10px 0', border:'none', borderRadius:10, cursor:'pointer', fontSize:14, fontWeight:700, transition:'all .15s',
+            style={{ flex:1, padding:'10px 0', border:'none', borderRadius:10, cursor:'pointer', fontSize:14, fontWeight:700, transition:'background-color .15s ease-out, color .15s ease-out, border-color .15s ease-out, box-shadow .15s ease-out, opacity .15s ease-out, transform .15s ease-out',
               background: tab===k ? roleInfo.color : 'transparent',
               color:      tab===k ? 'var(--rzc-white)'         : 'var(--rzc-text-3)',
               boxShadow:  tab===k ? '0 2px 8px rgba(0,0,0,.15)' : 'none',
@@ -363,7 +363,7 @@ export default function MonCompte() {
                   </span>
                 </div>
                 <div style={{ height:5, background:'var(--rzc-charcoal)', borderRadius:10, overflow:'hidden' }}>
-                  <div style={{ width:`${strength*20}%`, height:'100%', background: strengthInfo?.color, borderRadius:10, transition:'all .3s' }} />
+                  <div style={{ width:`${strength*20}%`, height:'100%', background: strengthInfo?.color, borderRadius:10, transition:'width .3s ease-out, background-color .3s ease-out, color .3s ease-out, border-color .3s ease-out, box-shadow .3s ease-out, opacity .3s ease-out, transform .3s ease-out' }} />
                 </div>
               </div>
             )}
@@ -385,7 +385,7 @@ export default function MonCompte() {
             <button
               onClick={submitPwd}
               disabled={loading || !ancien || !nouveau || !confirmer || nouveau !== confirmer}
-              style={{ width:'100%', background: loading || !ancien || !nouveau || !confirmer || nouveau !== confirmer ? 'var(--rzc-text-4)' : roleInfo.color, color:'var(--rzc-white)', border:'none', padding:14, borderRadius:12, cursor: loading ? 'wait' : (!ancien || !nouveau || !confirmer ? 'not-allowed' : 'pointer'), fontSize:15, fontWeight:700, transition:'.15s', marginTop:4 }}>
+              style={{ width:'100%', background: loading || !ancien || !nouveau || !confirmer || nouveau !== confirmer ? 'var(--rzc-text-4)' : roleInfo.color, color:'var(--rzc-white)', border:'none', padding:14, borderRadius:12, cursor: loading ? 'wait' : (!ancien || !nouveau || !confirmer ? 'not-allowed' : 'pointer'), fontSize:15, fontWeight:700, transition:'background-color .15s ease-out, color .15s ease-out, border-color .15s ease-out, box-shadow .15s ease-out, opacity .15s ease-out, transform .15s ease-out', marginTop:4 }}>
               {loading ? '⏳ Modification en cours…' : '🔐 Modifier le mot de passe'}
             </button>
 

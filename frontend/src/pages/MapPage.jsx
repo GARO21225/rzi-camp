@@ -500,7 +500,7 @@ export default function MapPage() {
         <div style={{display:'flex',gap:2,background:'var(--surface2)',borderRadius:7,padding:2,border:'1px solid var(--border)'}}>
           {TILES.map(t=>(
             <button key={t.id} onClick={()=>setTileId(t.id)}
-              style={{padding:'3px 7px',borderRadius:5,border:'none',fontSize:10,cursor:'pointer',transition:'.15s',
+              style={{padding:'3px 7px',borderRadius:5,border:'none',fontSize:10,cursor:'pointer',transition:'background-color .15s ease-out, color .15s ease-out, border-color .15s ease-out, box-shadow .15s ease-out, opacity .15s ease-out, transform .15s ease-out',
                 background:tileId===t.id?'var(--blue)':'transparent',color:tileId===t.id?'var(--rzc-white)':'var(--text-dim)'}}>
               {t.label}
             </button>
@@ -511,7 +511,7 @@ export default function MapPage() {
         <button onClick={toggleNav}
           style={{padding:'5px 12px',borderRadius:8,border:`2px solid ${navMode?'#f0a500':'var(--border)'}`,
             background:navMode?'rgba(240,165,0,.15)':'var(--surface2)',
-            color:navMode?'#d08800':'var(--text-dim)',cursor:'pointer',fontSize:11,fontWeight:700,transition:'.2s'}}>
+            color:navMode?'#d08800':'var(--text-dim)',cursor:'pointer',fontSize:11,fontWeight:700,transition:'background-color .2s ease-out, color .2s ease-out, border-color .2s ease-out, box-shadow .2s ease-out, opacity .2s ease-out, transform .2s ease-out'}}>
           {gpsLoading?'📡 GPS...' : navMode?'🧭 NAV ON':'🧭 Navigation'}
         </button>
 
@@ -520,7 +520,7 @@ export default function MapPage() {
             title="Cliquez ensuite sur la carte pour placer le point"
             style={{padding:'5px 12px',borderRadius:8,border:`2px solid ${addingPoi?'#7c3aed':'var(--border)'}`,
               background:addingPoi?'rgba(124,58,237,.15)':'var(--surface2)',
-              color:addingPoi?'#7c3aed':'var(--text-dim)',cursor:'pointer',fontSize:11,fontWeight:700,transition:'.2s'}}>
+              color:addingPoi?'#7c3aed':'var(--text-dim)',cursor:'pointer',fontSize:11,fontWeight:700,transition:'background-color .2s ease-out, color .2s ease-out, border-color .2s ease-out, box-shadow .2s ease-out, opacity .2s ease-out, transform .2s ease-out'}}>
             {addingPoi?'📍 Cliquez sur la carte...':'➕ Point d\'intérêt'}
           </button>
         )}
@@ -533,7 +533,7 @@ export default function MapPage() {
             title="Cliquez ensuite sur la carte, point par point, pour tracer le chemin"
             style={{padding:'5px 12px',borderRadius:8,border:`2px solid ${drawingChemin?'#0ea5e9':'var(--border)'}`,
               background:drawingChemin?'rgba(14,165,233,.15)':'var(--surface2)',
-              color:drawingChemin?'#0ea5e9':'var(--text-dim)',cursor:'pointer',fontSize:11,fontWeight:700,transition:'.2s'}}>
+              color:drawingChemin?'#0ea5e9':'var(--text-dim)',cursor:'pointer',fontSize:11,fontWeight:700,transition:'background-color .2s ease-out, color .2s ease-out, border-color .2s ease-out, box-shadow .2s ease-out, opacity .2s ease-out, transform .2s ease-out'}}>
             {drawingChemin?`🛤️ ${cheminPoints.length} point(s) — cliquez pour continuer`:'🛤️ Tracer un chemin'}
           </button>
         )}
@@ -543,7 +543,7 @@ export default function MapPage() {
             title="Liste de tous les chemins tracés, avec suppression directe — utile quand cliquer sur un tracé précis sur la carte est difficile"
             style={{padding:'5px 12px',borderRadius:8,border:`2px solid ${gererCheminsOuvert?'#dc2626':'var(--border)'}`,
               background:gererCheminsOuvert?'rgba(220,38,38,.1)':'var(--surface2)',
-              color:gererCheminsOuvert?'#dc2626':'var(--text-dim)',cursor:'pointer',fontSize:11,fontWeight:700,transition:'.2s'}}>
+              color:gererCheminsOuvert?'#dc2626':'var(--text-dim)',cursor:'pointer',fontSize:11,fontWeight:700,transition:'background-color .2s ease-out, color .2s ease-out, border-color .2s ease-out, box-shadow .2s ease-out, opacity .2s ease-out, transform .2s ease-out'}}>
             🗂️ Gérer les chemins ({chemins.length})
           </button>
         )}
