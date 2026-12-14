@@ -25,6 +25,8 @@ from django.http import HttpResponse
 
 from . import suivi_rapports
 from .models import Rotation, Voyage, SuiviConvoi, PositionConvoi, ArretConvoi, DeposeArret, RamasseArret
+import logging
+logger = logging.getLogger(__name__)
 
 # Intervalle minimal entre deux points enregistrés dans la trace (la position
 # "courante" est, elle, toujours mise à jour).
@@ -566,7 +568,7 @@ class SuiviConvoiViewSet(viewsets.ViewSet):
                 try:
                     v.revenir(timezone.localdate())
                 except Exception:
-                    pass
+                    logger.warning("arriver : échec ignoré (non bloquant)", exc_info=True)
         h, m = divmod(suivi.duree_s // 60, 60)
         _notifier_admins(
             f"🏁 Convoi {rotation.vehicule_matricule or rotation.rotation_id} arrivé",

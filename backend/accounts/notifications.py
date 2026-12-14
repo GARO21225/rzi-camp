@@ -15,6 +15,8 @@ inoperant) au lieu du systeme email deja en place pour l'OTP
 """
 from .models import Parametre
 from .messages_bienvenue import message_bienvenue_identifiants, message_nouveaux_identifiants
+import logging
+logger = logging.getLogger(__name__)
 
 
 def envoyer_identifiants(personnel, username, password, regeneration=False):
@@ -108,7 +110,7 @@ def _envoyer_lot(numeros, texte, campagne):
         try:
             envoyer_sms(n, texte, canal='whatsapp', type_message='notification', campagne=campagne)
         except Exception:
-            pass
+            logger.warning("_envoyer_lot : échec ignoré (non bloquant)", exc_info=True)
 
 
 def notifier_whatsapp(users, titre, message, cle_module='whatsapp_notif_plaintes', campagne='plaintes'):

@@ -27,6 +27,8 @@ from .serializers import (
 import csv, datetime, re
 from django.http import HttpResponse
 from natsort import natsorted
+import logging
+logger = logging.getLogger(__name__)
 
 class PersonnelViewSet(viewsets.ModelViewSet):
     queryset = Personnel.objects.all()
@@ -271,7 +273,7 @@ class PersonnelViewSet(viewsets.ModelViewSet):
                         qr_code_string=p.qr_code_string
                     )
                 except Exception:
-                    pass
+                    logger.warning("normalize_phone : échec ignoré (non bloquant)", exc_info=True)
 
                 # Générer le compte utilisateur + envoyer les identifiants
                 # PAR LE CANAL CONFIGURE (meme fonction que la creation
@@ -287,8 +289,10 @@ class PersonnelViewSet(viewsets.ModelViewSet):
                             identifiants_envoyes += 1
                         else:
                             identifiants_echecs.append(f"Ligne {i + 2} ({nom} {prenom}): {envoi.get('info')}")
-                except Exception:
-                    pass
+                except Exception as e:
+                    # Avant : avalé → la ligne comptait comme importée sans compte ni identifiants, sans le dire.
+                    logger.exception("import CSV : compte / identifiants non créés (ligne %s)", i + 2)
+                    identifiants_echecs.append(f"Ligne {i + 2} ({nom} {prenom}): compte non créé ({str(e)[:120]})")
 
                 ok += 1
 
@@ -344,7 +348,7 @@ class PersonnelViewSet(viewsets.ModelViewSet):
                     type_notif='induction', lu=False
                 )
         except Exception:
-            pass
+            logger.warning("create : échec ignoré (non bloquant)", exc_info=True)
         return Response(data, status=201)
 
 
@@ -1423,7 +1427,7 @@ class BatimentViewSet(viewsets.ModelViewSet):
                     from maintenance.models import Incident
                     Incident.objects.filter(residence=ancien).update(residence=nouveau)
                 except Exception:
-                    pass
+                    logger.warning("renommer : échec ignoré (non bloquant)", exc_info=True)
         return Response(self.get_serializer(b).data)
 
     @action(detail=False, methods=["post"], url_path="importer-kml")
@@ -1962,7 +1966,7 @@ class BatimentViewSet(viewsets.ModelViewSet):
                         type_notif="info",
                     )
             except Exception:
-                pass
+                logger.warning("confirmer_depart : échec ignoré (non bloquant)", exc_info=True)
             retour = creer_trajet_retour(voyage, itineraire, request.user) if date_retour else None
             return Response({"ok": True, "voyage_id": voyage.id, "destination": destination,
                              "itineraire": itineraire.nom if itineraire else None,
@@ -2094,7 +2098,7 @@ class ResidentPrincipalViewSet(viewsets.ModelViewSet):
                     titre=titre, message=message, type_notif="info",
                 )
         except Exception:
-            pass
+            logger.warning("_notifier : échec ignoré (non bloquant)", exc_info=True)
 
     def get_queryset(self):
         qs = self.queryset
@@ -2336,7 +2340,7 @@ class PlainteViewSet(viewsets.ModelViewSet):
                 with sans_relais_whatsapp():   # copie WhatsApp envoyée juste dessous (réglage plaintes)
                     SimpleNotification.objects.create(user=user_cible, titre=titre, message=message, type_notif="info")
         except Exception:
-            pass
+            logger.warning("_notifier : échec ignoré (non bloquant)", exc_info=True)
         # Copie WhatsApp (occupant, personne affectée…) — no-op si WhatsApp non configuré.
         from accounts.notifications import notifier_whatsapp
         notifier_whatsapp([user_cible], titre, message)
@@ -2952,7 +2956,7 @@ class ControleChambreViewSet(viewsets.ModelViewSet):
                         type_notif="alerte",
                     )
             except Exception:
-                pass
+                logger.warning("create : échec ignoré (non bloquant)", exc_info=True)
 
         return Response(ControleChambreSerializer(controle).data, status=201)
 
@@ -3332,7 +3336,7 @@ class DemandeViewSet(viewsets.ModelViewSet):
         try:
             demande.notifier_admin()
         except Exception:
-            pass
+            logger.warning("perform_create : échec ignoré (non bloquant)", exc_info=True)
 
     def destroy(self, request, *args, **kwargs):
         """Only admin can hard-delete; agents can only cancel"""
@@ -3521,7 +3525,7 @@ class DemandeViewSet(viewsets.ModelViewSet):
         try:
             demande.notifier_demandeur(f"✅ Votre demande a été validée.\n{demande.commentaire_admin}")
         except Exception:
-            pass
+            logger.warning("_valider : échec ignoré (non bloquant)", exc_info=True)
         return Response(DemandeSerializer(demande).data)
 
     @action(detail=True, methods=["post"])
@@ -3541,7 +3545,7 @@ class DemandeViewSet(viewsets.ModelViewSet):
         try:
             demande.notifier_demandeur(f"❌ Votre demande a été rejetée.\nMotif: {demande.commentaire_admin}")
         except Exception:
-            pass
+            logger.warning("rejeter : échec ignoré (non bloquant)", exc_info=True)
         return Response(DemandeSerializer(demande).data)
 
     @action(detail=True, methods=["post"])
@@ -3561,7 +3565,7 @@ class DemandeViewSet(viewsets.ModelViewSet):
         try:
             demande.notifier_demandeur(f"💬 Proposition de l'admin:\n{prop_str}\n\n{demande.commentaire_admin}")
         except Exception:
-            pass
+            logger.warning("proposer : échec ignoré (non bloquant)", exc_info=True)
         return Response(DemandeSerializer(demande).data)
 
     # ── Demandeur actions ──
@@ -3694,7 +3698,7 @@ def declarer_soustraitants_masse(request):
             from accounts.models import Profile
             Profile.objects.get_or_create(user=user, defaults={'role':'agent'})
         except Exception:
-            pass
+            logger.warning("declarer_soustraitants_masse : échec ignoré (non bloquant)", exc_info=True)
         p = Personnel.objects.create(
             nom=societe, prenom=f'{code}-{i:02d}', societe=societe, departement=departement,
             numero='', type_personnel=type_p, user=user, actif=True, acces_expire_le=expire,

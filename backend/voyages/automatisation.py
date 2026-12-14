@@ -18,6 +18,8 @@ from django.core.cache import cache
 
 from .models import Voyage
 from .trajets import est_camp
+import logging
+logger = logging.getLogger(__name__)
 
 FENETRE_RATTRAPAGE_JOURS = 7
 CLE_THROTTLE = "voyages:appliquer_du_jour"
@@ -115,7 +117,7 @@ def alerter_trajets_non_acheves(today=None):
                                                   message=f"Votre convoi du {v0.date_depart:%d/%m/%Y} ({v0.origine} → {v0.destination}) n'est pas clôturé : "
                                                           f"indiquez l'arrivée dans « Ma conduite ».")
         except Exception:
-            pass
+            logger.warning("alerter_trajets_non_acheves : échec ignoré (non bloquant)", exc_info=True)
     n = len(groupes)
     message = (f"{n} trajet(s) toujours « en route » après leur jour de départ — un trajet dure une journée. "
                f"Clôturez-les dans Mobilité (bouton « 🏁 Arrivé ») :\n" + "\n".join(lignes[:15])

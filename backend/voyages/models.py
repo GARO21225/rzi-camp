@@ -3,6 +3,8 @@ from django.db import models
 from django.contrib.auth.models import User
 from residences.models import Personnel, Batiment
 from simple_history.models import HistoricalRecords
+import logging
+logger = logging.getLogger(__name__)
 
 
 class Rotation(models.Model):
@@ -332,7 +334,7 @@ class Voyage(models.Model):
             if personnel and personnel.user:
                 SimpleNotification.objects.create(user=personnel.user, personnel=personnel, titre="Centre de mobilité — retour", message=message, type_notif="info")
         except Exception:
-            pass
+            logger.warning("_notifier_retour : échec ignoré (non bloquant)", exc_info=True)
 
     def _notifier_admins_conflit(self, personnel, batiment):
         try:
@@ -348,7 +350,7 @@ class Voyage(models.Model):
                     type_notif="alerte",
                 )
         except Exception:
-            pass
+            logger.warning("_notifier_admins_conflit : échec ignoré (non bloquant)", exc_info=True)
 
 
 class EtapeVoyage(models.Model):

@@ -10,6 +10,8 @@ from rest_framework.views import APIView
 from django.db.models import Q, Count
 from django.utils import timezone
 from django_filters.rest_framework import DjangoFilterBackend
+import logging
+logger = logging.getLogger(__name__)
 
 from induction.models import (
     Site, Camp, Zone, Contractor,
@@ -185,7 +187,7 @@ class EmployeeDocumentViewSet(viewsets.ModelViewSet):
             try:
                 ok, msg = WorkflowService.verifier_documents(doc.employee.workflow, request.user)
             except Exception:
-                pass
+                logger.warning("valider : échec ignoré (non bloquant)", exc_info=True)
             return Response({'status': 'validé', 'message': 'Document validé'})
         else:
             doc.refuser(request.user, commentaire)
@@ -244,7 +246,7 @@ class EmployeeTrainingViewSet(viewsets.ModelViewSet):
                     emp_training.employee.workflow, emp_training.formation, request.user
                 )
             except Exception:
-                pass
+                logger.warning("completer_module : échec ignoré (non bloquant)", exc_info=True)
         return Response(EmployeeTrainingSerializer(emp_training).data)
 
 
@@ -335,7 +337,7 @@ class QuizAttemptViewSet(viewsets.ModelViewSet):
             wf = tentative.employee.workflow
             ok, msg = WorkflowService.valider_quiz(wf, tentative, request.user)
         except Exception:
-            pass
+            logger.warning("soumettre : échec ignoré (non bloquant)", exc_info=True)
         return Response({
             'score': float(score),
             'reussi': tentative.reussi,
@@ -366,7 +368,7 @@ class MedicalCheckViewSet(viewsets.ModelViewSet):
             if wf.peut_valider:
                 WorkflowService.valider_finale(wf, self.request.user)
         except Exception:
-            pass
+            logger.warning("perform_create : échec ignoré (non bloquant)", exc_info=True)
 
     @action(detail=False, methods=['get'])
     def expirant(self, request):

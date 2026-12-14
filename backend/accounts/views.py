@@ -658,7 +658,7 @@ def construire_reponse_connexion(user):
                     profile['personnel_id'] = pers.id
                     profile['personnel_nom'] = f'{pers.nom} {pers.prenom}'
             except Exception:
-                pass
+                logger.warning("construire_reponse_connexion : échec ignoré (non bloquant)", exc_info=True)
     except Exception:
         profile = {'role': 'admin' if (user.is_staff or user.is_superuser) else 'agent', 'nom': user.get_full_name() or user.username}
 

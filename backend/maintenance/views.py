@@ -6,6 +6,8 @@ from django.contrib.auth.models import User
 from .models import Incident, CommentaireIncident, SLA_HEURES, get_sla_heures
 from .serializers import IncidentSerializer, CommentaireSerializer
 from django.db.models import Q, Count
+import logging
+logger = logging.getLogger(__name__)
 
 
 def _notifier(incident, message, type_notif='info'):
@@ -30,7 +32,7 @@ def _notifier(incident, message, type_notif='info'):
                 type_notif=type_notif,
             )
     except Exception:
-        pass
+        logger.warning("_notifier : échec ignoré (non bloquant)", exc_info=True)
 
 
 from rest_framework.decorators import api_view, permission_classes as pc
@@ -48,7 +50,7 @@ def _prevenir_assignation(incident, nouveau, ancien):
             SimpleNotification.objects.create(user=ancien, titre=f"🔧 Tâche retirée — incident #{incident.id}",
                 message=f"{incident.titre[:60]} ne vous est plus assigné.", type_notif='info')
     except Exception:
-        pass
+        logger.warning("_prevenir_assignation : échec ignoré (non bloquant)", exc_info=True)
 
 
 def _prevenir_declarant(pk, acteur, titre, message):
@@ -61,7 +63,7 @@ def _prevenir_declarant(pk, acteur, titre, message):
                                               titre=f"🔧 {titre} — incident #{inc.id}"[:200],
                                               message=f"{inc.titre[:80]} · {message}"[:500])
     except Exception:
-        pass
+        logger.warning("_prevenir_declarant : échec ignoré (non bloquant)", exc_info=True)
 
 
 def _est_admin(u):
@@ -338,7 +340,7 @@ def declarer_incident(request):
                 """, [incident_id, auteur_id,
                         f'Incident déclaré — priorité {priorite}', now])
             except Exception:
-                pass
+                logger.warning("declarer_incident : échec ignoré (non bloquant)", exc_info=True)
 
         # Notification des admins (cloche + son) : cet endpoint SQL n'en envoyait JAMAIS.
         try:
@@ -346,7 +348,7 @@ def declarer_incident(request):
             if inc:
                 _notifier(inc, f"Nouvel incident ({priorite}) — {residence} : {titre[:60]}", 'alerte')
         except Exception:
-            pass
+            logger.warning("declarer_incident : échec ignoré (non bloquant)", exc_info=True)
 
         return Response({
             'id': incident_id,
@@ -562,13 +564,13 @@ class IncidentViewSet(viewsets.ModelViewSet):
                 contenu=f"Incident déclaré — priorité {incident.priorite}"
             )
         except Exception:
-            pass
+            logger.warning("perform_create : échec ignoré (non bloquant)", exc_info=True)
 
         # Notification (optionnel)
         try:
             _notifier(incident, f"Incident déclaré: {incident.titre}", 'info')
         except Exception:
-            pass
+            logger.warning("perform_create : échec ignoré (non bloquant)", exc_info=True)
 
 
     @action(detail=True, methods=['post'])

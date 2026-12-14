@@ -9,6 +9,8 @@ Utilisé par :
 """
 from django.contrib.auth.models import User
 from django.db.models import Q
+import logging
+logger = logging.getLogger(__name__)
 
 CLE_COPIE = "evenements_copie_categories"
 COPIE_DEFAUT = "admin"
@@ -28,7 +30,7 @@ def categories_disponibles():
             if code not in vus:
                 liste.append((code, lib)); vus.add(code)
     except Exception:
-        pass
+        logger.warning("categories_disponibles : échec ignoré (non bloquant)", exc_info=True)
     return liste
 
 

@@ -5,6 +5,8 @@ from django.db.models import Count, Avg, Max, Min
 from django.db.models.functions import TruncDate, ExtractHour
 
 from .models import RepasLog
+import logging
+logger = logging.getLogger(__name__)
 
 LIBELLE_REPAS = {"petit_dejeuner": "Petit-déjeuner", "dejeuner": "Déjeuner", "diner": "Dîner"}
 
@@ -192,7 +194,7 @@ def _alertes(debut, fin, restaurants, serie, total, couverture):
         if n:
             al.append({"niveau": "orange", "texte": f"{n} badge(s) n'ont pas de QR signé : ils seront refusés au scan (Restaurants → Réglages → Régénérer)."})
     except Exception:
-        pass
+        logger.warning("_alertes : échec ignoré (non bloquant)", exc_info=True)
     return al
 
 

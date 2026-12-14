@@ -1,6 +1,8 @@
 from django.db.models.signals import post_save, pre_delete
 from django.dispatch import receiver
 from .models import Personnel, OccupationHistory
+import logging
+logger = logging.getLogger(__name__)
 
 
 @receiver(post_save, sender=Personnel)
@@ -41,7 +43,7 @@ def induction_camp_au_premier_hebergement(sender, instance, created, **kwargs):
         SimpleNotification.objects.create(user_id=pers.user_id, personnel=pers, titre="🎓 Induction du camp obligatoire",
             message="Vous êtes hébergé(e) pour la première fois : veuillez faire l'induction du camp (signature obligatoire).", type_notif="alerte")
     except Exception:
-        pass
+        logger.warning("induction_camp_au_premier_hebergement : échec ignoré (non bloquant)", exc_info=True)
 
 
 @receiver(pre_delete, sender=Personnel)

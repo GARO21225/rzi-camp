@@ -14,6 +14,8 @@ from evenements.models import SimpleNotification
 from .models import MenuJour, QRToken, RepasLog, AuditLog, ArticleBoutique, ConsommationBoutique, BonCaisse, AvisRestauration, QuestionAvis, ReponseAvis
 from .restaurants import resoudre_restaurant_scan
 from .serializers import QRTokenSerializer, RepasLogSerializer, AuditLogSerializer, AvisRestaurationSerializer, QuestionAvisSerializer
+import logging
+logger = logging.getLogger(__name__)
 
 class QRTokenViewSet(viewsets.ViewSet):
     """ViewSet pour QR Token avec scan POST.
@@ -476,7 +478,7 @@ class AvisRestaurationViewSet(viewsets.ModelViewSet):
                     user=user, titre=titre, message=message, type_notif='alerte',
                 )
         except Exception:
-            pass
+            logger.warning("_alerter_mauvaise_note : échec ignoré (non bloquant)", exc_info=True)
 
     @action(detail=False, methods=['get'])
     def export_csv(self, request):
@@ -699,7 +701,7 @@ class AuditLogViewSet(viewsets.ReadOnlyModelViewSet):
                     'ip': None,
                 })
         except Exception:
-            pass
+            logger.warning("_rows_for : échec ignoré (non bloquant)", exc_info=True)
         return rows
 
     def _rows_auditlog(self, date_debut=None, date_fin=None):
@@ -724,7 +726,7 @@ class AuditLogViewSet(viewsets.ReadOnlyModelViewSet):
                     'ip': a.ip,
                 })
         except Exception:
-            pass
+            logger.warning("_rows_auditlog : échec ignoré (non bloquant)", exc_info=True)
         return rows
 
     def list(self, request, *args, **kwargs):
@@ -823,7 +825,7 @@ class ArticleSerializer(drf_serializers.ModelSerializer):
                     obj.image_url = img
                     obj.save(update_fields=['image_url'])
                 except Exception:
-                    pass
+                    logger.warning("create : échec ignoré (non bloquant)", exc_info=True)
         except Exception as e:
             if 'image_url' in str(e):
                 # Colonne absente → créer sans image
@@ -842,7 +844,7 @@ class ArticleSerializer(drf_serializers.ModelSerializer):
                 instance.image_url = img
                 instance.save(update_fields=['image_url'])
             except Exception:
-                pass
+                logger.warning("update : échec ignoré (non bloquant)", exc_info=True)
         return instance
 
 class ConsommationSerializer(drf_serializers.ModelSerializer):

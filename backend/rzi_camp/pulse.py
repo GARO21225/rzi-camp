@@ -9,6 +9,8 @@ from django.db.models import Count, Max, Q
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
+import logging
+logger = logging.getLogger(__name__)
 
 TTL_S = 3
 
@@ -39,7 +41,7 @@ def _calculer(u):
                 non_lues=Count("id", filter=Q(lu=False)), dernier=Max("id"))
             ev, dernier_ev = e["non_lues"] or 0, e["dernier"] or 0
     except Exception:
-        pass
+        logger.warning("_calculer : échec ignoré (non bloquant)", exc_info=True)
     # dernier_ev : une invitation / notification d'ÉVÉNEMENT doit aussi faire sonner la cloche
     out["notifs"] = {"non_lues": (a["non_lues"] or 0) + ev, "dernier": a["dernier"] or 0, "dernier_ev": dernier_ev}
 

@@ -22,6 +22,8 @@ from django.db.models import F, Q
 from django.utils import timezone
 
 from .models import Incident, get_sla_heures
+import logging
+logger = logging.getLogger(__name__)
 
 OUVERTS = ("declare", "assigne", "en_cours")
 TERMINES = ("resolu", "cloture")
@@ -70,7 +72,7 @@ def actualiser_sla_si_necessaire(delai=60):
             for inc in nouveaux[:20]:
                 _notifier(inc, f"⏰ SLA dépassé — Incident #{inc.id} : {inc.titre}", "relance")
     except Exception:
-        pass
+        logger.warning("actualiser_sla_si_necessaire : échec ignoré (non bloquant)", exc_info=True)
 
 
 def echeance(inc, heures=None):
