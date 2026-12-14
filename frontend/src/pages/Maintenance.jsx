@@ -622,7 +622,7 @@ export default function Maintenance() {
                 <div style={{ fontSize:11, fontWeight:700, color:'#64748b', textTransform:'uppercase', letterSpacing:'.5px', marginBottom:8 }}>✅ Taux de résolution</div>
                 <div style={{ fontSize:26, fontWeight:900, color: tauxRes>=70?'#16a34a':'#ea580c' }}>{tauxRes}%</div>
                 <div style={{ height:5, background:'#f1f5f9', borderRadius:99, marginTop:6, overflow:'hidden' }}>
-                  <div style={{ width:`${tauxRes}%`, height:'100%', background:tauxRes>=70?'#16a34a':'#ea580c', borderRadius:99, transition:'width .5s' }}/>
+                  <div style={{ width:'100%', clipPath:`inset(0 ${100 - Math.min(100, Math.max(0, tauxRes))}% 0 0 round 99px)`, height:'100%', background:tauxRes>=70?'#16a34a':'#ea580c', borderRadius:99, transition:'clip-path .3s cubic-bezier(.23,1,.32,1)' }}/>
                 </div>
               </div>
               <div style={{ background:'#fff', borderRadius:12, padding:'14px 16px', border:'1px solid #e2e8f0' }}>

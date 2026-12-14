@@ -800,8 +800,8 @@ export default function InductionCamp() {
                   : `${infrasVues.size}/${INFRAS.length} infrastructures visitées ✓`}
               </span>
               <div style={{height:6,width:120,background:'rgba(255,255,255,.1)',borderRadius:99,overflow:'hidden'}}>
-                <div style={{height:'100%',width:`${infrasVues.size/INFRAS.length*100}%`,
-                  background:'#10b981',borderRadius:99,transition:'width .4s'}}/>
+                <div style={{height:'100%',width:'100%', clipPath:`inset(0 ${100 - Math.min(100, Math.max(0, infrasVues.size/INFRAS.length*100))}% 0 0 round 99px)`,
+                  background:'#10b981',borderRadius:99,transition:'clip-path .3s cubic-bezier(.23,1,.32,1)'}}/>
               </div>
             </div>
 

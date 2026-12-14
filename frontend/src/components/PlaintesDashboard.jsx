@@ -28,7 +28,7 @@ function Barres({ titre, lignes, couleur, actif, onClick }) {
           style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%', background: actif === l.cle ? '#FFF8E1' : 'none', border: 'none', borderRadius: 6, padding: '3px 4px', cursor: onClick ? 'pointer' : 'default', fontFamily: 'inherit' }}>
           <span style={{ flex: '0 0 38%', textAlign: 'left', fontSize: 11.5, color: '#334155', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{l.label}</span>
           <span style={{ flex: 1, background: '#F3F5F9', borderRadius: 4, height: 12, overflow: 'hidden' }}>
-            <span style={{ display: 'block', height: 12, width: `${Math.max(4, (l.n / max) * 100)}%`, background: l.couleur || couleur, borderRadius: 4, transition: 'width .3s' }} />
+            <span style={{ display: 'block', height: 12, width:'100%', clipPath:`inset(0 ${100 - Math.min(100, Math.max(0, Math.max(4, (l.n / max) * 100)))}% 0 0 round 4px)`, background: l.couleur || couleur, borderRadius: 4, transition:'clip-path .3s cubic-bezier(.23,1,.32,1)' }} />
           </span>
           <span style={{ flex: '0 0 26px', textAlign: 'right', fontSize: 11.5, fontWeight: 800, color: NAVY }}>{l.n}</span>
         </button>

@@ -160,8 +160,8 @@ function Panel({ title, action, children, style = {} }) {
 function ProgBar({ value, color = 'var(--rzc-ore-gold)' }) {
   return (
     <div style={{ height: 5, background: 'rgba(15,26,46,.07)', borderRadius: 99, overflow: 'hidden', marginTop: 5 }}>
-      <div style={{ width: `${Math.min(100, Math.max(0, value || 0))}%`, height: '100%',
-        background: color, borderRadius: 99, transition: 'width .6s ease' }} />
+      <div style={{ width:'100%', clipPath:`inset(0 ${100 - Math.min(100, Math.max(0, Math.min(100, Math.max(0, value || 0))))}% 0 0 round 99px)`, height: '100%',
+        background: color, borderRadius: 99, transition:'clip-path .3s cubic-bezier(.23,1,.32,1)' }} />
     </div>
   )
 }

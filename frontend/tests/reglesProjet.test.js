@@ -28,6 +28,11 @@ describe('règles du projet', () => {
     expect(trouves.map(x => `${x.ou}  ${x.l.trim().slice(0, 90)}`), 'lister les propriétés : background-color .15s ease-out, transform …').toEqual([])
   })
 
+  it("barres de progression : pas d'animation de « width » (recalcul de mise en page à chaque image) → clip-path", () => {
+    const trouves = chercher(/transition:\s*['"`][^'"`]*\bwidth\b/)
+    expect(trouves.map(x => `${x.ou}  ${x.l.trim().slice(0, 90)}`), "width:'100%' + clipPath:`inset(0 ${100 - pct}% 0 0 round 99px)` + transition clip-path").toEqual([])
+  })
+
   it('les pages sont chargées à la demande (lazy) dans App.jsx, jamais importées en haut', () => {
     const app = fs.readFileSync(path.join(SRC, 'App.jsx'), 'utf8')
     const statiques = [...app.matchAll(/^import\s+(\w+)\s+from\s+['"]\.\/pages\/(\w+)['"]/gm)].map(m => m[2])

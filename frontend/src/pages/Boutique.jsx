@@ -521,7 +521,7 @@ function GererBonsPanel({ bons, personnel, annee, onRefresh }) {
                   </div>
                 </div>
                 <div style={{background:'var(--rzc-border-light)',borderRadius:99,height:5,overflow:'hidden'}}>
-                  <div style={{height:'100%',borderRadius:99,width:`${Math.max(2,pct)}%`,background:barColor,transition:'width .3s'}}/>
+                  <div style={{height:'100%',borderRadius:99,width:'100%', clipPath:`inset(0 ${100 - Math.min(100, Math.max(0, Math.max(2,pct)))}% 0 0 round 99px)`,background:barColor,transition:'clip-path .3s cubic-bezier(.23,1,.32,1)'}}/>
                 </div>
                 <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginTop:3}}>
                   <span style={{fontSize:10,color:'var(--rzc-text-4)'}}>
@@ -1486,8 +1486,8 @@ export default function Boutique({ embedded = false } = {}) {
                         </div>
                         {/* Barre de progression */}
                         <div style={{background:'var(--rzc-border-light)',borderRadius:99,height:6,marginBottom:6,overflow:'hidden'}}>
-                          <div style={{height:'100%',borderRadius:99,transition:'width .3s',
-                            width:`${Math.max(2,100-bonAgent.pourcentage)}%`,
+                          <div style={{height:'100%',borderRadius:99,transition:'clip-path .3s cubic-bezier(.23,1,.32,1)',
+                            width:'100%', clipPath:`inset(0 ${100 - Math.min(100, Math.max(0, Math.max(2,100-bonAgent.pourcentage)))}% 0 0 round 99px)`,
                             background: bonAgent.credit_restant > 30000 ? '#16a34a'
                               : bonAgent.credit_restant > 10000 ? '#f59e0b' : '#dc2626'
                           }}/>
@@ -2187,10 +2187,10 @@ export default function Boutique({ embedded = false } = {}) {
                           {/* Barre de stock */}
                           <div style={{marginTop:4,background:'#f3f4f6',borderRadius:99,height:4,width:80}}>
                             <div style={{
-                              width:`${Math.min(100,Math.round(stock/(Math.max(stock,seuil*2)||1)*100))}%`,
+                              width:'100%', clipPath:`inset(0 ${100 - Math.min(100, Math.max(0, Math.min(100,Math.round(stock/(Math.max(stock,seuil*2)||1)*100))))}% 0 0 round 99px)`,
                               height:'100%',borderRadius:99,
                               background: statut==='rupture'?'#dc2626':statut==='faible'?'#f59e0b':'#10b981',
-                              transition:'width .4s'
+                              transition:'clip-path .3s cubic-bezier(.23,1,.32,1)'
                             }}/>
                           </div>
                         </td>
@@ -2298,10 +2298,10 @@ export default function Boutique({ embedded = false } = {}) {
                         <div style={{fontSize:12,fontWeight:600,color:'#111827',marginBottom:2}}>{a.nom}</div>
                         <div style={{background:'#f3f4f6',borderRadius:99,height:6,overflow:'hidden'}}>
                           <div style={{
-                            width:`${Math.round(conso/maxConso*100)}%`,
+                            width:'100%', clipPath:`inset(0 ${100 - Math.min(100, Math.max(0, Math.round(conso/maxConso*100)))}% 0 0 round 99px)`,
                             height:'100%',borderRadius:99,
                             background:'linear-gradient(90deg,#7c3aed,#a78bfa)',
-                            transition:'width .5s'
+                            transition:'clip-path .3s cubic-bezier(.23,1,.32,1)'
                           }}/>
                         </div>
                       </div>

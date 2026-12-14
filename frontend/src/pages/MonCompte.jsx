@@ -363,7 +363,7 @@ export default function MonCompte() {
                   </span>
                 </div>
                 <div style={{ height:5, background:'var(--rzc-charcoal)', borderRadius:10, overflow:'hidden' }}>
-                  <div style={{ width:`${strength*20}%`, height:'100%', background: strengthInfo?.color, borderRadius:10, transition:'width .3s ease-out, background-color .3s ease-out, color .3s ease-out, border-color .3s ease-out, box-shadow .3s ease-out, opacity .3s ease-out, transform .3s ease-out' }} />
+                  <div style={{ width:'100%', clipPath:`inset(0 ${100 - Math.min(100, Math.max(0, strength*20))}% 0 0 round 10px)`, height:'100%', background: strengthInfo?.color, borderRadius:10, transition:'clip-path .3s cubic-bezier(.23,1,.32,1), background-color .3s ease-out, color .3s ease-out, border-color .3s ease-out, box-shadow .3s ease-out, opacity .3s ease-out, transform .3s ease-out' }} />
                 </div>
               </div>
             )}
