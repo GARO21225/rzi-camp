@@ -45,6 +45,9 @@ class EvenementSerializer(serializers.ModelSerializer):
     def get_nb_qr_scannes(self, obj):
         return obj.qr_codes.filter(utilise=True).count() if obj.qr_requis else None
     def get_nb_boissons_servies(self, obj):
+        annote = getattr(obj, "nb_boissons_annot", None)   # liste : sous-requête, 0 requête de plus
+        if annote is not None:
+            return annote
         from django.db.models import Sum
         return obj.qr_codes.aggregate(n=Sum("nb_scans"))["n"] or 0
     def validate_boissons_categories(self, v):
