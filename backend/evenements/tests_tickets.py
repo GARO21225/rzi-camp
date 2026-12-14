@@ -214,6 +214,40 @@ class TombolaTests(TestCase):
         self.assertEqual(ag.get(self.url).status_code, 403)
 
 
+class StatsBoissonsCoherenceTests(TestCase):
+    """Revue du 14/12/2026 : stats = boissons RÉELLEMENT servies, et liste des événements sans requête par ligne."""
+    def setUp(self):
+        self.adm = User.objects.create_user("sc_adm", password="x", is_staff=True)
+        self.c = APIClient(); self.c.force_authenticate(self.adm)
+        self.evt = Evenement.objects.create(titre="Fête", date_debut=timezone.now() + timedelta(days=1),
+                                            qr_requis=True, boissons_par_qr=3, delai_entre_scans=0)
+        Personnel.objects.create(nom="K", prenom="A", societe="R", user=self.adm)
+        tok = self.c.post(f"/api/evenements/{self.evt.id}/generer_qr/", {}, format="json").data["token"]
+        for _ in range(3):
+            self.c.post(f"/api/evenements/{self.evt.id}/scanner_qr/", {"token": tok}, format="json")
+
+    def test_reglage_baisse_apres_coup_ne_fait_pas_disparaitre_des_boissons(self):
+        self.c.patch(f"/api/evenements/{self.evt.id}/", {"boissons_par_qr": 1}, format="json")
+        st = self.c.get(f"/api/evenements/{self.evt.id}/stats-boissons/").data["total"]
+        self.assertEqual((st["boissons_servies"], st["boissons_restantes"], st["taux"]), (3, 0, 100))
+        self.assertEqual(sum(h["boissons"] for h in self.c.get(f"/api/evenements/{self.evt.id}/stats-boissons/").data["par_heure"]), 3)
+
+    def test_liste_des_evenements_boissons_servies_sans_n_plus_1(self):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+        Evenement.objects.create(titre="Autre", date_debut=timezone.now() + timedelta(days=2))
+        d = self.c.get("/api/evenements/").data
+        lignes = d.get("results", d)
+        self.assertEqual(next(e for e in lignes if e["id"] == self.evt.id)["nb_boissons_servies"], 3)
+        with CaptureQueriesContext(connection) as q1:
+            self.c.get("/api/evenements/")
+        for i in range(5):
+            Evenement.objects.create(titre=f"E{i}", date_debut=timezone.now() + timedelta(days=3))
+        with CaptureQueriesContext(connection) as q2:
+            self.c.get("/api/evenements/")
+        self.assertLessEqual(len(q2) - len(q1), 5 * 2)   # au plus les 2 compteurs QR existants par ligne, plus de Sum boissons
+
+
 class SuppressionEvenementTests(TestCase):
     def test_supprimer_un_evenement_efface_ses_notifications_cloche(self):
         from evenements.models import SimpleNotification

@@ -111,7 +111,9 @@ def _stats_boissons(evt):
     labels = dict(QREvenement.BOISSON_CHOICES)
     for q in qrs:
         b = cats.setdefault(q.preference_boisson or "", bloc())
-        prevues, servies = q.boissons_total, min(q.nb_scans, q.boissons_total)
+        # Servies = réellement servies (même si le réglage a été baissé ensuite) : mêmes chiffres que
+        # « par heure », « par agent » et les compteurs des tickets papier (Sum nb_scans).
+        prevues, servies = q.boissons_total, q.nb_scans
         for x in (total, b):
             x["codes"] += 1
             x["tickets_papier" if q.personnel_id is None else "qr_personnels"] += 1
@@ -120,9 +122,9 @@ def _stats_boissons(evt):
             x["jamais_scannes"] += 0 if q.nb_scans else 1
             x["boissons_prevues"] += prevues
             x["boissons_servies"] += servies
-            x["boissons_restantes"] += prevues - servies
+            x["boissons_restantes"] += max(0, prevues - servies)
     def taux(x):
-        x["taux"] = round(100 * x["boissons_servies"] / x["boissons_prevues"]) if x["boissons_prevues"] else 0
+        x["taux"] = min(100, round(100 * x["boissons_servies"] / x["boissons_prevues"])) if x["boissons_prevues"] else 0
         return x
     scans = ScanBoisson.objects.filter(qr__evenement=evt)
     par_heure = [{"heure": timezone.localtime(l["h"]).strftime("%d/%m %Hh"), "boissons": l["n"]}
@@ -142,6 +144,16 @@ def _stats_boissons(evt):
         "par_heure": par_heure, "par_agent": par_agent,
         "premier_scan": premier, "dernier_scan": dernier,
     }
+
+
+def _boissons_servies_sq():
+    """Sous-requête : boissons servies d'un événement (somme des nb_scans de ses QR / tickets)."""
+    from django.db.models import OuterRef, Subquery, Sum, IntegerField
+    from django.db.models.functions import Coalesce
+    from .models import QREvenement
+    sq = (QREvenement.objects.filter(evenement=OuterRef("pk")).order_by().values("evenement")
+          .annotate(n=Sum("nb_scans")).values("n")[:1])
+    return Coalesce(Subquery(sq, output_field=IntegerField()), 0)
 
 
 class EvenementViewSet(viewsets.ModelViewSet):
@@ -189,7 +201,7 @@ class EvenementViewSet(viewsets.ModelViewSet):
         # (était 2 requêtes par événement avant ce fix, voir ERROR_LOG.md #7 pour le pattern jumeau)
         return (Evenement.objects
             .select_related('cree_par')
-            .annotate(nb_notifies_annot=Count('notifications'))
+            .annotate(nb_notifies_annot=Count('notifications'), nb_boissons_annot=_boissons_servies_sq())
             .order_by("-date_debut"))
 
     def _is_admin(self, u):
@@ -634,7 +646,7 @@ class EvenementViewSet(viewsets.ModelViewSet):
         from django.db.models import Count
         qs = (Evenement.objects
             .select_related('cree_par')
-            .annotate(nb_notifies_annot=Count('notifications'))
+            .annotate(nb_notifies_annot=Count('notifications'), nb_boissons_annot=_boissons_servies_sq())
             .filter(date_debut__gte=tz.now(), statut__in=["planifie","en_cours"])
             .order_by("date_debut")[:10])
         return Response(EvenementSerializer(qs, many=True).data)

@@ -11,6 +11,7 @@ const Tombola = lazy(() => import('../components/Tombola'))
 import { imprimerHtml } from '../utils/impression'
 import { planchesTickets } from '../utils/ticketsPapier'
 import { DELAIS_SCAN } from '../utils/delaisScan'
+import { vibrer } from '../utils/natif'
 
 const TYPE_COLORS = {
   reunion:{ bg:'rgba(37,99,235,.12)', color:'var(--rzc-blue)', icon:'👥' },
@@ -71,11 +72,13 @@ function EvtQRScanner({ evenementId, onResult }) {
             setMsg(r.data.valid
               ? (r.data.boissons_total > 1 ? `Boisson ${r.data.boissons_servies}/${r.data.boissons_total} · reste ${r.data.boissons_restantes}` : '')
               : (r.data.erreur||''))
+            vibrer(r.data.valid ? 'succes' : 'alerte')
             onResult({ ok:true, ...r.data })
           } catch (e) {
             if (!alive.current) return
             setPhase(e.response?.data?.trop_tot ? 'tropTot' : 'error')
             setMsg(e.response?.data?.erreur || 'Code non reconnu')
+            vibrer('alerte')
             onResult({ ok:false, ...(e.response?.data||{}) })
           }
           setTimeout(() => {
@@ -389,7 +392,7 @@ export default function Evenements() {
               background: tab===k ? 'var(--rzc-navy,#0F2A5C)' : '#fff', color: tab===k ? '#fff' : 'var(--text-dim)',
             } : { flex:1, padding:'8px 0', borderRadius:8, border:'none', cursor:'pointer', fontSize:12, fontWeight:600,
               background:tab===k?'var(--rzc-white)':'transparent', color:tab===k?'var(--blue)':'var(--text-dim)',
-              boxShadow:tab===k?'var(--shadow)':'none', transition:'.2s' }}>
+              boxShadow:tab===k?'var(--shadow)':'none', transition:'background-color 150ms ease-out, color 150ms ease-out, box-shadow 150ms ease-out' }}>
             {l}
           </button>
         ))}
@@ -828,8 +831,9 @@ export default function Evenements() {
                   if (e.key !== 'Enter' || !scanToken.trim()) return
                   try {
                     const r = await evtAPI.scannerQr(scanModal.id, scanToken.trim())
+                    vibrer(r.data.valid ? 'succes' : 'alerte')
                     setScanResult({ok:true, ...r.data})
-                  } catch(e2) { setScanResult({ok:false, ...(e2.response?.data||{erreur:'Erreur réseau'})}) }
+                  } catch(e2) { vibrer('alerte'); setScanResult({ok:false, ...(e2.response?.data||{erreur:'Erreur réseau'})}) }
                   setScanToken('')
                 }}
                 placeholder="Code, ou n° du ticket papier, puis Entrée" style={{ ...inp, marginBottom:14 }}/>
