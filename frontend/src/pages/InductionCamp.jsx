@@ -340,24 +340,24 @@ export default function InductionCamp() {
     @keyframes icBounce { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-8px)} }
     @keyframes glowPulse { 0%,100%{box-shadow:0 0 20px rgba(212,160,23,.3)} 50%{box-shadow:0 0 40px rgba(212,160,23,.6)} }
     .ic-slide { animation:icSlideIn .4s ease; }
-    .ic-infra-card { transition:all .2s; cursor:pointer; }
-    .ic-infra-card:hover { transform:translateY(-3px) scale(1.02); }
-    .ic-regle-card { transition:all .2s; cursor:pointer; }
-    .ic-regle-card:hover { transform:translateX(4px); }
-    .ic-quiz-opt { transition:all .15s cubic-bezier(.34,1.56,.64,1); cursor:pointer; }
-    .ic-quiz-opt:hover { transform:scale(1.015) translateY(-1px); }
+    .ic-infra-card { transition:background-color .2s ease-out, color .2s ease-out, border-color .2s ease-out, box-shadow .2s ease-out, opacity .2s ease-out, transform .2s ease-out; cursor:pointer; }
+    @media (hover: hover) and (pointer: fine) { .ic-infra-card:hover { transform:translateY(-3px) scale(1.02); } }
+    .ic-regle-card { transition:background-color .2s ease-out, color .2s ease-out, border-color .2s ease-out, box-shadow .2s ease-out, opacity .2s ease-out, transform .2s ease-out; cursor:pointer; }
+    @media (hover: hover) and (pointer: fine) { .ic-regle-card:hover { transform:translateX(4px); } }
+    .ic-quiz-opt { transition:background-color .15s cubic-bezier(.34,1.56,.64,1), color .15s cubic-bezier(.34,1.56,.64,1), border-color .15s cubic-bezier(.34,1.56,.64,1), box-shadow .15s cubic-bezier(.34,1.56,.64,1), opacity .15s cubic-bezier(.34,1.56,.64,1), transform .15s cubic-bezier(.34,1.56,.64,1); cursor:pointer; }
+    @media (hover: hover) and (pointer: fine) { .ic-quiz-opt:hover { transform:scale(1.015) translateY(-1px); } }
     .ic-btn { display:inline-flex;align-items:center;justify-content:center;gap:8px;
       font-family:'Space Grotesk',sans-serif;font-weight:700;border:none;cursor:pointer;
-      border-radius:12px;transition:all .22s cubic-bezier(.34,1.56,.64,1);position:relative;overflow:hidden; }
+      border-radius:12px;transition:background-color .22s cubic-bezier(.34,1.56,.64,1), color .22s cubic-bezier(.34,1.56,.64,1), border-color .22s cubic-bezier(.34,1.56,.64,1), box-shadow .22s cubic-bezier(.34,1.56,.64,1), opacity .22s cubic-bezier(.34,1.56,.64,1), transform .22s cubic-bezier(.34,1.56,.64,1);position:relative;overflow:hidden; }
     .ic-btn:active { transform:scale(.95); }
     .ic-btn-primary { background:linear-gradient(135deg,#D4A017,#C9972B);color:#0F2A5C;
       box-shadow:0 4px 20px rgba(212,160,23,.35),inset 0 1px 0 rgba(255,255,255,.3); }
     .ic-btn-primary::before { content:'';position:absolute;inset:0;
       background:linear-gradient(115deg,transparent 30%,rgba(255,255,255,.45) 48%,rgba(255,255,255,.45) 52%,transparent 70%);
       transform:translateX(-100%);transition:transform .6s ease; }
-    .ic-btn-primary:hover::before { transform:translateX(100%); }
-    .ic-btn-primary:hover { background:linear-gradient(135deg,#ffb800,#dba52f);
-      box-shadow:0 8px 28px rgba(212,160,23,.55),inset 0 1px 0 rgba(255,255,255,.4);transform:translateY(-2px); }
+    @media (hover: hover) and (pointer: fine) { .ic-btn-primary:hover::before { transform:translateX(100%); } }
+    @media (hover: hover) and (pointer: fine) { .ic-btn-primary:hover { background:linear-gradient(135deg,#ffb800,#dba52f);
+      box-shadow:0 8px 28px rgba(212,160,23,.55),inset 0 1px 0 rgba(255,255,255,.4);transform:translateY(-2px); } }
     .ic-btn-primary:disabled { background:rgba(255,255,255,.14);color:#E2E8F0;box-shadow:none;transform:none;cursor:not-allowed; }
     .ic-btn-primary:disabled::before { display:none; }
     .ic-btn-ghost { background:rgba(255,255,255,.08);color:#fff;border:1px solid rgba(255,255,255,.16);
@@ -366,15 +366,15 @@ export default function InductionCamp() {
     .ic-input { background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);
       border-radius:10px;padding:10px 14px;font-size:13px;color:#fff;
       font-family:'Space Grotesk',sans-serif;outline:none;width:100%;box-sizing:border-box;
-      transition:all .2s ease; }
+      transition:background-color .2s ease-out, color .2s ease-out, border-color .2s ease-out, box-shadow .2s ease-out, opacity .2s ease-out, transform .2s ease-out; }
     .ic-input:focus { border-color:rgba(212,160,23,.65);background:rgba(255,255,255,.1);
       box-shadow:0 0 0 3px rgba(212,160,23,.15); }
     .ic-input option { background:var(--rzc-navy);color:#fff; }
     select.ic-input option { background:var(--rzc-navy); }
     .ic-card-glass { background:rgba(255,255,255,.05);backdrop-filter:blur(20px);
-      border:1px solid rgba(255,255,255,.12);transition:all .25s cubic-bezier(.34,1.56,.64,1); }
-    .ic-card-glass:hover { border-color:rgba(212,160,23,.35);
-      box-shadow:0 12px 32px rgba(0,0,0,.35),0 0 0 1px rgba(212,160,23,.1);transform:translateY(-2px); }
+      border:1px solid rgba(255,255,255,.12);transition:background-color .25s cubic-bezier(.34,1.56,.64,1), color .25s cubic-bezier(.34,1.56,.64,1), border-color .25s cubic-bezier(.34,1.56,.64,1), box-shadow .25s cubic-bezier(.34,1.56,.64,1), opacity .25s cubic-bezier(.34,1.56,.64,1), transform .25s cubic-bezier(.34,1.56,.64,1); }
+    @media (hover: hover) and (pointer: fine) { .ic-card-glass:hover { border-color:rgba(212,160,23,.35);
+      box-shadow:0 12px 32px rgba(0,0,0,.35),0 0 0 1px rgba(212,160,23,.1);transform:translateY(-2px); } }
   `
 
   // ── Écran certificat final ────────────────────────────────────────
@@ -595,7 +595,7 @@ export default function InductionCamp() {
                       color: '#fff',
                       border: actif?'2px solid rgba(212,160,23,.6)':'2px solid transparent',
                       boxShadow: actif?'0 0 0 4px rgba(212,160,23,.2)':done?'0 0 12px rgba(16,185,129,.4)':'none',
-                      transition:'all .3s',
+                      transition:'background-color .3s ease-out, color .3s ease-out, border-color .3s ease-out, box-shadow .3s ease-out, opacity .3s ease-out, transform .3s ease-out',
                     }}>
                       {done ? '✓' : i+1}
                     </div>
@@ -800,8 +800,8 @@ export default function InductionCamp() {
                   : `${infrasVues.size}/${INFRAS.length} infrastructures visitées ✓`}
               </span>
               <div style={{height:6,width:120,background:'rgba(255,255,255,.1)',borderRadius:99,overflow:'hidden'}}>
-                <div style={{height:'100%',width:`${infrasVues.size/INFRAS.length*100}%`,
-                  background:'#10b981',borderRadius:99,transition:'width .4s'}}/>
+                <div style={{height:'100%',width:'100%', clipPath:`inset(0 ${100 - Math.min(100, Math.max(0, infrasVues.size/INFRAS.length*100))}% 0 0 round 99px)`,
+                  background:'#10b981',borderRadius:99,transition:'clip-path .3s cubic-bezier(.23,1,.32,1)'}}/>
               </div>
             </div>
 

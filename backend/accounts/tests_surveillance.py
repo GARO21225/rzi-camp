@@ -147,3 +147,12 @@ class InductionDansListePersonnelTests(TestCase):
         lignes = {x["nom"]: x for x in r.data.get("results", r.data)}
         self.assertEqual((lignes["KONE"]["inductionrecord"]["statut"], lignes["KONE"]["inductionrecord"]["quiz_score"]), ("valide", 90))
         self.assertIsNone(lignes["BAMBA"]["inductionrecord"])
+
+
+class SecretSetupDbTests(TestCase):
+    """Revue du 14/12/2026 : secret comparé à temps constant, sans planter sur un caractère accentué."""
+    def test_secret_accentue_refuse_sans_erreur_500(self):
+        from unittest import mock
+        with mock.patch.dict("os.environ", {"SETUP_DB_SECRET": "s3cr3t-é"}):
+            self.assertEqual(self.client.get("/api/setup-db/", {"secret": "café"}).status_code, 403)
+            self.assertEqual(self.client.get("/api/backup-complet/", {"secret": "café"}).status_code, 403)

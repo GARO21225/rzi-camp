@@ -125,7 +125,7 @@ const S_BTN = (bg, color, border) => ({
   background: bg, color, border: `1.5px solid ${border}`,
   padding: '6px 11px', borderRadius: 7, cursor: 'pointer',
   fontSize: 12, fontWeight: 700, whiteSpace: 'nowrap',
-  transition: '.15s', fontFamily: 'inherit'
+  transition: 'background-color .15s ease-out, color .15s ease-out, border-color .15s ease-out, box-shadow .15s ease-out, opacity .15s ease-out, transform .15s ease-out', fontFamily: 'inherit'
 })
 
 
@@ -609,7 +609,7 @@ export default function Voyages() {
                   const autresDuConvoi = v.rotation_id ? filtered.filter(x => x.rotation_id === v.rotation_id && x.id !== v.id) : []
                   const trajetDiffere = autresDuConvoi.some(x => x.destination && v.destination && x.destination !== v.destination)
                   return (
-                    <tr key={v.id} style={{ borderTop:'1px solid #f1f5f9', background: i%2 ? '#fafafa':'var(--rzc-white)', transition:'.1s' }}
+                    <tr key={v.id} style={{ borderTop:'1px solid #f1f5f9', background: i%2 ? '#fafafa':'var(--rzc-white)', transition:'background-color .1s ease-out, color .1s ease-out, border-color .1s ease-out, box-shadow .1s ease-out, opacity .1s ease-out, transform .1s ease-out' }}
                       onMouseEnter={e => e.currentTarget.style.background='#eff6ff'}
                       onMouseLeave={e => e.currentTarget.style.background = i%2?'#fafafa':'var(--rzc-white)'}>
                       <td style={{ padding:'11px 13px' }}>

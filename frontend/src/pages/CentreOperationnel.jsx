@@ -183,8 +183,8 @@ export default function CentreOperationnel() {
               </div>
               <div style={{ background:'var(--rzc-charcoal)', borderRadius:99, height:8, overflow:'hidden' }}>
                 <div style={{ background:`linear-gradient(90deg,${color},${color}88)`,
-                  width:`${Math.min(100,Math.max(0,pct))}%`, height:'100%', borderRadius:99,
-                  transition:'width 1s ease' }}/>
+                  width:'100%', clipPath:`inset(0 ${100 - Math.min(100, Math.max(0, pct))}% 0 0 round 99px)`, backgroundSize:`${Math.max(1, Math.min(100, pct))}% 100%`, backgroundRepeat:'no-repeat', height:'100%', borderRadius:99,
+                  transition:'clip-path .3s cubic-bezier(.23,1,.32,1)' }}/>
               </div>
             </div>
           ))}

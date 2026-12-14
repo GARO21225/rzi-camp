@@ -450,7 +450,7 @@ export default function ReservationsPage() {
           <button key={t.id} onClick={()=>setActiveTab(t.id)}
             style={{padding:'9px 20px',borderRadius:10,border:'none',cursor:'pointer',fontSize:13,fontWeight:700,
               background:activeTab===t.id?'var(--rzc-navy)':'var(--rzc-charcoal)',
-              color:activeTab===t.id?'var(--rzc-white)':'var(--rzc-text-3)',transition:'all .15s'}}>
+              color:activeTab===t.id?'var(--rzc-white)':'var(--rzc-text-3)',transition:'background-color .15s ease-out, color .15s ease-out, border-color .15s ease-out, box-shadow .15s ease-out, opacity .15s ease-out, transform .15s ease-out'}}>
             {t.label}
           </button>
         ))}

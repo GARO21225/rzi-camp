@@ -1119,7 +1119,7 @@ function InductionPageInner() {
           <style>{`
             @keyframes ipBackdropIn { from{opacity:0} to{opacity:1} }
             @keyframes ipPanelSlideIn { from{transform:translateX(100%)} to{transform:translateX(0)} }
-            @keyframes ipConfettiPop { 0%{transform:scale(0) rotate(0deg)} 60%{transform:scale(1.2) rotate(15deg)} 100%{transform:scale(1) rotate(0deg)} }
+            @keyframes ipConfettiPop { 0%{transform:scale(.6) rotate(0deg);opacity:0} 60%{transform:scale(1.2) rotate(15deg)} 100%{transform:scale(1) rotate(0deg)} }
             @keyframes ipBadgeGlow { 0%,100%{box-shadow:0 0 0 rgba(240,165,0,0)} 50%{box-shadow:0 0 32px rgba(240,165,0,.5)} }
           `}</style>
           <div style={{background:'var(--rzc-white)',width:'100%',maxWidth:560,height:'100%',
@@ -1149,8 +1149,8 @@ function InductionPageInner() {
                 <button onClick={()=>{setSelected(null);setEtapeActive(null)}}
                   style={{marginTop:24,background:'linear-gradient(135deg,#F0A500,#C9972B)',color:'#0F2A5C',border:'none',
                     padding:'12px 30px',borderRadius:12,cursor:'pointer',fontSize:15,fontWeight:700,
-                    boxShadow:'0 4px 20px rgba(240,165,0,.4)',transition:'all .2s cubic-bezier(.34,1.56,.64,1)'}}
-                  onMouseEnter={e=>{e.currentTarget.style.transform='translateY(-2px)';e.currentTarget.style.boxShadow='0 8px 26px rgba(240,165,0,.6)'}}
+                    boxShadow:'0 4px 20px rgba(240,165,0,.4)',transition:'background-color .2s cubic-bezier(.34,1.56,.64,1), color .2s cubic-bezier(.34,1.56,.64,1), border-color .2s cubic-bezier(.34,1.56,.64,1), box-shadow .2s cubic-bezier(.34,1.56,.64,1), opacity .2s cubic-bezier(.34,1.56,.64,1), transform .2s cubic-bezier(.34,1.56,.64,1)'}}
+                  onMouseEnter={e=>{if(!window.matchMedia?.('(hover: hover) and (pointer: fine)').matches)return;e.currentTarget.style.transform='translateY(-2px)';e.currentTarget.style.boxShadow='0 8px 26px rgba(240,165,0,.6)'}}
                   onMouseLeave={e=>{e.currentTarget.style.transform='none';e.currentTarget.style.boxShadow='0 4px 20px rgba(240,165,0,.4)'}}
                   onMouseDown={e=>e.currentTarget.style.transform='scale(.95)'}
                   onMouseUp={e=>e.currentTarget.style.transform='translateY(-2px)'}>

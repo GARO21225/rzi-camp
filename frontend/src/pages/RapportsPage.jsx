@@ -612,7 +612,7 @@ function RapportGlobalPdf() {
                 color:'var(--rzc-white)',border:'none',borderRadius:12,
                 padding:'14px 32px',fontSize:14,fontWeight:800,cursor:loading?'not-allowed':'pointer',
                 boxShadow:loading?'none':'0 4px 16px rgba(30,58,138,.35)',
-                display:'flex',alignItems:'center',gap:8,transition:'all .2s'}}>
+                display:'flex',alignItems:'center',gap:8,transition:'background-color .2s ease-out, color .2s ease-out, border-color .2s ease-out, box-shadow .2s ease-out, opacity .2s ease-out, transform .2s ease-out'}}>
               {loading ? '⏳ Génération...' : '📄 Générer le rapport PDF'}
             </button>
           </div>

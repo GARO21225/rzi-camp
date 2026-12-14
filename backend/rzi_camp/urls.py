@@ -1,3 +1,4 @@
+import hmac
 from django.contrib import admin
 from django.urls import path, include
 from django.conf import settings
@@ -149,7 +150,7 @@ def setup_db(request):
     if not required_secret:
         return JsonResponse({'error': 'Endpoint désactivé (SETUP_DB_SECRET non configuré sur Render)'}, status=403)
     provided = request.GET.get('secret', '') or request.headers.get('X-Setup-Secret', '')
-    if provided != required_secret:
+    if not hmac.compare_digest(str(provided).encode(), required_secret.encode()):   # temps constant, octets (accents admis)
         return JsonResponse({'error': 'Secret invalide'}, status=403)
 
     from django.db import connection
@@ -336,7 +337,7 @@ def backup_complet(request):
     if not required_secret:
         return Response({'error': 'Endpoint désactivé (SETUP_DB_SECRET non configuré côté serveur)'}, status=403)
     provided = request.GET.get('secret', '') or request.META.get('HTTP_X_SETUP_SECRET', '')
-    if provided != required_secret:
+    if not hmac.compare_digest(str(provided).encode(), required_secret.encode()):   # temps constant, octets (accents admis)
         return Response({'error': 'Secret invalide'}, status=403)
 
     buf = io.StringIO()

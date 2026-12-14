@@ -17,7 +17,7 @@ export function SeatMap({ total=15, passagers=[], onBook, canBook=true }) {
               display:'flex',alignItems:'center',justifyContent:'center',
               fontSize:8,fontWeight:700,
               color: p ? C.accent : C.muted,
-              transition:'all .15s',
+              transition:'background-color .15s ease-out, color .15s ease-out, border-color .15s ease-out, box-shadow .15s ease-out, opacity .15s ease-out, transform .15s ease-out',
             }}
             onMouseEnter={e=>!p&&canBook&&(e.currentTarget.style.borderColor=C.green,e.currentTarget.style.background=`${C.green}15`)}
             onMouseLeave={e=>!p&&(e.currentTarget.style.borderColor=C.border,e.currentTarget.style.background='transparent')}>

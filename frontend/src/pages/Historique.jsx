@@ -499,7 +499,7 @@ export default function Historique() {
                   background:tab===k?'var(--blue)':'#fff',color:tab===k?'#fff':'var(--text-dim)',whiteSpace:'nowrap'}
               : {flex:1,padding:'8px 4px',borderRadius:8,border:'none',cursor:'pointer',fontSize:11,fontWeight:600,
                   background:tab===k?'#fff':'transparent',color:tab===k?'var(--blue)':'var(--text-dim)',
-                  boxShadow:tab===k?'var(--shadow)':'none',transition:'.2s'}}>
+                  boxShadow:tab===k?'var(--shadow)':'none',transition:'background-color .2s ease-out, color .2s ease-out, border-color .2s ease-out, box-shadow .2s ease-out, opacity .2s ease-out, transform .2s ease-out'}}>
             {l}
           </button>
         ))}

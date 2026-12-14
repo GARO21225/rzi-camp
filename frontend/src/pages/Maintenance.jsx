@@ -622,7 +622,7 @@ export default function Maintenance() {
                 <div style={{ fontSize:11, fontWeight:700, color:'#64748b', textTransform:'uppercase', letterSpacing:'.5px', marginBottom:8 }}>✅ Taux de résolution</div>
                 <div style={{ fontSize:26, fontWeight:900, color: tauxRes>=70?'#16a34a':'#ea580c' }}>{tauxRes}%</div>
                 <div style={{ height:5, background:'#f1f5f9', borderRadius:99, marginTop:6, overflow:'hidden' }}>
-                  <div style={{ width:`${tauxRes}%`, height:'100%', background:tauxRes>=70?'#16a34a':'#ea580c', borderRadius:99, transition:'width .5s' }}/>
+                  <div style={{ width:'100%', clipPath:`inset(0 ${100 - Math.min(100, Math.max(0, tauxRes))}% 0 0 round 99px)`, height:'100%', background:tauxRes>=70?'#16a34a':'#ea580c', borderRadius:99, transition:'clip-path .3s cubic-bezier(.23,1,.32,1)' }}/>
                 </div>
               </div>
               <div style={{ background:'#fff', borderRadius:12, padding:'14px 16px', border:'1px solid #e2e8f0' }}>
@@ -1240,7 +1240,7 @@ export default function Maintenance() {
                                 border: active ? '2px solid #f0a500' : done ? '2px solid #16a34a' : '2px solid #e2e8f0',
                                 display:'flex', alignItems:'center', justifyContent:'center',
                                 fontSize:14, boxShadow: active ? '0 0 0 3px rgba(240,165,0,.2)' : 'none',
-                                transition:'all .2s' }}>
+                                transition:'background-color .2s ease-out, color .2s ease-out, border-color .2s ease-out, box-shadow .2s ease-out, opacity .2s ease-out, transform .2s ease-out' }}>
                                 {done ? (active ? step.icon : '✓') : <span style={{color:'#cbd5e1',fontSize:11}}>{i+1}</span>}
                               </div>
                               <div style={{ fontSize:9, fontWeight: active?700:500, color: active?'var(--rzc-navy)':done?'#16a34a':'#94a3b8', textAlign:'center', lineHeight:1.2 }}>{step.label}</div>

@@ -195,7 +195,7 @@ img, svg { max-width: 100%; height: auto; }
 .badge-gray   { background:#f1f5f9;         color:#475569; }
 
 /* ── Buttons ── */
-.btn { display:inline-flex; align-items:center; justify-content:center; gap:6px; padding:8px 16px; border-radius:var(--radius); border:none; font-family:var(--font); font-size:13px; font-weight:600; cursor:pointer; transition:all .15s; white-space:nowrap; }
+.btn { display:inline-flex; align-items:center; justify-content:center; gap:6px; padding:8px 16px; border-radius:var(--radius); border:none; font-family:var(--font); font-size:13px; font-weight:600; cursor:pointer; transition:background-color .15s ease-out, color .15s ease-out, border-color .15s ease-out, box-shadow .15s ease-out, opacity .15s ease-out, transform .15s ease-out; white-space:nowrap; }
 .btn-primary { background:var(--navy); color:#fff; }
 .btn-ghost   { background:transparent; color:var(--text-2); border:1px solid var(--border); }
 @media (hover: hover) and (pointer: fine) {
@@ -211,7 +211,7 @@ img, svg { max-width: 100%; height: auto; }
 
 /* ── Progress ── */
 .progress { height:6px; background:var(--border); border-radius:99px; overflow:hidden; }
-.progress-bar { height:100%; border-radius:99px; transition:width .5s; }
+.progress-bar { height:100%; border-radius:99px; transition:clip-path .3s cubic-bezier(.23,1,.32,1); } /* largeur réglée par clip-path, jamais par width */
 
 /* ── Animations ── */
 @keyframes fadeIn { from{opacity:0;transform:translateY(6px)} to{opacity:1;transform:translateY(0)} }
@@ -469,7 +469,7 @@ input, select, textarea {
   display: inline-flex; align-items: center; justify-content: center; gap: 7px;
   padding: 9px 18px; border-radius: var(--rzc-radius-sm); border: none;
   font-family: var(--rzc-font); font-size: 13px; font-weight: 600; cursor: pointer;
-  transition: all .15s ease; white-space: nowrap;
+  transition: background-color .15s ease-out, color .15s ease-out, border-color .15s ease-out, box-shadow .15s ease-out, opacity .15s ease-out, transform .15s ease-out; white-space: nowrap;
 }
 .rzc-btn-primary {
   background: linear-gradient(135deg, var(--rzc-ore-gold), var(--rzc-copper));
@@ -502,7 +502,7 @@ input, select, textarea {
   display: flex; align-items: center; gap: 10px;
   padding: 10px 16px; margin: 2px 8px; border-radius: var(--rzc-radius-sm);
   color: var(--rzc-text-3); font-size: 13px; font-weight: 500;
-  text-decoration: none; transition: all .15s ease;
+  text-decoration: none; transition: background-color .15s ease-out, color .15s ease-out, border-color .15s ease-out, box-shadow .15s ease-out, opacity .15s ease-out, transform .15s ease-out;
   border-left: 2px solid transparent;
 }
 .rzc-sidebar-link.active {
@@ -696,6 +696,8 @@ input:focus, select:focus, textarea:focus {
 /* Respecte les personnes sensibles au mouvement — desactive toutes
    les animations de cette passe si demande par le systeme */
 @media (prefers-reduced-motion: reduce) {
+  /* Animations en boucle posées en style inline (rebonds, halos, pulsations) : arrêtées. */
+  [style*="infinite"] { animation: none !important; }
   button, a, [role="button"], .rzc-clickable, input, select, textarea,
   .rzc-card-hover, .mc-card, .main-scroll > *, .mc-fade, [class*="modal"] {
     animation: none !important;
