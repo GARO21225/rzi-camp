@@ -504,7 +504,16 @@ class VoyageViewSet(viewsets.ModelViewSet):
         if not is_admin:
             return Response({"error":"Admin requis"}, status=403)
         kwargs["partial"] = True
-        return super().update(request, *args, **kwargs)
+        # Expatrié : tout changement logistique (dates, heure, lieu, trajet, statut) est signalé à
+        # l'Admin Guest House (15/12/2026) — guesthouse/notifications.py.
+        from guesthouse.notifications import instantane_voyage, notifier_voyage_modifie
+        obj = self.get_object()
+        avant = instantane_voyage(obj)
+        rep = super().update(request, *args, **kwargs)
+        if rep.status_code < 300:
+            obj.refresh_from_db()
+            notifier_voyage_modifie(obj, avant, par=u)
+        return rep
 
     def partial_update(self, request, *args, **kwargs):
         u = request.user
@@ -634,9 +643,12 @@ class VoyageViewSet(viewsets.ModelViewSet):
             return Response({"error":"Impossible d annuler un voyage déjà commencé"}, status=400)
         if voyage.statut == "retour":
             return Response({"error":"Voyage déjà terminé"}, status=400)
+        from guesthouse.notifications import instantane_voyage, notifier_voyage_modifie
+        avant = instantane_voyage(voyage)
         voyage.statut = "annule"
         voyage.rotation_id = None
         voyage.save()
+        notifier_voyage_modifie(voyage, avant, par=u)
         return Response({"ok": True})
 
     @action(detail=True, methods=["delete"])

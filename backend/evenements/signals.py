@@ -10,6 +10,8 @@ def page_notification(titre):
     t = (titre or "").lower()
     if "sos" in t:
         return "/sos"
+    if "guest house" in t:
+        return "/guesthouse"
     if "départ résidence" in t or "départ prévu" in t:
         return "/?departs=1"
     if "confirmez-vous votre départ" in t:

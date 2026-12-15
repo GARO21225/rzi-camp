@@ -18,7 +18,7 @@ import { rolesAPI, batiments, suiviConvois, itinerairesModeles, inductionCamp } 
 
 /* REFONTE: logo migré du base64 inline vers le fichier PNG du design system */
 
-import { ROLE_LABELS, getRole, isAdminUser, buildNav, isPathAllowed, homePathFor } from '../constants/roleNav'
+import { ROLE_LABELS, getRole, isAdminUser, accesGuestHouse, buildNav, isPathAllowed, homePathFor } from '../constants/roleNav'
 
 // Page à ouvrir pour une notification système, d'après son titre
 function pageNotif(n) {
@@ -26,6 +26,7 @@ function pageNotif(n) {
   // Départ résidence (tâche quotidienne) : l'admin décide depuis le Tableau de bord (fenêtre
   // « Il part / Il reste » ouverte directement) ; le résident répond depuis son accueil.
   if (t.includes('sos')) return '/sos'   // carte SOS en direct dans l'appli
+  if (t.includes('guest house')) return '/guesthouse'
   if (t.includes('départ résidence') || t.includes('départ prévu')) return '/?departs=1'
   if (t.includes('confirmez-vous votre départ')) return '/accueil'
   if (t.includes('serveur') || t.includes('sauvegarde')) return '/status'
@@ -433,6 +434,7 @@ export default function Layout() {
   }, [userCharge, isAdmin])
 
   const navRole = buildNav(role, isAdmin, roleMenuOverride, agentMenuOverride)
+    .filter(i => i.to !== '/guesthouse' || accesGuestHouse(user))
   const navAvecConduite = estConducteur && !navRole.some(i => i.to === '/conduite')
     ? [{ to:'/conduite', label:'🚐 Ma conduite' }, ...navRole]
     : navRole

@@ -1,0 +1,177 @@
+"""Guest House — jumeau numérique (15/12/2026).
+
+Deux opérations distinctes, reliées par les mêmes identifiants :
+* administration MÉTIER (nom, capacité, équipements, état, occupation) : champs ordinaires ;
+* modélisation GÉOMÉTRIQUE (emprise, position sur le niveau, lien avec un objet du modèle 3D) :
+  champs ``geometrie`` / ``ref_modele_3d``, modifiés UNIQUEMENT par les actions ``geometrie`` de l'API.
+
+Rien n'est inventé : aucun appartement, aucune pièce, aucune numérotation n'est créée d'office.
+L'administrateur saisit la structure réelle transmise par le client.
+Maintenance : on réutilise ``maintenance.Incident`` (lien par ``Incident.residence`` = code de
+l'appartement ou de la pièce, ``Incident.bloc`` = code du bâtiment) — pas de second circuit.
+"""
+from django.contrib.auth.models import User
+from django.db import models
+from simple_history.models import HistoricalRecords
+
+ETATS = [
+    ("disponible", "Disponible"),
+    ("maintenance", "En maintenance"),
+    ("hors_service", "Hors service"),
+]
+
+
+class BatimentGH(models.Model):
+    code = models.CharField(max_length=20, unique=True)
+    nom = models.CharField(max_length=150)
+    description = models.TextField(blank=True, default="")
+    nb_niveaux_prevus = models.PositiveSmallIntegerField(default=6)
+    # Géoréférencement : origine du repère local du modèle (mètres, X vers l'est une fois tourné de
+    # rotation_deg, Y vers le nord) placée en latitude / longitude / altitude.
+    latitude = models.FloatField(null=True, blank=True)
+    longitude = models.FloatField(null=True, blank=True)
+    altitude_m = models.FloatField(null=True, blank=True, help_text="Altitude du rez-de-chaussée (m)")
+    rotation_deg = models.FloatField(default=0, help_text="Rotation du repère du modèle par rapport au nord (degrés, sens horaire)")
+    largeur_m = models.FloatField(null=True, blank=True, help_text="Emprise du bâtiment dans le repère du modèle (axe X)")
+    profondeur_m = models.FloatField(null=True, blank=True, help_text="Emprise du bâtiment dans le repère du modèle (axe Y)")
+    emprise_geojson = models.JSONField(null=True, blank=True, help_text="Emprise au sol (Polygon GeoJSON, WGS84)")
+    crs_modele = models.CharField(max_length=60, blank=True, default="local-m",
+                                  help_text="Système de coordonnées du modèle source (ex. local-m, EPSG:32630)")
+    modele_3d = models.FileField(upload_to="guesthouse/modeles/", blank=True, null=True)
+    modele_3d_format = models.CharField(max_length=10, blank=True, default="")
+    actif = models.BooleanField(default=True)
+    date_creation = models.DateTimeField(auto_now_add=True)
+    history = HistoricalRecords()
+
+    class Meta:
+        ordering = ["code"]
+        verbose_name = "Bâtiment Guest House"
+
+    def __str__(self):
+        return f"{self.code} — {self.nom}"
+
+
+class NiveauGH(models.Model):
+    batiment = models.ForeignKey(BatimentGH, on_delete=models.CASCADE, related_name="niveaux")
+    numero = models.SmallIntegerField(help_text="0 = rez-de-chaussée")
+    nom = models.CharField(max_length=80, blank=True, default="")
+    altitude_m = models.FloatField(null=True, blank=True, help_text="Hauteur du plancher au-dessus du rez-de-chaussée (m)")
+    hauteur_m = models.FloatField(default=3.0)
+    history = HistoricalRecords()
+
+    class Meta:
+        ordering = ["batiment", "numero"]
+        unique_together = [("batiment", "numero")]
+        verbose_name = "Niveau Guest House"
+
+    @property
+    def altitude_effective(self):
+        return self.altitude_m if self.altitude_m is not None else self.numero * (self.hauteur_m or 3.0)
+
+    def __str__(self):
+        return self.nom or f"Niveau {self.numero}"
+
+
+class TypePieceGH(models.Model):
+    """Types de pièces configurables par l'administration (pas de liste figée)."""
+    code = models.SlugField(max_length=30, unique=True)
+    label = models.CharField(max_length=60)
+    icone = models.CharField(max_length=8, blank=True, default="")
+    couleur = models.CharField(max_length=9, blank=True, default="#94a3b8")
+    est_chambre = models.BooleanField(default=False, help_text="Pièce où l'on loge (lits, occupation)")
+    ordre = models.PositiveSmallIntegerField(default=0)
+    actif = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["ordre", "label"]
+
+    def __str__(self):
+        return self.label
+
+
+class AppartementGH(models.Model):
+    niveau = models.ForeignKey(NiveauGH, on_delete=models.PROTECT, related_name="appartements")
+    code = models.CharField(max_length=20, unique=True, help_text="Identifiant unique (sert aussi aux demandes de maintenance)")
+    nom = models.CharField(max_length=100, blank=True, default="")
+    surface_m2 = models.DecimalField(max_digits=7, decimal_places=1, null=True, blank=True)
+    # Pas de champ « capacité » : on ne loge que dans les CHAMBRES (une personne par chambre) —
+    # capacité de l'appartement = nombre de chambres actives (propriété ci-dessous).
+    description = models.TextField(blank=True, default="")
+    equipements = models.JSONField(default=list, blank=True)
+    etat = models.CharField(max_length=15, choices=ETATS, default="disponible")
+    # Modélisation géométrique (rectangle dans le repère du niveau, en mètres) + lien vers le modèle 3D
+    geometrie = models.JSONField(null=True, blank=True)
+    ref_modele_3d = models.CharField(max_length=120, blank=True, default="",
+                                     help_text="Nom de l'objet dans le modèle 3D (glTF) ou GlobalId IFC")
+    actif = models.BooleanField(default=True, db_index=True)
+    date_creation = models.DateTimeField(auto_now_add=True)
+    history = HistoricalRecords()
+
+    class Meta:
+        ordering = ["niveau__numero", "code"]
+        verbose_name = "Appartement Guest House"
+
+    @property
+    def capacite(self):
+        return self.pieces.filter(actif=True, type_piece__est_chambre=True).count()
+
+    def __str__(self):
+        return self.nom or self.code
+
+
+class PieceGH(models.Model):
+    appartement = models.ForeignKey(AppartementGH, on_delete=models.PROTECT, related_name="pieces")
+    type_piece = models.ForeignKey(TypePieceGH, on_delete=models.PROTECT, related_name="pieces")
+    code = models.CharField(max_length=20, unique=True)
+    nom = models.CharField(max_length=100, blank=True, default="")
+    surface_m2 = models.DecimalField(max_digits=7, decimal_places=1, null=True, blank=True)
+    description = models.TextField(blank=True, default="")
+    equipements = models.JSONField(default=list, blank=True)
+    etat = models.CharField(max_length=15, choices=ETATS, default="disponible")
+    geometrie = models.JSONField(null=True, blank=True)
+    ref_modele_3d = models.CharField(max_length=120, blank=True, default="")
+    actif = models.BooleanField(default=True, db_index=True)
+    date_creation = models.DateTimeField(auto_now_add=True)
+    history = HistoricalRecords()
+
+    class Meta:
+        ordering = ["appartement", "code"]
+        verbose_name = "Pièce Guest House"
+
+    def __str__(self):
+        return self.nom or self.code
+
+
+class OccupationGH(models.Model):
+    """Séjour (réel ou prévu) dans une CHAMBRE d'un appartement (une personne par chambre).
+    Créé depuis une demande d'hébergement existante (residences.Demande) ou saisi par l'Admin GH."""
+    STATUTS = [
+        ("prevue", "Prévue"),
+        ("en_cours", "En cours"),
+        ("terminee", "Terminée"),
+        ("annulee", "Annulée"),
+    ]
+    appartement = models.ForeignKey(AppartementGH, on_delete=models.PROTECT, related_name="occupations")
+    piece = models.ForeignKey(PieceGH, on_delete=models.PROTECT, null=True, blank=True, related_name="occupations")
+    personnel = models.ForeignKey("residences.Personnel", on_delete=models.SET_NULL, null=True, blank=True,
+                                  related_name="occupations_guesthouse")
+    occupant_nom = models.CharField(max_length=200, blank=True, default="")
+    demande = models.ForeignKey("residences.Demande", on_delete=models.SET_NULL, null=True, blank=True,
+                                related_name="occupations_guesthouse")
+    date_arrivee = models.DateField()
+    date_depart = models.DateField(null=True, blank=True)
+    statut = models.CharField(max_length=10, choices=STATUTS, default="prevue", db_index=True)
+    preparee = models.BooleanField(default=False, help_text="Logement préparé pour l'arrivée")
+    preparee_le = models.DateTimeField(null=True, blank=True)
+    preparee_par = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    notes = models.TextField(blank=True, default="")
+    enregistre_par = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    date_creation = models.DateTimeField(auto_now_add=True)
+    history = HistoricalRecords()
+
+    class Meta:
+        ordering = ["-date_arrivee"]
+        verbose_name = "Occupation Guest House"
+
+    def __str__(self):
+        return f"{self.occupant_nom} — {self.appartement.code} ({self.date_arrivee})"

@@ -1,0 +1,348 @@
+// Jumeau numérique Guest House — vue 3D « type BIM » (Three.js, open source, chargée à part).
+// Maquette générée depuis les données RÉELLES (construireBim.js) : façade vitrée, dalles, cloisons,
+// portes, mobilier par type de pièce, ombres et reflets. Navigation : bâtiment (vue éclatée animée qui
+// ouvre les étages), étage (coupe à 1,30 m comme un plan BIM), intérieur (pièces cliquables).
+// Couleurs d'état = /api/guesthouse/batiments/<id>/maquette/ (occupation des chambres, maintenance).
+// Modèle importé (glTF / GLB) : un objet nommé comme le « ref_modele_3d » d'un espace devient cliquable.
+import React, { useEffect, useRef, useState } from 'react'
+import * as THREE from 'three'
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
+import { API_BASE } from '../../api'
+import { disposerNiveau } from '../../utils/guestHouse3d'
+import { construireNiveau, construireToiture, creerMateriaux, libererObjet } from './construireBim'
+
+const reduit = () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+const COUPE_PLAN = 1.3   // hauteur de coupe des murs en vue d'étage / éclatée (m)
+
+function etiquette(texte, couleur = '#0f172a') {
+  const c = document.createElement('canvas')
+  const ctx = c.getContext('2d')
+  const t = 40
+  ctx.font = `600 ${t}px IBM Plex Sans, sans-serif`
+  const l = Math.ceil(ctx.measureText(texte).width) + 44
+  c.width = l; c.height = t + 22
+  ctx.font = `600 ${t}px IBM Plex Sans, sans-serif`
+  ctx.fillStyle = 'rgba(255,255,255,.94)'
+  ctx.beginPath(); ctx.roundRect ? ctx.roundRect(0, 0, l, t + 22, 16) : ctx.rect(0, 0, l, t + 22); ctx.fill()
+  ctx.fillStyle = couleur
+  ctx.beginPath(); ctx.arc(20, (t + 22) / 2, 8, 0, Math.PI * 2); ctx.fill()
+  ctx.fillStyle = '#0f172a'; ctx.textBaseline = 'middle'
+  ctx.fillText(texte, 34, (t + 22) / 2 + 1)
+  const tex = new THREE.CanvasTexture(c)
+  tex.colorSpace = THREE.SRGBColorSpace
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true }))
+  s.scale.set(l / 75, (t + 22) / 75, 1)
+  s.renderOrder = 10
+  return s
+}
+
+export default function Vue3DGuestHouse({ maquette, mode, niveauId, appartementId, eclate = 0, masques = [],
+  modeleActif = false, onSelection, hauteur = 520 }) {
+  const hote = useRef(null)
+  const st = useRef({})
+  const [infoModele, setInfoModele] = useState('')
+
+  // ── Scène, rendu, lumières, contrôles (une fois) ──
+  useEffect(() => {
+    const el = hote.current
+    const mobile = el.clientWidth < 700
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' })
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, mobile ? 1.5 : 2))
+    renderer.setSize(el.clientWidth, el.clientHeight)
+    renderer.toneMapping = THREE.ACESFilmicToneMapping
+    renderer.toneMappingExposure = 1.05
+    renderer.shadowMap.enabled = true
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap
+    el.appendChild(renderer.domElement)
+
+    const scene = new THREE.Scene()
+    scene.background = new THREE.Color(0xdde7f0)
+    scene.fog = new THREE.Fog(0xdde7f0, 120, 420)
+    const pmrem = new THREE.PMREMGenerator(renderer)
+    const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture
+    scene.environment = envTex
+
+    const camera = new THREE.PerspectiveCamera(40, el.clientWidth / el.clientHeight, 0.1, 1500)
+    camera.position.set(45, 35, 50)
+    const controls = new OrbitControls(camera, renderer.domElement)
+    controls.enableDamping = !reduit()
+    controls.dampingFactor = 0.08
+    controls.maxPolarAngle = Math.PI * 0.49
+    controls.minDistance = 4
+    controls.maxDistance = 300
+
+    scene.add(new THREE.HemisphereLight(0xf4f8ff, 0xb9b3a6, 0.55))
+    const soleil = new THREE.DirectionalLight(0xfff3df, 2.4)
+    soleil.position.set(40, 70, 28)
+    soleil.castShadow = true
+    soleil.shadow.mapSize.set(mobile ? 1024 : 2048, mobile ? 1024 : 2048)
+    soleil.shadow.bias = -0.0004
+    soleil.shadow.normalBias = 0.03
+    scene.add(soleil, soleil.target)
+
+    const sol = new THREE.Mesh(new THREE.CircleGeometry(400, 64), new THREE.MeshStandardMaterial({ color: 0xb8c49f, roughness: 1 }))
+    sol.rotation.x = -Math.PI / 2; sol.position.y = -0.32; sol.receiveShadow = true
+    scene.add(sol)
+    const parvis = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshStandardMaterial({ color: 0xd9d4cc, roughness: 0.95 }))
+    parvis.rotation.x = -Math.PI / 2; parvis.position.y = -0.31; parvis.receiveShadow = true
+    scene.add(parvis)
+
+    const contenu = new THREE.Group()
+    scene.add(contenu)
+    const M = creerMateriaux()
+
+    let rafId = 0, cible = null
+    const rendre = () => {
+      rafId = 0
+      let bouge = false
+      if (cible) {
+        controls.target.lerp(cible.t, 0.14)
+        camera.position.lerp(cible.p, 0.14)
+        if (controls.target.distanceTo(cible.t) < 0.03 && camera.position.distanceTo(cible.p) < 0.03) cible = null
+        bouge = true
+      }
+      // Vue éclatée : chaque niveau glisse vers sa hauteur cible
+      contenu.children.forEach(o => {
+        const y = o.userData.cibleY
+        if (y === undefined) return
+        const d = y - o.position.y
+        if (Math.abs(d) > 0.005) { o.position.y += reduit() ? d : d * 0.16; bouge = true } else o.position.y = y
+      })
+      if (controls.update()) bouge = true
+      renderer.render(scene, camera)
+      if (bouge) demander()
+    }
+    const demander = () => { if (!rafId) rafId = requestAnimationFrame(rendre) }
+    controls.addEventListener('change', demander)
+
+    const ro = new ResizeObserver(() => {
+      renderer.setSize(el.clientWidth, el.clientHeight)
+      camera.aspect = el.clientWidth / Math.max(el.clientHeight, 1)
+      camera.updateProjectionMatrix()
+      demander()
+    })
+    ro.observe(el)
+
+    // Sélection (clic / toucher, pas après un glisser) et survol (souris)
+    const ray = new THREE.Raycaster(), pt = new THREE.Vector2()
+    const viser = e => {
+      const r = renderer.domElement.getBoundingClientRect()
+      pt.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1)
+      ray.setFromCamera(pt, camera)
+      return ray.intersectObjects(st.current.cliquables || [], false).find(t => t.object.visible && t.object.parent?.visible !== false)
+    }
+    let appui = null
+    const down = e => { appui = { x: e.clientX, y: e.clientY } }
+    const up = e => {
+      if (!appui || Math.hypot(e.clientX - appui.x, e.clientY - appui.y) > 6) return
+      const hit = viser(e)
+      if (hit) st.current.onSelection?.(hit.object.userData.selection)
+    }
+    let survol = null
+    const move = e => {
+      if (e.pointerType !== 'mouse' || e.buttons) return
+      const hit = viser(e)
+      const o = hit?.object || null
+      if (o === survol) return
+      if (survol) { survol.material = st.current.M.pick }
+      survol = o && o.userData.selection?.type !== 'niveau' ? o : null
+      if (survol) survol.material = st.current.surbrillance
+      renderer.domElement.style.cursor = o ? 'pointer' : 'grab'
+      demander()
+    }
+    renderer.domElement.addEventListener('pointerdown', down)
+    renderer.domElement.addEventListener('pointerup', up)
+    renderer.domElement.addEventListener('pointermove', move)
+
+    st.current = {
+      ...st.current, renderer, scene, camera, controls, contenu, demander, soleil, parvis, M,
+      surbrillance: new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.18, depthWrite: false }),
+      aller: (t, p0) => {
+        // Écran étroit (téléphone) : on recule pour que tout le bâtiment tienne dans le cadre
+        const k = Math.max(1, 1.5 / Math.max(camera.aspect, 0.3))
+        const p = t.clone().add(p0.clone().sub(t).multiplyScalar(k))
+        if (reduit()) { controls.target.copy(t); camera.position.copy(p); controls.update(); demander(); return }
+        cible = { t: t.clone(), p: p.clone() }; demander()
+      },
+    }
+    demander()
+    return () => {
+      ro.disconnect()
+      cancelAnimationFrame(rafId)
+      renderer.domElement.removeEventListener('pointerdown', down)
+      renderer.domElement.removeEventListener('pointerup', up)
+      renderer.domElement.removeEventListener('pointermove', move)
+      controls.dispose()
+      libererObjet(scene)
+      scene.traverse(o => o.geometry?.dispose?.())
+      Object.values(M).forEach(m => (m.dispose ? m.dispose() : Object.values(m).forEach(x => x.dispose?.())))
+      envTex.dispose(); pmrem.dispose()
+      renderer.dispose()
+      el.removeChild(renderer.domElement)
+    }
+  }, [])
+
+  useEffect(() => { st.current.onSelection = onSelection }, [onSelection])
+
+  // ── Modèle importé (glTF / GLB), téléchargé avec le jeton de connexion ──
+  useEffect(() => {
+    const s = st.current
+    if (!modeleActif || !maquette?.batiment?.a_modele_3d || maquette.batiment.modele_3d_format === 'ifc') {
+      s.modele = null; setInfoModele(''); s.reconstruire?.(); return
+    }
+    let annule = false
+    const loader = new GLTFLoader()
+    loader.setRequestHeader({ Authorization: `Bearer ${localStorage.getItem('access_token') || ''}` })
+    setInfoModele('Chargement du modèle importé…')
+    loader.load(`${API_BASE}/api/guesthouse/batiments/${maquette.batiment.id}/modele/`, gltf => {
+      if (annule) return
+      gltf.scene.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true } })
+      s.modele = gltf.scene
+      setInfoModele('')
+      s.reconstruire?.()
+    }, undefined, () => { if (!annule) setInfoModele('Modèle importé illisible : maquette générée affichée.') })
+    return () => { annule = true }
+  }, [modeleActif, maquette?.batiment?.id, maquette?.batiment?.a_modele_3d, maquette?.batiment?.modele_3d_format])
+
+  const ouvert = mode === 'batiment' && eclate > 0.08   // éclaté : on coupe les murs pour voir dedans
+
+  // ── Construction de la maquette (données, mode, sélection) ──
+  useEffect(() => {
+    const s = st.current
+    const construire = () => {
+      const { contenu, aller, demander, M, soleil, parvis } = s
+      if (!contenu || !maquette) return
+      contenu.children.slice().forEach(c => { contenu.remove(c); if (c !== s.modele) { libererObjet(c); c.traverse(o => o.geometry?.dispose?.()) } })
+      s.cliquables = []
+      const niveaux = maquette.niveaux || []
+
+      if (s.modele && modeleActif) {
+        const refs = {}
+        niveaux.forEach(n => n.appartements.forEach(a => {
+          if (a.ref_modele_3d) refs[a.ref_modele_3d] = { type: 'appartement', id: a.id, etat: a.etat_affiche, niveau: n.id }
+          a.pieces.forEach(p => { if (p.ref_modele_3d) refs[p.ref_modele_3d] = { type: 'piece', id: p.id, etat: p.etat_affiche, appartement: a.id, niveau: n.id } })
+        }))
+        contenu.add(s.modele)
+        s.modele.traverse(o => {
+          if (!o.isMesh) return
+          const lien = refs[o.name] || refs[o.parent?.name] || refs[o.userData?.GlobalId]
+          if (lien) {
+            o.material = M.etat[lien.etat] || M.etat.disponible
+            o.userData.selection = lien
+            s.cliquables.push(o)
+          }
+        })
+        const bb = new THREE.Box3().setFromObject(s.modele)
+        const c = bb.getCenter(new THREE.Vector3()), t = bb.getSize(new THREE.Vector3()).length()
+        aller(c, c.clone().add(new THREE.Vector3(t * 0.7, t * 0.55, t * 0.8)))
+        return
+      }
+
+      const dispo = niveaux.map(n => disposerNiveau(n))
+      const L = Math.max(maquette.batiment.largeur_m || 0, ...dispo.map(d => d.largeur), 10)
+      const P = Math.max(maquette.batiment.profondeur_m || 0, ...dispo.map(d => d.profondeur), 8)
+      parvis.scale.set(L + 14, P + 14, 1)
+      const taille = Math.max(L, P)
+      const sc = soleil.shadow.camera
+      sc.left = -taille; sc.right = taille; sc.top = taille; sc.bottom = -taille; sc.far = 260
+      sc.updateProjectionMatrix()
+
+      let cumul = 0, focus = null, hTot = 0
+      niveaux.forEach((n, i) => {
+        const h = n.hauteur_m || 3
+        const base = n.altitude_m ?? cumul
+        cumul = base + h
+        hTot = Math.max(hTot, cumul)
+        const visible = !masques.includes(n.id) && (mode === 'batiment' || n.id === niveauId ||
+          (mode === 'etage' && niveaux.findIndex(x => x.id === niveauId) > i))
+        if (!visible) return
+        const courant = n.id === niveauId
+        const coupe = mode === 'batiment' ? (ouvert ? COUPE_PLAN : h) : (courant ? COUPE_PLAN : h)
+        const g = construireNiveau({
+          niveau: n, dispo: dispo[i], L, P, h, coupe, M, cliquables: courant || mode === 'batiment' ? s.cliquables : [],
+          etiquette, mode, aptActif: appartementId, interieurs: mode !== 'batiment' ? courant : ouvert,
+          seulementDalle: mode !== 'batiment' && !courant,
+        })
+        const yCible = base + (mode === 'batiment' ? eclate * i * h * 1.35 : 0)
+        g.position.y = yCible
+        g.userData.cibleY = yCible
+        g.userData.index = i
+        g.userData.base = base
+        g.userData.h = h
+        if (mode === 'batiment' && !ouvert) {
+          const lab = etiquette(n.nom, '#64748b'); lab.scale.multiplyScalar(2)
+          lab.position.set(-L / 2 - 3.2, h / 2, -P / 2); g.add(lab)
+        }
+        contenu.add(g)
+        if (courant) focus = new THREE.Vector3(0, yCible, 0)
+        if (mode === 'interieur' && courant) {
+          const pl = dispo[i].appartements.find(a => a.apt.id === appartementId)
+          if (pl) focus = new THREE.Vector3(-L / 2 + pl.x + pl.l / 2, yCible, -P / 2 + pl.z + pl.p / 2)
+        }
+      })
+      if (mode === 'batiment' && !masques.includes(niveaux[niveaux.length - 1]?.id) && niveaux.length) {
+        const toit = construireToiture(M, L, P)
+        const n = niveaux.length - 1
+        const yToit = cumul + eclate * (n + 1) * (niveaux[n].hauteur_m || 3) * 1.35
+        toit.position.y = yToit; toit.userData.cibleY = yToit
+        toit.visible = !ouvert
+        contenu.add(toit)
+      }
+      soleil.position.set(taille * 1.4, hTot + taille * 2, taille * 0.9)
+      soleil.target.position.set(0, hTot / 2, 0)
+
+      if (mode === 'interieur' && focus) aller(focus, focus.clone().add(new THREE.Vector3(5, 11, 9)))
+      else if (mode === 'etage' && focus) aller(focus, focus.clone().add(new THREE.Vector3(taille * 0.15, taille * 0.95, taille * 0.75)))
+      else {
+        const hEc = hTot * (1 + eclate * 1.35)
+        const c = new THREE.Vector3(0, hEc / 2, 0)
+        aller(c, new THREE.Vector3(taille * 1.25, hEc * 0.75 + taille * 0.45, taille * 1.35))
+      }
+      demander()
+    }
+    s.reconstruire = construire
+    construire()
+  }, [maquette, mode, niveauId, appartementId, masques, modeleActif, ouvert])   // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ── Vue éclatée : seules les hauteurs cibles changent (animation fluide, pas de reconstruction) ──
+  useEffect(() => {
+    const s = st.current
+    if (!s.contenu || mode !== 'batiment') return
+    let hTot = 0, taille = 0
+    s.contenu.children.forEach(o => {
+      if (o.userData.index === undefined) {
+        if (o.userData.cibleY !== undefined) {   // toiture
+          const niv = s.contenu.children.filter(x => x.userData.index !== undefined)
+          const der = niv[niv.length - 1]
+          if (der) o.userData.cibleY = der.userData.base + der.userData.h + eclate * (der.userData.index + 1) * der.userData.h * 1.35
+        }
+        return
+      }
+      o.userData.cibleY = o.userData.base + eclate * o.userData.index * o.userData.h * 1.35
+      hTot = Math.max(hTot, o.userData.cibleY + o.userData.h)
+      const bb = new THREE.Box3().setFromObject(o); taille = Math.max(taille, bb.max.x - bb.min.x, bb.max.z - bb.min.z)
+    })
+    if (hTot && taille) {
+      const c = new THREE.Vector3(0, hTot / 2, 0)
+      s.aller(c, new THREE.Vector3(taille * 0.85, hTot * 0.55 + taille * 0.35, taille * 0.95))
+    }
+    s.demander()
+  }, [eclate, mode])
+
+  return (
+    <div style={{ position: 'relative', width: '100%' }}>
+      <div ref={hote} role="img" aria-label="Maquette 3D du bâtiment Guest House"
+        style={{ width: '100%', height: hauteur, borderRadius: 14, overflow: 'hidden', touchAction: 'none', background: '#dde7f0', cursor: 'grab' }} />
+      {infoModele && (
+        <div style={{ position: 'absolute', top: 10, left: 10, right: 10, background: 'rgba(15,23,42,.8)', color: '#fff', fontSize: 12, padding: '6px 10px', borderRadius: 8 }}>{infoModele}</div>
+      )}
+      {mode !== 'batiment' || ouvert ? (
+        <div style={{ position: 'absolute', left: 10, bottom: 10, background: 'rgba(255,255,255,.9)', color: '#334155', fontSize: 11, padding: '4px 9px', borderRadius: 8 }}>
+          ✂️ Coupe horizontale à {String(COUPE_PLAN).replace('.', ',')} m
+        </div>
+      ) : null}
+    </div>
+  )
+}

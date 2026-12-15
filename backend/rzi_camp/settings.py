@@ -47,6 +47,7 @@ INSTALLED_APPS = [
     "evenements",
     "channels",
     "induction",
+    "guesthouse",
     "django_filters",
 ]
 

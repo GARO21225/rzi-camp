@@ -1,0 +1,19 @@
+from django.urls import include, path
+from rest_framework.routers import DefaultRouter
+
+from . import views
+
+router = DefaultRouter()
+router.register("batiments", views.BatimentGHViewSet, basename="gh-batiment")
+router.register("niveaux", views.NiveauGHViewSet, basename="gh-niveau")
+router.register("appartements", views.AppartementGHViewSet, basename="gh-appartement")
+router.register("pieces", views.PieceGHViewSet, basename="gh-piece")
+router.register("types-pieces", views.TypePieceGHViewSet, basename="gh-type-piece")
+router.register("occupations", views.OccupationGHViewSet, basename="gh-occupation")
+
+urlpatterns = [
+    path("tableau/", views.tableau, name="gh-tableau"),
+    path("personnes/", views.personnes, name="gh-personnes"),
+    path("demandes/<int:demande_id>/attribuer/", views.attribuer_demande, name="gh-attribuer"),
+    path("", include(router.urls)),
+]

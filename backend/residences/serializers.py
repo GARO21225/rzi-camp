@@ -469,6 +469,7 @@ class DemandeSerializer(serializers.ModelSerializer):
     traite_par_nom  = serializers.SerializerMethodField()
     type_label      = serializers.SerializerMethodField()
     statut_label    = serializers.SerializerMethodField()
+    arrivee_estimee = serializers.SerializerMethodField()
 
     def get_demandeur_nom(self, obj):
         if obj.demandeur:
@@ -486,6 +487,14 @@ class DemandeSerializer(serializers.ModelSerializer):
     def get_statut_label(self, obj):
         return obj.get_statut_display() if hasattr(obj, 'get_statut_display') else obj.statut
 
+    def get_arrivee_estimee(self, obj):
+        """Heure d'arrivée estimée (heure du camp) quand l'expatrié a saisi heure, fuseau et durée."""
+        if obj.type_demande != "voyage":
+            return None
+        from guesthouse.horaires import arrivee_depuis_donnees
+        a = arrivee_depuis_donnees(obj.donnees, obj.date_debut_souhaitee)
+        return a["locale_camp"] if a else None
+
     class Meta:
         model  = __import__('residences.models', fromlist=['Demande']).Demande
         fields = [
@@ -494,7 +503,7 @@ class DemandeSerializer(serializers.ModelSerializer):
             "donnees", "residence_souhaitee", "residence_attribuee",
             "message_demandeur", "commentaire_admin", "proposition_admin",
             "date_debut_souhaitee", "date_fin_souhaitee",
-            "date_creation", "date_traitement", "date_reponse",
+            "date_creation", "date_traitement", "date_reponse", "arrivee_estimee",
         ]
         read_only_fields = [
             "demandeur", "traite_par", "statut", "commentaire_admin",

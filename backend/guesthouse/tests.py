@@ -1,0 +1,327 @@
+"""Scénarios de validation de l'extension Guest House (cahier des charges § 8 + jumeau numérique)."""
+import datetime
+
+from django.contrib.auth.models import User
+from django.test import TestCase
+from rest_framework.test import APIClient
+
+from evenements.models import SimpleNotification
+from residences.models import Demande, Personnel
+from voyages.models import Voyage
+
+from .horaires import arrivee_estimee
+from .models import AppartementGH, BatimentGH, NiveauGH, OccupationGH, PieceGH, TypePieceGH
+
+GH = "🏨 Guest House"
+
+
+def _compte(username, role=None, staff=False):
+    u = User.objects.create_user(username, password="x", first_name=username.title(), is_staff=staff)
+    if role:
+        u.profile.role = role
+        u.profile.save(update_fields=["role"])
+    return u
+
+
+class BaseGH(TestCase):
+    def setUp(self):
+        self.c = APIClient()
+        self.super = _compte("superadmin", "admin", staff=True)
+        self.camp = _compte("admincamp", "admin_camp", staff=True)
+        self.gh = _compte("admingh", "admin_guesthouse")
+        self.expat_user = _compte("expat")
+        self.expat = Personnel.objects.create(nom="Smith", prenom="John", societe="ROXGOLD", est_expatrie=True,
+                                              pays_origine="Canada", user=self.expat_user)
+        self.local_user = _compte("local")
+        Personnel.objects.create(nom="Kone", prenom="Awa", societe="ROXGOLD", user=self.local_user)
+        self.dans5 = (datetime.date.today() + datetime.timedelta(days=5)).isoformat()
+        self.dans8 = (datetime.date.today() + datetime.timedelta(days=8)).isoformat()
+
+    def notifs(self, user):
+        return list(SimpleNotification.objects.filter(user=user, titre__startswith=GH).order_by("id"))
+
+    def creer_demande_voyage(self, user, **don):
+        self.c.force_authenticate(user)
+        donnees = {"origine": "Toronto", "destination": "Abidjan", "motif": "rotation",
+                   "heure_embarquement": "18:30", "lieu_embarquement": "Aéroport Pearson",
+                   "fuseau_embarquement": "America/Toronto", "duree_trajet_min": 720, "numero_vol": "AF 357"}
+        donnees.update(don)
+        r = self.c.post("/api/demandes/", {"type_demande": "voyage", "date_debut_souhaitee": self.dans5,
+                                           "date_fin_souhaitee": self.dans8, "donnees": donnees}, format="json")
+        self.assertEqual(r.status_code, 201, r.content)
+        return Demande.objects.get(pk=r.data["id"])
+
+
+class NotificationsGuestHouseTests(BaseGH):
+    def test_nouvelle_demande_de_voyage_expatrie_previent_l_admin_guest_house(self):
+        self.creer_demande_voyage(self.expat_user)
+        n = self.notifs(self.gh)
+        self.assertEqual(len(n), 1)
+        self.assertIn("nouvelle demande de voyage", n[0].titre)
+        self.assertIn("AF 357", n[0].message)
+        self.assertIn("18:30", n[0].message)
+        self.assertIn("Arrivée estimée", n[0].message)
+        self.assertEqual(self.notifs(self.camp), [])       # Admin Camp : jamais les notifications Guest House
+        self.assertEqual(self.notifs(self.super), [])      # Super Admin : déjà prévenu par « 📋 Nouvelle demande »
+        self.assertTrue(SimpleNotification.objects.filter(user=self.super, titre__startswith="📋").exists())
+
+    def test_demande_d_un_non_expatrie_ne_previent_pas_la_guest_house(self):
+        self.creer_demande_voyage(self.local_user)
+        self.assertEqual(self.notifs(self.gh), [])
+
+    def test_modification_des_dates_et_de_l_heure_previent_et_reste_tracee(self):
+        d = self.creer_demande_voyage(self.expat_user)
+        r = self.c.patch(f"/api/demandes/{d.id}/", {
+            "date_debut_souhaitee": (datetime.date.today() + datetime.timedelta(days=6)).isoformat(),
+            "donnees": dict(d.donnees, heure_embarquement="21:15")}, format="json")
+        self.assertEqual(r.status_code, 200, r.content)
+        n = self.notifs(self.gh)[-1]
+        self.assertIn("modifiée", n.titre)
+        self.assertIn("Heure d'embarquement : 18:30 → 21:15", n.message)
+        self.assertIn("Date de départ / d'arrivée", n.message)
+        # Les admins du camp qui valident sont prévenus aussi (notification ordinaire, pas Guest House)
+        self.assertTrue(SimpleNotification.objects.filter(user=self.camp, titre__startswith="✏️ Demande modifiée").exists())
+        self.assertEqual(self.notifs(self.camp), [])
+        self.assertEqual(Demande.history.filter(id=d.id, history_type="~").count(), 1)
+        # …et la modification apparaît dans le tableau de bord Guest House
+        self.c.force_authenticate(self.gh)
+        t = self.c.get("/api/guesthouse/tableau/").data
+        self.assertTrue(any(m["genre"] == "demande" for m in t["modifications"]))
+
+    def test_demande_traitee_ne_peut_plus_etre_modifiee(self):
+        d = self.creer_demande_voyage(self.expat_user)
+        Demande.objects.filter(pk=d.pk).update(statut="validee")
+        r = self.c.patch(f"/api/demandes/{d.id}/", {"message_demandeur": "changé"}, format="json")
+        self.assertEqual(r.status_code, 400)
+
+    def test_un_autre_utilisateur_ne_peut_pas_modifier(self):
+        d = self.creer_demande_voyage(self.expat_user)
+        self.c.force_authenticate(self.local_user)
+        r = self.c.patch(f"/api/demandes/{d.id}/", {"message_demandeur": "x"}, format="json")
+        self.assertIn(r.status_code, (403, 404))
+
+    def test_modification_respecte_le_delai_de_48h(self):
+        d = self.creer_demande_voyage(self.expat_user)
+        demain = (datetime.date.today() + datetime.timedelta(days=1)).isoformat()
+        r = self.c.patch(f"/api/demandes/{d.id}/", {"date_debut_souhaitee": demain}, format="json")
+        self.assertEqual(r.status_code, 400)
+
+    def test_demande_d_hebergement_creee_puis_modifiee(self):
+        self.c.force_authenticate(self.expat_user)
+        r = self.c.post("/api/demandes/", {"type_demande": "reservation_residence", "date_debut_souhaitee": self.dans5,
+                                           "date_fin_souhaitee": self.dans8, "donnees": {"hebergement": "guesthouse"}},
+                        format="json")
+        self.assertEqual(r.status_code, 201, r.content)
+        self.assertIn("hébergement", self.notifs(self.gh)[-1].titre)
+        r = self.c.patch(f"/api/demandes/{r.data['id']}/", {"date_fin_souhaitee": self.dans5}, format="json")
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertIn("Date de fin", self.notifs(self.gh)[-1].message)
+
+    def test_annulation_suit_le_circuit_existant_et_previent(self):
+        d = self.creer_demande_voyage(self.expat_user)
+        r = self.c.post(f"/api/demandes/{d.id}/annuler/")
+        self.assertEqual(r.status_code, 200)
+        d.refresh_from_db()
+        self.assertEqual(d.statut, "annulee")
+        self.assertIn("annulée", self.notifs(self.gh)[-1].titre)
+
+    def test_sans_admin_guest_house_la_modification_va_aux_super_admins(self):
+        self.gh.profile.role = "agent"
+        self.gh.profile.save()
+        d = self.creer_demande_voyage(self.expat_user)
+        self.c.patch(f"/api/demandes/{d.id}/", {"message_demandeur": "nouveau"}, format="json")
+        # Super Admin déjà prévenu par « ✏️ Demande modifiée » : pas de second message identique.
+        self.assertEqual(self.notifs(self.super), [])
+        self.assertTrue(SimpleNotification.objects.filter(user=self.super, titre__startswith="✏️").exists())
+
+    def test_voyage_modifie_par_l_admin_previent_la_guest_house(self):
+        v = Voyage.objects.create(personnel=self.expat, destination="Camp Roxgold Sango", origine="Abidjan",
+                                  date_depart=self.dans5, date_retour_prevue=self.dans8)
+        self.c.force_authenticate(self.camp)
+        r = self.c.patch(f"/api/voyages/{v.id}/", {"heure_depart": "07:45", "point_rdv": "Gare routière"}, format="json")
+        self.assertEqual(r.status_code, 200, r.content)
+        n = self.notifs(self.gh)[-1]
+        self.assertIn("voyage modifié", n.titre)
+        self.assertIn("Lieu d'embarquement : — → Gare routière", n.message)
+        r = self.c.post(f"/api/voyages/{v.id}/annuler/")
+        self.assertIn("voyage annulé", self.notifs(self.gh)[-1].titre)
+
+    def test_nouvelle_demande_proche_d_un_voyage_prevu_est_signalee(self):
+        Voyage.objects.create(personnel=self.expat, destination="Abidjan", origine="Camp Roxgold Sango",
+                              date_depart=self.dans8, date_retour_prevue=self.dans8)
+        self.creer_demande_voyage(self.expat_user)
+        self.assertIn("changement de programme", self.notifs(self.gh)[-1].titre)
+
+
+class PerimetresTests(BaseGH):
+    def test_acces_au_module(self):
+        for u, attendu in ((self.super, 200), (self.gh, 200), (self.camp, 403), (self.expat_user, 403)):
+            self.c.force_authenticate(u)
+            self.assertEqual(self.c.get("/api/guesthouse/tableau/").status_code, attendu, u.username)
+
+    def test_profil_expose_les_perimetres(self):
+        self.c.force_authenticate(self.camp)
+        p = self.c.get("/api/auth/me/").data["profile"]
+        self.assertFalse(p["super_admin"])
+        self.assertFalse(p["acces_guesthouse"])
+        self.c.force_authenticate(self.super)
+        p = self.c.get("/api/auth/me/").data["profile"]
+        self.assertTrue(p["super_admin"] and p["acces_guesthouse"])
+
+    def test_seul_le_super_admin_attribue_un_role_d_administration(self):
+        cible = _compte("cible")
+        p = Personnel.objects.create(nom="C", prenom="Ible", societe="X", user=cible)
+        self.c.force_authenticate(self.camp)
+        for role in ("admin_guesthouse", "admin"):
+            self.assertEqual(self.c.post(f"/api/admin/users/{cible.id}/role/", {"role": role}, format="json").status_code, 403)
+            self.assertEqual(self.c.patch(f"/api/personnel/{p.id}/assigner_role/", {"role": role}, format="json").status_code, 403)
+        # un Admin Camp ne peut pas non plus rétrograder un Super Admin
+        self.assertEqual(self.c.post(f"/api/admin/users/{self.super.id}/role/", {"role": "agent"}, format="json").status_code, 403)
+        # rôles métier ordinaires : inchangé
+        self.assertEqual(self.c.post(f"/api/admin/users/{cible.id}/role/", {"role": "technicien"}, format="json").status_code, 200)
+        self.c.force_authenticate(self.super)
+        self.assertEqual(self.c.post(f"/api/admin/users/{cible.id}/role/", {"role": "admin_guesthouse"}, format="json").status_code, 200)
+
+    def test_admin_camp_recoit_is_staff_admin_guest_house_non(self):
+        cible = _compte("cible2")
+        p = Personnel.objects.create(nom="C", prenom="Ible", societe="X", user=cible)
+        self.c.force_authenticate(self.super)
+        r = self.c.patch(f"/api/personnel/{p.id}/assigner_role/", {"role": "admin_camp"}, format="json")
+        self.assertEqual(r.status_code, 200, r.content)
+        cible.refresh_from_db()
+        self.assertTrue(cible.is_staff)
+        r = self.c.patch(f"/api/personnel/{p.id}/assigner_role/", {"role": "admin_guesthouse"}, format="json")
+        cible.refresh_from_db()
+        self.assertFalse(cible.is_staff)
+
+    def test_super_admin_voit_toujours_toutes_les_demandes(self):
+        self.creer_demande_voyage(self.expat_user)
+        self.c.force_authenticate(self.super)
+        r = self.c.get("/api/demandes/")
+        data = r.data.get("results", r.data)
+        self.assertEqual(len(data), 1)
+
+
+class JumeauNumeriqueTests(BaseGH):
+    def setUp(self):
+        super().setUp()
+        self.c.force_authenticate(self.gh)
+        self.b = self.c.post("/api/guesthouse/batiments/", {"code": "GH1", "nom": "Guest House"}, format="json").data
+        self.n2 = self.c.post("/api/guesthouse/niveaux/", {"batiment": self.b["id"], "numero": 2}, format="json").data
+        self.chambre = TypePieceGH.objects.get(code="chambre")
+
+    def test_crud_appartement_et_pieces_puis_maquette(self):
+        a = self.c.post("/api/guesthouse/appartements/", {"niveau": self.n2["id"], "code": "a201",
+                                                          "equipements": "Climatiseur, TV"}, format="json")
+        self.assertEqual(a.status_code, 201, a.content)
+        self.assertEqual(a.data["code"], "A201")
+        self.assertEqual(a.data["equipements"], ["Climatiseur", "TV"])
+        p = self.c.post("/api/guesthouse/pieces/", {"appartement": a.data["id"], "type_piece": self.chambre.id,
+                                                    "code": "A201-C1"}, format="json")
+        self.assertEqual(p.status_code, 201, p.content)
+        salon = TypePieceGH.objects.get(code="salon")
+        self.c.post("/api/guesthouse/pieces/", {"appartement": a.data["id"], "type_piece": self.chambre.id, "code": "A201-C2"}, format="json")
+        self.c.post("/api/guesthouse/pieces/", {"appartement": a.data["id"], "type_piece": salon.id, "code": "A201-S"}, format="json")
+        # capacité = nombre de chambres (le salon ne compte pas)
+        self.assertEqual(self.c.get(f"/api/guesthouse/appartements/{a.data['id']}/").data["capacite"], 2)
+        # même identifiant interdit entre appartement et pièce (sert à la maintenance)
+        r = self.c.post("/api/guesthouse/pieces/", {"appartement": a.data["id"], "type_piece": self.chambre.id,
+                                                    "code": "A201"}, format="json")
+        self.assertEqual(r.status_code, 400)
+        # la géométrie ne passe PAS par la modification métier…
+        self.c.patch(f"/api/guesthouse/appartements/{a.data['id']}/", {"geometrie": {"x": 1}}, format="json")
+        self.assertIsNone(AppartementGH.objects.get(pk=a.data["id"]).geometrie)
+        # …mais par l'action de modélisation
+        g = self.c.patch(f"/api/guesthouse/appartements/{a.data['id']}/geometrie/",
+                         {"geometrie": {"x": 0, "y": 0, "largeur": 9, "profondeur": 7}, "ref_modele_3d": "IfcSpace_A201"},
+                         format="json")
+        self.assertEqual(g.status_code, 200, g.content)
+        bad = self.c.patch(f"/api/guesthouse/appartements/{a.data['id']}/geometrie/",
+                           {"geometrie": {"x": 0, "y": 0, "largeur": -1, "profondeur": 7}}, format="json")
+        self.assertEqual(bad.status_code, 400)
+        m = self.c.get(f"/api/guesthouse/batiments/{self.b['id']}/maquette/").data
+        apt = m["niveaux"][0]["appartements"][0]
+        self.assertEqual(apt["etat_affiche"], "disponible")
+        self.assertEqual(apt["pieces"][0]["code"], "A201-C1")
+        self.assertEqual(apt["ref_modele_3d"], "IfcSpace_A201")
+
+    def test_etats_reels_occupation_et_maintenance(self):
+        from maintenance.models import Incident
+        apt = AppartementGH.objects.create(niveau_id=self.n2["id"], code="A202")
+        piece = PieceGH.objects.create(appartement=apt, type_piece=self.chambre, code="A202-C1")
+        PieceGH.objects.create(appartement=apt, type_piece=self.chambre, code="A202-C2")
+        OccupationGH.objects.create(appartement=apt, piece=piece, occupant_nom="John Smith",
+                                    date_arrivee=datetime.date.today(), statut="en_cours")
+        m = self.c.get(f"/api/guesthouse/batiments/{self.b['id']}/maquette/").data
+        a = m["niveaux"][0]["appartements"][0]
+        # 1 chambre occupée sur 2 : appartement « partiel », une place libre
+        self.assertEqual((a["etat_affiche"], a["capacite"], a["chambres_libres"]), ("partiel", 2, 1))
+        Incident.objects.create(titre="Fuite", description="x", categorie="Plomberie", residence="A202-C1", bloc="GH1")
+        f = self.c.get(f"/api/guesthouse/pieces/{piece.id}/fiche/").data
+        self.assertEqual(f["etat_affiche"], "maintenance")
+        self.assertEqual(f["incidents"][0]["titre"], "Fuite")
+        self.assertTrue(f["historique"])
+
+    def test_une_personne_par_chambre_et_seulement_dans_une_chambre(self):
+        apt = AppartementGH.objects.create(niveau_id=self.n2["id"], code="A203")
+        ch = PieceGH.objects.create(appartement=apt, type_piece=self.chambre, code="A203-C1")
+        salon = PieceGH.objects.create(appartement=apt, type_piece=TypePieceGH.objects.get(code="salon"), code="A203-S")
+        base = {"piece": ch.id, "occupant_nom": "X", "date_arrivee": self.dans5, "date_depart": self.dans8}
+        r = self.c.post("/api/guesthouse/occupations/", base, format="json")
+        self.assertEqual(r.status_code, 201, r.content)
+        self.assertEqual(r.data["appartement"], apt.id)
+        self.assertEqual(self.c.post("/api/guesthouse/occupations/", dict(base, occupant_nom="Y"), format="json").status_code, 400)
+        self.assertEqual(self.c.post("/api/guesthouse/occupations/", dict(base, piece=salon.id), format="json").status_code, 400)
+        sans = {"appartement": apt.id, "occupant_nom": "Z", "date_arrivee": self.dans5}
+        self.assertEqual(self.c.post("/api/guesthouse/occupations/", sans, format="json").status_code, 400)
+
+    def test_suppression_logique_si_historique(self):
+        apt = AppartementGH.objects.create(niveau_id=self.n2["id"], code="A204")
+        OccupationGH.objects.create(appartement=apt, occupant_nom="X", date_arrivee=datetime.date.today(), statut="terminee")
+        r = self.c.delete(f"/api/guesthouse/appartements/{apt.id}/")
+        self.assertTrue(r.data["archive"])
+        self.assertTrue(AppartementGH.objects.filter(pk=apt.id, actif=False).exists())
+        vide = AppartementGH.objects.create(niveau_id=self.n2["id"], code="A205")
+        self.assertEqual(self.c.delete(f"/api/guesthouse/appartements/{vide.id}/").status_code, 204)
+        self.assertEqual(self.c.delete(f"/api/guesthouse/niveaux/{self.n2['id']}/").status_code, 409)
+
+    def test_attribution_depuis_une_demande_puis_annulation(self):
+        apt = AppartementGH.objects.create(niveau_id=self.n2["id"], code="A206")
+        ch = PieceGH.objects.create(appartement=apt, type_piece=self.chambre, code="A206-C1")
+        d = Demande.objects.create(type_demande="reservation_residence", demandeur=self.expat_user,
+                                   date_debut_souhaitee=self.dans5, date_fin_souhaitee=self.dans8,
+                                   donnees={"hebergement": "guesthouse"})
+        r = self.c.post(f"/api/guesthouse/demandes/{d.id}/attribuer/", {"piece": ch.id}, format="json")
+        self.assertEqual(r.status_code, 201, r.content)
+        t = self.c.get("/api/guesthouse/tableau/").data
+        self.assertEqual(t["compteurs"]["a_preparer"], 1)
+        self.assertTrue(t["demandes_hebergement"][0]["attribuee"])
+        self.c.force_authenticate(self.expat_user)
+        self.c.post(f"/api/demandes/{d.id}/annuler/")
+        self.assertEqual(OccupationGH.objects.get(demande=d).statut, "annulee")
+
+    def test_georeferencement(self):
+        r = self.c.patch(f"/api/guesthouse/batiments/{self.b['id']}/geometrie/",
+                         {"latitude": 11.5, "longitude": -3.3, "largeur_m": 30, "profondeur_m": 15, "rotation_deg": 90},
+                         format="json")
+        self.assertEqual(r.status_code, 200, r.content)
+        poly = r.data["emprise_geojson"]["coordinates"][0]
+        self.assertEqual(len(poly), 5)
+        self.assertEqual(poly[0], [-3.3, 11.5])
+        # rotation 90° : l'axe X du modèle part vers le sud
+        self.assertLess(poly[1][1], 11.5)
+        self.assertEqual(self.c.patch(f"/api/guesthouse/batiments/{self.b['id']}/geometrie/",
+                                      {"latitude": 200}, format="json").status_code, 400)
+
+
+class HorairesTests(TestCase):
+    def test_arrivee_estimee_avec_fuseaux(self):
+        a = arrivee_estimee("2026-12-20", "18:30", "America/Toronto", 720)
+        # 18:30 à Toronto (UTC-5) + 12 h = 11:30 UTC le lendemain = 11:30 à Abidjan (UTC+0)
+        self.assertTrue(a["locale_camp"].startswith("2026-12-21T11:30"))
+        self.assertEqual(a["decalage_h"], 5)
+
+    def test_informations_incompletes(self):
+        self.assertIsNone(arrivee_estimee("2026-12-20", "18:30", "", 720))
+        self.assertIsNone(arrivee_estimee("2026-12-20", "18:30", "Pas/UnFuseau", 720))
+        self.assertIsNone(arrivee_estimee("2026-12-20", "18:30", "Europe/Paris", 0))
