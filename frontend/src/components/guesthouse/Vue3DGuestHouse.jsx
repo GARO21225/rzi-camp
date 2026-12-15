@@ -12,6 +12,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { API_BASE } from '../../api'
 import { disposerNiveau } from '../../utils/guestHouse3d'
 import { construireNiveau, construireToiture, creerMateriaux, libererObjet } from './construireBim'
+import { texturesCiel } from './texturesBim'
 
 const reduit = () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 const COUPE_PLAN = 1.3   // hauteur de coupe des murs en vue d'étage / éclatée (m)
@@ -39,7 +40,7 @@ function etiquette(texte, couleur = '#0f172a') {
 }
 
 export default function Vue3DGuestHouse({ maquette, mode, niveauId, appartementId, eclate = 0, masques = [],
-  modeleActif = false, onSelection, hauteur = 520 }) {
+  modeleActif = false, onSelection, hauteur = 520, photo = false, onPhoto, capture = 0 }) {
   const hote = useRef(null)
   const st = useRef({})
   const [infoModele, setInfoModele] = useState('')
@@ -48,7 +49,7 @@ export default function Vue3DGuestHouse({ maquette, mode, niveauId, appartementI
   useEffect(() => {
     const el = hote.current
     const mobile = el.clientWidth < 700
-    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' })
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: false })
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, mobile ? 1.5 : 2))
     renderer.setSize(el.clientWidth, el.clientHeight)
     renderer.toneMapping = THREE.ACESFilmicToneMapping
@@ -58,8 +59,11 @@ export default function Vue3DGuestHouse({ maquette, mode, niveauId, appartementI
     el.appendChild(renderer.domElement)
 
     const scene = new THREE.Scene()
-    scene.background = new THREE.Color(0xdde7f0)
-    scene.fog = new THREE.Fog(0xdde7f0, 120, 420)
+    const ciel = texturesCiel()
+    scene.background = ciel
+    scene.backgroundBlurriness = 0.15
+    const brume = new THREE.Fog(0xe4ecf2, 160, 520)
+    scene.fog = brume
     const pmrem = new THREE.PMREMGenerator(renderer)
     const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture
     scene.environment = envTex
@@ -82,16 +86,17 @@ export default function Vue3DGuestHouse({ maquette, mode, niveauId, appartementI
     soleil.shadow.normalBias = 0.03
     scene.add(soleil, soleil.target)
 
-    const sol = new THREE.Mesh(new THREE.CircleGeometry(400, 64), new THREE.MeshStandardMaterial({ color: 0xb8c49f, roughness: 1 }))
+    const M = creerMateriaux()
+    M.textures.herbe.repeat.set(220, 220)
+    const sol = new THREE.Mesh(new THREE.CircleGeometry(400, 64), M.herbe)
     sol.rotation.x = -Math.PI / 2; sol.position.y = -0.32; sol.receiveShadow = true
     scene.add(sol)
-    const parvis = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshStandardMaterial({ color: 0xd9d4cc, roughness: 0.95 }))
+    const parvis = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), M.dallage)
     parvis.rotation.x = -Math.PI / 2; parvis.position.y = -0.31; parvis.receiveShadow = true
     scene.add(parvis)
 
     const contenu = new THREE.Group()
     scene.add(contenu)
-    const M = creerMateriaux()
 
     let rafId = 0, cible = null
     const rendre = () => {
@@ -111,6 +116,22 @@ export default function Vue3DGuestHouse({ maquette, mode, niveauId, appartementI
         if (Math.abs(d) > 0.005) { o.position.y += reduit() ? d : d * 0.16; bouge = true } else o.position.y = y
       })
       if (controls.update()) bouge = true
+      const ph = st.current.photo
+      if (ph?.pt) {
+        if (bouge) ph.pt.updateCamera()
+        ph.pt.renderSample()
+        const n = Math.floor(ph.pt.samples)
+        ph.onProgress?.(n)
+        if (ph.capturer) {
+          const url = renderer.domElement.toDataURL('image/png')
+          ph.capturer = false
+          const a = document.createElement('a')
+          a.href = url; a.download = `guest-house-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.png`
+          document.body.appendChild(a); a.click(); a.remove()
+        }
+        if (n < ph.max || bouge) demander()
+        return
+      }
       renderer.render(scene, camera)
       if (bouge) demander()
     }
@@ -156,8 +177,39 @@ export default function Vue3DGuestHouse({ maquette, mode, niveauId, appartementI
     renderer.domElement.addEventListener('pointerup', up)
     renderer.domElement.addEventListener('pointermove', move)
 
+    // ── Rendu photoréaliste (lancer de rayons progressif, three-gpu-pathtracer) ──
+    const masquer = []
+    const photoDemarrer = async (onProgress) => {
+      const { WebGLPathTracer } = await import('three-gpu-pathtracer')
+      if (st.current.photoAnnule) return
+      scene.traverse(o => {
+        const cache = o.isSprite || o.material === M.pick || o.material === st.current.surbrillance
+        if (cache && o.visible) { o.visible = false; masquer.push(o) }
+      })
+      scene.fog = null
+      scene.environment = ciel
+      scene.environmentIntensity = 1
+      const pt = new WebGLPathTracer(renderer)
+      pt.tiles.set(2, 2)
+      pt.minSamples = 2
+      pt.bounces = 5
+      pt.filterGlossyFactor = 0.5
+      pt.setScene(scene, camera)
+      st.current.photo = { pt, onProgress, max: mobile ? 150 : 400, capturer: false }
+      demander()
+    }
+    const photoArreter = () => {
+      const ph = st.current.photo
+      st.current.photo = null
+      ph?.pt?.dispose()
+      masquer.splice(0).forEach(o => { o.visible = true })
+      scene.fog = brume
+      scene.environment = envTex
+      demander()
+    }
+
     st.current = {
-      ...st.current, renderer, scene, camera, controls, contenu, demander, soleil, parvis, M,
+      ...st.current, renderer, scene, camera, controls, contenu, demander, soleil, parvis, M, photoDemarrer, photoArreter,
       surbrillance: new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.18, depthWrite: false }),
       aller: (t, p0) => {
         // Écran étroit (téléphone) : on recule pour que tout le bâtiment tienne dans le cadre
@@ -171,6 +223,8 @@ export default function Vue3DGuestHouse({ maquette, mode, niveauId, appartementI
     return () => {
       ro.disconnect()
       cancelAnimationFrame(rafId)
+      photoArreter()
+      ciel.dispose()
       renderer.domElement.removeEventListener('pointerdown', down)
       renderer.domElement.removeEventListener('pointerup', up)
       renderer.domElement.removeEventListener('pointermove', move)
@@ -205,6 +259,19 @@ export default function Vue3DGuestHouse({ maquette, mode, niveauId, appartementI
     }, undefined, () => { if (!annule) setInfoModele('Modèle importé illisible : maquette générée affichée.') })
     return () => { annule = true }
   }, [modeleActif, maquette?.batiment?.id, maquette?.batiment?.a_modele_3d, maquette?.batiment?.modele_3d_format])
+
+  // Mode photo : démarrage / arrêt / capture d'image
+  useEffect(() => {
+    const s = st.current
+    if (!photo) return
+    s.photoAnnule = false
+    s.photoDemarrer?.(n => onPhoto?.(n)).catch(e => { console.error('[rendu photoréaliste]', e); onPhoto?.(-1) })
+    return () => { s.photoAnnule = true; s.photoArreter?.() }
+  }, [photo])   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const ph = st.current.photo
+    if (capture && ph) { ph.capturer = true; st.current.demander() }
+  }, [capture])
 
   const ouvert = mode === 'batiment' && eclate > 0.08   // éclaté : on coupe les murs pour voir dedans
 
@@ -243,7 +310,10 @@ export default function Vue3DGuestHouse({ maquette, mode, niveauId, appartementI
       const dispo = niveaux.map(n => disposerNiveau(n))
       const L = Math.max(maquette.batiment.largeur_m || 0, ...dispo.map(d => d.largeur), 10)
       const P = Math.max(maquette.batiment.profondeur_m || 0, ...dispo.map(d => d.profondeur), 8)
-      parvis.scale.set(L + 14, P + 14, 1)
+      parvis.geometry.dispose()
+      parvis.geometry = new THREE.PlaneGeometry(L + 14, P + 14)
+      const uvp = parvis.geometry.attributes.uv
+      for (let i = 0; i < uvp.count; i++) uvp.setXY(i, uvp.getX(i) * (L + 14), uvp.getY(i) * (P + 14))
       const taille = Math.max(L, P)
       const sc = soleil.shadow.camera
       sc.left = -taille; sc.right = taille; sc.top = taille; sc.bottom = -taille; sc.far = 260

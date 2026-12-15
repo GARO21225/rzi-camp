@@ -460,11 +460,15 @@ class RoleCustomViewSet(viewsets.ModelViewSet):
     serializer_class = RoleCustomSerializer
 
     def _is_admin(self, u):
-        return u.is_staff or u.is_superuser or (hasattr(u,"profile") and getattr(u.profile,"role","")=="admin")
+        # Écriture réservée au SUPER ADMIN (15/12/2026) : rôles et accès = administration globale.
+        # Un Admin Camp ne peut ni se donner l'accès Guest House par son menu, ni toucher aux rôles
+        # d'administration (accounts/perimetres.py).
+        from accounts.perimetres import est_super_admin
+        return est_super_admin(u)
 
     def create(self, request, *args, **kwargs):
         if not self._is_admin(request.user):
-            return Response({"error":"Admin requis"}, status=403)
+            return Response({"error":"Réservé au Super Admin (rôles et accès)"}, status=403)
         code = (request.data.get("code") or "").strip().lower()
         if not code or not code.replace("_","").replace("-","").isalnum():
             return Response({"error":"Le code du role doit être alphanumérique (tirets/underscores autorisés)."}, status=400)
@@ -474,7 +478,7 @@ class RoleCustomViewSet(viewsets.ModelViewSet):
 
     def update(self, request, *args, **kwargs):
         if not self._is_admin(request.user):
-            return Response({"error":"Admin requis"}, status=403)
+            return Response({"error":"Réservé au Super Admin (rôles et accès)"}, status=403)
         role = self.get_object()
         if role.est_systeme and ("code" in request.data or "est_systeme" in request.data):
             return Response({"error":"Le rôle Administrateur ne peut pas être renommé."}, status=400)
@@ -492,7 +496,7 @@ class RoleCustomViewSet(viewsets.ModelViewSet):
 
     def destroy(self, request, *args, **kwargs):
         if not self._is_admin(request.user):
-            return Response({"error":"Admin requis"}, status=403)
+            return Response({"error":"Réservé au Super Admin (rôles et accès)"}, status=403)
         role = self.get_object()
         if role.est_systeme:
             return Response({"error":"Le rôle Administrateur ne peut pas être supprimé."}, status=400)

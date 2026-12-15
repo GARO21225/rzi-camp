@@ -5,21 +5,24 @@
 // Rien n'est inventé côté données : le mobilier n'est qu'un symbole du TYPE de pièce saisi.
 import * as THREE from 'three'
 import { COULEURS_ETAT, disposerPieces } from '../../utils/guestHouse3d'
+import { creerTextures, uvEnMetres } from './texturesBim'
 
 const std = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.85, metalness: 0, ...o })
 
 export function creerMateriaux() {
+  const T = creerTextures()
   const m = {
-    beton: std(0xd4d0c8, { roughness: 0.95 }),
+    textures: T,
+    beton: std(0xffffff, { roughness: 0.95, map: T.beton }),
     rive: std(0x9a7b5c, { roughness: 0.6 }),          // bandeau bois en rive de dalle
-    facade: std(0xf3eee6, { roughness: 0.8 }),
-    cloison: std(0xfbfaf7, { roughness: 0.9 }),
+    facade: std(0xffffff, { roughness: 0.8, map: T.enduit }),
+    cloison: std(0xffffff, { roughness: 0.9, map: T.enduit }),
     coupe: std(0x334155, { roughness: 0.7 }),          // dessus des murs coupés (comme un plan BIM)
     verre: new THREE.MeshPhysicalMaterial({ color: 0x9cc3dd, roughness: 0.04, metalness: 0, transparent: true, opacity: 0.3, envMapIntensity: 1.6, depthWrite: false }),
     cadre: std(0x2b3440, { roughness: 0.4, metalness: 0.4 }),
     porte: std(0x8a6a4c, { roughness: 0.55 }),
-    bois: std(0xc79d6f, { roughness: 0.6 }),
-    carrelage: std(0xe6e4e0, { roughness: 0.3 }),
+    bois: std(0xffffff, { roughness: 0.55, map: T.parquet }),
+    carrelage: std(0xffffff, { roughness: 0.25, map: T.carrelage }),
     tapis: std(0x7c8ea3, { roughness: 1 }),
     litBois: std(0x6b4f3a, { roughness: 0.6 }),
     drap: std(0xf8fafc, { roughness: 0.95 }),
@@ -32,7 +35,9 @@ export function creerMateriaux() {
     inox: std(0xc7ccd1, { roughness: 0.25, metalness: 0.8 }),
     sanitaire: std(0xffffff, { roughness: 0.15 }),
     ecran: std(0x0b0f14, { roughness: 0.2, metalness: 0.3 }),
-    toit: std(0xa8a39b, { roughness: 0.95 }),
+    toit: std(0xb5b0a7, { roughness: 0.95, map: T.beton }),
+    dallage: std(0xffffff, { roughness: 0.95, map: T.dallage }),
+    herbe: std(0xffffff, { roughness: 1, map: T.herbe }),
     technique: std(0xd1d5db, { roughness: 0.5, metalness: 0.4 }),
     pick: new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }),
   }
@@ -46,7 +51,8 @@ export function creerMateriaux() {
 }
 
 function boite(l, h, p, mat, ombre = true) {
-  const mesh = new THREE.Mesh(new THREE.BoxGeometry(Math.max(l, 0.01), Math.max(h, 0.01), Math.max(p, 0.01)), mat)
+  const L = Math.max(l, 0.01), H = Math.max(h, 0.01), P = Math.max(p, 0.01)
+  const mesh = new THREE.Mesh(uvEnMetres(new THREE.BoxGeometry(L, H, P), L, H, P), mat)
   mesh.castShadow = ombre; mesh.receiveShadow = true
   return mesh
 }

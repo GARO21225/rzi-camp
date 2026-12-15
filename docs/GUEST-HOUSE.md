@@ -98,24 +98,27 @@ séjours, import du modèle), **Modélisation** (plan 2D : glisser / redimension
 **Carte SIG** (position, emprise, ouverture du BIM). Demandes : bouton « ✏️ Modifier » tant que la demande n'est
 pas traitée ; bloc « ✈️ Embarquement » et choix Camp / Guest House pour un expatrié.
 
-## 7. BIM, IFC et technologies (audit)
+## 7. BIM, IFC, rendu et technologies (audit)
 
 | Option | Décision |
 |---|---|
-| Three.js | **Retenu** (MIT, ~160 Ko gzip, chargé seulement à l'ouverture de la vue 3D). Maquette « type BIM » générée depuis les données (`components/guesthouse/construireBim.js`) : dalles béton, façade vitrée, cloisons et portes, sols et mobilier symbolique selon le type de pièce, ombres portées, reflets (RoomEnvironment), coupe horizontale à 1,30 m en vue d'étage / éclatée, vue éclatée animée. |
-| glTF / GLB | **Format d'affichage retenu** : un objet dont le nom = `ref_modele_3d` d'un appartement / d'une pièce devient cliquable et prend la couleur de son état réel. |
-| IFC + That Open Engine (web-ifc) | Non embarqué : plusieurs Mo de WebAssembly pour un seul bâtiment. Un `.ifc` peut être déposé (conservé) ; il se convertit hors ligne en glTF avec **IfcConvert (IfcOpenShell)** ou **Blender + BlenderBIM/Bonsai**, en gardant les **GlobalId comme noms d'objets** → liaison directe avec `ref_modele_3d`. À réévaluer si le client fournit plusieurs maquettes IFC à mettre à jour souvent. |
-| Blender | Préparation / reconstruction du modèle (export glTF). |
-| Plans DWG / PDF | Sans modèle BIM : reconstruction par l'onglet Modélisation (cotes des plans), ou modélisation Blender à partir des plans puis export glTF. |
-| PostGIS | Non nécessaire : un seul bâtiment, emprise en GeoJSON (même choix que la Carte SIG existante). Migration à envisager seulement pour des requêtes spatiales. |
-| MapLibre / CesiumJS | Non retenus : Leaflet suffit pour positionner le bâtiment ; Cesium (globe 3D, ~3 Mo) n'apporte rien tant qu'il n'y a pas de terrain 3D à afficher. |
+| Three.js 0.187 | **Retenu** (MIT), chargé seulement à l'ouverture de la vue 3D. Maquette « type BIM » générée depuis les données (`construireBim.js`) : dalles, façade vitrée, cloisons et portes, sols et mobilier symbolique selon le type de pièce, textures procédurales (parquet, carrelage, enduit, béton, dallage, herbe — `texturesBim.js`, UV en mètres), ombres, reflets, ciel, coupe à 1,30 m, vue éclatée animée. |
+| **Rendu photoréaliste** | **Retenu** : bouton « 📸 Rendu photoréaliste » = lancer de rayons progressif (`three-gpu-pathtracer`, MIT) — lumière réelle, ombres douces, reflets ; l'image s'affine à chaque passe, « 💾 Image » l'enregistre en PNG. Chargé seulement au clic. |
+| **IFC** | **Converti dans l'appli, au moment de l'import** (`convertirIfc.js`, web-ifc / That Open, MPL-2.0, chargé seulement à l'import d'un .ifc) → GLB enregistré sur le serveur ; chaque élément porte son **GlobalId** comme nom → reliable à un appartement / une pièce (« Objet du modèle 3D », onglet Modélisation). Testé sur un IFC4 (dalle + mur) : 2 éléments, GlobalId conservés. Aucun logiciel à installer. |
+| glTF / GLB | Importés tels quels (export Blender, SketchUp, Revit via plug-in…). |
+| Blender | Pour retoucher ou reconstruire un modèle à partir de plans, puis export GLB. |
+| Plans DWG / PDF | Sans modèle BIM : reconstruction par l'onglet Modélisation (cotes des plans), ou Blender. |
+| PostGIS | Non nécessaire : un seul bâtiment, emprise GeoJSON (comme la Carte SIG existante). |
+| MapLibre / CesiumJS | Non retenus : Leaflet suffit (bâtiment visible aussi sur la Carte SIG générale pour le Super Admin / l'Admin GH). |
 
-**Aucun modèle BIM réel n'est disponible à ce jour** : la vue 3D est générée à partir des données saisies (une
-disposition automatique, signalée à l'écran, remplace la géométrie tant qu'elle n'est pas dessinée). Ce n'est pas un
-modèle BIM géoréférencé tant que le client n'a pas transmis plans ou maquette.
-
-Géoréférencement : le modèle garde son repère local (mètres) ; on stocke seulement la transformation (origine
-lat/lon/altitude, rotation, `crs_modele`). Pas de reprojection des sommets → pas de décalage introduit par l'appli.
+### Pourquoi ce n'est pas « Lumion / 3ds Max »
+Lumion, 3ds Max + V-Ray / Corona calculent une image **hors ligne** (secondes à minutes par image, carte
+graphique de station de travail), avec des **modèles détaillés et des matériaux photo** (textures scannées,
+végétation, mobilier de bibliothèque) préparés à la main par un infographiste. Ici : rendu **temps réel**
+dans un navigateur, sur téléphone comme sur PC, à partir des **seules données saisies** (pas de modèle
+d'architecte, pas de textures réelles). Le bouton « Rendu photoréaliste » utilise le même principe que ces
+logiciels (lancer de rayons) ; le niveau visuel final dépendra surtout du **modèle fourni** : un IFC / GLB
+détaillé du client, ou un modèle retravaillé dans Blender, s'affiche et se rend avec ses propres matériaux.
 
 ## 8. Tests
 
@@ -133,9 +136,9 @@ Frontend : `utils/guestHouse3d.test.js`, `utils/horairesVoyage.test.js`. Suite c
 
 1. **Données réelles** : bâtiment, niveaux, appartements et pièces à saisir d'après les plans du client (rien n'est inventé).
 2. **Modèle BIM** : convertir l'IFC du client en glTF (GlobalId conservés) ou reconstruire depuis les plans.
-3. **Admin Camp** : a tous les droits d'administration du camp (via `is_staff`) ; une restriction plus fine de
-   Paramétrage (ex. réglages globaux réservés au Super Admin) demandera de centraliser les ~250 contrôles « admin ».
-4. Validation d'une demande d'hébergement « Guest House » par l'Admin GH lui-même (aujourd'hui : validation dans
-   Demandes par l'admin du camp, attribution du logement dans Guest House).
-5. Bâtiment Guest House sur la Carte SIG générale du camp (aujourd'hui : carte dédiée dans le module).
+3. ~~Admin Camp~~ — fait : rôles et accès (Paramétrage → Rôles) réservés au Super Admin, attribution des rôles
+   d'administration aussi. Le reste de l'administration du camp lui reste ouvert (c'est son périmètre).
+4. ~~Validation par l'Admin GH~~ — fait : « Attribuer » une chambre VALIDE la demande (statut, traité par,
+   notification) ; « Refuser » avec motif obligatoire.
+5. ~~Carte SIG générale~~ — fait : emprise + 🏨, clic → module Guest House.
 6. Altitude / terrain : affichage 3D sur fond de carte (Cesium) si un relief ou plusieurs bâtiments le justifient.

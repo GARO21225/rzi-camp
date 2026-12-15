@@ -5,7 +5,9 @@ import { MapContainer, TileLayer, GeoJSON, useMap, Marker, Polyline, Polygon, To
 import 'leaflet/dist/leaflet.css'
 import L from 'leaflet'
 import { esc } from '../utils/html'
-import { batiments, pointsInteret as poiAPI, cheminsCirculation as cheminAPI, parametres as paramAPI } from '../api'
+import { batiments, pointsInteret as poiAPI, cheminsCirculation as cheminAPI, parametres as paramAPI, guesthouseAPI } from '../api'
+import { useNavigate } from 'react-router-dom'
+import { accesGuestHouse } from '../constants/roleNav'
 import { useStore } from '../store'
 import { toast, confirmDialog } from '../toast'
 import { useIsMobile } from '../hooks/useIsMobile'
@@ -279,6 +281,15 @@ export default function MapPage() {
     residences:true, infrastructures:true, circulation:true, relief:true, securite_delim:true,
   })
   const toggleCouche = c => setCouchesActives(v => ({...v, [c]: !v[c]}))
+
+  // Guest House (15/12/2026) : bâtiment géoréférencé visible sur la carte générale pour qui a accès au
+  // module (Super Admin, Admin Guest House) ; clic → module Guest House (BIM 3D, fiches).
+  const navigate = useNavigate()
+  const [ghBatiments, setGhBatiments] = useState([])
+  useEffect(() => {
+    if (!accesGuestHouse(user)) return
+    guesthouseAPI.batiments.list().then(r => setGhBatiments((r.data.results || r.data || []).filter(b => b.latitude != null && b.longitude != null))).catch(() => setGhBatiments([]))
+  }, [user])
 
   const [chemins, setChemins] = useState([])
   const [drawingChemin, setDrawingChemin] = useState(false)
@@ -938,6 +949,21 @@ export default function MapPage() {
               </Polyline>
             )
           })}
+
+          {/* Guest House : emprise + repère, ouvre le module (BIM 3D) */}
+          {ghBatiments.map(b => (
+            <React.Fragment key={`gh-${b.id}`}>
+              {b.emprise_geojson && (
+                <GeoJSON data={b.emprise_geojson} style={() => ({ color: '#1e3a8a', weight: 2, fillColor: '#60a5fa', fillOpacity: 0.4 })}
+                  eventHandlers={{ click: () => navigate('/guesthouse') }} />
+              )}
+              <Marker position={[b.latitude, b.longitude]}
+                icon={L.divIcon({ className: '', html: '<div style="font-size:26px;line-height:26px;transform:translate(-13px,-24px)">🏨</div>', iconSize: [0, 0] })}
+                eventHandlers={{ click: () => navigate('/guesthouse') }}>
+                <Tooltip direction="top" offset={[0, -20]}>{b.nom} — ouvrir la Guest House (BIM 3D)</Tooltip>
+              </Marker>
+            </React.Fragment>
+          ))}
 
           {/* Tracé en cours */}
           {cheminPoints.length > 0 && (

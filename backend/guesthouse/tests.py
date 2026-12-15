@@ -293,12 +293,24 @@ class JumeauNumeriqueTests(BaseGH):
                                    donnees={"hebergement": "guesthouse"})
         r = self.c.post(f"/api/guesthouse/demandes/{d.id}/attribuer/", {"piece": ch.id}, format="json")
         self.assertEqual(r.status_code, 201, r.content)
+        # attribuer = valider (statut, traité par, chambre, notification au demandeur)
+        d.refresh_from_db()
+        self.assertEqual((d.statut, d.traite_par, d.residence_attribuee), ("validee", self.gh, "A206-C1"))
+        self.assertTrue(SimpleNotification.objects.filter(user=self.expat_user, titre__icontains="Validée").exists())
         t = self.c.get("/api/guesthouse/tableau/").data
         self.assertEqual(t["compteurs"]["a_preparer"], 1)
         self.assertTrue(t["demandes_hebergement"][0]["attribuee"])
+        # Demande encore en attente avec un séjour déjà prévu : son annulation annule le séjour
+        ch2 = PieceGH.objects.create(appartement=apt, type_piece=self.chambre, code="A206-C2")
+        d2 = Demande.objects.create(type_demande="reservation_residence", demandeur=self.expat_user,
+                                    date_debut_souhaitee=self.dans5, date_fin_souhaitee=self.dans8)
+        r = self.c.post("/api/guesthouse/occupations/", {"piece": ch2.id, "occupant_nom": "John Smith", "demande": d2.id,
+                                                         "date_arrivee": self.dans5, "date_depart": self.dans8}, format="json")
+        self.assertEqual(r.status_code, 201, r.content)
         self.c.force_authenticate(self.expat_user)
-        self.c.post(f"/api/demandes/{d.id}/annuler/")
-        self.assertEqual(OccupationGH.objects.get(demande=d).statut, "annulee")
+        self.assertEqual(self.c.post(f"/api/demandes/{d.id}/annuler/").status_code, 400)   # déjà validée : règle existante
+        self.c.post(f"/api/demandes/{d2.id}/annuler/")
+        self.assertEqual(OccupationGH.objects.get(demande=d2).statut, "annulee")
 
     def test_georeferencement(self):
         r = self.c.patch(f"/api/guesthouse/batiments/{self.b['id']}/geometrie/",
@@ -325,3 +337,28 @@ class HorairesTests(TestCase):
         self.assertIsNone(arrivee_estimee("2026-12-20", "18:30", "", 720))
         self.assertIsNone(arrivee_estimee("2026-12-20", "18:30", "Pas/UnFuseau", 720))
         self.assertIsNone(arrivee_estimee("2026-12-20", "18:30", "Europe/Paris", 0))
+
+
+class ValidationEtRolesTests(BaseGH):
+    def test_refus_motive_par_l_admin_guest_house(self):
+        d = Demande.objects.create(type_demande="reservation_residence", demandeur=self.expat_user,
+                                   date_debut_souhaitee=self.dans5, donnees={"hebergement": "guesthouse"})
+        self.c.force_authenticate(self.gh)
+        self.assertEqual(self.c.post(f"/api/guesthouse/demandes/{d.id}/refuser/", {}, format="json").status_code, 400)
+        r = self.c.post(f"/api/guesthouse/demandes/{d.id}/refuser/", {"commentaire": "Complet"}, format="json")
+        self.assertEqual(r.status_code, 200, r.content)
+        d.refresh_from_db()
+        self.assertEqual(d.statut, "rejetee")
+        # demande d'un non-expatrié : hors périmètre Guest House
+        autre = Demande.objects.create(type_demande="reservation_residence", demandeur=self.local_user, date_debut_souhaitee=self.dans5)
+        self.assertEqual(self.c.post(f"/api/guesthouse/demandes/{autre.id}/refuser/", {"commentaire": "x"}, format="json").status_code, 404)
+
+    def test_roles_et_acces_reserves_au_super_admin(self):
+        from accounts.models import RoleCustom
+        role = RoleCustom.objects.get(code="admin_camp")
+        self.c.force_authenticate(self.camp)
+        self.assertEqual(self.c.patch(f"/api/roles/{role.id}/", {"menu_pages": ["/guesthouse"]}, format="json").status_code, 403)
+        self.assertEqual(self.c.post("/api/roles/", {"code": "x_role", "label": "X"}, format="json").status_code, 403)
+        self.assertEqual(self.c.get("/api/roles/").status_code, 200)   # lecture inchangée (menus)
+        self.c.force_authenticate(self.super)
+        self.assertEqual(self.c.patch(f"/api/roles/{role.id}/", {"label": "Admin Camp"}, format="json").status_code, 200)
