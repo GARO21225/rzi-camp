@@ -15,7 +15,7 @@ from rest_framework.response import Response
 from accounts.perimetres import est_admin_guesthouse
 
 from .etats import INCIDENT_OUVERT, etat_affiche, etat_appartement, incidents_par_code, occupations_actives
-from .models import AppartementGH, BatimentGH, NiveauGH, OccupationGH, PieceGH, TypePieceGH
+from .models import AppartementGH, BatimentGH, HebergementExterneGH, NiveauGH, OccupationGH, PieceGH, TypePieceGH
 from .serializers import (AppartementGHSerializer, BatimentGHSerializer, NiveauGHSerializer,
                           OccupationGHSerializer, PieceGHSerializer, TypePieceGHSerializer, valider_geometrie)
 
@@ -467,8 +467,40 @@ def _demande_json(d):
         "heure_embarquement": don.get("heure_embarquement", ""), "lieu_embarquement": don.get("lieu_embarquement", ""),
         "numero_vol": don.get("numero_vol", ""), "hebergement": don.get("hebergement", ""),
         "arrivee_estimee": arr["locale_camp"] if arr else None, "message": d.message_demandeur,
-        "date_creation": d.date_creation,
+        "date_creation": d.date_creation, "transit": bool(transit_guesthouse(d)),
     }
+
+
+def _date(v):
+    if not v:
+        return None
+    if isinstance(v, datetime.date):
+        return v
+    try:
+        return datetime.date.fromisoformat(str(v)[:10])
+    except ValueError:
+        return None
+
+
+def transit_guesthouse(d):
+    """Demande de VOYAGE d'un expatrié qui passe par la Guest House (vers l'aéroport ou vers le camp) :
+    (arrivée, départ) à la Guest House, sinon None. Par défaut : une nuit à la date du voyage."""
+    don = d.donnees if isinstance(d.donnees, dict) else {}
+    if d.type_demande != "voyage" or str(don.get("transit_guesthouse", "")).lower() not in ("1", "true", "oui"):
+        return None
+    arr = _date(don.get("gh_arrivee")) or d.date_debut_souhaitee
+    dep = _date(don.get("gh_depart")) or (arr + datetime.timedelta(days=1) if arr else None)
+    return arr, dep
+
+
+def besoin_hebergement(d):
+    """(arrivée, départ, transit) du logement à prévoir pour une demande, sinon None."""
+    t = transit_guesthouse(d)
+    if t:
+        return t[0], t[1], True
+    if d.type_demande == "reservation_residence":
+        return d.date_debut_souhaitee, d.date_fin_souhaitee, False
+    return None
 
 
 def _modifications_recentes(depuis, limite=40):
@@ -534,12 +566,23 @@ def tableau(request):
     arrivees_gh = occs.filter(date_arrivee__gte=j, date_arrivee__lte=horizon).order_by("date_arrivee")
     departs_gh = occs.filter(date_depart__gte=j, date_depart__lte=horizon).order_by("date_depart")
     nouvelles = demandes.filter(statut__in=("en_attente", "proposition")).order_by("-date_creation")
-    attribuees = set(OccupationGH.objects.exclude(statut="annulee").exclude(demande__isnull=True)
-                     .values_list("demande_id", flat=True))
-    hebergement = [dict(_demande_json(d), attribuee=d.id in attribuees)
-                   for d in demandes.filter(type_demande="reservation_residence")
-                   .exclude(statut__in=("annulee", "rejetee")).filter(Q(date_fin_souhaitee__isnull=True) | Q(date_fin_souhaitee__gte=j))
-                   .order_by("date_debut_souhaitee")[:60]]
+    solutions = {}
+    for o in OccupationGH.objects.exclude(statut="annulee").exclude(demande__isnull=True).select_related("piece"):
+        solutions[o.demande_id] = {"type": "chambre", "libelle": f"Chambre {o.piece.code if o.piece else o.appartement_id}"}
+    for e in HebergementExterneGH.objects.filter(annule=False):
+        solutions.setdefault(e.demande_id, {"type": e.solution, "libelle": (
+            f"Hôtel{(' ' + e.nom_hotel) if e.nom_hotel else ''}" if e.solution == "hotel" else "Se loge par ses propres moyens")})
+    hebergement = []
+    for d in (demandes.exclude(statut__in=("annulee", "rejetee"))
+              .filter(Q(date_fin_souhaitee__isnull=True) | Q(date_fin_souhaitee__gte=j) | Q(date_debut_souhaitee__gte=j))
+              .order_by("date_debut_souhaitee")[:200]):
+        b = besoin_hebergement(d)
+        if not b or (b[1] and b[1] < j):
+            continue
+        hebergement.append(dict(_demande_json(d), date_debut=b[0], date_fin=b[1], transit=b[2],
+                                solution=solutions.get(d.id), attribuee=d.id in solutions))
+        if len(hebergement) >= 60:
+            break
     occ_ser = OccupationGHSerializer
     modifs = _modifications_recentes(timezone.now() - datetime.timedelta(days=30))
     return Response({
@@ -562,11 +605,38 @@ def tableau(request):
     })
 
 
-def _demande_hebergement_expatrie(demande_id):
+def _demande_hebergement_expatrie(demande_id, transit_accepte=True):
+    """Demande d'hébergement d'un expatrié, ou demande de voyage avec passage par la Guest House."""
     from residences.models import Demande
-    return (Demande.objects.filter(pk=demande_id, type_demande="reservation_residence",
-                                   demandeur__personnel__est_expatrie=True)
-            .select_related("demandeur").first())
+    d = (Demande.objects.filter(pk=demande_id, type_demande__in=("reservation_residence", "voyage"),
+                                demandeur__personnel__est_expatrie=True)
+         .select_related("demandeur").first())
+    if d and d.type_demande == "voyage" and not (transit_accepte and transit_guesthouse(d)):
+        return None
+    return d
+
+
+@api_view(["GET"])
+@permission_classes([AccesGuestHouse])
+def chambres_libres(request):
+    """Chambres réellement libres sur une période (?du=AAAA-MM-JJ&au=AAAA-MM-JJ) : actives, en état, sans
+    incident ouvert, sans séjour qui chevauche. Liste vide = Guest House complète sur ces dates."""
+    du = _date(request.query_params.get("du")) or timezone.localdate()
+    au = _date(request.query_params.get("au")) or du
+    if au < du:
+        du, au = au, du
+    pris = (OccupationGH.objects.filter(statut__in=("prevue", "en_cours"), date_arrivee__lte=au)
+            .filter(Q(date_depart__isnull=True) | Q(date_depart__gte=du)).values_list("piece_id", flat=True))
+    chambres = list(PieceGH.objects.filter(actif=True, type_piece__est_chambre=True, etat="disponible",
+                                           appartement__actif=True, appartement__etat="disponible")
+                    .exclude(pk__in=pris).select_related("appartement", "appartement__niveau")
+                    .order_by("appartement__niveau__numero", "appartement__code", "code"))
+    incs = incidents_par_code([c.code for c in chambres] + list({c.appartement.code for c in chambres}))
+    ouverts = {code for code, l in incs.items() if any(i.statut in INCIDENT_OUVERT for i in l)}
+    return Response({"du": du, "au": au, "chambres": [
+        {"id": c.id, "code": c.code, "nom": c.nom, "appartement": c.appartement_id, "appartement_code": c.appartement.code,
+         "niveau": str(c.appartement.niveau)}
+        for c in chambres if c.code not in ouverts and c.appartement.code not in ouverts]})
 
 
 @api_view(["POST"])
@@ -581,18 +651,25 @@ def attribuer_demande(request, demande_id):
     if d.statut in ("annulee", "rejetee"):
         return Response({"error": "Cette demande est annulée ou rejetée."}, status=400)
     pers = getattr(d.demandeur, "personnel", None)
+    arr, dep, transit = besoin_hebergement(d)
     data = {
         "piece": request.data.get("piece") or None,
         "personnel": getattr(pers, "id", None),
         "occupant_nom": d.demandeur.get_full_name() or d.demandeur.username,
-        "demande": d.id, "date_arrivee": request.data.get("date_arrivee") or d.date_debut_souhaitee,
-        "date_depart": request.data.get("date_depart") or d.date_fin_souhaitee, "notes": request.data.get("notes", ""),
+        "demande": d.id, "date_arrivee": request.data.get("date_arrivee") or arr,
+        "date_depart": request.data.get("date_depart") or dep, "notes": request.data.get("notes", ""),
     }
     ser = OccupationGHSerializer(data=data)
     ser.is_valid(raise_exception=True)
     with transaction.atomic():
         o = ser.save(enregistre_par=request.user)
-        if d.statut in ("en_attente", "proposition"):
+        HebergementExterneGH.objects.filter(demande=d, annule=False).update(annule=True)
+        if transit:
+            # Passage par la Guest House pendant un voyage : la demande de voyage garde son propre circuit
+            # de validation (Centre de mobilité) ; on prévient seulement le voyageur de sa chambre.
+            d.notifier_demandeur(f"🏨 Passage par la Guest House : chambre {o.piece.code} (appartement "
+                                 f"{o.appartement.code}) du {_fr(o.date_arrivee)} au {_fr(o.date_depart)}.")
+        elif d.statut in ("en_attente", "proposition"):
             d.statut = "validee"
             d.traite_par = request.user
             d.residence_attribuee = o.piece.code[:20]
@@ -608,7 +685,7 @@ def attribuer_demande(request, demande_id):
 @permission_classes([AccesGuestHouse])
 def refuser_demande(request, demande_id):
     """Refus motivé d'une demande d'hébergement d'expatrié (même règle que « Rejeter » dans Demandes)."""
-    d = _demande_hebergement_expatrie(demande_id)
+    d = _demande_hebergement_expatrie(demande_id, transit_accepte=False)
     if not d:
         return Response({"error": "Demande d'hébergement d'expatrié introuvable."}, status=404)
     if d.statut not in ("en_attente", "proposition"):
@@ -623,3 +700,53 @@ def refuser_demande(request, demande_id):
     d.save()
     d.notifier_demandeur(f"❌ Votre demande d'hébergement a été refusée.\nMotif : {motif}")
     return Response({"ok": True})
+
+
+def _fr(dte):
+    return dte.strftime("%d/%m/%Y") if dte else "—"
+
+
+@api_view(["POST"])
+@permission_classes([AccesGuestHouse])
+def hebergement_externe(request, demande_id):
+    """Pas de chambre libre à la Guest House : la personne est logée à l'HÔTEL (« hotel », nom facultatif mais
+    conseillé) ou se loge PAR SES PROPRES MOYENS (« autonome »). Une demande d'hébergement en attente est
+    alors traitée (validée avec cette solution) ; un passage en transit n'affecte pas la demande de voyage.
+    La personne est prévenue."""
+    d = _demande_hebergement_expatrie(demande_id)
+    if not d:
+        return Response({"error": "Demande d'expatrié introuvable."}, status=404)
+    if d.statut in ("annulee", "rejetee"):
+        return Response({"error": "Cette demande est annulée ou rejetée."}, status=400)
+    solution = request.data.get("solution")
+    if solution not in ("hotel", "autonome"):
+        return Response({"error": "Solution attendue : « hotel » ou « autonome »."}, status=400)
+    if OccupationGH.objects.filter(demande=d, statut__in=("prevue", "en_cours")).exists():
+        return Response({"error": "Une chambre de la Guest House est déjà attribuée : annulez d'abord ce séjour."}, status=400)
+    arr, dep, transit = besoin_hebergement(d)
+    nom_hotel = str(request.data.get("nom_hotel") or "").strip()[:150]
+    pers = getattr(d.demandeur, "personnel", None)
+    with transaction.atomic():
+        HebergementExterneGH.objects.filter(demande=d, annule=False).update(annule=True)
+        e = HebergementExterneGH.objects.create(
+            demande=d, personnel=pers, occupant_nom=d.demandeur.get_full_name() or d.demandeur.username,
+            solution=solution, nom_hotel=nom_hotel, adresse=str(request.data.get("adresse") or "").strip()[:250],
+            date_arrivee=arr, date_depart=dep, notes=str(request.data.get("notes") or "")[:2000], cree_par=request.user)
+        if solution == "hotel":
+            texte = (f"La Guest House n'a pas de chambre libre du {_fr(arr)} au {_fr(dep)} : vous serez hébergé à "
+                     f"l'hôtel{(' ' + nom_hotel) if nom_hotel else ''}{(' (' + e.adresse + ')') if e.adresse else ''}.")
+        else:
+            texte = (f"La Guest House n'a pas de chambre libre du {_fr(arr)} au {_fr(dep)} : merci de prévoir "
+                     f"votre hébergement par vos propres moyens.")
+        if e.notes:
+            texte += f"\n{e.notes}"
+        if not transit and d.statut in ("en_attente", "proposition"):
+            d.statut = "validee"
+            d.traite_par = request.user
+            d.residence_attribuee = ""
+            d.commentaire_admin = texte[:1000]
+            d.date_traitement = timezone.now()
+            d.save()
+        d.notifier_demandeur(f"🏨 {texte}")
+    return Response({"id": e.id, "solution": e.solution, "nom_hotel": e.nom_hotel,
+                     "date_arrivee": e.date_arrivee, "date_depart": e.date_depart}, status=201)

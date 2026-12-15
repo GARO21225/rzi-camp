@@ -16,5 +16,7 @@ urlpatterns = [
     path("personnes/", views.personnes, name="gh-personnes"),
     path("demandes/<int:demande_id>/attribuer/", views.attribuer_demande, name="gh-attribuer"),
     path("demandes/<int:demande_id>/refuser/", views.refuser_demande, name="gh-refuser"),
+    path("demandes/<int:demande_id>/hors-guest-house/", views.hebergement_externe, name="gh-externe"),
+    path("chambres-libres/", views.chambres_libres, name="gh-chambres-libres"),
     path("", include(router.urls)),
 ]

@@ -362,3 +362,75 @@ class ValidationEtRolesTests(BaseGH):
         self.assertEqual(self.c.get("/api/roles/").status_code, 200)   # lecture inchangée (menus)
         self.c.force_authenticate(self.super)
         self.assertEqual(self.c.patch(f"/api/roles/{role.id}/", {"label": "Admin Camp"}, format="json").status_code, 200)
+
+
+class TransitEtGuestHouseCompleteTests(BaseGH):
+    def setUp(self):
+        super().setUp()
+        self.c.force_authenticate(self.gh)
+        b = BatimentGH.objects.create(code="GH1", nom="GH")
+        n = NiveauGH.objects.create(batiment=b, numero=0)
+        self.apt = AppartementGH.objects.create(niveau=n, code="A001")
+        self.ch = PieceGH.objects.create(appartement=self.apt, type_piece=TypePieceGH.objects.get(code="chambre"), code="A001-C1")
+
+    def demande_transit(self):
+        d = self.creer_demande_voyage(self.expat_user, transit_guesthouse=True, gh_arrivee=self.dans5,
+                                      gh_depart=(datetime.date.today() + datetime.timedelta(days=6)).isoformat())
+        self.c.force_authenticate(self.gh)
+        return d
+
+    def test_voyage_avec_transit_previent_et_apparait_a_prevoir(self):
+        d = self.demande_transit()
+        n = self.notifs(self.gh)[-1]
+        self.assertIn("transit Guest House", n.titre)
+        self.assertIn("chambre à prévoir", n.message)
+        h = self.c.get("/api/guesthouse/tableau/").data["demandes_hebergement"]
+        self.assertEqual([(x["id"], x["transit"], x["attribuee"]) for x in h], [(d.id, True, False)])
+
+    def test_transit_dates_incoherentes_refusees(self):
+        self.c.force_authenticate(self.expat_user)
+        r = self.c.post("/api/demandes/", {"type_demande": "voyage", "date_debut_souhaitee": self.dans5, "donnees": {
+            "origine": "Toronto", "destination": "Abidjan", "motif": "x", "transit_guesthouse": True,
+            "gh_arrivee": self.dans8, "gh_depart": self.dans5}}, format="json")
+        self.assertEqual(r.status_code, 400)
+
+    def test_attribution_d_un_transit_ne_valide_pas_le_voyage(self):
+        d = self.demande_transit()
+        r = self.c.post(f"/api/guesthouse/demandes/{d.id}/attribuer/", {"piece": self.ch.id}, format="json")
+        self.assertEqual(r.status_code, 201, r.content)
+        o = OccupationGH.objects.get(demande=d)
+        self.assertEqual((str(o.date_arrivee), o.date_depart - o.date_arrivee), (self.dans5, datetime.timedelta(days=1)))
+        d.refresh_from_db()
+        self.assertEqual(d.statut, "en_attente")   # le voyage garde son circuit de validation
+        self.assertTrue(SimpleNotification.objects.filter(user=self.expat_user, message__icontains="Passage par la Guest House").exists())
+        # on ne refuse pas un voyage depuis la Guest House
+        self.assertEqual(self.c.post(f"/api/guesthouse/demandes/{d.id}/refuser/", {"commentaire": "x"}, format="json").status_code, 404)
+
+    def test_guest_house_complete_hotel_ou_par_ses_moyens(self):
+        # la seule chambre est prise sur la période
+        OccupationGH.objects.create(appartement=self.apt, piece=self.ch, occupant_nom="Autre",
+                                    date_arrivee=datetime.date.today(), date_depart=datetime.date.today() + datetime.timedelta(days=10))
+        libres = self.c.get(f"/api/guesthouse/chambres-libres/?du={self.dans5}&au={self.dans8}").data["chambres"]
+        self.assertEqual(libres, [])
+        d = Demande.objects.create(type_demande="reservation_residence", demandeur=self.expat_user,
+                                   date_debut_souhaitee=self.dans5, date_fin_souhaitee=self.dans8, donnees={"hebergement": "guesthouse"})
+        self.assertEqual(self.c.post(f"/api/guesthouse/demandes/{d.id}/hors-guest-house/", {"solution": "x"}, format="json").status_code, 400)
+        r = self.c.post(f"/api/guesthouse/demandes/{d.id}/hors-guest-house/", {"solution": "hotel", "nom_hotel": "Hôtel du Lac"}, format="json")
+        self.assertEqual(r.status_code, 201, r.content)
+        d.refresh_from_db()
+        self.assertEqual(d.statut, "validee")
+        self.assertTrue(SimpleNotification.objects.filter(user=self.expat_user, message__icontains="Hôtel du Lac").exists())
+        h = self.c.get("/api/guesthouse/tableau/").data["demandes_hebergement"][0]
+        self.assertEqual((h["attribuee"], h["solution"]["type"]), (True, "hotel"))
+        # transit : « se loge par ses propres moyens », le voyage n'est pas touché
+        t = self.demande_transit()
+        r = self.c.post(f"/api/guesthouse/demandes/{t.id}/hors-guest-house/", {"solution": "autonome"}, format="json")
+        self.assertEqual(r.status_code, 201, r.content)
+        t.refresh_from_db()
+        self.assertEqual(t.statut, "en_attente")
+        self.assertTrue(SimpleNotification.objects.filter(user=self.expat_user, message__icontains="propres moyens").exists())
+        # annuler la demande annule aussi la solution hors Guest House
+        self.c.force_authenticate(self.expat_user)
+        self.c.post(f"/api/demandes/{t.id}/annuler/")
+        from .models import HebergementExterneGH
+        self.assertTrue(HebergementExterneGH.objects.get(demande=t).annule)
