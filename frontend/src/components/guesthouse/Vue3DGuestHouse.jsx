@@ -11,7 +11,12 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 import { API_BASE } from '../../api'
 import { disposerNiveau } from '../../utils/guestHouse3d'
-import { construireNiveau, construireToiture, creerMateriaux, libererObjet } from './construireBim'
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js'
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js'
+import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js'
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js'
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js'
+import { construireNiveau, construireToiture, creerMateriaux, libererObjet, panneauDonnees } from './construireBim'
 import { texturesCiel } from './texturesBim'
 
 const reduit = () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
@@ -40,7 +45,8 @@ function etiquette(texte, couleur = '#0f172a') {
 }
 
 export default function Vue3DGuestHouse({ maquette, mode, niveauId, appartementId, eclate = 0, masques = [],
-  modeleActif = false, onSelection, hauteur = 520, photo = false, onPhoto, capture = 0 }) {
+  modeleActif = false, onSelection, hauteur = 520, photo = false, onPhoto, capture = 0,
+  rendu = 'maquette', facadeOuverte = true, panneaux = true }) {
   const hote = useRef(null)
   const st = useRef({})
   const [infoModele, setInfoModele] = useState('')
@@ -82,12 +88,26 @@ export default function Vue3DGuestHouse({ maquette, mode, niveauId, appartementI
     soleil.position.set(40, 70, 28)
     soleil.castShadow = true
     soleil.shadow.mapSize.set(mobile ? 1024 : 2048, mobile ? 1024 : 2048)
-    soleil.shadow.bias = -0.0004
-    soleil.shadow.normalBias = 0.03
+    soleil.shadow.bias = -0.0012
+    soleil.shadow.normalBias = 0.08
     scene.add(soleil, soleil.target)
 
-    const M = creerMateriaux()
-    M.textures.herbe.repeat.set(220, 220)
+    // Deux rendus : « maquette » (blanc d'architecte sur fond bleu nuit, comme une présentation BIM)
+    // et « realiste » (matières, ciel). Les deux jeux de matériaux sont prêts, on bascule sans recharger.
+    const jeux = { realiste: creerMateriaux('realiste'), maquette: creerMateriaux('maquette') }
+    jeux.realiste.textures.herbe.repeat.set(220, 220)
+    const M = jeux.realiste
+    const fondNuit = (() => {
+      const c = document.createElement('canvas'); c.width = 4; c.height = 512
+      const x = c.getContext('2d'), gr = x.createLinearGradient(0, 0, 0, 512)
+      gr.addColorStop(0, '#08111f'); gr.addColorStop(0.55, '#10213a'); gr.addColorStop(1, '#1d3a5e')
+      x.fillStyle = gr; x.fillRect(0, 0, 4, 512)
+      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t
+    })()
+    const hemi = scene.children.find(o => o.isHemisphereLight)
+    // Éclairage intérieur doux (maquette) : les pièces sous les dalles restent lisibles, comme une maquette éclairée
+    const ambiance = new THREE.AmbientLight(0xf2f6ff, 0)
+    scene.add(ambiance)
     const sol = new THREE.Mesh(new THREE.CircleGeometry(400, 64), M.herbe)
     sol.rotation.x = -Math.PI / 2; sol.position.y = -0.32; sol.receiveShadow = true
     scene.add(sol)
@@ -97,6 +117,21 @@ export default function Vue3DGuestHouse({ maquette, mode, niveauId, appartementI
 
     const contenu = new THREE.Group()
     scene.add(contenu)
+
+    // Post-traitement (ordinateur seulement) : occlusion ambiante (ombres de contact dans les angles,
+    // sous les meubles) + halo des bandeaux lumineux. Désactivé sur téléphone pour la batterie.
+    let composer = null
+    if (!mobile) {
+      composer = new EffectComposer(renderer)
+      composer.setPixelRatio(renderer.getPixelRatio())
+      composer.setSize(el.clientWidth, el.clientHeight)
+      composer.addPass(new RenderPass(scene, camera))
+      const ao = new GTAOPass(scene, camera, el.clientWidth, el.clientHeight)
+      ao.blendIntensity = 0.9
+      composer.addPass(ao)
+      composer.addPass(new UnrealBloomPass(new THREE.Vector2(el.clientWidth, el.clientHeight), 0.45, 0.25, 3.2))
+      composer.addPass(new OutputPass())
+    }
 
     let rafId = 0, cible = null
     const rendre = () => {
@@ -132,7 +167,8 @@ export default function Vue3DGuestHouse({ maquette, mode, niveauId, appartementI
         if (n < ph.max || bouge) demander()
         return
       }
-      renderer.render(scene, camera)
+      if (composer && st.current.post) composer.render()
+      else renderer.render(scene, camera)
       if (bouge) demander()
     }
     const demander = () => { if (!rafId) rafId = requestAnimationFrame(rendre) }
@@ -140,6 +176,7 @@ export default function Vue3DGuestHouse({ maquette, mode, niveauId, appartementI
 
     const ro = new ResizeObserver(() => {
       renderer.setSize(el.clientWidth, el.clientHeight)
+      composer?.setSize(el.clientWidth, el.clientHeight)
       camera.aspect = el.clientWidth / Math.max(el.clientHeight, 1)
       camera.updateProjectionMatrix()
       demander()
@@ -183,7 +220,7 @@ export default function Vue3DGuestHouse({ maquette, mode, niveauId, appartementI
       const { WebGLPathTracer } = await import('three-gpu-pathtracer')
       if (st.current.photoAnnule) return
       scene.traverse(o => {
-        const cache = o.isSprite || o.material === M.pick || o.material === st.current.surbrillance
+        const cache = o.isSprite || o.material === st.current.M.pick || o.material === st.current.surbrillance
         if (cache && o.visible) { o.visible = false; masquer.push(o) }
       })
       scene.fog = null
@@ -203,13 +240,38 @@ export default function Vue3DGuestHouse({ maquette, mode, niveauId, appartementI
       st.current.photo = null
       ph?.pt?.dispose()
       masquer.splice(0).forEach(o => { o.visible = true })
-      scene.fog = brume
+      scene.fog = brumeActive ? brume : null
       scene.environment = envTex
       demander()
     }
 
+    const appliquerStyle = (style) => {
+      const J = jeux[style] || jeux.realiste
+      st.current.M = J
+      sol.material = J.herbe
+      parvis.material = J.dallage
+      if (style === 'maquette') {
+        scene.background = fondNuit; scene.fog = null; brumeActive = false
+        hemi.intensity = 0.55; hemi.color.set(0xdfe9f7); hemi.groundColor.set(0x223047)
+        ambiance.intensity = 1.35
+        soleil.intensity = 1.1
+        scene.environmentIntensity = 0.45
+        renderer.toneMappingExposure = 0.95
+        st.current.post = !!composer
+      } else {
+        scene.background = ciel; scene.fog = brume; brumeActive = true
+        hemi.intensity = 0.55; hemi.color.set(0xf4f8ff); hemi.groundColor.set(0xb9b3a6)
+        soleil.intensity = 2.4
+        ambiance.intensity = 0
+        scene.environmentIntensity = 1
+        renderer.toneMappingExposure = 1.05
+        st.current.post = !!composer
+      }
+    }
+    let brumeActive = true
+
     st.current = {
-      ...st.current, renderer, scene, camera, controls, contenu, demander, soleil, parvis, M, photoDemarrer, photoArreter,
+      ...st.current, renderer, scene, camera, controls, contenu, demander, soleil, parvis, M, photoDemarrer, photoArreter, appliquerStyle,
       surbrillance: new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.18, depthWrite: false }),
       aller: (t, p0) => {
         // Écran étroit (téléphone) : on recule pour que tout le bâtiment tienne dans le cadre
@@ -231,7 +293,9 @@ export default function Vue3DGuestHouse({ maquette, mode, niveauId, appartementI
       controls.dispose()
       libererObjet(scene)
       scene.traverse(o => o.geometry?.dispose?.())
-      Object.values(M).forEach(m => (m.dispose ? m.dispose() : Object.values(m).forEach(x => x.dispose?.())))
+      Object.values(jeux).forEach(J => Object.values(J).forEach(m => (m?.dispose ? m.dispose() : m && typeof m === 'object' && Object.values(m).forEach(x => x?.dispose?.()))))
+      fondNuit.dispose()
+      composer?.dispose?.()
       envTex.dispose(); pmrem.dispose()
       renderer.dispose()
       el.removeChild(renderer.domElement)
@@ -274,6 +338,10 @@ export default function Vue3DGuestHouse({ maquette, mode, niveauId, appartementI
   }, [capture])
 
   const ouvert = mode === 'batiment' && eclate > 0.08   // éclaté : on coupe les murs pour voir dedans
+  const enCoupe = mode === 'batiment' && facadeOuverte   // façade avant ouverte (maquette « en coupe »)
+
+  // Style de rendu (maquette blanche / matières) : bascule sans recharger
+  useEffect(() => { st.current.appliquerStyle?.(rendu); st.current.reconstruire?.() }, [rendu])
 
   // ── Construction de la maquette (données, mode, sélection) ──
   useEffect(() => {
@@ -329,19 +397,33 @@ export default function Vue3DGuestHouse({ maquette, mode, niveauId, appartementI
           (mode === 'etage' && niveaux.findIndex(x => x.id === niveauId) > i))
         if (!visible) return
         const courant = n.id === niveauId
-        const coupe = mode === 'batiment' ? (ouvert ? COUPE_PLAN : h) : (courant ? COUPE_PLAN : h)
+        const coupe = mode === 'batiment' ? (ouvert && !enCoupe ? COUPE_PLAN : h) : (courant ? COUPE_PLAN : h)
         const g = construireNiveau({
           niveau: n, dispo: dispo[i], L, P, h, coupe, M, cliquables: courant || mode === 'batiment' ? s.cliquables : [],
-          etiquette, mode, aptActif: appartementId, interieurs: mode !== 'batiment' ? courant : ouvert,
-          seulementDalle: mode !== 'batiment' && !courant,
+          etiquette, mode, aptActif: appartementId, interieurs: mode !== 'batiment' ? courant : (ouvert || enCoupe),
+          seulementDalle: mode !== 'batiment' && !courant, ouvert: enCoupe,
         })
+        // Panneau de données « hologramme » à côté de chaque niveau (chiffres réels) + trait de rappel
+        if (mode === 'batiment' && panneaux) {
+          const lp = Math.min(8, Math.max(5, P * 0.55))
+          const pan = panneauDonnees(n, h, lp)
+          const px = L / 2 + 2.4 + lp * 0.35, pz = P / 2 - lp * 0.25
+          pan.position.set(px, h * 0.48, pz)
+          pan.rotation.y = Math.PI / 4
+          g.add(pan)
+          const ligne = new THREE.Line(new THREE.BufferGeometry().setFromPoints([
+            new THREE.Vector3(L / 2 + 0.3, h * 0.48, pz), new THREE.Vector3(px - lp * 0.35, h * 0.48, pz)]),
+          new THREE.LineBasicMaterial({ color: 0xbfdbfe, transparent: true, opacity: 0.8 }))
+          ligne.userData.panneau = true
+          g.add(ligne)
+        }
         const yCible = base + (mode === 'batiment' ? eclate * i * h * 1.35 : 0)
         g.position.y = yCible
         g.userData.cibleY = yCible
         g.userData.index = i
         g.userData.base = base
         g.userData.h = h
-        if (mode === 'batiment' && !ouvert) {
+        if (mode === 'batiment' && !ouvert && !panneaux) {
           const lab = etiquette(n.nom, '#64748b'); lab.scale.multiplyScalar(2)
           lab.position.set(-L / 2 - 3.2, h / 2, -P / 2); g.add(lab)
         }
@@ -357,7 +439,7 @@ export default function Vue3DGuestHouse({ maquette, mode, niveauId, appartementI
         const n = niveaux.length - 1
         const yToit = cumul + eclate * (n + 1) * (niveaux[n].hauteur_m || 3) * 1.35
         toit.position.y = yToit; toit.userData.cibleY = yToit
-        toit.visible = !ouvert
+        toit.visible = !ouvert || enCoupe
         contenu.add(toit)
       }
       soleil.position.set(taille * 1.4, hTot + taille * 2, taille * 0.9)
@@ -368,17 +450,20 @@ export default function Vue3DGuestHouse({ maquette, mode, niveauId, appartementI
       else {
         const hEc = hTot * (1 + eclate * 1.35)
         const c = new THREE.Vector3(0, hEc / 2, 0)
-        aller(c, new THREE.Vector3(taille * 1.25, hEc * 0.75 + taille * 0.45, taille * 1.35))
+        aller(c, new THREE.Vector3(taille * 0.95 + (panneaux ? 3 : 0), hEc * 0.45 + taille * 0.25, taille * 1.05))
       }
       demander()
     }
     s.reconstruire = construire
     construire()
-  }, [maquette, mode, niveauId, appartementId, masques, modeleActif, ouvert])   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [maquette, mode, niveauId, appartementId, masques, modeleActif, ouvert, enCoupe, panneaux])   // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Vue éclatée : seules les hauteurs cibles changent (animation fluide, pas de reconstruction) ──
+  const eclatePrec = useRef(eclate)
   useEffect(() => {
     const s = st.current
+    if (eclatePrec.current === eclate) return   // seulement quand le curseur bouge (pas au chargement)
+    eclatePrec.current = eclate
     if (!s.contenu || mode !== 'batiment') return
     let hTot = 0, taille = 0
     s.contenu.children.forEach(o => {
@@ -392,7 +477,9 @@ export default function Vue3DGuestHouse({ maquette, mode, niveauId, appartementI
       }
       o.userData.cibleY = o.userData.base + eclate * o.userData.index * o.userData.h * 1.35
       hTot = Math.max(hTot, o.userData.cibleY + o.userData.h)
-      const bb = new THREE.Box3().setFromObject(o); taille = Math.max(taille, bb.max.x - bb.min.x, bb.max.z - bb.min.z)
+      const bb = new THREE.Box3()
+      o.children.forEach(c => { if (!c.userData?.panneau && !c.isSprite) bb.expandByObject(c) })
+      if (!bb.isEmpty()) taille = Math.max(taille, bb.max.x - bb.min.x, bb.max.z - bb.min.z)
     })
     if (hTot && taille) {
       const c = new THREE.Vector3(0, hTot / 2, 0)

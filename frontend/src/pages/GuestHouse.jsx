@@ -317,11 +317,15 @@ function Batiment3D({ maquette, entree, onFiche, onAdmin }) {
   const [eclate, setEclate] = useState(0)
   const [masques, setMasques] = useState([])
   const [modeleActif, setModeleActif] = useState(true)
+  // Présentation : maquette blanche « en coupe » (par défaut) ou matières ; façade ouverte ; panneaux de données
+  const [rendu, setRendu] = useState('maquette')
+  const [facadeOuverte, setFacadeOuverte] = useState(true)
+  const [panneaux, setPanneaux] = useState(true)
   // Rendu photoréaliste (lancer de rayons) : passes calculées, demande d'image
   const [photo, setPhoto] = useState(false)
   const [passes, setPasses] = useState(0)
   const [capture, setCapture] = useState(0)
-  useEffect(() => { setPhoto(false) }, [mode, niveauId, aptId, eclate, masques, modeleActif])
+  useEffect(() => { setPhoto(false) }, [mode, niveauId, aptId, eclate, masques, modeleActif, rendu, facadeOuverte, panneaux])
   const niveaux = maquette?.niveaux || []
   useEffect(() => {
     if (!entree) return
@@ -382,6 +386,18 @@ function Batiment3D({ maquette, entree, onFiche, onAdmin }) {
           )
         })}
       </div>
+      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+        <span style={{ display: 'inline-flex', border: '1px solid #cbd5e1', borderRadius: 9, overflow: 'hidden' }}>
+          {[['maquette', '🏛️ Maquette'], ['realiste', '🎨 Matières']].map(([k, l]) => (
+            <button key={k} type="button" onClick={() => setRendu(k)} aria-pressed={rendu === k}
+              style={{ border: 'none', padding: '6px 11px', fontSize: 12, fontWeight: 700, cursor: 'pointer', background: rendu === k ? '#0f172a' : '#fff', color: rendu === k ? '#fff' : '#0f172a', transition: 'background-color .15s ease-out, color .15s ease-out' }}>{l}</button>
+          ))}
+        </span>
+        {mode === 'batiment' && <>
+          <label style={{ fontSize: 13, display: 'inline-flex', gap: 5, alignItems: 'center' }}><input type="checkbox" checked={facadeOuverte} onChange={e => setFacadeOuverte(e.target.checked)} /> ✂️ Façade ouverte</label>
+          <label style={{ fontSize: 13, display: 'inline-flex', gap: 5, alignItems: 'center' }}><input type="checkbox" checked={panneaux} onChange={e => setPanneaux(e.target.checked)} /> 📊 Données par niveau</label>
+        </>}
+      </div>
       {mode === 'batiment' && (
         <label style={{ fontSize: 13, display: 'flex', gap: 8, alignItems: 'center', maxWidth: 360 }}>Vue éclatée
           <input type="range" min={0} max={1} step={0.05} value={eclate} onChange={e => setEclate(Number(e.target.value))} style={{ flex: 1 }} />
@@ -390,7 +406,7 @@ function Batiment3D({ maquette, entree, onFiche, onAdmin }) {
       <Suspense fallback={attente}>
         <Vue3D maquette={maquette} mode={mode} niveauId={niveauId} appartementId={aptId} eclate={eclate} masques={masques}
           modeleActif={modeleActif && modeleDispo} onSelection={selection} hauteur={typeof window !== 'undefined' && window.innerWidth < 700 ? 380 : 540}
-          photo={photo} onPhoto={setPasses} capture={capture} />
+          photo={photo} onPhoto={setPasses} capture={capture} rendu={rendu} facadeOuverte={facadeOuverte} panneaux={panneaux} />
       </Suspense>
       {photo && <div style={{ fontSize: 12, color: '#64748b' }}>Lancer de rayons : l'image s'affine à chaque passe (lumière réelle, ombres douces, reflets). Ne bougez pas la vue pour la laisser se terminer ; bouger relance le calcul.</div>}
       <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', fontSize: 12, color: '#334155' }}>

@@ -9,7 +9,9 @@ import { creerTextures, uvEnMetres } from './texturesBim'
 
 const std = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.85, metalness: 0, ...o })
 
-export function creerMateriaux() {
+// style « maquette » : rendu blanc d'architecte (comme une maquette de présentation BIM), sans texture ;
+// style « realiste » : matières (parquet, carrelage, enduit, béton…).
+export function creerMateriaux(style = 'realiste') {
   const T = creerTextures()
   const m = {
     textures: T,
@@ -40,6 +42,21 @@ export function creerMateriaux() {
     herbe: std(0xffffff, { roughness: 1, map: T.herbe }),
     technique: std(0xd1d5db, { roughness: 0.5, metalness: 0.4 }),
     pick: new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }),
+  }
+  m.style = style
+  m.led = new THREE.MeshBasicMaterial({ color: new THREE.Color(4, 4.2, 4.6), toneMapped: false })   // bandeaux lumineux (halo)
+  m.garde = new THREE.MeshStandardMaterial({ color: 0xe8f2fb, roughness: 0.15, metalness: 0, transparent: true, opacity: 0.14, envMapIntensity: 0.2, depthWrite: false })
+  if (style === 'maquette') {
+    const blanc = (c, r = 0.9) => std(c, { roughness: r })
+    Object.assign(m, {
+      beton: blanc(0xdfe4ea), rive: std(0x22304a, { roughness: 0.5 }), facade: blanc(0xf7f8fa), cloison: blanc(0xfbfcfd),
+      bois: blanc(0xc9d0d9, 0.7), carrelage: blanc(0xd3d9e0, 0.4), tapis: blanc(0x8f9aa8), litBois: blanc(0x7d8794, 0.6),
+      drap: blanc(0xffffff), couverture: blanc(0x9fb3c8), oreiller: blanc(0xf3f5f7), canape: blanc(0x6f7a88),
+      tableBois: blanc(0x8a939f, 0.5), meuble: blanc(0xeef1f4, 0.5), planTravail: blanc(0x4b5563, 0.35),
+      inox: std(0xb9c0c8, { roughness: 0.3, metalness: 0.5 }), sanitaire: blanc(0xffffff, 0.2), ecran: blanc(0x111827, 0.25),
+      toit: blanc(0xe6e9ed), technique: blanc(0xc5cbd2, 0.5), porte: blanc(0xaab3be, 0.6), cadre: std(0x475569, { roughness: 0.4, metalness: 0.3 }),
+      dallage: blanc(0xf1f3f5, 0.8), herbe: std(0x0e1a2c, { roughness: 1 }),
+    })
   }
   m.etat = {}
   m.etatPlein = {}
@@ -175,7 +192,7 @@ const SOLS_CARRELES = ['cuisine', 'bain', 'toilette', 'wc', 'douche', 'buanderie
 // opts : { niveau, dispo, L, P, h, coupe (hauteur des murs), detail ('interieurs'|'facade'),
 //          aptActif, mode, M, cliquables, etiquette }
 export function construireNiveau(opts) {
-  const { niveau, dispo, L, P, h, coupe, M, cliquables, etiquette, mode, aptActif, interieurs, seulementDalle } = opts
+  const { niveau, dispo, L, P, h, coupe, M, cliquables, etiquette, mode, aptActif, interieurs, seulementDalle, ouvert } = opts
   const g = new THREE.Group()
   const ox = -L / 2, oz = -P / 2
   const hm = Math.max(0.3, coupe)
@@ -198,9 +215,23 @@ export function construireNiveau(opts) {
   }
   const ep = 0.25, hf = Math.min(hm, h - 0.3)
   mur(g, M, ox, oz, ox + L, oz, hf, ep, M.facade, fen(L), enCoupe)
-  mur(g, M, ox + L, oz, ox + L, oz + P, hf, ep, M.facade, fen(P), enCoupe)
-  mur(g, M, ox + L, oz + P, ox, oz + P, hf, ep, M.facade, fen(L), enCoupe)
   mur(g, M, ox, oz + P, ox, oz, hf, ep, M.facade, fen(P), enCoupe)
+  if (ouvert) {
+    // Façade « en coupe » (maquette de présentation) : les deux côtés vus par la caméra sont ouverts —
+    // garde-corps vitré + main courante, et bandeau lumineux sous la rive de la dalle.
+    const garde = (x1, z1, x2, z2) => {
+      const surX = Math.abs(z2 - z1) < 1e-6, l = surX ? Math.abs(x2 - x1) : Math.abs(z2 - z1)
+      const cx = (x1 + x2) / 2, cz = (z1 + z2) / 2
+      g.add(poser(boite(surX ? l : 0.03, 1.0, surX ? 0.03 : l, M.garde, false), cx, 0.55, cz))
+      g.add(poser(boite(surX ? l : 0.06, 0.05, surX ? 0.06 : l, M.cadre), cx, 1.06, cz))
+      g.add(poser(boite(surX ? l + 0.5 : 0.07, 0.06, surX ? 0.07 : l + 0.5, M.led, false), cx + (surX ? 0 : 0.27), -0.33, cz + (surX ? 0.27 : 0)))
+    }
+    garde(ox + L + 0.27, oz - 0.3, ox + L + 0.27, oz + P + 0.3)
+    garde(ox - 0.3, oz + P + 0.27, ox + L + 0.3, oz + P + 0.27)
+  } else {
+    mur(g, M, ox + L, oz, ox + L, oz + P, hf, ep, M.facade, fen(P), enCoupe)
+    mur(g, M, ox + L, oz + P, ox, oz + P, hf, ep, M.facade, fen(L), enCoupe)
+  }
 
   // Appartements
   dispo.appartements.forEach(({ apt, x, z, l, p }) => {
@@ -218,10 +249,15 @@ export function construireNiveau(opts) {
     if (!estompe && (interieurs || actif)) {
       // Cloisons de l'appartement + porte d'entrée sur le côté avant
       const hc = Math.min(hm, h - 0.3)
+      // Façade ouverte : les cloisons parallèles aux côtés ouverts sont coupées bas (1,10 m), comme une
+      // maquette en coupe ; les murs du fond restent pleine hauteur → on voit chaque pièce meublée.
+      const hb = ouvert ? Math.min(hc, 1.1) : hc
+      const coupeBas = enCoupe || ouvert
       const entree = [{ pos: l / 2, largeur: 0.95, bas: 0, haut: 2.1, type: 'porte' }]
       mur(g, M, ax, az, ax + l, az, hc, 0.16, M.cloison, entree, enCoupe)
-      mur(g, M, ax + l, az, ax + l, az + p, hc, 0.16, M.cloison, [], enCoupe)
-      mur(g, M, ax + l, az + p, ax, az + p, hc, 0.16, M.cloison, [], enCoupe)
+      // façade ouverte : pas de cloison le long des côtés ouverts (on voit l'intérieur)
+      if (!(ouvert && Math.abs(ax + l - (ox + L)) < 0.35)) mur(g, M, ax + l, az, ax + l, az + p, hb, 0.16, M.cloison, [], coupeBas)
+      if (!(ouvert && Math.abs(az + p - (oz + P)) < 0.35)) mur(g, M, ax + l, az + p, ax, az + p, hb, 0.16, M.cloison, [], coupeBas)
       mur(g, M, ax, az + p, ax, az, hc, 0.16, M.cloison, [], enCoupe)
       // Pièces : sol par type, cloisons internes avec porte, mobilier
       disposerPieces(apt, l, p).forEach(({ piece, x: px, z: pz, l: pl, p: pp }) => {
@@ -233,8 +269,8 @@ export function construireNiveau(opts) {
           const marque = boite(pl - 0.4, 0.015, pp - 0.4, M.etat[piece.etat_affiche] || M.etat.disponible, false)
           g.add(poser(marque, rx + pl / 2, 0.06, rz + pp / 2))
         }
-        if (px + pl < l - 0.05) mur(g, M, rx + pl, rz, rx + pl, rz + pp, hc, 0.1, M.cloison, [{ pos: pp / 2, largeur: 0.85, bas: 0, haut: 2.05, type: 'porte', vantail: false }], enCoupe)
-        if (pz + pp < p - 0.05) mur(g, M, rx, rz + pp, rx + pl, rz + pp, hc, 0.1, M.cloison, [{ pos: pl / 2, largeur: 0.85, bas: 0, haut: 2.05, type: 'porte', vantail: false }], enCoupe)
+        if (px + pl < l - 0.05) mur(g, M, rx + pl, rz, rx + pl, rz + pp, hb, 0.1, M.cloison, [{ pos: pp / 2, largeur: 0.85, bas: 0, haut: 2.05, type: 'porte', vantail: false }], coupeBas)
+        if (pz + pp < p - 0.05) mur(g, M, rx, rz + pp, rx + pl, rz + pp, hb, 0.1, M.cloison, [{ pos: pl / 2, largeur: 0.85, bas: 0, haut: 2.05, type: 'porte', vantail: false }], coupeBas)
         mobilier(g, M, tc, rx, rz, pl, pp, hc)
         if (mode === 'interieur' && actif) {
           const pick = boite(pl - 0.1, 0.5, pp - 0.1, M.pick, false)
@@ -255,7 +291,7 @@ export function construireNiveau(opts) {
       g.add(poser(pick, ax + l / 2, Math.max(hm, 1) / 2, az + p / 2))
       pick.userData.selection = { type: 'appartement', id: apt.id, niveau: niveau.id }
       cliquables.push(pick)
-      if (mode === 'etage' || interieurs) {
+      if (mode === 'etage' || (interieurs && !ouvert)) {
         const lab = etiquette(`${apt.code} · ${apt.chambres_libres ?? 0}/${apt.capacite ?? 0} libre(s)`, COULEURS_ETAT[apt.etat_affiche])
         lab.scale.multiplyScalar(mode === 'etage' ? 1 : 1.3)
         g.add(poser(lab, ax + l / 2, hm + 1.1, az + p / 2))
@@ -281,6 +317,43 @@ export function construireToiture(M, L, P) {
 export function libererObjet(obj) {
   obj.traverse(o => {
     o.geometry?.dispose?.()
-    if (o.isSprite) { o.material.map?.dispose?.(); o.material.dispose?.() }
+    if (o.isSprite || o.userData?.panneau) { o.material.map?.dispose?.(); o.material.dispose?.() }
   })
+}
+
+
+// ── Panneau de données « hologramme » d'un niveau (chiffres RÉELS de la maquette) ───────────────
+export function panneauDonnees(niveau, h, largeur = 7) {
+  const apts = niveau.appartements || []
+  const chambres = apts.flatMap(a => (a.pieces || []).filter(p => p.est_chambre))
+  const compte = k => chambres.filter(p => p.etat_affiche === k).length
+  const libres = compte('disponible'), occ = compte('occupe'), res = compte('reserve')
+  const maint = chambres.filter(p => ['maintenance', 'hors_service'].includes(p.etat_affiche)).length
+  const W = 1024, H = Math.round(W * (h * 0.78) / largeur)
+  const c = document.createElement('canvas'); c.width = W; c.height = H
+  const x = c.getContext('2d')
+  x.fillStyle = 'rgba(96,165,250,0.22)'; x.fillRect(0, 0, W, H)
+  x.strokeStyle = 'rgba(191,219,254,0.95)'; x.lineWidth = 4; x.strokeRect(2, 2, W - 4, H - 4)
+  // trames décoratives façon plan technique
+  x.strokeStyle = 'rgba(191,219,254,0.35)'; x.lineWidth = 2
+  for (let i = 1; i < 8; i++) { x.beginPath(); x.moveTo(W * 0.62 + i * 40, 30); x.lineTo(W * 0.62 + i * 40, H - 30); x.stroke() }
+  x.fillStyle = '#eff6ff'; x.font = '700 64px IBM Plex Sans, sans-serif'; x.textBaseline = 'top'
+  x.fillText(String(niveau.nom || `Niveau ${niveau.numero}`).toUpperCase(), 36, 30)
+  x.font = '500 40px IBM Plex Sans, sans-serif'; x.fillStyle = '#dbeafe'
+  x.fillText(`${apts.length} appartement(s) · ${chambres.length} chambre(s)`, 36, 116)
+  x.fillText(`${libres} libre(s) · ${occ} occupée(s)${res ? ` · ${res} réservée(s)` : ''}${maint ? ` · ${maint} en maintenance` : ''}`, 36, 170)
+  // barre d'occupation
+  const bx = 36, by = H - 70, bw = W - 72, bh = 30, tot = Math.max(chambres.length, 1)
+  let cur = bx
+  ;[['disponible', libres], ['occupe', occ], ['reserve', res], ['maintenance', maint]].forEach(([k, n]) => {
+    const w = bw * n / tot
+    if (w > 0) { x.fillStyle = COULEURS_ETAT[k]; x.fillRect(cur, by, w, bh); cur += w }
+  })
+  x.strokeStyle = 'rgba(219,234,254,0.9)'; x.lineWidth = 2; x.strokeRect(bx, by, bw, bh)
+  const tex = new THREE.CanvasTexture(c)
+  tex.colorSpace = THREE.SRGBColorSpace
+  const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.DoubleSide, depthWrite: false, toneMapped: false })
+  const plan = new THREE.Mesh(new THREE.PlaneGeometry(largeur, h * 0.78), mat)
+  plan.userData.panneau = true
+  return plan
 }
