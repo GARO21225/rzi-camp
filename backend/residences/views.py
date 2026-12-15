@@ -398,6 +398,10 @@ class PersonnelViewSet(viewsets.ModelViewSet):
         if not role or role not in valid_roles:
             return Response({"error":f"Role invalide. Valeurs acceptées: {valid_roles}"}, status=400)
         from accounts.models import Profile
+        from accounts.perimetres import ROLES_ADMINISTRATION, ROLES_STAFF, est_super_admin
+        ancien = getattr(getattr(p.user, "profile", None), "role", "") if p.user else ""
+        if (role in ROLES_ADMINISTRATION or ancien in ROLES_ADMINISTRATION) and not est_super_admin(user):
+            return Response({"error": "Seul un Super Admin peut attribuer ou retirer un rôle d'administration."}, status=403)
         if p.user:
             prof, _ = Profile.objects.get_or_create(user=p.user)
             prof.role = role
@@ -411,7 +415,7 @@ class PersonnelViewSet(viewsets.ModelViewSet):
             # pense a decocher is_staff a la main. On ne touche jamais
             # is_superuser (compte technique, jamais gere par ce role
             # metier).
-            if role == "admin":
+            if role in ROLES_STAFF:   # « admin » (Super Admin) et « admin_camp » administrent le camp
                 if not p.user.is_staff:
                     p.user.is_staff = True
                     p.user.save(update_fields=["is_staff"])
@@ -3246,6 +3250,29 @@ from django.contrib.auth.models import User
 from .models import InductionRecord, Demande, Batiment, Personnel
 from .serializers import DemandeSerializer
 
+def _reporter_embarquement(voyage, donnees):
+    if not isinstance(donnees, dict):
+        return
+    champs = []
+    h = str(donnees.get("heure_embarquement") or "")[:5]
+    if h and not voyage.heure_depart:
+        try:
+            voyage.heure_depart = datetime.time.fromisoformat(h)
+            champs.append("heure_depart")
+        except ValueError:
+            pass
+    lieu = str(donnees.get("lieu_embarquement") or "").strip()[:200]
+    if lieu and not voyage.point_rdv:
+        voyage.point_rdv = lieu
+        champs.append("point_rdv")
+    vol = str(donnees.get("numero_vol") or "").strip()[:40]
+    if vol:
+        voyage.notes_admin = ((voyage.notes_admin or "") + f"\nVol {vol}").strip()
+        champs.append("notes_admin")
+    if champs:
+        voyage.save(update_fields=champs)
+
+
 class DemandeViewSet(viewsets.ModelViewSet):
     serializer_class = DemandeSerializer
     filter_backends = [filters.SearchFilter]
@@ -3265,6 +3292,48 @@ class DemandeViewSet(viewsets.ModelViewSet):
         if type_d: qs = qs.filter(type_demande=type_d)
         return qs
 
+    def _controles(self, request, data, is_admin, champs_dates=("date_debut_souhaitee", "date_fin_souhaitee"), jours=True):
+        """Règles d'une demande (création ET modification, 15/12/2026) : pas de date passée, 48 h avant un
+        voyage, droit au Centre de mobilité, jours de circulation. Renvoie une Response de refus ou None."""
+        u = request.user
+        # Aucune demande (voyage, résidence, maintenance) ne peut être antidatée.
+        from voyages.views import _refus_date_passee
+        for champ, lib in (("date_debut_souhaitee", "La date souhaitée"), ("date_fin_souhaitee", "La date de fin")):
+            if champ not in champs_dates:
+                continue
+            refus = _refus_date_passee(data.get(champ), lib)
+            if refus:
+                return refus
+        if not is_admin and data.get("type_demande") == "voyage":
+            pers = Personnel.objects.filter(user=u).first()
+            if not (pers and pers.a_droit_mobilite):
+                return Response({"error": "Vous n'avez pas le droit d'utiliser le Centre de mobilité : demande de voyage refusée. Contactez l'administrateur.",
+                                 "code": "droit_mobilite_requis"}, status=403)
+            date_debut = data.get("date_debut_souhaitee") if "date_debut_souhaitee" in champs_dates else None
+            if date_debut:
+                try:
+                    dd = datetime.date.fromisoformat(str(date_debut))
+                except ValueError:
+                    dd = None
+                if dd and dd < datetime.date.today() + datetime.timedelta(days=2):
+                    return Response({
+                        "error": "Les demandes de voyage doivent être envoyées au moins 48h avant la date de départ. Pour un départ plus proche, contactez l'administrateur directement."
+                    }, status=400)
+        if jours and data.get("type_demande") == "voyage":
+            # Jours de circulation (Abidjan → Camp : mar/jeu/sam · Camp → Abidjan : lun/mer/ven)
+            from voyages.views import _refus_jour
+            don = data.get("donnees") or {}
+            if isinstance(don, dict):
+                # Sens du trajet : celui choisi (monte/descend), sinon celui de l'itinéraire — jamais « Camp → Camp » par défaut.
+                from voyages.models import ItineraireModele
+                it = ItineraireModele.objects.filter(pk=don.get("itineraire_modele") or None).first()
+                refus = _refus_jour(request, don.get("origine") or (it.origine if it else "") or "Camp Roxgold Sango",
+                                    don.get("destination") or (it.destination if it else ""),
+                                    data.get("date_debut_souhaitee"), data.get("date_fin_souhaitee"))
+                if refus:
+                    return refus
+        return None
+
     def create(self, request, *args, **kwargs):
         # BUG REEL CORRIGE ICI : la regle "demande de voyage envoyee au
         # moins 48h avant le depart" existe deja pour la creation DIRECTE
@@ -3276,40 +3345,9 @@ class DemandeViewSet(viewsets.ModelViewSet):
         # par la simplification plutot que deplacee.
         u = request.user
         is_admin = u.is_staff or u.is_superuser or (hasattr(u,"profile") and getattr(u.profile,"role","")=="admin")
-        # Aucune demande (voyage, résidence, maintenance) ne peut être antidatée.
-        from voyages.views import _refus_date_passee
-        for champ, lib in (("date_debut_souhaitee", "La date souhaitée"), ("date_fin_souhaitee", "La date de fin")):
-            refus = _refus_date_passee(request.data.get(champ), lib)
-            if refus:
-                return refus
-        if not is_admin and request.data.get("type_demande") == "voyage":
-            pers = Personnel.objects.filter(user=u).first()
-            if not (pers and pers.a_droit_mobilite):
-                return Response({"error": "Vous n'avez pas le droit d'utiliser le Centre de mobilité : demande de voyage refusée. Contactez l'administrateur.",
-                                 "code": "droit_mobilite_requis"}, status=403)
-            date_debut = request.data.get("date_debut_souhaitee")
-            if date_debut:
-                try:
-                    dd = datetime.date.fromisoformat(str(date_debut))
-                except ValueError:
-                    dd = None
-                if dd and dd < datetime.date.today() + datetime.timedelta(days=2):
-                    return Response({
-                        "error": "Les demandes de voyage doivent être envoyées au moins 48h avant la date de départ. Pour un départ plus proche, contactez l'administrateur directement."
-                    }, status=400)
-        if request.data.get("type_demande") == "voyage":
-            # Jours de circulation (Abidjan → Camp : mar/jeu/sam · Camp → Abidjan : lun/mer/ven)
-            from voyages.views import _refus_jour
-            don = request.data.get("donnees") or {}
-            if isinstance(don, dict):
-                # Sens du trajet : celui choisi (monte/descend), sinon celui de l'itinéraire — jamais « Camp → Camp » par défaut.
-                from voyages.models import ItineraireModele
-                it = ItineraireModele.objects.filter(pk=don.get("itineraire_modele") or None).first()
-                refus = _refus_jour(request, don.get("origine") or (it.origine if it else "") or "Camp Roxgold Sango",
-                                    don.get("destination") or (it.destination if it else ""),
-                                    request.data.get("date_debut_souhaitee"), request.data.get("date_fin_souhaitee"))
-                if refus:
-                    return refus
+        refus = self._controles(request, request.data, is_admin)
+        if refus:
+            return refus
         return super().create(request, *args, **kwargs)
 
     def perform_create(self, serializer):
@@ -3337,6 +3375,76 @@ class DemandeViewSet(viewsets.ModelViewSet):
             demande.notifier_admin()
         except Exception:
             logger.warning("perform_create : échec ignoré (non bloquant)", exc_info=True)
+        # Expatrié : l'Admin Guest House est prévenu (voyage / hébergement), sans doublon (15/12/2026).
+        from guesthouse.notifications import notifier_demande_creee
+        notifier_demande_creee(demande)
+
+    # ── Modification par le demandeur (15/12/2026) ──
+    # Avant : aucun écran de modification, mais PUT / PATCH restaient ouverts (comportement par défaut
+    # de ModelViewSet) — même sur une demande déjà VALIDÉE, sans contrôle ni notification : une
+    # modification passait inaperçue. Désormais : seulement tant que la demande n'est pas traitée,
+    # mêmes contrôles qu'à la création, historique (django-simple-history) et notification.
+    CHAMPS_MODIFIABLES = ("donnees", "message_demandeur", "date_debut_souhaitee", "date_fin_souhaitee")
+
+    @staticmethod
+    def _instantane(d):
+        don = d.donnees if isinstance(d.donnees, dict) else {}
+        out = {k: v for k, v in don.items() if isinstance(v, (str, int, float, bool)) or v is None}
+        out.update(date_debut_souhaitee=d.date_debut_souhaitee, date_fin_souhaitee=d.date_fin_souhaitee,
+                   message_demandeur=d.message_demandeur)
+        return out
+
+    def update(self, request, *args, **kwargs):
+        demande = self.get_object()
+        u = request.user
+        is_admin = u.is_staff or u.is_superuser or (hasattr(u, "profile") and getattr(u.profile, "role", "") == "admin")
+        if demande.demandeur_id != u.id and not is_admin:
+            return Response({"error": "Non autorisé"}, status=403)
+        if request.data.get("type_demande") not in (None, "", demande.type_demande):
+            return Response({"error": "Le type d'une demande ne peut pas être changé : faites une nouvelle demande."}, status=400)
+        if not is_admin and demande.statut not in ("en_attente", "proposition"):
+            return Response({"error": "Cette demande a déjà été traitée : elle ne peut plus être modifiée. "
+                                      "Faites une nouvelle demande ou contactez l'administration."}, status=400)
+        data = {k: request.data[k] for k in self.CHAMPS_MODIFIABLES if k in request.data}
+        if "donnees" in data and not isinstance(data["donnees"], dict):
+            return Response({"error": "« donnees » doit être un objet."}, status=400)
+        fusion = {"type_demande": demande.type_demande,
+                  "date_debut_souhaitee": data.get("date_debut_souhaitee", demande.date_debut_souhaitee),
+                  "date_fin_souhaitee": data.get("date_fin_souhaitee", demande.date_fin_souhaitee),
+                  "donnees": data.get("donnees", demande.donnees)}
+        dates_changees = tuple(c for c in ("date_debut_souhaitee", "date_fin_souhaitee")
+                               if c in data and str(data[c] or "") != str(getattr(demande, c) or ""))
+        trajet_change = bool(dates_changees) or ("donnees" in data and any(
+            (data["donnees"] or {}).get(k) != (demande.donnees or {}).get(k)
+            for k in ("origine", "destination", "itineraire_modele")))
+        refus = self._controles(request, {k: str(v) if v is not None and k.startswith("date") else v
+                                          for k, v in fusion.items()},
+                                is_admin, champs_dates=dates_changees, jours=trajet_change)
+        if refus:
+            return refus
+        avant = self._instantane(demande)
+        ser = self.get_serializer(demande, data=data, partial=True)
+        ser.is_valid(raise_exception=True)
+        extra = {}
+        if not is_admin and demande.statut == "proposition":
+            extra["statut"] = "en_attente"   # la contre-proposition ne vaut plus pour une demande changée
+        demande = ser.save(**extra)
+        from guesthouse.notifications import changements, notifier_demande_modifiee, texte_changements
+        liste = changements(avant, self._instantane(demande))
+        if liste and demande.demandeur_id == u.id:
+            from accounts.destinataires import comptes_admin
+            from evenements.models import SimpleNotification
+            admins = [a for a in comptes_admin() if a.pk != u.pk]
+            nom = u.get_full_name() or u.username
+            for a in admins:
+                try:
+                    SimpleNotification.objects.create(
+                        user=a, titre=f"✏️ Demande modifiée : {demande.get_type_demande_display()}",
+                        message=f"De : {nom}\n{texte_changements(liste)}", type_notif="demande")
+                except Exception:
+                    logger.warning("update demande : échec ignoré (non bloquant)", exc_info=True)
+            notifier_demande_modifiee(demande, liste, deja_prevenus=admins)
+        return Response(self.get_serializer(demande).data)
 
     def destroy(self, request, *args, **kwargs):
         """Only admin can hard-delete; agents can only cancel"""
@@ -3491,6 +3599,9 @@ class DemandeViewSet(viewsets.ModelViewSet):
                             )
                             if itineraire_obj:
                                 _appliquer_itineraire_a_voyage(voyage_cree, itineraire_obj)
+                            # Expatrié : heure / lieu d'embarquement et n° de vol saisis dans la demande
+                            # (15/12/2026) reportés sur le voyage, sans écraser ceux de l'itinéraire.
+                            _reporter_embarquement(voyage_cree, data)
                             # BUG REEL CORRIGE ICI : ce chemin (validation
                             # d'une Demande "voyage" depuis la page
                             # Demandes) creait le Voyage mais ne liberait
@@ -3607,6 +3718,23 @@ class DemandeViewSet(viewsets.ModelViewSet):
         demande.statut = "annulee"
         demande.date_reponse = timezone.now()
         demande.save()
+        # 15/12/2026 : l'annulation n'était annoncée à personne (logement / transport préparés pour rien).
+        try:
+            from guesthouse.models import OccupationGH
+            OccupationGH.objects.filter(demande=demande, statut="prevue").update(statut="annulee")
+            from accounts.destinataires import comptes_admin
+            from evenements.models import SimpleNotification
+            admins = [a for a in comptes_admin() if a.pk != request.user.pk]
+            if demande.demandeur_id == request.user.id:
+                nom = request.user.get_full_name() or request.user.username
+                for a in admins:
+                    SimpleNotification.objects.create(
+                        user=a, titre=f"❌ Demande annulée : {demande.get_type_demande_display()}",
+                        message=f"De : {nom}", type_notif="demande")
+            from guesthouse.notifications import notifier_demande_annulee
+            notifier_demande_annulee(demande, deja_prevenus=admins)
+        except Exception:
+            logger.warning("annuler : échec ignoré (non bloquant)", exc_info=True)
         return Response(DemandeSerializer(demande).data)
 
     @action(detail=False, methods=["get"])

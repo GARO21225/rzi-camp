@@ -424,6 +424,43 @@ export const demandes = {
   accepterProposition: (id) => api.post(`/api/demandes/${id}/accepter_proposition/`),
   refuserProposition: (id) => api.post(`/api/demandes/${id}/refuser_proposition/`),
   annuler: (id) => api.post(`/api/demandes/${id}/annuler/`),
+  // Modification par le demandeur tant que la demande n'est pas traitée (15/12/2026)
+  update: (id, d) => api.patch(`/api/demandes/${id}/`, d),
+}
+
+// Guest House — jumeau numérique + supervision (15/12/2026, backend/guesthouse/)
+const ghCrud = (res) => ({
+  list: (p) => api.get(`/api/guesthouse/${res}/`, { params: p }),
+  create: (d) => api.post(`/api/guesthouse/${res}/`, d),
+  update: (id, d) => api.patch(`/api/guesthouse/${res}/${id}/`, d),
+  delete: (id) => api.delete(`/api/guesthouse/${res}/${id}/`),
+})
+export const guesthouseAPI = {
+  tableau: (p) => api.get('/api/guesthouse/tableau/', { params: p }),
+  personnes: (q, expatries) => api.get('/api/guesthouse/personnes/', { params: { q, expatries: expatries ? 1 : undefined } }),
+  attribuer: (demandeId, d) => api.post(`/api/guesthouse/demandes/${demandeId}/attribuer/`, d),
+  batiments: { ...ghCrud('batiments'),
+    maquette: (id) => api.get(`/api/guesthouse/batiments/${id}/maquette/`),
+    geometrie: (id, d) => api.patch(`/api/guesthouse/batiments/${id}/geometrie/`, d),
+    envoyerModele: (id, fichier) => { const f = new FormData(); f.append('fichier', fichier); return api.post(`/api/guesthouse/batiments/${id}/modele/`, f) },
+    retirerModele: (id) => api.delete(`/api/guesthouse/batiments/${id}/modele/`),
+    modeleUrl: (id) => `/api/guesthouse/batiments/${id}/modele/`,
+  },
+  niveaux: ghCrud('niveaux'),
+  appartements: { ...ghCrud('appartements'),
+    fiche: (id) => api.get(`/api/guesthouse/appartements/${id}/fiche/`),
+    geometrie: (id, d) => api.patch(`/api/guesthouse/appartements/${id}/geometrie/`, d),
+    reactiver: (id) => api.post(`/api/guesthouse/appartements/${id}/reactiver/`),
+  },
+  pieces: { ...ghCrud('pieces'),
+    fiche: (id) => api.get(`/api/guesthouse/pieces/${id}/fiche/`),
+    geometrie: (id, d) => api.patch(`/api/guesthouse/pieces/${id}/geometrie/`, d),
+    reactiver: (id) => api.post(`/api/guesthouse/pieces/${id}/reactiver/`),
+  },
+  typesPieces: ghCrud('types-pieces'),
+  occupations: { ...ghCrud('occupations'),
+    preparee: (id, fait) => api.post(`/api/guesthouse/occupations/${id}/preparee/`, { preparee: fait }),
+  },
 }
 
 export const adminApi = {

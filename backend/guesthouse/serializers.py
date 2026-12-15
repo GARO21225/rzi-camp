@@ -1,0 +1,168 @@
+from rest_framework import serializers
+
+from .models import AppartementGH, BatimentGH, NiveauGH, OccupationGH, PieceGH, TypePieceGH
+
+CHAMPS_GEOMETRIE = ("geometrie", "ref_modele_3d")
+
+
+def _liste_equipements(v):
+    if v in (None, ""):
+        return []
+    if isinstance(v, str):
+        v = [x.strip() for x in v.replace(";", ",").split(",")]
+    if not isinstance(v, list):
+        raise serializers.ValidationError("Liste d'équipements attendue.")
+    return [str(x).strip()[:80] for x in v if str(x).strip()][:60]
+
+
+def valider_geometrie(g):
+    """Rectangle {x, y, largeur, profondeur} en mètres (repère du niveau / de l'appartement)."""
+    if g in (None, "", {}):
+        return None
+    if not isinstance(g, dict):
+        raise serializers.ValidationError("Géométrie : objet {x, y, largeur, profondeur} attendu.")
+    out = {}
+    for k in ("x", "y", "largeur", "profondeur"):
+        try:
+            out[k] = round(float(g.get(k)), 2)
+        except (TypeError, ValueError):
+            raise serializers.ValidationError(f"Géométrie : « {k} » doit être un nombre (mètres).")
+    if out["largeur"] <= 0 or out["profondeur"] <= 0 or out["largeur"] > 500 or out["profondeur"] > 500:
+        raise serializers.ValidationError("Géométrie : largeur et profondeur entre 0 et 500 m.")
+    if abs(out["x"]) > 1000 or abs(out["y"]) > 1000:
+        raise serializers.ValidationError("Géométrie : position hors limites (±1000 m).")
+    return out
+
+
+class TypePieceGHSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = TypePieceGH
+        fields = ["id", "code", "label", "icone", "couleur", "est_chambre", "ordre", "actif"]
+
+
+class NiveauGHSerializer(serializers.ModelSerializer):
+    nb_appartements = serializers.SerializerMethodField()
+
+    class Meta:
+        model = NiveauGH
+        fields = ["id", "batiment", "numero", "nom", "altitude_m", "hauteur_m", "nb_appartements"]
+
+    def get_nb_appartements(self, obj):
+        return obj.appartements.filter(actif=True).count()
+
+    def validate_hauteur_m(self, v):
+        if v is None or v <= 0 or v > 20:
+            raise serializers.ValidationError("Hauteur entre 0 et 20 m.")
+        return v
+
+
+class BatimentGHSerializer(serializers.ModelSerializer):
+    a_modele_3d = serializers.SerializerMethodField()
+
+    class Meta:
+        model = BatimentGH
+        fields = ["id", "code", "nom", "description", "nb_niveaux_prevus", "latitude", "longitude", "altitude_m",
+                  "rotation_deg", "largeur_m", "profondeur_m", "emprise_geojson", "crs_modele",
+                  "modele_3d_format", "a_modele_3d", "actif", "date_creation"]
+        # Le géoréférencement et le modèle 3D relèvent de la MODÉLISATION (action « geometrie » / « modele »).
+        read_only_fields = ["latitude", "longitude", "altitude_m", "rotation_deg", "largeur_m", "profondeur_m",
+                            "emprise_geojson", "crs_modele", "modele_3d_format", "date_creation"]
+
+    def get_a_modele_3d(self, obj):
+        return bool(obj.modele_3d)
+
+
+class _EspaceSerializer(serializers.ModelSerializer):
+    def validate_equipements(self, v):
+        return _liste_equipements(v)
+
+    def validate_code(self, v):
+        v = (v or "").strip().upper()
+        if not v:
+            raise serializers.ValidationError("Identifiant obligatoire.")
+        # Le code sert aussi d'identifiant de maintenance : unique entre appartements ET pièces.
+        autre = PieceGH if self.Meta.model is AppartementGH else AppartementGH
+        if autre.objects.filter(code__iexact=v).exists():
+            raise serializers.ValidationError("Cet identifiant est déjà utilisé par un autre espace.")
+        return v
+
+
+class AppartementGHSerializer(_EspaceSerializer):
+    niveau_numero = serializers.IntegerField(source="niveau.numero", read_only=True)
+    batiment = serializers.IntegerField(source="niveau.batiment_id", read_only=True)
+    nb_pieces = serializers.SerializerMethodField()
+
+    class Meta:
+        model = AppartementGH
+        fields = ["id", "niveau", "niveau_numero", "batiment", "code", "nom", "surface_m2", "capacite", "description",
+                  "equipements", "etat", "geometrie", "ref_modele_3d", "actif", "nb_pieces", "date_creation"]
+        read_only_fields = ["geometrie", "ref_modele_3d", "actif", "date_creation"]
+
+    def get_nb_pieces(self, obj):
+        return obj.pieces.filter(actif=True).count()
+
+
+class PieceGHSerializer(_EspaceSerializer):
+    type_label = serializers.CharField(source="type_piece.label", read_only=True)
+    type_icone = serializers.CharField(source="type_piece.icone", read_only=True)
+
+    class Meta:
+        model = PieceGH
+        fields = ["id", "appartement", "type_piece", "type_label", "type_icone", "code", "nom", "surface_m2",
+                  "capacite", "description", "equipements", "etat", "geometrie", "ref_modele_3d", "actif",
+                  "date_creation"]
+        read_only_fields = ["geometrie", "ref_modele_3d", "actif", "date_creation"]
+
+
+class OccupationGHSerializer(serializers.ModelSerializer):
+    appartement_code = serializers.CharField(source="appartement.code", read_only=True)
+    piece_code = serializers.CharField(source="piece.code", read_only=True, default="")
+    personnel_societe = serializers.CharField(source="personnel.societe", read_only=True, default="")
+
+    class Meta:
+        model = OccupationGH
+        fields = ["id", "appartement", "appartement_code", "piece", "piece_code", "personnel", "occupant_nom",
+                  "personnel_societe", "demande", "date_arrivee", "date_depart", "statut", "preparee", "preparee_le",
+                  "notes", "date_creation"]
+        read_only_fields = ["preparee", "preparee_le", "date_creation"]
+
+    def validate(self, attrs):
+        inst = self.instance
+        arr = attrs.get("date_arrivee", getattr(inst, "date_arrivee", None))
+        dep = attrs.get("date_depart", getattr(inst, "date_depart", None))
+        if arr and dep and dep < arr:
+            raise serializers.ValidationError("La date de départ ne peut pas précéder la date d'arrivée.")
+        apt = attrs.get("appartement", getattr(inst, "appartement", None))
+        piece = attrs.get("piece", getattr(inst, "piece", None))
+        if piece and apt and piece.appartement_id != apt.id:
+            raise serializers.ValidationError("Cette pièce n'appartient pas à l'appartement choisi.")
+        if apt and not apt.actif:
+            raise serializers.ValidationError("Cet appartement est retiré du parc.")
+        pers = attrs.get("personnel", getattr(inst, "personnel", None))
+        nom = attrs.get("occupant_nom", getattr(inst, "occupant_nom", ""))
+        if not pers and not (nom or "").strip():
+            raise serializers.ValidationError("Indiquez la personne (fiche du personnel ou nom).")
+        if pers and not (nom or "").strip():
+            attrs["occupant_nom"] = f"{pers.prenom} {pers.nom}".strip()
+        statut = attrs.get("statut", getattr(inst, "statut", "prevue"))
+        if apt and arr and statut in ("prevue", "en_cours"):
+            self._controle_capacite(apt, piece, arr, dep, inst)
+        return attrs
+
+    @staticmethod
+    def _controle_capacite(apt, piece, arr, dep, inst):
+        """Pas de surréservation : séjours qui se chevauchent ≤ capacité (chambre si précisée, sinon appartement)."""
+        from django.db.models import Q
+        qs = OccupationGH.objects.filter(statut__in=("prevue", "en_cours"), appartement=apt)
+        if inst:
+            qs = qs.exclude(pk=inst.pk)
+        qs = qs.filter(Q(date_depart__isnull=True) | Q(date_depart__gte=arr))
+        if dep:
+            qs = qs.filter(date_arrivee__lte=dep)
+        if piece:
+            cap = piece.capacite or 1
+            if qs.filter(piece=piece).count() >= cap:
+                raise serializers.ValidationError(f"La pièce {piece.code} est déjà occupée / réservée sur ces dates.")
+        if qs.count() >= max(apt.capacite or 1, 1):
+            raise serializers.ValidationError(
+                f"L'appartement {apt.code} est complet sur ces dates (capacité {apt.capacite}).")

@@ -1,0 +1,582 @@
+"""API Guest House (15/12/2026) — réservée au Super Admin et à l'Admin Guest House."""
+import datetime
+import logging
+import math
+import os
+
+from django.db import transaction
+from django.db.models import Q
+from django.http import FileResponse
+from django.utils import timezone
+from rest_framework import permissions, serializers, viewsets
+from rest_framework.decorators import action, api_view, permission_classes
+from rest_framework.response import Response
+
+from accounts.perimetres import est_admin_guesthouse
+
+from .etats import INCIDENT_OUVERT, etat_affiche, incidents_par_code, occupations_actives
+from .models import AppartementGH, BatimentGH, NiveauGH, OccupationGH, PieceGH, TypePieceGH
+from .serializers import (AppartementGHSerializer, BatimentGHSerializer, NiveauGHSerializer,
+                          OccupationGHSerializer, PieceGHSerializer, TypePieceGHSerializer, valider_geometrie)
+
+logger = logging.getLogger(__name__)
+
+FORMATS_MODELE = {".glb": "glb", ".gltf": "gltf", ".ifc": "ifc"}
+TAILLE_MAX_MODELE = 50 * 1024 * 1024   # nginx : client_max_body_size 55M
+
+
+class AccesGuestHouse(permissions.BasePermission):
+    message = "Réservé au Super Admin et à l'Admin Guest House."
+
+    def has_permission(self, request, view):
+        return est_admin_guesthouse(request.user)
+
+
+def _incident_json(i):
+    return {"id": i.id, "titre": i.titre, "statut": i.statut, "priorite": i.priorite, "categorie": i.categorie,
+            "residence": i.residence}
+
+
+def _occupation_json(o):
+    return {"id": o.id, "occupant_nom": o.occupant_nom, "personnel": o.personnel_id, "piece": o.piece_id,
+            "date_arrivee": o.date_arrivee, "date_depart": o.date_depart, "statut": o.statut,
+            "preparee": o.preparee, "demande": o.demande_id}
+
+
+def _historique(obj, n=25):
+    out = []
+    for h in obj.history.select_related("history_user").order_by("-history_date")[:n]:
+        champs = []
+        prev = h.prev_record
+        if prev is not None and h.history_type == "~":
+            try:
+                champs = [c.field for c in h.diff_against(prev).changes]
+            except Exception:
+                logger.warning("_historique : échec ignoré (non bloquant)", exc_info=True)
+        u = h.history_user
+        out.append({"date": h.history_date, "type": {"+": "création", "~": "modification", "-": "suppression"}.get(h.history_type, h.history_type),
+                    "par": (u.get_full_name() or u.username) if u else "système", "champs": champs})
+    return out
+
+
+# ── Configuration : types de pièces ────────────────────────────────────────────────────────────
+
+class TypePieceGHViewSet(viewsets.ModelViewSet):
+    serializer_class = TypePieceGHSerializer
+    permission_classes = [AccesGuestHouse]
+    queryset = TypePieceGH.objects.all()
+    pagination_class = None
+
+    def destroy(self, request, *args, **kwargs):
+        t = self.get_object()
+        if t.pieces.exists():
+            t.actif = False
+            t.save(update_fields=["actif"])
+            return Response({"archive": True, "message": "Type utilisé par des pièces : masqué au lieu d'être supprimé."})
+        return super().destroy(request, *args, **kwargs)
+
+
+# ── Bâtiment ───────────────────────────────────────────────────────────────────────────────────
+
+def emprise_rectangle(lat, lon, largeur, profondeur, rotation_deg=0.0):
+    """Polygone GeoJSON (WGS84) d'un rectangle largeur × profondeur (m) dont le coin (0,0) du repère
+    du modèle est à lat/lon, tourné de rotation_deg (sens horaire depuis le nord pour l'axe Y)."""
+    r = math.radians(rotation_deg or 0)
+    m_lat = 111320.0
+    m_lon = 111320.0 * math.cos(math.radians(lat)) or 1e-9
+    pts = []
+    for x, y in ((0, 0), (largeur, 0), (largeur, profondeur), (0, profondeur), (0, 0)):
+        est = x * math.cos(r) + y * math.sin(r)
+        nord = -x * math.sin(r) + y * math.cos(r)
+        pts.append([round(lon + est / m_lon, 7), round(lat + nord / m_lat, 7)])
+    return {"type": "Polygon", "coordinates": [pts]}
+
+
+class BatimentGHViewSet(viewsets.ModelViewSet):
+    serializer_class = BatimentGHSerializer
+    permission_classes = [AccesGuestHouse]
+    pagination_class = None
+
+    def get_queryset(self):
+        qs = BatimentGH.objects.all()
+        if self.request.query_params.get("tous") != "1":
+            qs = qs.filter(actif=True)
+        return qs
+
+    def destroy(self, request, *args, **kwargs):
+        b = self.get_object()
+        if b.niveaux.exists():
+            b.actif = False
+            b.save(update_fields=["actif"])
+            return Response({"archive": True, "message": "Bâtiment avec niveaux : désactivé, rien n'est effacé."})
+        return super().destroy(request, *args, **kwargs)
+
+    @action(detail=True, methods=["patch"])
+    def geometrie(self, request, pk=None):
+        """MODÉLISATION : géoréférencement (position, altitude, orientation, emprise)."""
+        b = self.get_object()
+        d = request.data
+        for champ, mini, maxi in (("latitude", -90, 90), ("longitude", -180, 180), ("altitude_m", -500, 9000),
+                                  ("rotation_deg", -360, 360), ("largeur_m", 0.5, 1000), ("profondeur_m", 0.5, 1000)):
+            if champ in d:
+                v = d.get(champ)
+                if v in (None, ""):
+                    setattr(b, champ, 0 if champ == "rotation_deg" else None)
+                    continue
+                try:
+                    v = float(v)
+                except (TypeError, ValueError):
+                    return Response({"error": f"« {champ} » doit être un nombre."}, status=400)
+                if not (mini <= v <= maxi):
+                    return Response({"error": f"« {champ} » hors limites ({mini} à {maxi})."}, status=400)
+                setattr(b, champ, v)
+        if "crs_modele" in d:
+            b.crs_modele = str(d.get("crs_modele") or "local-m")[:60]
+        if "emprise_geojson" in d and d.get("emprise_geojson"):
+            g = d.get("emprise_geojson")
+            if not (isinstance(g, dict) and g.get("type") == "Polygon" and isinstance(g.get("coordinates"), list)):
+                return Response({"error": "Emprise : Polygon GeoJSON attendu."}, status=400)
+            b.emprise_geojson = g
+        elif b.latitude is not None and b.longitude is not None and b.largeur_m and b.profondeur_m:
+            b.emprise_geojson = emprise_rectangle(b.latitude, b.longitude, b.largeur_m, b.profondeur_m, b.rotation_deg)
+        b.save()
+        return Response(BatimentGHSerializer(b).data)
+
+    @action(detail=True, methods=["get", "post", "delete"])
+    def modele(self, request, pk=None):
+        """Modèle 3D source (glTF/GLB affiché ; IFC conservé pour conversion). GET = téléchargement."""
+        b = self.get_object()
+        if request.method == "GET":
+            if not b.modele_3d:
+                return Response({"error": "Aucun modèle 3D transmis pour ce bâtiment."}, status=404)
+            types = {"glb": "model/gltf-binary", "gltf": "model/gltf+json", "ifc": "application/x-step"}
+            return FileResponse(b.modele_3d.open("rb"), content_type=types.get(b.modele_3d_format, "application/octet-stream"))
+        if request.method == "DELETE":
+            if b.modele_3d:
+                b.modele_3d.delete(save=False)
+            b.modele_3d = None
+            b.modele_3d_format = ""
+            b.save(update_fields=["modele_3d", "modele_3d_format"])
+            return Response({"ok": True})
+        f = request.FILES.get("fichier")
+        if not f:
+            return Response({"error": "Fichier manquant (champ « fichier »)."}, status=400)
+        ext = os.path.splitext(f.name or "")[1].lower()
+        if ext not in FORMATS_MODELE:
+            return Response({"error": "Formats acceptés : .glb, .gltf, .ifc"}, status=400)
+        if f.size > TAILLE_MAX_MODELE:
+            return Response({"error": "Fichier trop volumineux (50 Mo maximum)."}, status=400)
+        if b.modele_3d:
+            b.modele_3d.delete(save=False)
+        b.modele_3d.save(f"{b.code.lower()}{ext}", f, save=False)
+        b.modele_3d_format = FORMATS_MODELE[ext]
+        b.save(update_fields=["modele_3d", "modele_3d_format"])
+        return Response(BatimentGHSerializer(b).data)
+
+    @action(detail=True, methods=["get"])
+    def maquette(self, request, pk=None):
+        """Toute la structure du bâtiment + états RÉELS (occupation, maintenance) pour la vue 3D."""
+        b = self.get_object()
+        j = timezone.localdate()
+        niveaux = list(b.niveaux.all())
+        apts = list(AppartementGH.objects.filter(niveau__batiment=b, actif=True).select_related("niveau"))
+        pieces = list(PieceGH.objects.filter(appartement__in=apts, actif=True).select_related("type_piece"))
+        occs = list(occupations_actives(OccupationGH.objects.filter(appartement__in=apts), j))
+        codes = [a.code for a in apts] + [p.code for p in pieces]
+        incs = incidents_par_code(codes, b.code)
+
+        def ouverts(code):
+            return [i for i in incs.get(code, []) if i.statut in INCIDENT_OUVERT]
+
+        pieces_par_apt = {}
+        for p in pieces:
+            occ_p = [o for o in occs if o.piece_id == p.id]
+            pieces_par_apt.setdefault(p.appartement_id, []).append({
+                "id": p.id, "code": p.code, "nom": p.nom, "type": p.type_piece.label, "type_code": p.type_piece.code,
+                "icone": p.type_piece.icone, "couleur": p.type_piece.couleur, "est_chambre": p.type_piece.est_chambre,
+                "capacite": p.capacite, "surface_m2": p.surface_m2, "geometrie": p.geometrie,
+                "ref_modele_3d": p.ref_modele_3d, "etat": p.etat,
+                "etat_affiche": etat_affiche(p, occ_p, ouverts(p.code), j),
+                "occupants": [_occupation_json(o) for o in occ_p], "incidents_ouverts": len(ouverts(p.code)),
+            })
+        par_niveau = {}
+        for a in apts:
+            occ_a = [o for o in occs if o.appartement_id == a.id]
+            inc_a = ouverts(a.code)
+            par_niveau.setdefault(a.niveau_id, []).append({
+                "id": a.id, "code": a.code, "nom": a.nom, "capacite": a.capacite, "surface_m2": a.surface_m2,
+                "equipements": a.equipements, "geometrie": a.geometrie, "ref_modele_3d": a.ref_modele_3d,
+                "etat": a.etat, "etat_affiche": etat_affiche(a, occ_a, inc_a, j),
+                "occupants": [_occupation_json(o) for o in occ_a],
+                "incidents_ouverts": len(inc_a) + sum(len(ouverts(p["code"])) for p in pieces_par_apt.get(a.id, [])),
+                "pieces": pieces_par_apt.get(a.id, []),
+            })
+        return Response({
+            "batiment": BatimentGHSerializer(b).data,
+            "niveaux": [{"id": n.id, "numero": n.numero, "nom": str(n), "altitude_m": n.altitude_effective,
+                         "hauteur_m": n.hauteur_m, "appartements": par_niveau.get(n.id, [])} for n in niveaux],
+            "date": j,
+        })
+
+
+class NiveauGHViewSet(viewsets.ModelViewSet):
+    serializer_class = NiveauGHSerializer
+    permission_classes = [AccesGuestHouse]
+    pagination_class = None
+
+    def get_queryset(self):
+        qs = NiveauGH.objects.select_related("batiment")
+        b = self.request.query_params.get("batiment")
+        return qs.filter(batiment_id=b) if b else qs
+
+    def destroy(self, request, *args, **kwargs):
+        n = self.get_object()
+        if n.appartements.exists():
+            return Response({"error": "Ce niveau contient des appartements : déplacez-les ou retirez-les d'abord."}, status=409)
+        return super().destroy(request, *args, **kwargs)
+
+
+# ── Espaces : appartements et pièces ───────────────────────────────────────────────────────────
+
+class _EspaceViewSet(viewsets.ModelViewSet):
+    permission_classes = [AccesGuestHouse]
+    pagination_class = None
+
+    def _a_historique(self, obj):
+        from maintenance.models import Incident
+        return obj.occupations.exists() or Incident.objects.filter(residence=obj.code).exists()
+
+    @action(detail=True, methods=["patch"])
+    def geometrie(self, request, pk=None):
+        """MODÉLISATION : position / emprise dans le plan + lien vers l'objet du modèle 3D. Ne touche
+        à aucune donnée métier (nom, capacité, occupation)."""
+        obj = self.get_object()
+        champs = []
+        if "geometrie" in request.data:
+            try:
+                obj.geometrie = valider_geometrie(request.data.get("geometrie"))
+            except serializers.ValidationError as e:
+                return Response({"error": e.detail[0] if isinstance(e.detail, list) else str(e.detail)}, status=400)
+            champs.append("geometrie")
+        if "ref_modele_3d" in request.data:
+            obj.ref_modele_3d = str(request.data.get("ref_modele_3d") or "").strip()[:120]
+            champs.append("ref_modele_3d")
+        if champs:
+            obj.save(update_fields=champs)
+        return Response(self.get_serializer(obj).data)
+
+    @action(detail=True, methods=["post"])
+    def reactiver(self, request, pk=None):
+        obj = self.get_object()
+        obj.actif = True
+        obj.save(update_fields=["actif"])
+        return Response(self.get_serializer(obj).data)
+
+    def _fiche(self, obj, codes, occupations):
+        from maintenance.models import Incident
+        incs = Incident.objects.filter(residence__in=codes).order_by("-date_creation")[:50]
+        return {
+            "occupations": [_occupation_json(o) for o in occupations.order_by("-date_arrivee")[:50]],
+            "incidents": [dict(_incident_json(i), date_creation=i.date_creation) for i in incs],
+            "historique": _historique(obj),
+        }
+
+
+class AppartementGHViewSet(_EspaceViewSet):
+    serializer_class = AppartementGHSerializer
+
+    def get_queryset(self):
+        qs = AppartementGH.objects.select_related("niveau")
+        p = self.request.query_params
+        if p.get("niveau"):
+            qs = qs.filter(niveau_id=p["niveau"])
+        if p.get("batiment"):
+            qs = qs.filter(niveau__batiment_id=p["batiment"])
+        if p.get("inactifs") != "1" and self.action == "list":
+            qs = qs.filter(actif=True)
+        return qs
+
+    def _a_historique(self, obj):
+        from maintenance.models import Incident
+        codes = [obj.code] + list(obj.pieces.values_list("code", flat=True))
+        return obj.occupations.exists() or Incident.objects.filter(residence__in=codes).exists()
+
+    def destroy(self, request, *args, **kwargs):
+        a = self.get_object()
+        if self._a_historique(a):
+            with transaction.atomic():
+                a.actif = False
+                a.save(update_fields=["actif"])
+                a.pieces.update(actif=False)
+            return Response({"archive": True, "message": "Appartement avec historique (séjours ou maintenance) : retiré du parc, rien n'est effacé."})
+        with transaction.atomic():
+            for p in a.pieces.all():
+                p.delete()
+            a.delete()
+        return Response(status=204)
+
+    @action(detail=True, methods=["get"])
+    def fiche(self, request, pk=None):
+        a = self.get_object()
+        j = timezone.localdate()
+        pieces = list(a.pieces.select_related("type_piece"))
+        codes = [a.code] + [p.code for p in pieces]
+        incs = incidents_par_code(codes)
+        occ = list(occupations_actives(a.occupations.all(), j))
+        ouverts = [i for i in incs.get(a.code, []) if i.statut in INCIDENT_OUVERT]
+        data = AppartementGHSerializer(a).data
+        data["batiment_code"] = a.niveau.batiment.code
+        data["etat_affiche"] = etat_affiche(a, occ, ouverts, j)
+        data["pieces"] = []
+        for p in pieces:
+            occ_p = [o for o in occ if o.piece_id == p.id]
+            ouv_p = [i for i in incs.get(p.code, []) if i.statut in INCIDENT_OUVERT]
+            d = PieceGHSerializer(p).data
+            d["etat_affiche"] = etat_affiche(p, occ_p, ouv_p, j)
+            d["occupants"] = [_occupation_json(o) for o in occ_p]
+            data["pieces"].append(d)
+        data.update(self._fiche(a, codes, a.occupations.all()))
+        return Response(data)
+
+
+class PieceGHViewSet(_EspaceViewSet):
+    serializer_class = PieceGHSerializer
+
+    def get_queryset(self):
+        qs = PieceGH.objects.select_related("type_piece", "appartement")
+        p = self.request.query_params
+        if p.get("appartement"):
+            qs = qs.filter(appartement_id=p["appartement"])
+        if p.get("inactifs") != "1" and self.action == "list":
+            qs = qs.filter(actif=True)
+        return qs
+
+    def perform_create(self, serializer):
+        if not serializer.validated_data["appartement"].actif:
+            raise serializers.ValidationError({"appartement": "Appartement retiré du parc."})
+        serializer.save()
+
+    def destroy(self, request, *args, **kwargs):
+        p = self.get_object()
+        if self._a_historique(p):
+            p.actif = False
+            p.save(update_fields=["actif"])
+            return Response({"archive": True, "message": "Pièce avec historique : retirée, rien n'est effacé."})
+        return super().destroy(request, *args, **kwargs)
+
+    @action(detail=True, methods=["get"])
+    def fiche(self, request, pk=None):
+        p = self.get_object()
+        j = timezone.localdate()
+        occ = list(occupations_actives(p.occupations.all(), j))
+        ouverts = [i for i in incidents_par_code([p.code]).get(p.code, []) if i.statut in INCIDENT_OUVERT]
+        data = PieceGHSerializer(p).data
+        data["appartement_code"] = p.appartement.code
+        data["batiment_code"] = p.appartement.niveau.batiment.code
+        data["etat_affiche"] = etat_affiche(p, occ, ouverts, j)
+        data.update(self._fiche(p, [p.code], p.occupations.all()))
+        return Response(data)
+
+
+# ── Occupations ────────────────────────────────────────────────────────────────────────────────
+
+class OccupationGHViewSet(viewsets.ModelViewSet):
+    serializer_class = OccupationGHSerializer
+    permission_classes = [AccesGuestHouse]
+
+    def get_queryset(self):
+        qs = OccupationGH.objects.select_related("appartement", "piece", "personnel")
+        p = self.request.query_params
+        if p.get("appartement"):
+            qs = qs.filter(appartement_id=p["appartement"])
+        if p.get("actives") == "1":
+            qs = occupations_actives(qs)
+        return qs
+
+    def perform_create(self, serializer):
+        serializer.save(enregistre_par=self.request.user)
+
+    def destroy(self, request, *args, **kwargs):
+        o = self.get_object()
+        o.statut = "annulee"
+        o.save(update_fields=["statut"])
+        return Response({"archive": True, "message": "Séjour annulé (conservé dans l'historique)."})
+
+    @action(detail=True, methods=["post"])
+    def preparee(self, request, pk=None):
+        o = self.get_object()
+        fait = str(request.data.get("preparee", "true")).lower() not in ("0", "false", "non")
+        o.preparee = fait
+        o.preparee_le = timezone.now() if fait else None
+        o.preparee_par = request.user if fait else None
+        o.save(update_fields=["preparee", "preparee_le", "preparee_par"])
+        return Response(OccupationGHSerializer(o).data)
+
+
+# ── Recherche de personnes (création d'un séjour) ──────────────────────────────────────────────
+
+@api_view(["GET"])
+@permission_classes([AccesGuestHouse])
+def personnes(request):
+    from residences.models import Personnel
+    q = (request.query_params.get("q") or "").strip()
+    qs = Personnel.objects.filter(actif=True)
+    if request.query_params.get("expatries") == "1":
+        qs = qs.filter(est_expatrie=True)
+    if q:
+        qs = qs.filter(Q(nom__icontains=q) | Q(prenom__icontains=q) | Q(societe__icontains=q))
+    return Response([{"id": p.id, "nom": p.nom, "prenom": p.prenom, "societe": p.societe,
+                      "est_expatrie": p.est_expatrie, "pays_origine": p.pays_origine}
+                     for p in qs.order_by("nom", "prenom")[:30]])
+
+
+# ── Tableau de bord ────────────────────────────────────────────────────────────────────────────
+
+def _voyage_json(v, donnees=None):
+    from voyages.trajets import est_camp
+    from .horaires import arrivee_depuis_donnees
+    d = donnees or {}
+    arr = arrivee_depuis_donnees(d, v.date_depart) if d else None
+    return {
+        "id": v.id, "personnel": v.personnel_id, "nom": f"{v.personnel.prenom} {v.personnel.nom}".strip(),
+        "societe": v.personnel.societe, "pays_origine": v.personnel.pays_origine,
+        "origine": v.origine, "destination": v.destination, "sens": "arrivee" if est_camp(v.destination) else "depart",
+        "date_depart": v.date_depart, "date_retour_prevue": v.date_retour_prevue,
+        "heure_embarquement": d.get("heure_embarquement") or (v.heure_depart.strftime("%H:%M") if v.heure_depart else ""),
+        "lieu_embarquement": d.get("lieu_embarquement") or v.point_rdv or "",
+        "numero_vol": d.get("numero_vol", ""), "arrivee_estimee": arr["locale_camp"] if arr else None,
+        "statut": v.statut, "statut_validation": v.statut_validation,
+    }
+
+
+def _demande_json(d):
+    from .horaires import arrivee_depuis_donnees
+    don = d.donnees if isinstance(d.donnees, dict) else {}
+    arr = arrivee_depuis_donnees(don, d.date_debut_souhaitee) if d.type_demande == "voyage" else None
+    pers = getattr(d.demandeur, "personnel", None)
+    return {
+        "id": d.id, "type_demande": d.type_demande, "statut": d.statut, "statut_label": d.get_statut_display(),
+        "nom": d.demandeur.get_full_name() or d.demandeur.username, "personnel": getattr(pers, "id", None),
+        "societe": getattr(pers, "societe", ""), "date_debut": d.date_debut_souhaitee, "date_fin": d.date_fin_souhaitee,
+        "origine": don.get("origine", ""), "destination": don.get("destination", ""),
+        "heure_embarquement": don.get("heure_embarquement", ""), "lieu_embarquement": don.get("lieu_embarquement", ""),
+        "numero_vol": don.get("numero_vol", ""), "hebergement": don.get("hebergement", ""),
+        "arrivee_estimee": arr["locale_camp"] if arr else None, "message": d.message_demandeur,
+        "date_creation": d.date_creation,
+    }
+
+
+def _modifications_recentes(depuis, limite=40):
+    """Modifications tracées (django-simple-history, déjà en place) des demandes et voyages d'expatriés."""
+    from residences.models import Demande
+    from voyages.models import Voyage
+    from .notifications import CHAMPS_LOGISTIQUES, LIBELLES_CHAMPS
+    out = []
+    hist_d = (Demande.history.filter(history_type="~", history_date__gte=depuis,
+                                     demandeur__personnel__est_expatrie=True,
+                                     type_demande__in=("voyage", "reservation_residence"))
+              .select_related("history_user").order_by("-history_date")[:limite])
+    hist_v = (Voyage.history.filter(history_type="~", history_date__gte=depuis, personnel__est_expatrie=True)
+              .select_related("history_user").order_by("-history_date")[:limite])
+    for h, genre in [(h, "demande") for h in hist_d] + [(h, "voyage") for h in hist_v]:
+        prev = h.prev_record
+        if prev is None:
+            continue
+        try:
+            delta = h.diff_against(prev)
+        except Exception:
+            continue
+        lignes = []
+        for c in delta.changes:
+            if c.field == "donnees" and isinstance(c.old, dict) and isinstance(c.new, dict):
+                for k in sorted(set(c.old) | set(c.new)):
+                    if k in CHAMPS_LOGISTIQUES and c.old.get(k) != c.new.get(k):
+                        lignes.append({"champ": LIBELLES_CHAMPS.get(k, k), "avant": c.old.get(k), "apres": c.new.get(k)})
+            elif c.field in CHAMPS_LOGISTIQUES or c.field in ("date_debut_souhaitee", "date_fin_souhaitee"):
+                lignes.append({"champ": LIBELLES_CHAMPS.get(c.field, c.field), "avant": c.old, "apres": c.new})
+        if not lignes:
+            continue
+        u = h.history_user
+        if genre == "demande":
+            nom = h.instance.demandeur.get_full_name() if h.demandeur_id else ""
+        else:
+            nom = f"{h.instance.personnel.prenom} {h.instance.personnel.nom}" if h.personnel_id else ""
+        out.append({"genre": genre, "objet_id": h.id, "date": h.history_date, "nom": nom.strip(),
+                    "par": (u.get_full_name() or u.username) if u else "système", "changements": lignes})
+    out.sort(key=lambda x: x["date"], reverse=True)
+    return out[:limite]
+
+
+@api_view(["GET"])
+@permission_classes([AccesGuestHouse])
+def tableau(request):
+    from residences.models import Demande
+    from voyages.models import Voyage
+    j = timezone.localdate()
+    horizon = j + datetime.timedelta(days=int(request.query_params.get("jours") or 30))
+    demandes = (Demande.objects.filter(demandeur__personnel__est_expatrie=True,
+                                       type_demande__in=("voyage", "reservation_residence"))
+                .select_related("demandeur", "demandeur__personnel"))
+    voyages = list(Voyage.objects.filter(personnel__est_expatrie=True, date_depart__gte=j - datetime.timedelta(days=1),
+                                         date_depart__lte=horizon).exclude(statut="annule")
+                   .select_related("personnel", "demande_origine").order_by("date_depart", "heure_depart"))
+    vj = [_voyage_json(v, v.demande_origine.donnees if v.demande_origine_id and isinstance(v.demande_origine.donnees, dict) else None)
+          for v in voyages]
+    occs = (OccupationGH.objects.filter(statut__in=("prevue", "en_cours"))
+            .select_related("appartement", "piece", "personnel"))
+    a_preparer = occs.filter(statut="prevue", preparee=False, date_arrivee__lte=j + datetime.timedelta(days=14)) \
+        .order_by("date_arrivee")
+    arrivees_gh = occs.filter(date_arrivee__gte=j, date_arrivee__lte=horizon).order_by("date_arrivee")
+    departs_gh = occs.filter(date_depart__gte=j, date_depart__lte=horizon).order_by("date_depart")
+    nouvelles = demandes.filter(statut__in=("en_attente", "proposition")).order_by("-date_creation")
+    attribuees = set(OccupationGH.objects.exclude(statut="annulee").exclude(demande__isnull=True)
+                     .values_list("demande_id", flat=True))
+    hebergement = [dict(_demande_json(d), attribuee=d.id in attribuees)
+                   for d in demandes.filter(type_demande="reservation_residence")
+                   .exclude(statut__in=("annulee", "rejetee")).filter(Q(date_fin_souhaitee__isnull=True) | Q(date_fin_souhaitee__gte=j))
+                   .order_by("date_debut_souhaitee")[:60]]
+    occ_ser = OccupationGHSerializer
+    modifs = _modifications_recentes(timezone.now() - datetime.timedelta(days=30))
+    return Response({
+        "date": j,
+        "compteurs": {
+            "nouvelles_demandes": nouvelles.count(),
+            "modifications_30j": len(modifs),
+            "arrivees": sum(1 for v in vj if v["sens"] == "arrivee") + arrivees_gh.count(),
+            "departs": sum(1 for v in vj if v["sens"] == "depart") + departs_gh.count(),
+            "a_preparer": a_preparer.count(),
+            "demandes_hebergement": len([h for h in hebergement if not h["attribuee"]]),
+        },
+        "nouvelles_demandes": [_demande_json(d) for d in nouvelles[:60]],
+        "modifications": modifs,
+        "voyages": vj,
+        "arrivees_guesthouse": occ_ser(arrivees_gh[:60], many=True).data,
+        "departs_guesthouse": occ_ser(departs_gh[:60], many=True).data,
+        "demandes_hebergement": hebergement,
+        "a_preparer": occ_ser(a_preparer[:60], many=True).data,
+    })
+
+
+@api_view(["POST"])
+@permission_classes([AccesGuestHouse])
+def attribuer_demande(request, demande_id):
+    """Attribue un logement Guest House à une demande d'hébergement existante (residences.Demande) :
+    crée le séjour prévu aux dates de la demande. La demande elle-même suit son circuit habituel."""
+    from residences.models import Demande
+    d = Demande.objects.filter(pk=demande_id, type_demande="reservation_residence").select_related("demandeur").first()
+    if not d:
+        return Response({"error": "Demande d'hébergement introuvable."}, status=404)
+    if d.statut in ("annulee", "rejetee"):
+        return Response({"error": "Cette demande est annulée ou rejetée."}, status=400)
+    pers = getattr(d.demandeur, "personnel", None)
+    data = {
+        "appartement": request.data.get("appartement"), "piece": request.data.get("piece") or None,
+        "personnel": getattr(pers, "id", None),
+        "occupant_nom": d.demandeur.get_full_name() or d.demandeur.username,
+        "demande": d.id, "date_arrivee": request.data.get("date_arrivee") or d.date_debut_souhaitee,
+        "date_depart": request.data.get("date_depart") or d.date_fin_souhaitee, "notes": request.data.get("notes", ""),
+    }
+    ser = OccupationGHSerializer(data=data)
+    ser.is_valid(raise_exception=True)
+    o = ser.save(enregistre_par=request.user)
+    return Response(OccupationGHSerializer(o).data, status=201)

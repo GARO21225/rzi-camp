@@ -23,6 +23,7 @@ export const ROLE_NAV = {
     { to:'/residences', label:'🏠 Résidences' },
     { to:'/rotations', label:'🧭 Centre de Mobilité' },
     { to:'/conduite', label:'🚐 Ma conduite' },
+    { to:'/guesthouse', label:'🏨 Guest House' },
     // ── Services
     { group:'Services aux Résidents' },
     { to:'/restauration', label:'🍽️ Restauration' },
@@ -115,6 +116,12 @@ export const ROLE_NAV = {
     { to:'/annuaire', label:'📋 Annuaire' },
     { to:'/residences', label:'🏠 Résidences' },
   ],
+  // Admin Guest House (15/12/2026) : module Guest House + voyages / hébergements de tous les expatriés.
+  admin_guesthouse: [
+    { to:'/guesthouse', label:'🏨 Guest House' },
+    { to:'/carte', label:'🗺️ Carte GIS' },
+    { to:'/evenements', label:'📅 Événements' },
+  ],
   manager: [
     { to:'/carte', label:'🗺️ Carte GIS' },
     { to:'/evenements', label:'📅 Événements' },
@@ -126,7 +133,9 @@ export const ROLE_NAV = {
 }
 
 export const ROLE_LABELS = {
-  admin: 'Administrateur',
+  admin: 'Super Admin',
+  admin_camp: 'Admin Camp',
+  admin_guesthouse: 'Admin Guest House',
   agent: 'Agent',
   restauration: 'Restauration',
   technicien: 'Technicien',
@@ -156,6 +165,14 @@ export function getRole(user) {
 
 export function isAdminUser(user) {
   return !!(user?.is_staff || user?.is_superuser || getRole(user) === 'admin')
+}
+
+// Accès au module Guest House : Super Admin ou Admin Guest House — jamais l'Admin Camp seul
+// (accounts/perimetres.py ; le serveur renvoie profile.acces_guesthouse).
+export function accesGuestHouse(user) {
+  if (typeof user?.profile?.acces_guesthouse === 'boolean') return user.profile.acces_guesthouse
+  if (user?.profile?.role === 'admin_guesthouse') return true
+  return isAdminUser(user) && user?.profile?.role !== 'admin_camp'
 }
 
 // Menu configuré dans Paramétrage (menu_pages) -> entrées canoniques.
@@ -224,7 +241,7 @@ const LIBELLES_COURTS = {
   '/historique':'Historique', '/voyages':'Voyages', '/plaintes':'Plaintes',
   '/personnel':'Personnel', '/presences':'Présences', '/rotations':'Mobilité',
   '/reservations':'Réservations', '/operations':'Centre Op.', '/workflows':'Workflows', '/boutique-pos':'POS', '/induction-admin':'QHSE', '/induction-camp':'Induction', '/conduite':'Conduite',
-  '/mon-compte':'Mon compte', '/sos':'SOS', '/guides':'Guides',
+  '/mon-compte':'Mon compte', '/sos':'SOS', '/guides':'Guides', '/guesthouse':'Guest House',
 }
 
 export function iconeEtLibelle(item) {

@@ -232,13 +232,18 @@ def assigner_role(request, user_id):
     except User.DoesNotExist:
         return Response({"error": "Utilisateur non trouvé"}, status=404)
     role = request.data.get("role")
-    valid = ["admin","agent","restauration","technicien","menage"]
+    valid = ["admin","agent","restauration","technicien","menage","admin_camp","admin_guesthouse"]
     if role not in valid:
         return Response({"error": f"Rôle invalide. Valeurs: {valid}"}, status=400)
+    from accounts.perimetres import ROLES_ADMINISTRATION, ROLES_STAFF, est_super_admin
+    # Rôles d'administration (Super Admin, Admin Camp, Admin Guest House) : attribués / retirés par un Super Admin seul.
+    if (role in ROLES_ADMINISTRATION or getattr(getattr(u, "profile", None), "role", "") in ROLES_ADMINISTRATION) \
+            and not est_super_admin(request.user):
+        return Response({"error": "Seul un Super Admin peut attribuer ou retirer un rôle d'administration."}, status=403)
     profile = u.profile
     profile.role = role
     profile.save(update_fields=["role"])
-    if role == "admin":
+    if role in ROLES_STAFF:
         u.is_staff = True
         u.save(update_fields=["is_staff"])
     elif u.is_staff and not u.is_superuser:

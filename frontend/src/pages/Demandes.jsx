@@ -7,6 +7,7 @@ import { useStore } from '../store'
 import { toast, confirmDialog } from '../toast'
 import { useIsMobile } from '../hooks/useIsMobile'
 import { useMotifsMobilite, libelleMotif } from '../hooks/useMotifsMobilite'
+import { arriveeEstimee, FUSEAUX_COURANTS } from '../utils/horairesVoyage'
 import { formatDate } from '../utils/exportUtils'
 
 const NAVY = '#0F2A5C', GOLD = '#D4A017', INK = '#5B6B86', LIGNE = '#D8DEE9'
@@ -68,6 +69,9 @@ export default function Demandes() {
   const isAdmin = ['admin'].includes(role) || user?.is_staff || user?.is_superuser
   // Seuls les admins et les personnes ayant le droit Centre de mobilité peuvent demander un voyage
   const peutVoyager = !!isAdmin || user?.profile?.droit_mobilite !== false
+  // Expatrié (fiche personnel) : vol, heure / lieu d'embarquement, fuseau → heure d'arrivée estimée,
+  // et choix Camp / Guest House pour l'hébergement (15/12/2026).
+  const estExpatrie = !!user?.profile?.est_expatrie
 
   const [data, setData] = useState([])
   const [stats, setStats] = useState(null)
@@ -106,6 +110,22 @@ export default function Demandes() {
     setCreateModal(type)
   }
   const [actionForm, setActionForm] = useState({ commentaire:'', proposition:{} })
+  // Modification d'une demande pas encore traitée (même formulaire, PATCH) — 15/12/2026
+  const [editionId, setEditionId] = useState(null)
+  const formVide = { message_demandeur:'', residence_souhaitee:'', date_debut_souhaitee:today, date_fin_souhaitee:'', donnees:{} }
+  const ouvrirModification = (d) => {
+    const don = d.donnees || {}
+    const prefixe = d.type_demande === 'voyage' && don.motif ? `${libelleMotif(don.motif)} — ` : ''
+    let msg = d.message_demandeur || ''
+    if (d.type_demande === 'voyage' && don.motif) msg = msg.startsWith(prefixe) ? msg.slice(prefixe.length) : (msg === libelleMotif(don.motif) ? '' : msg)
+    setForm({ message_demandeur: msg, residence_souhaitee:'', date_debut_souhaitee: d.date_debut_souhaitee || today,
+      date_fin_souhaitee: d.date_fin_souhaitee || '', donnees: { ...don } })
+    setEditionId(d.id)
+    setCreateModal(d.type_demande)
+  }
+  useEffect(() => {
+    if (!createModal && editionId) { setEditionId(null); setForm(formVide) }
+  }, [createModal])   // eslint-disable-line react-hooks/exhaustive-deps
 
   const [voyagesEnAttente, setVoyagesEnAttente] = useState([])
   const [inductionsEnAttente, setInductionsEnAttente] = useState([])
@@ -230,9 +250,16 @@ export default function Demandes() {
       const message_demandeur = type === 'voyage'
         ? [libelleMotif(form.donnees.motif), (form.message_demandeur||'').trim()].filter(Boolean).join(' — ')
         : form.message_demandeur
-      await demandesAPI.create({ type_demande:type, ...form, message_demandeur, ...(forcer?{forcer_jour:true}:{}) })
+      if (editionId) {
+        await demandesAPI.update(editionId, { donnees: form.donnees, message_demandeur,
+          date_debut_souhaitee: form.date_debut_souhaitee, date_fin_souhaitee: form.date_fin_souhaitee || null, ...(forcer?{forcer_jour:true}:{}) })
+        toast.success('Demande modifiée — l\'administration est prévenue.')
+      } else {
+        await demandesAPI.create({ type_demande:type, ...form, message_demandeur, ...(forcer?{forcer_jour:true}:{}) })
+      }
       setCreateModal(null)
-      setForm({ message_demandeur:'', residence_souhaitee:'', date_debut_souhaitee:today, date_fin_souhaitee:'', donnees:{} })
+      setEditionId(null)
+      setForm(formVide)
       load()
     } catch(e) {
       const d = e.response?.data
@@ -379,6 +406,9 @@ export default function Demandes() {
           <button className="dm-btn" onClick={()=>doAgentAction(d,'accepter')} style={bt('ok')}><Ico d={IC.check}/> Accepter</button>
           <button className="dm-btn" onClick={()=>doAgentAction(d,'refuser')} style={bt('ko')}><Ico d={IC.croix}/> Refuser</button>
         </>
+      )}
+      {!isAdmin && !d._source && ['en_attente','proposition'].includes(d.statut) && ['voyage','reservation_residence'].includes(d.type_demande) && (
+        <button className="dm-btn" onClick={()=>ouvrirModification(d)} style={bt('neutre')}>✏️ Modifier</button>
       )}
       {!isAdmin && d.statut === 'en_attente' && (
         <button className="dm-btn" onClick={()=>doAgentAction(d,'annuler')} style={bt('neutre')}><Ico d={IC.annuler}/> Annuler la demande</button>
@@ -596,17 +626,29 @@ export default function Demandes() {
         <div style={{ position:'fixed', inset:0, background:'rgba(15,23,42,.6)', backdropFilter:'blur(4px)', display:'flex', alignItems:'center', justifyContent:'center', zIndex:2000, padding:16 }} className="dm-overlay">
           <div className="dm-modal" style={{ background:'#fff', borderRadius:16, width:'100%', maxWidth:480, maxHeight:'90vh', overflowY:'auto', boxShadow:'0 20px 60px rgba(0,0,0,.25)' }}>
             <div style={{ padding:'16px 20px', background:`linear-gradient(135deg, ${NAVY}, #081B3D)`, borderBottom:`3px solid ${GOLD}`, borderRadius:'16px 16px 0 0', display:'flex', justifyContent:'space-between', alignItems:'center' }}>
-              <h3 style={{ ...TITRE, color:'#fff', fontSize:20, fontWeight:600, margin:0, textTransform:'uppercase' }}>{TYPE_COLORS[createModal]?.icon} {TYPE_COLORS[createModal]?.label}</h3>
+              <h3 style={{ ...TITRE, color:'#fff', fontSize:20, fontWeight:600, margin:0, textTransform:'uppercase' }}>{TYPE_COLORS[createModal]?.icon} {editionId ? 'Modifier — ' : ''}{TYPE_COLORS[createModal]?.label}</h3>
               <button className="dm-btn" aria-label="Fermer" onClick={()=>setCreateModal(null)} style={{ background:'rgba(255,255,255,.16)', border:'none', color:'#fff', borderRadius:8, cursor:'pointer', width:36, height:36, fontSize:16 }}>✕</button>
             </div>
             <div style={{ padding:'18px 20px' }}>
               <div style={{ background:'rgba(15,42,92,.05)', border:'1px solid '+LIGNE, borderLeft:`3px solid ${GOLD}`, borderRadius:10, padding:'10px 14px', marginBottom:14, fontSize:13, color:'#334155' }}>
-                📋 Votre demande sera envoyée à l'admin pour validation. Vous serez notifié de la décision.
+                {editionId ? '✏️ Les gestionnaires seront prévenus de chaque changement (dates, heure, lieu…).' : "📋 Votre demande sera envoyée à l'admin pour validation. Vous serez notifié de la décision."}
               </div>
 
               {createModal === 'reservation_residence' && (
                 <div style={{ marginBottom:12, fontSize:13, color:'#334155' }}>
                   🏠 La chambre est attribuée par l'administration lors de la validation.
+                  {estExpatrie && (
+                    <div style={{ marginTop:10 }}>
+                      <label style={LBL}>Hébergement souhaité</label>
+                      <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:8 }}>
+                        {[['camp','🏕️ Camp'],['guesthouse','🏨 Guest House']].map(([v,l])=>{
+                          const actif = (form.donnees?.hebergement||'camp') === v
+                          return <button key={v} type="button" onClick={()=>setForm({...form, donnees:{...form.donnees, hebergement:v}})}
+                            style={{ ...inp, cursor:'pointer', fontWeight:700, textAlign:'center', border: actif ? `2px solid ${GOLD}` : inp.border, background: actif ? '#FFF8E6' : inp.background, color:NAVY, minHeight:44 }}>{l}</button>
+                        })}
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -688,6 +730,38 @@ export default function Demandes() {
                 </div>
               )}
 
+              {createModal === 'voyage' && estExpatrie && (() => {
+                const don = form.donnees || {}
+                const set = (k, v) => setForm({ ...form, donnees: { ...don, [k]: v } })
+                const arr = arriveeEstimee(form.date_debut_souhaitee, don.heure_embarquement, don.fuseau_embarquement, don.duree_trajet_min)
+                const h = Math.floor((Number(don.duree_trajet_min)||0)/60), mn = (Number(don.duree_trajet_min)||0)%60
+                return (
+                  <div style={{ marginBottom:12, background:'#F8FAFC', border:'1px solid '+LIGNE, borderRadius:10, padding:12 }}>
+                    <div style={{ fontWeight:700, fontSize:13, color:NAVY, marginBottom:8 }}>✈️ Embarquement (expatrié)</div>
+                    <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit,minmax(150px,1fr))', gap:8 }}>
+                      <div><label style={LBL}>Heure d'embarquement</label><input type="time" value={don.heure_embarquement||''} onChange={e=>set('heure_embarquement', e.target.value)} style={inp}/></div>
+                      <div><label style={LBL}>Lieu d'embarquement</label><input value={don.lieu_embarquement||''} placeholder="Aéroport, ville…" onChange={e=>set('lieu_embarquement', e.target.value)} style={inp}/></div>
+                      <div><label style={LBL}>N° de vol (facultatif)</label><input value={don.numero_vol||''} placeholder="AF 702" onChange={e=>set('numero_vol', e.target.value.toUpperCase())} style={inp}/></div>
+                      <div><label style={LBL}>Fuseau horaire du départ</label>
+                        <select value={don.fuseau_embarquement||''} onChange={e=>set('fuseau_embarquement', e.target.value)} style={inp}>
+                          <option value="">— Choisir —</option>
+                          {FUSEAUX_COURANTS.map(([v,l])=><option key={v} value={v}>{l}</option>)}
+                          {don.fuseau_embarquement && !FUSEAUX_COURANTS.some(([v])=>v===don.fuseau_embarquement) && <option value={don.fuseau_embarquement}>{don.fuseau_embarquement}</option>}
+                        </select></div>
+                      <div><label style={LBL}>Durée du trajet</label>
+                        <div style={{ display:'flex', gap:6 }}>
+                          <input type="number" min={0} max={72} value={don.duree_trajet_min ? h : ''} placeholder="h" aria-label="Heures" onChange={e=>set('duree_trajet_min', (Number(e.target.value)||0)*60 + mn)} style={inp}/>
+                          <input type="number" min={0} max={59} value={don.duree_trajet_min ? mn : ''} placeholder="min" aria-label="Minutes" onChange={e=>set('duree_trajet_min', h*60 + (Number(e.target.value)||0))} style={inp}/>
+                        </div></div>
+                    </div>
+                    <div style={{ fontSize:12, marginTop:8, color: arr ? '#047857' : 'var(--text-dim)' }}>
+                      {arr ? `🕒 Arrivée estimée : ${new Date(arr.camp.date+'T00:00:00').toLocaleDateString('fr-FR',{weekday:'short',day:'2-digit',month:'short'})} à ${arr.camp.heure} (heure du camp)${arr.decalageH ? ` · décalage ${arr.decalageH>0?'+':''}${arr.decalageH} h` : ''}`
+                        : "Renseignez l'heure, le fuseau et la durée pour calculer l'heure d'arrivée."}
+                    </div>
+                  </div>
+                )
+              })()}
+
               <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit,minmax(220px,1fr))', gap:10, marginBottom:12 }}>
                 <div>
                   <label style={LBL}>{createModal==='voyage'?'Date départ':'Date arrivée'}</label>
@@ -739,7 +813,7 @@ export default function Demandes() {
             <div style={{ padding:'14px 20px', borderTop:'1px solid '+LIGNE, display:'flex', justifyContent:'flex-end', gap:8 }}>
               <button className="dm-btn" onClick={()=>setCreateModal(null)} style={{ background:'#fff', border:'1px solid '+LIGNE, color:'#334155', minHeight:40, padding:'8px 18px', borderRadius:10, cursor:'pointer', fontSize:14, fontWeight:600, fontFamily:'inherit' }}>Annuler</button>
               <button className="dm-btn" onClick={()=>submitDemande(createModal)} style={{ background:GOLD, color:NAVY, border:'none', minHeight:40, padding:'8px 20px', borderRadius:10, cursor:'pointer', fontSize:14, fontWeight:700, fontFamily:'inherit' }}>
-                📤 Soumettre la demande
+                {editionId ? '💾 Enregistrer les modifications' : '📤 Soumettre la demande'}
               </button>
             </div>
           </div>

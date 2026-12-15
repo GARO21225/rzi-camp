@@ -32,8 +32,12 @@ def _profil_utilisateur(user):
             profile['personnel_id'] = pers.id
             profile['personnel_nom'] = f'{pers.nom} {pers.prenom}'
             profile['droit_mobilite'] = bool(pers.a_droit_mobilite)
+            profile['est_expatrie'] = bool(pers.est_expatrie)
     except Exception:
         logger.warning("_profil_utilisateur : échec ignoré (non bloquant)", exc_info=True)
+    from accounts.perimetres import est_super_admin, est_admin_guesthouse
+    profile['super_admin'] = est_super_admin(user)
+    profile['acces_guesthouse'] = est_admin_guesthouse(user)
     return profile
 
 
@@ -465,5 +469,6 @@ urlpatterns = [
     path('api/', include('accounts.urls')),
     path('api/', include('voyages.urls')),
     path('api/', include('evenements.urls')),
+    path('api/guesthouse/', include('guesthouse.urls')),
     path('api/notifications/envoyer/', __import__('evenements.views', fromlist=['envoyer_notification']).envoyer_notification, name='envoyer_notification'),
 ] + static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)

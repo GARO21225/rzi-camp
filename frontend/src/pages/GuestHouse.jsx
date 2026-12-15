@@ -1,0 +1,603 @@
+// 🏨 Guest House (15/12/2026) — extension de SITELIFE, pas une autre application.
+// Supervision (voyages / hébergements des expatriés, préparatifs), jumeau numérique 3D, administration
+// métier (niveaux, appartements, pièces, séjours), modélisation géométrique (plan) et SIG.
+// Données : backend/guesthouse/ (+ demandes et voyages existants). Rien d'inventé.
+import React, { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
+import { useStore } from '../store'
+import { accesGuestHouse } from '../constants/roleNav'
+import { guesthouseAPI } from '../api'
+import { toast, confirmDialog } from '../toast'
+import { COULEURS_ETAT, LIBELLES_ETAT } from '../utils/guestHouse3d'
+import FicheEspace from '../components/guesthouse/FicheEspace'
+
+const Vue3D = lazy(() => import('../components/guesthouse/Vue3DGuestHouse'))
+const PlanEditeur = lazy(() => import('../components/guesthouse/PlanEditeur'))
+const CarteGuestHouse = lazy(() => import('../components/guesthouse/CarteGuestHouse'))
+
+const attente = <div style={{ padding: 40, textAlign: 'center', color: '#94a3b8' }}>⏳ Chargement…</div>
+const inp = { padding: '8px 10px', border: '1px solid #cbd5e1', borderRadius: 8, fontSize: 13, width: '100%', boxSizing: 'border-box', background: '#fff' }
+const carte = { background: '#fff', border: '1px solid #e2e8f0', borderRadius: 14, padding: 14 }
+const btn = (fond = '#1e3a8a', texte = '#fff') => ({ padding: '8px 13px', borderRadius: 9, border: fond === '#fff' ? '1px solid #cbd5e1' : 'none', background: fond, color: texte, fontWeight: 700, fontSize: 13, cursor: 'pointer', transition: 'background-color .15s ease-out, transform .1s ease-out' })
+const fmtJ = d => d ? new Date(d).toLocaleDateString('fr-FR', { weekday: 'short', day: '2-digit', month: 'short' }) : '—'
+const fmtH = d => d ? new Date(d).toLocaleString('fr-FR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : ''
+const erreur = e => {
+  const d = e?.response?.data
+  if (!d) return 'Action impossible.'
+  if (typeof d === 'string') return d
+  if (d.error || d.detail) return d.error || d.detail
+  const k = Object.keys(d)[0]
+  return k ? `${k === 'non_field_errors' ? '' : k + ' : '}${[].concat(d[k])[0]}` : 'Action impossible.'
+}
+
+const ONGLETS = [
+  ['supervision', '📊 Supervision'], ['3d', '🏢 Bâtiment 3D'], ['admin', '🛠️ Administration'],
+  ['modelisation', '📐 Modélisation'], ['carte', '🗺️ Carte SIG'],
+]
+
+export default function GuestHouse() {
+  const { user } = useStore()
+  const [onglet, setOnglet] = useState('supervision')
+  const [batiments, setBatiments] = useState(null)
+  const [bId, setBId] = useState(null)
+  const [maquette, setMaquette] = useState(null)
+  const [fiche, setFiche] = useState(null)
+  const [entree, setEntree] = useState(null)   // « Entrer dans l'appartement » depuis une fiche
+  const autorise = accesGuestHouse(user)
+
+  const chargerBatiments = useCallback(() => guesthouseAPI.batiments.list().then(r => {
+    const l = r.data.results || r.data
+    setBatiments(l)
+    setBId(id => (id && l.some(b => b.id === id)) ? id : l[0]?.id ?? null)
+  }).catch(() => setBatiments([])), [])
+  const chargerMaquette = useCallback(() => {
+    if (!bId) { setMaquette(null); return }
+    guesthouseAPI.batiments.maquette(bId).then(r => setMaquette(r.data)).catch(e => toast.error(erreur(e)))
+  }, [bId])
+  useEffect(() => { if (autorise) chargerBatiments() }, [autorise, chargerBatiments])
+  useEffect(() => { chargerMaquette() }, [chargerMaquette])
+
+  if (!autorise) {
+    return <div style={{ padding: 24 }}><div style={carte}>🔒 Module réservé au Super Admin et à l'Admin Guest House.</div></div>
+  }
+  const batiment = batiments?.find(b => b.id === bId)
+
+  return (
+    <div style={{ padding: '16px 16px 40px', maxWidth: 1400, margin: '0 auto' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 12 }}>
+        <div style={{ flex: '1 1 260px', minWidth: 0 }}>
+          <h1 style={{ margin: 0, fontSize: 22, color: '#0f172a' }}>🏨 Guest House</h1>
+          <div style={{ fontSize: 13, color: '#64748b' }}>Hébergement des expatriés · jumeau numérique · voyages et logistique</div>
+        </div>
+        {batiments?.length > 1 && (
+          <select value={bId || ''} onChange={e => setBId(Number(e.target.value))} style={{ ...inp, width: 'auto' }} aria-label="Bâtiment">
+            {batiments.map(b => <option key={b.id} value={b.id}>{b.code} — {b.nom}</option>)}
+          </select>
+        )}
+      </div>
+      <div role="tablist" style={{ display: 'flex', gap: 6, overflowX: 'auto', paddingBottom: 6, marginBottom: 12 }}>
+        {ONGLETS.map(([k, l]) => (
+          <button key={k} role="tab" aria-selected={onglet === k} type="button" onClick={() => setOnglet(k)}
+            style={{ ...btn(onglet === k ? '#1e3a8a' : '#fff', onglet === k ? '#fff' : '#0f172a'), whiteSpace: 'nowrap', flexShrink: 0 }}>{l}</button>
+        ))}
+      </div>
+
+      {onglet === 'supervision' && <Supervision batiment={batiment} maquette={maquette} onMaj={chargerMaquette} />}
+      {onglet !== 'supervision' && batiments && !batiment && <CreationBatiment onCree={b => { chargerBatiments().then(() => setBId(b.id)) }} />}
+      {onglet === '3d' && batiment && (
+        <Batiment3D maquette={maquette} entree={entree} onFiche={(type, id) => setFiche({ type, id })} onAdmin={() => setOnglet('admin')} />
+      )}
+      {onglet === 'admin' && batiment && (
+        <Administration batiment={batiment} maquette={maquette} onMaj={() => { chargerMaquette(); chargerBatiments() }} onFiche={(type, id) => setFiche({ type, id })} />
+      )}
+      {onglet === 'modelisation' && batiment && <Modelisation batiment={batiment} maquette={maquette} onMaj={chargerMaquette} />}
+      {onglet === 'carte' && batiment && (
+        <Suspense fallback={attente}>
+          <CarteGuestHouse key={batiment.id + JSON.stringify(batiment.emprise_geojson)} batiment={batiment} peutModifier
+            onOuvrir3D={() => setOnglet('3d')}
+            onEnregistrer={async f => {
+              const d = Object.fromEntries(Object.entries(f).map(([k, v]) => [k, v === '' ? null : v]))
+              try { await guesthouseAPI.batiments.geometrie(batiment.id, d); toast.success('Position enregistrée.'); chargerBatiments() } catch (e) { toast.error(erreur(e)) }
+            }} />
+        </Suspense>
+      )}
+      {fiche && (
+        <FicheEspace type={fiche.type} id={fiche.id} onClose={() => setFiche(null)} onOuvrir={(type, id) => setFiche({ type, id })}
+          onChange={chargerMaquette}
+          onEntrer={a => { setFiche(null); setOnglet('3d'); setEntree({ id: a.id, t: Date.now() }) }} />
+      )}
+    </div>
+  )
+}
+
+// ── Création du bâtiment (aucun bâtiment, aucun niveau n'est créé d'office) ───────────────────
+function CreationBatiment({ onCree }) {
+  const [f, setF] = useState({ code: '', nom: '', description: '', nb_niveaux_prevus: 6 })
+  const creer = async () => {
+    try { const r = await guesthouseAPI.batiments.create(f); toast.success('Bâtiment créé. Ajoutez maintenant ses niveaux.'); onCree(r.data) }
+    catch (e) { toast.error(erreur(e)) }
+  }
+  return (
+    <div style={{ ...carte, maxWidth: 560 }}>
+      <b>Aucun bâtiment Guest House enregistré.</b>
+      <p style={{ fontSize: 13, color: '#64748b' }}>Saisissez le bâtiment tel que décrit par le client ; ses niveaux, appartements et pièces s'ajoutent ensuite dans « Administration ».</p>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 8 }}>
+        <input placeholder="Identifiant (ex. GH)" value={f.code} onChange={e => setF({ ...f, code: e.target.value })} style={inp} />
+        <input placeholder="Nom" value={f.nom} onChange={e => setF({ ...f, nom: e.target.value })} style={inp} />
+        <label style={{ fontSize: 12, color: '#475569' }}>Nombre de niveaux<input type="number" min={1} max={60} value={f.nb_niveaux_prevus} onChange={e => setF({ ...f, nb_niveaux_prevus: e.target.value })} style={inp} /></label>
+      </div>
+      <textarea placeholder="Description (facultatif)" rows={2} value={f.description} onChange={e => setF({ ...f, description: e.target.value })} style={{ ...inp, marginTop: 8 }} />
+      <button type="button" onClick={creer} style={{ ...btn(), marginTop: 10 }} disabled={!f.code || !f.nom}>Créer le bâtiment</button>
+    </div>
+  )
+}
+
+// ── Supervision ────────────────────────────────────────────────────────────────────────────────
+function Liste({ titre, vide, children, nb }) {
+  return (
+    <div style={{ ...carte, minWidth: 0 }}>
+      <div style={{ fontWeight: 800, fontSize: 14, marginBottom: 8, color: '#0f172a' }}>{titre}{nb != null && <span style={{ color: '#64748b', fontWeight: 600 }}> · {nb}</span>}</div>
+      {React.Children.count(children) ? children : <div style={{ fontSize: 13, color: '#94a3b8' }}>{vide}</div>}
+    </div>
+  )
+}
+const ligne = { padding: '8px 0', borderBottom: '1px solid #f1f5f9', fontSize: 13 }
+
+function Supervision({ maquette, onMaj }) {
+  const [t, setT] = useState(null)
+  const [attrib, setAttrib] = useState(null)
+  const charger = useCallback(() => guesthouseAPI.tableau().then(r => setT(r.data)).catch(e => toast.error(erreur(e))), [])
+  useEffect(() => { charger(); const i = setInterval(charger, 60000); return () => clearInterval(i) }, [charger])
+  if (!t) return attente
+  const c = t.compteurs
+  const apts = (maquette?.niveaux || []).flatMap(n => n.appartements.map(a => ({ ...a, niveau: n.nom })))
+  const prete = async (o, fait) => { try { await guesthouseAPI.occupations.preparee(o.id, fait); charger(); onMaj() } catch (e) { toast.error(erreur(e)) } }
+  const attribuer = async () => {
+    try { await guesthouseAPI.attribuer(attrib.demande.id, { appartement: attrib.appartement, piece: attrib.piece || null }); toast.success('Logement attribué.'); setAttrib(null); charger(); onMaj() }
+    catch (e) { toast.error(erreur(e)) }
+  }
+  const tuiles = [['📝', 'Nouvelles demandes', c.nouvelles_demandes, '#1d4ed8'], ['⚠️', 'Modifications (30 j)', c.modifications_30j, '#b45309'],
+    ['🛬', 'Arrivées à venir', c.arrivees, '#047857'], ['🛫', 'Départs à venir', c.departs, '#7c3aed'],
+    ['🛏️', 'Hébergements à attribuer', c.demandes_hebergement, '#0e7490'], ['🧹', 'Logements à préparer', c.a_preparer, '#b91c1c']]
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 10 }}>
+        {tuiles.map(([i, l, n, col]) => (
+          <div key={l} style={{ ...carte, padding: 12 }}><div style={{ fontSize: 12, color: '#64748b' }}>{i} {l}</div><div style={{ fontSize: 26, fontWeight: 800, color: col, fontVariantNumeric: 'tabular-nums' }}>{n}</div></div>
+        ))}
+      </div>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 380px), 1fr))', gap: 12 }}>
+        <Liste titre="🧹 Préparatifs restant à faire (14 j)" nb={t.a_preparer.length} vide="Rien à préparer.">
+          {t.a_preparer.map(o => (
+            <div key={o.id} style={{ ...ligne, display: 'flex', gap: 8, alignItems: 'center' }}>
+              <div style={{ flex: 1, minWidth: 0 }}><b>{o.appartement_code}{o.piece_code ? ` · ${o.piece_code}` : ''}</b> — {o.occupant_nom}<div style={{ color: '#64748b', fontSize: 12 }}>arrivée {fmtJ(o.date_arrivee)}</div></div>
+              <button type="button" onClick={() => prete(o, true)} style={btn('#047857')}>✅ Prêt</button>
+            </div>
+          ))}
+        </Liste>
+        <Liste titre="⚠️ Modifications de voyages / hébergements" nb={t.modifications.length} vide="Aucune modification sur 30 jours.">
+          {t.modifications.map((m, i) => (
+            <div key={i} style={ligne}>
+              <b>{m.nom || '—'}</b> <span style={{ color: '#64748b', fontSize: 12 }}>· {m.genre === 'demande' ? 'sa demande' : 'voyage'} · {fmtH(m.date)} par {m.par}</span>
+              {m.changements.map((x, j) => <div key={j} style={{ fontSize: 12, color: '#334155' }}>• {x.champ} : <s style={{ color: '#94a3b8' }}>{String(x.avant ?? '—')}</s> → <b>{String(x.apres ?? '—')}</b></div>)}
+            </div>
+          ))}
+        </Liste>
+        <Liste titre="📝 Nouvelles demandes d'expatriés" nb={t.nouvelles_demandes.length} vide="Aucune demande en attente.">
+          {t.nouvelles_demandes.map(d => (
+            <div key={d.id} style={ligne}>
+              <b>{d.nom}</b> <span style={{ color: '#64748b', fontSize: 12 }}>· {d.type_demande === 'voyage' ? '✈️ voyage' : '🛏️ hébergement'} · {d.statut_label}</span>
+              <div style={{ fontSize: 12, color: '#334155' }}>
+                {fmtJ(d.date_debut)}{d.heure_embarquement ? ` · embarquement ${d.heure_embarquement}` : ''}{d.lieu_embarquement ? ` · ${d.lieu_embarquement}` : ''}
+                {d.type_demande === 'voyage' && (d.origine || d.destination) ? ` · ${d.origine || '—'} → ${d.destination || '—'}` : ''}
+                {d.numero_vol ? ` · vol ${d.numero_vol}` : ''}{d.arrivee_estimee ? ` · arrivée estimée ${fmtH(d.arrivee_estimee)}` : ''}
+              </div>
+            </div>
+          ))}
+        </Liste>
+        <Liste titre="🧳 Voyages des expatriés (30 j)" nb={t.voyages.length} vide="Aucun voyage prévu.">
+          {t.voyages.map(v => (
+            <div key={v.id} style={ligne}>
+              <b>{v.sens === 'arrivee' ? '🛬' : '🛫'} {v.nom}</b> <span style={{ color: '#64748b', fontSize: 12 }}>· {v.societe}{v.pays_origine ? ` · ${v.pays_origine}` : ''}</span>
+              <div style={{ fontSize: 12, color: '#334155' }}>{fmtJ(v.date_depart)}{v.heure_embarquement ? ` · ${v.heure_embarquement}` : ''}{v.lieu_embarquement ? ` · ${v.lieu_embarquement}` : ''} · {v.origine || '—'} → {v.destination || '—'}{v.numero_vol ? ` · vol ${v.numero_vol}` : ''}{v.arrivee_estimee ? ` · arrivée ${fmtH(v.arrivee_estimee)}` : ''}</div>
+            </div>
+          ))}
+        </Liste>
+        <Liste titre="🛏️ Demandes d'hébergement" nb={t.demandes_hebergement.length} vide="Aucune demande d'hébergement.">
+          {t.demandes_hebergement.map(d => (
+            <div key={d.id} style={{ ...ligne, display: 'flex', gap: 8, alignItems: 'center' }}>
+              <div style={{ flex: 1, minWidth: 0 }}><b>{d.nom}</b> <span style={{ color: '#64748b', fontSize: 12 }}>· {d.hebergement === 'guesthouse' ? 'Guest House' : 'Camp'} · {d.statut_label}</span>
+                <div style={{ fontSize: 12 }}>{fmtJ(d.date_debut)} → {fmtJ(d.date_fin)}</div></div>
+              {d.attribuee ? <span style={{ fontSize: 12, color: '#047857', fontWeight: 700 }}>Attribué</span>
+                : <button type="button" disabled={!apts.length} onClick={() => setAttrib({ demande: d, appartement: apts[0]?.id, piece: '' })} style={btn('#0e7490')}>Attribuer</button>}
+            </div>
+          ))}
+        </Liste>
+        <Liste titre="🏨 Arrivées / départs Guest House" nb={t.arrivees_guesthouse.length + t.departs_guesthouse.length} vide="Aucun mouvement prévu.">
+          {t.arrivees_guesthouse.map(o => <div key={`a${o.id}`} style={ligne}>🛬 <b>{fmtJ(o.date_arrivee)}</b> — {o.occupant_nom} · {o.appartement_code}{o.preparee ? ' · ✅ prêt' : ' · à préparer'}</div>)}
+          {t.departs_guesthouse.map(o => <div key={`d${o.id}`} style={ligne}>🛫 <b>{fmtJ(o.date_depart)}</b> — {o.occupant_nom} · {o.appartement_code}</div>)}
+        </Liste>
+      </div>
+      {attrib && (
+        <div onClick={() => setAttrib(null)} style={{ position: 'fixed', inset: 0, zIndex: 1200, background: 'rgba(15,23,42,.6)', backdropFilter: 'blur(4px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+          <div onClick={e => e.stopPropagation()} style={{ background: '#fff', borderRadius: 16, padding: 18, width: 'min(420px, 100%)' }}>
+            <b>Attribuer un logement à {attrib.demande.nom}</b>
+            <div style={{ fontSize: 12, color: '#64748b', margin: '4px 0 10px' }}>Du {fmtJ(attrib.demande.date_debut)} au {fmtJ(attrib.demande.date_fin)}</div>
+            <select value={attrib.appartement || ''} onChange={e => setAttrib({ ...attrib, appartement: Number(e.target.value), piece: '' })} style={inp}>
+              {apts.map(a => <option key={a.id} value={a.id}>{a.code} · {a.niveau} · {LIBELLES_ETAT[a.etat_affiche]} · {a.capacite} pl.</option>)}
+            </select>
+            <select value={attrib.piece} onChange={e => setAttrib({ ...attrib, piece: e.target.value })} style={{ ...inp, marginTop: 8 }}>
+              <option value="">Appartement entier (pas de chambre précise)</option>
+              {(apts.find(a => a.id === attrib.appartement)?.pieces || []).filter(p => p.est_chambre).map(p => <option key={p.id} value={p.id}>{p.code} — {p.nom || p.type}</option>)}
+            </select>
+            <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
+              <button type="button" onClick={attribuer} style={{ ...btn(), flex: 1 }}>Attribuer</button>
+              <button type="button" onClick={() => setAttrib(null)} style={btn('#fff', '#0f172a')}>Annuler</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+// ── Bâtiment 3D ────────────────────────────────────────────────────────────────────────────────
+function Batiment3D({ maquette, entree, onFiche, onAdmin }) {
+  const [mode, setMode] = useState('batiment')
+  const [niveauId, setNiveauId] = useState(null)
+  const [aptId, setAptId] = useState(null)
+  const [eclate, setEclate] = useState(0)
+  const [masques, setMasques] = useState([])
+  const [modeleActif, setModeleActif] = useState(true)
+  const niveaux = maquette?.niveaux || []
+  useEffect(() => {
+    if (!entree) return
+    setNiveauId(niveaux.find(n => n.appartements.some(a => a.id === entree.id))?.id ?? null)
+    setAptId(entree.id); setMode('interieur')
+  }, [entree])   // eslint-disable-line react-hooks/exhaustive-deps
+  const compte = useMemo(() => {
+    const c = {}; niveaux.forEach(n => n.appartements.forEach(a => { c[a.etat_affiche] = (c[a.etat_affiche] || 0) + 1 })); return c
+  }, [niveaux])
+  const selection = useCallback(s => {
+    if (!s) return
+    if (s.type === 'niveau') { setNiveauId(s.id); setMode('etage'); return }
+    if (s.type === 'appartement') { setNiveauId(s.niveau); setAptId(s.id); onFiche('appartement', s.id); return }
+    if (s.type === 'piece') onFiche('piece', s.id)
+  }, [onFiche])
+  if (!maquette) return attente
+  if (!niveaux.length) return <div style={carte}>Aucun niveau saisi. <button type="button" onClick={onAdmin} style={btn()}>Ajouter les niveaux</button></div>
+  const modeleDispo = maquette.batiment.a_modele_3d && maquette.batiment.modele_3d_format !== 'ifc'
+  const niveauCourant = niveaux.find(n => n.id === niveauId)
+  const aptCourant = niveauCourant?.appartements.find(a => a.id === aptId)
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+        {[['batiment', '🏢 Bâtiment'], ['etage', '🧱 Étage'], ['interieur', '🚪 Intérieur']].map(([k, l]) => (
+          <button key={k} type="button" disabled={(k === 'etage' && !niveauId) || (k === 'interieur' && !aptId)} onClick={() => setMode(k)}
+            style={{ ...btn(mode === k ? '#0f172a' : '#fff', mode === k ? '#fff' : '#0f172a'), opacity: (k === 'etage' && !niveauId) || (k === 'interieur' && !aptId) ? 0.45 : 1 }}>{l}</button>
+        ))}
+        <span style={{ fontSize: 13, color: '#475569' }}>
+          {mode === 'batiment' ? 'Touchez un plancher pour ouvrir l\'étage' : mode === 'etage' ? `${niveauCourant?.nom || ''} — touchez un appartement` : `${aptCourant?.code || ''} — touchez une pièce`}
+        </span>
+        {modeleDispo && (
+          <label style={{ marginLeft: 'auto', fontSize: 13, display: 'flex', gap: 6, alignItems: 'center' }}>
+            <input type="checkbox" checked={modeleActif} onChange={e => setModeleActif(e.target.checked)} /> Modèle importé
+          </label>
+        )}
+      </div>
+      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+        {niveaux.map(n => {
+          const cache = masques.includes(n.id)
+          return (
+            <span key={n.id} style={{ display: 'inline-flex', border: '1px solid #cbd5e1', borderRadius: 9, overflow: 'hidden', background: n.id === niveauId ? '#e0e7ff' : '#fff' }}>
+              <button type="button" onClick={() => { setNiveauId(n.id); setMode('etage') }} style={{ border: 'none', background: 'transparent', padding: '6px 10px', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>{n.nom} · {n.appartements.length}</button>
+              <button type="button" aria-label={cache ? `Afficher ${n.nom}` : `Masquer ${n.nom}`} onClick={() => setMasques(m => cache ? m.filter(x => x !== n.id) : [...m, n.id])}
+                style={{ border: 'none', borderLeft: '1px solid #e2e8f0', background: 'transparent', padding: '6px 8px', cursor: 'pointer', opacity: cache ? 0.4 : 1 }}>{cache ? '🙈' : '👁️'}</button>
+            </span>
+          )
+        })}
+      </div>
+      {mode === 'batiment' && (
+        <label style={{ fontSize: 13, display: 'flex', gap: 8, alignItems: 'center', maxWidth: 360 }}>Vue éclatée
+          <input type="range" min={0} max={1} step={0.05} value={eclate} onChange={e => setEclate(Number(e.target.value))} style={{ flex: 1 }} />
+        </label>
+      )}
+      <Suspense fallback={attente}>
+        <Vue3D maquette={maquette} mode={mode} niveauId={niveauId} appartementId={aptId} eclate={eclate} masques={masques}
+          modeleActif={modeleActif && modeleDispo} onSelection={selection} hauteur={typeof window !== 'undefined' && window.innerWidth < 700 ? 380 : 540} />
+      </Suspense>
+      <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', fontSize: 12, color: '#334155' }}>
+        {Object.entries(LIBELLES_ETAT).filter(([k]) => k !== 'retire').map(([k, l]) => (
+          <span key={k} style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}><span style={{ width: 11, height: 11, borderRadius: 3, background: COULEURS_ETAT[k] }} />{l} ({compte[k] || 0})</span>
+        ))}
+        {niveaux.some(n => n.appartements.some(a => !a.geometrie)) && !(modeleActif && modeleDispo) && (
+          <span style={{ color: '#b45309' }}>⚠️ Disposition automatique pour les espaces sans géométrie (onglet Modélisation).</span>
+        )}
+      </div>
+    </div>
+  )
+}
+
+// ── Administration métier ──────────────────────────────────────────────────────────────────────
+function Administration({ batiment, maquette, onMaj, onFiche }) {
+  const [niveaux, setNiveaux] = useState([])
+  const [apts, setApts] = useState([])
+  const [types, setTypes] = useState([])
+  const [aptSel, setAptSel] = useState(null)
+  const [pieces, setPieces] = useState([])
+  const [formN, setFormN] = useState({ numero: '', nom: '', hauteur_m: 3 })
+  const [formA, setFormA] = useState(null)
+  const [formP, setFormP] = useState(null)
+  const [formT, setFormT] = useState({ label: '', icone: '', est_chambre: false })
+  const [formO, setFormO] = useState(null)
+  const [recherche, setRecherche] = useState([])
+
+  const charger = useCallback(() => Promise.all([
+    guesthouseAPI.niveaux.list({ batiment: batiment.id }), guesthouseAPI.appartements.list({ batiment: batiment.id, inactifs: 1 }), guesthouseAPI.typesPieces.list(),
+  ]).then(([n, a, t]) => { setNiveaux(n.data); setApts(a.data); setTypes(t.data) }).catch(e => toast.error(erreur(e))), [batiment.id])
+  const chargerPieces = useCallback(() => { if (aptSel) guesthouseAPI.pieces.list({ appartement: aptSel, inactifs: 1 }).then(r => setPieces(r.data)) }, [aptSel])
+  useEffect(() => { charger() }, [charger])
+  useEffect(() => { chargerPieces() }, [chargerPieces])
+  const apres = () => { charger(); chargerPieces(); onMaj() }
+  const etatMaquette = useMemo(() => {
+    const m = {}; (maquette?.niveaux || []).forEach(n => n.appartements.forEach(a => { m[`a${a.id}`] = a.etat_affiche; a.pieces.forEach(p => { m[`p${p.id}`] = p.etat_affiche }) })); return m
+  }, [maquette])
+
+  const action = async (fn, ok) => { try { const r = await fn(); if (r?.data?.message || ok) toast.success(r?.data?.message || ok); apres(); return true } catch (e) { toast.error(erreur(e)); return false } }
+  const supprimer = async (api, id, nom) => {
+    if (!(await confirmDialog(`Supprimer ${nom} ? S'il a un historique (séjours, maintenance), il sera seulement retiré du parc.`))) return
+    action(() => api.delete(id))
+  }
+  const listeEq = v => Array.isArray(v) ? v.join(', ') : v
+
+  return (
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 420px), 1fr))', gap: 12 }}>
+      {/* Niveaux */}
+      <div style={carte}>
+        <b>🧱 Niveaux ({niveaux.length}{batiment.nb_niveaux_prevus ? ` / ${batiment.nb_niveaux_prevus} prévus` : ''})</b>
+        {niveaux.map(n => (
+          <div key={n.id} style={{ ...ligne, display: 'flex', gap: 8, alignItems: 'center' }}>
+            <span style={{ flex: 1 }}><b>{n.nom || `Niveau ${n.numero}`}</b> <span style={{ color: '#64748b' }}>· n° {n.numero} · {n.hauteur_m} m · {n.nb_appartements} appart.</span></span>
+            <button type="button" onClick={() => supprimer(guesthouseAPI.niveaux, n.id, n.nom || `le niveau ${n.numero}`)} style={btn('#fff', '#b91c1c')} aria-label="Supprimer le niveau">🗑️</button>
+          </div>
+        ))}
+        <div style={{ display: 'grid', gridTemplateColumns: '70px 1fr 80px auto', gap: 6, marginTop: 8 }}>
+          <input type="number" placeholder="N°" value={formN.numero} onChange={e => setFormN({ ...formN, numero: e.target.value })} style={inp} aria-label="Numéro" />
+          <input placeholder="Nom (ex. Rez-de-chaussée)" value={formN.nom} onChange={e => setFormN({ ...formN, nom: e.target.value })} style={inp} />
+          <input type="number" step="0.1" value={formN.hauteur_m} onChange={e => setFormN({ ...formN, hauteur_m: e.target.value })} style={inp} aria-label="Hauteur (m)" />
+          <button type="button" style={btn()} onClick={async () => { if (await action(() => guesthouseAPI.niveaux.create({ ...formN, batiment: batiment.id }), 'Niveau ajouté.')) setFormN({ numero: '', nom: '', hauteur_m: formN.hauteur_m }) }}>＋</button>
+        </div>
+        <Modele3D batiment={batiment} onMaj={onMaj} />
+      </div>
+
+      {/* Appartements */}
+      <div style={carte}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}><b style={{ flex: 1 }}>🏠 Appartements ({apts.filter(a => a.actif).length})</b>
+          <button type="button" disabled={!niveaux.length} onClick={() => setFormA({ niveau: niveaux[0]?.id, code: '', nom: '', capacite: 1, surface_m2: '', etat: 'disponible', equipements: '', description: '' })} style={btn()}>＋ Appartement</button></div>
+        {apts.map(a => (
+          <div key={a.id} style={{ ...ligne, display: 'flex', gap: 6, alignItems: 'center', opacity: a.actif ? 1 : 0.55, background: a.id === aptSel ? '#eef2ff' : 'transparent' }}>
+            <button type="button" onClick={() => setAptSel(a.id)} style={{ flex: 1, minWidth: 0, textAlign: 'left', border: 'none', background: 'transparent', cursor: 'pointer', padding: 0 }}>
+              <b>{a.code}</b> <span style={{ color: '#64748b' }}>· niv. {a.niveau_numero} · {a.capacite} pl. · {a.nb_pieces} pièces</span>
+              {etatMaquette[`a${a.id}`] && <span style={{ marginLeft: 6, width: 9, height: 9, borderRadius: 9, background: COULEURS_ETAT[etatMaquette[`a${a.id}`]], display: 'inline-block' }} title={LIBELLES_ETAT[etatMaquette[`a${a.id}`]]} />}
+              {!a.actif && <span style={{ color: '#b91c1c' }}> · retiré</span>}
+            </button>
+            <button type="button" onClick={() => onFiche('appartement', a.id)} style={btn('#fff', '#0f172a')} aria-label="Fiche">📄</button>
+            {a.actif ? <>
+              <button type="button" onClick={() => setFormA({ ...a, equipements: listeEq(a.equipements), surface_m2: a.surface_m2 ?? '' })} style={btn('#fff', '#0f172a')} aria-label="Modifier">✏️</button>
+              <button type="button" onClick={() => supprimer(guesthouseAPI.appartements, a.id, a.code)} style={btn('#fff', '#b91c1c')} aria-label="Supprimer">🗑️</button>
+            </> : <button type="button" onClick={() => action(() => guesthouseAPI.appartements.reactiver(a.id), 'Réactivé.')} style={btn('#fff', '#047857')}>Réactiver</button>}
+          </div>
+        ))}
+        {formA && (
+          <div style={{ marginTop: 10, background: '#f8fafc', borderRadius: 10, padding: 10, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 6 }}>
+            <select value={formA.niveau} onChange={e => setFormA({ ...formA, niveau: Number(e.target.value) })} style={inp} aria-label="Niveau">{niveaux.map(n => <option key={n.id} value={n.id}>{n.nom || `Niveau ${n.numero}`}</option>)}</select>
+            <input placeholder="Identifiant (ex. A201)" value={formA.code} onChange={e => setFormA({ ...formA, code: e.target.value })} style={inp} />
+            <input placeholder="Nom / numéro" value={formA.nom} onChange={e => setFormA({ ...formA, nom: e.target.value })} style={inp} />
+            <label style={{ fontSize: 12 }}>Capacité<input type="number" min={0} value={formA.capacite} onChange={e => setFormA({ ...formA, capacite: e.target.value })} style={inp} /></label>
+            <label style={{ fontSize: 12 }}>Surface (m²)<input type="number" step="0.1" value={formA.surface_m2} onChange={e => setFormA({ ...formA, surface_m2: e.target.value })} style={inp} /></label>
+            <label style={{ fontSize: 12 }}>Disponibilité<select value={formA.etat} onChange={e => setFormA({ ...formA, etat: e.target.value })} style={inp}><option value="disponible">Disponible</option><option value="maintenance">En maintenance</option><option value="hors_service">Hors service</option></select></label>
+            <input placeholder="Équipements (séparés par des virgules)" value={formA.equipements} onChange={e => setFormA({ ...formA, equipements: e.target.value })} style={inp} />
+            <textarea placeholder="Description" rows={2} value={formA.description} onChange={e => setFormA({ ...formA, description: e.target.value })} style={inp} />
+            <div style={{ display: 'flex', gap: 6 }}>
+              <button type="button" style={{ ...btn(), flex: 1 }} onClick={async () => {
+                const d = { ...formA, surface_m2: formA.surface_m2 === '' ? null : formA.surface_m2 }
+                if (await action(() => formA.id ? guesthouseAPI.appartements.update(formA.id, d) : guesthouseAPI.appartements.create(d), 'Appartement enregistré.')) setFormA(null)
+              }}>Enregistrer</button>
+              <button type="button" style={btn('#fff', '#0f172a')} onClick={() => setFormA(null)}>Annuler</button>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Pièces de l'appartement choisi */}
+      <div style={carte}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}><b style={{ flex: 1 }}>🚪 Pièces {aptSel ? `de ${apts.find(a => a.id === aptSel)?.code}` : ''}</b>
+          <button type="button" disabled={!aptSel || !types.length} onClick={() => setFormP({ appartement: aptSel, type_piece: types.find(t => t.actif)?.id, code: '', nom: '', capacite: 0, surface_m2: '', etat: 'disponible', equipements: '', description: '' })} style={btn()}>＋ Pièce</button></div>
+        {!aptSel && <div style={{ fontSize: 13, color: '#94a3b8', marginTop: 6 }}>Choisissez un appartement dans la liste.</div>}
+        {aptSel && pieces.map(p => (
+          <div key={p.id} style={{ ...ligne, display: 'flex', gap: 6, alignItems: 'center', opacity: p.actif ? 1 : 0.55 }}>
+            <span style={{ flex: 1, minWidth: 0 }}>{p.type_icone} <b>{p.code}</b> <span style={{ color: '#64748b' }}>· {p.nom || p.type_label}{p.capacite ? ` · ${p.capacite} couchage(s)` : ''}</span>{!p.actif && <span style={{ color: '#b91c1c' }}> · retirée</span>}</span>
+            <button type="button" onClick={() => onFiche('piece', p.id)} style={btn('#fff', '#0f172a')} aria-label="Fiche">📄</button>
+            {p.actif ? <>
+              <button type="button" onClick={() => setFormP({ ...p, equipements: listeEq(p.equipements), surface_m2: p.surface_m2 ?? '' })} style={btn('#fff', '#0f172a')} aria-label="Modifier">✏️</button>
+              <button type="button" onClick={() => supprimer(guesthouseAPI.pieces, p.id, p.code)} style={btn('#fff', '#b91c1c')} aria-label="Supprimer">🗑️</button>
+            </> : <button type="button" onClick={() => action(() => guesthouseAPI.pieces.reactiver(p.id), 'Réactivée.')} style={btn('#fff', '#047857')}>Réactiver</button>}
+          </div>
+        ))}
+        {formP && (
+          <div style={{ marginTop: 10, background: '#f8fafc', borderRadius: 10, padding: 10, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 6 }}>
+            <select value={formP.type_piece} onChange={e => setFormP({ ...formP, type_piece: Number(e.target.value) })} style={inp} aria-label="Type">{types.filter(t => t.actif || t.id === formP.type_piece).map(t => <option key={t.id} value={t.id}>{t.icone} {t.label}</option>)}</select>
+            <input placeholder="Identifiant (ex. A201-CH1)" value={formP.code} onChange={e => setFormP({ ...formP, code: e.target.value })} style={inp} />
+            <input placeholder="Nom" value={formP.nom} onChange={e => setFormP({ ...formP, nom: e.target.value })} style={inp} />
+            <label style={{ fontSize: 12 }}>Couchages<input type="number" min={0} value={formP.capacite} onChange={e => setFormP({ ...formP, capacite: e.target.value })} style={inp} /></label>
+            <label style={{ fontSize: 12 }}>Surface (m²)<input type="number" step="0.1" value={formP.surface_m2} onChange={e => setFormP({ ...formP, surface_m2: e.target.value })} style={inp} /></label>
+            <label style={{ fontSize: 12 }}>État<select value={formP.etat} onChange={e => setFormP({ ...formP, etat: e.target.value })} style={inp}><option value="disponible">Disponible</option><option value="maintenance">En maintenance</option><option value="hors_service">Hors service</option></select></label>
+            <input placeholder="Équipements (virgules)" value={formP.equipements} onChange={e => setFormP({ ...formP, equipements: e.target.value })} style={inp} />
+            <textarea placeholder="Description" rows={2} value={formP.description} onChange={e => setFormP({ ...formP, description: e.target.value })} style={inp} />
+            <div style={{ display: 'flex', gap: 6 }}>
+              <button type="button" style={{ ...btn(), flex: 1 }} onClick={async () => {
+                const d = { ...formP, surface_m2: formP.surface_m2 === '' ? null : formP.surface_m2 }
+                if (await action(() => formP.id ? guesthouseAPI.pieces.update(formP.id, d) : guesthouseAPI.pieces.create(d), 'Pièce enregistrée.')) setFormP(null)
+              }}>Enregistrer</button>
+              <button type="button" style={btn('#fff', '#0f172a')} onClick={() => setFormP(null)}>Annuler</button>
+            </div>
+          </div>
+        )}
+        <div style={{ marginTop: 14, borderTop: '1px solid #e2e8f0', paddingTop: 10 }}>
+          <b style={{ fontSize: 13 }}>Types de pièces</b>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
+            {types.map(t => (
+              <span key={t.id} style={{ fontSize: 12, border: '1px solid #e2e8f0', borderRadius: 99, padding: '3px 4px 3px 10px', opacity: t.actif ? 1 : 0.5, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                {t.icone} {t.label}{t.est_chambre ? ' 🛏' : ''}
+                <button type="button" aria-label={`Retirer ${t.label}`} onClick={() => supprimer(guesthouseAPI.typesPieces, t.id, t.label)} style={{ border: 'none', background: 'transparent', cursor: 'pointer', fontSize: 11 }}>✕</button>
+              </span>
+            ))}
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 60px auto auto', gap: 6, marginTop: 6, alignItems: 'center' }}>
+            <input placeholder="Nouveau type (ex. Buanderie)" value={formT.label} onChange={e => setFormT({ ...formT, label: e.target.value })} style={inp} />
+            <input placeholder="🧺" value={formT.icone} onChange={e => setFormT({ ...formT, icone: e.target.value })} style={inp} aria-label="Icône" />
+            <label style={{ fontSize: 12, whiteSpace: 'nowrap' }}><input type="checkbox" checked={formT.est_chambre} onChange={e => setFormT({ ...formT, est_chambre: e.target.checked })} /> chambre</label>
+            <button type="button" style={btn()} onClick={async () => {
+              const code = formT.label.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '')
+              if (code && await action(() => guesthouseAPI.typesPieces.create({ ...formT, code, ordre: types.length }), 'Type ajouté.')) setFormT({ label: '', icone: '', est_chambre: false })
+            }}>＋</button>
+          </div>
+        </div>
+      </div>
+
+      {/* Séjours */}
+      <div style={carte}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}><b style={{ flex: 1 }}>🛏️ Séjours (occupation)</b>
+          <button type="button" disabled={!apts.some(a => a.actif)} onClick={() => setFormO({ appartement: aptSel || apts.find(a => a.actif)?.id, piece: '', personnel: null, occupant_nom: '', date_arrivee: new Date().toISOString().slice(0, 10), date_depart: '', statut: 'prevue', notes: '' })} style={btn()}>＋ Séjour</button></div>
+        <Sejours maj={maquette} onMaj={apres} />
+        {formO && (
+          <div style={{ marginTop: 10, background: '#f8fafc', borderRadius: 10, padding: 10, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 6 }}>
+            <select value={formO.appartement} onChange={e => setFormO({ ...formO, appartement: Number(e.target.value), piece: '' })} style={inp} aria-label="Appartement">{apts.filter(a => a.actif).map(a => <option key={a.id} value={a.id}>{a.code}</option>)}</select>
+            <select value={formO.piece} onChange={e => setFormO({ ...formO, piece: e.target.value })} style={inp} aria-label="Chambre">
+              <option value="">Appartement entier</option>
+              {(maquette?.niveaux || []).flatMap(n => n.appartements).find(a => a.id === formO.appartement)?.pieces.filter(p => p.est_chambre).map(p => <option key={p.id} value={p.id}>{p.code}</option>)}
+            </select>
+            <div style={{ position: 'relative' }}>
+              <input placeholder="Personne (rechercher ou saisir)" value={formO.occupant_nom} onChange={async e => {
+                const v = e.target.value; setFormO({ ...formO, occupant_nom: v, personnel: null })
+                if (v.length >= 2) guesthouseAPI.personnes(v).then(r => setRecherche(r.data)).catch(() => setRecherche([])); else setRecherche([])
+              }} style={inp} />
+              {recherche.length > 0 && (
+                <div style={{ position: 'absolute', zIndex: 5, top: '100%', left: 0, right: 0, background: '#fff', border: '1px solid #cbd5e1', borderRadius: 8, maxHeight: 200, overflowY: 'auto' }}>
+                  {recherche.map(p => <button key={p.id} type="button" onClick={() => { setFormO({ ...formO, personnel: p.id, occupant_nom: `${p.prenom} ${p.nom}` }); setRecherche([]) }}
+                    style={{ display: 'block', width: '100%', textAlign: 'left', border: 'none', background: '#fff', padding: '7px 9px', cursor: 'pointer', fontSize: 13 }}>{p.prenom} {p.nom} <span style={{ color: '#64748b' }}>· {p.societe}{p.est_expatrie ? ' · expatrié' : ''}</span></button>)}
+                </div>
+              )}
+            </div>
+            <label style={{ fontSize: 12 }}>Arrivée<input type="date" value={formO.date_arrivee} onChange={e => setFormO({ ...formO, date_arrivee: e.target.value })} style={inp} /></label>
+            <label style={{ fontSize: 12 }}>Départ<input type="date" value={formO.date_depart} onChange={e => setFormO({ ...formO, date_depart: e.target.value })} style={inp} /></label>
+            <label style={{ fontSize: 12 }}>Statut<select value={formO.statut} onChange={e => setFormO({ ...formO, statut: e.target.value })} style={inp}><option value="prevue">Prévu</option><option value="en_cours">En cours</option></select></label>
+            <div style={{ display: 'flex', gap: 6 }}>
+              <button type="button" style={{ ...btn(), flex: 1 }} onClick={async () => {
+                const d = { ...formO, piece: formO.piece || null, date_depart: formO.date_depart || null }
+                if (await action(() => guesthouseAPI.occupations.create(d), 'Séjour enregistré.')) setFormO(null)
+              }}>Enregistrer</button>
+              <button type="button" style={btn('#fff', '#0f172a')} onClick={() => setFormO(null)}>Annuler</button>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function Sejours({ maj, onMaj }) {
+  const [liste, setListe] = useState([])
+  useEffect(() => { guesthouseAPI.occupations.list({ actives: 1 }).then(r => setListe(r.data.results || r.data)).catch(() => {}) }, [maj])
+  const changer = async (o, statut) => {
+    try {
+      if (statut === 'annulee') {
+        if (!(await confirmDialog(`Annuler le séjour de ${o.occupant_nom} ?`))) return
+        await guesthouseAPI.occupations.delete(o.id)
+      } else await guesthouseAPI.occupations.update(o.id, { statut })
+      onMaj()
+    } catch (e) { toast.error(erreur(e)) }
+  }
+  if (!liste.length) return <div style={{ fontSize: 13, color: '#94a3b8', marginTop: 6 }}>Aucun séjour en cours ou prévu.</div>
+  return liste.map(o => (
+    <div key={o.id} style={{ ...ligne, display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+      <span style={{ flex: '1 1 180px', minWidth: 0 }}><b>{o.occupant_nom}</b> <span style={{ color: '#64748b' }}>· {o.appartement_code}{o.piece_code ? `/${o.piece_code}` : ''} · {fmtJ(o.date_arrivee)} → {fmtJ(o.date_depart)}</span></span>
+      {o.statut === 'prevue' && <button type="button" onClick={() => changer(o, 'en_cours')} style={btn('#fff', '#1d4ed8')}>Arrivé</button>}
+      {o.statut === 'en_cours' && <button type="button" onClick={() => changer(o, 'terminee')} style={btn('#fff', '#7c3aed')}>Parti</button>}
+      <button type="button" onClick={() => changer(o, 'annulee')} style={btn('#fff', '#b91c1c')} aria-label="Annuler le séjour">✕</button>
+    </div>
+  ))
+}
+
+function Modele3D({ batiment, onMaj }) {
+  const [envoi, setEnvoi] = useState(false)
+  const envoyer = async e => {
+    const f = e.target.files?.[0]; e.target.value = ''
+    if (!f) return
+    setEnvoi(true)
+    try { await guesthouseAPI.batiments.envoyerModele(batiment.id, f); toast.success('Modèle 3D enregistré.'); onMaj() } catch (er) { toast.error(erreur(er)) } finally { setEnvoi(false) }
+  }
+  return (
+    <div style={{ marginTop: 14, borderTop: '1px solid #e2e8f0', paddingTop: 10 }}>
+      <b style={{ fontSize: 13 }}>📦 Modèle 3D source (BIM)</b>
+      <div style={{ fontSize: 12, color: '#64748b', margin: '4px 0 8px' }}>
+        {batiment.a_modele_3d ? `Modèle transmis : ${batiment.modele_3d_format.toUpperCase()}${batiment.modele_3d_format === 'ifc' ? ' — conservé ; à convertir en glTF (IfcConvert / Blender) pour l\'affichage, en gardant les GlobalId comme noms d\'objets.' : '.'}`
+          : 'Aucun modèle transmis par le client : la vue 3D est générée à partir des données saisies.'}
+      </div>
+      <label style={{ ...btn('#fff', '#0f172a'), display: 'inline-block' }}>{envoi ? 'Envoi…' : '⬆️ Importer .glb / .gltf / .ifc'}
+        <input type="file" accept=".glb,.gltf,.ifc" onChange={envoyer} style={{ display: 'none' }} disabled={envoi} />
+      </label>
+      {batiment.a_modele_3d && <button type="button" style={{ ...btn('#fff', '#b91c1c'), marginLeft: 6 }} onClick={async () => {
+        if (await confirmDialog('Retirer le modèle 3D importé ?')) { try { await guesthouseAPI.batiments.retirerModele(batiment.id); onMaj() } catch (e) { toast.error(erreur(e)) } }
+      }}>Retirer</button>}
+    </div>
+  )
+}
+
+// ── Modélisation géométrique ───────────────────────────────────────────────────────────────────
+function Modelisation({ batiment, maquette, onMaj }) {
+  const niveaux = maquette?.niveaux || []
+  const [niveauId, setNiveauId] = useState(niveaux[0]?.id)
+  const [aptId, setAptId] = useState('')
+  useEffect(() => { if (!niveauId && niveaux[0]) setNiveauId(niveaux[0].id) }, [niveaux, niveauId])
+  if (!maquette) return attente
+  if (!niveaux.length) return <div style={carte}>Ajoutez d'abord les niveaux et les appartements (onglet Administration).</div>
+  const niveau = niveaux.find(n => n.id === niveauId) || niveaux[0]
+  const apt = niveau.appartements.find(a => a.id === Number(aptId))
+  const enregistrer = api => async (id, d) => {
+    try { await api.geometrie(id, d) } catch (e) { toast.error(erreur(e)); throw e }
+    toast.success('Géométrie enregistrée.'); onMaj()
+  }
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+      <div style={{ ...carte, fontSize: 13, color: '#475569' }}>
+        La <b>modélisation</b> place les espaces dans le plan (et les relie aux objets d'un modèle 3D importé). Elle ne change ni le nom, ni la capacité, ni l'occupation : c'est l'onglet Administration.
+      </div>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        <select value={niveau.id} onChange={e => { setNiveauId(Number(e.target.value)); setAptId('') }} style={{ ...inp, width: 'auto' }} aria-label="Niveau">
+          {niveaux.map(n => <option key={n.id} value={n.id}>{n.nom}</option>)}
+        </select>
+        <select value={aptId} onChange={e => setAptId(e.target.value)} style={{ ...inp, width: 'auto' }} aria-label="Plan">
+          <option value="">Plan de l'étage (appartements)</option>
+          {niveau.appartements.map(a => <option key={a.id} value={a.id}>Intérieur de {a.code} (pièces)</option>)}
+        </select>
+      </div>
+      <div style={carte}>
+        <Suspense fallback={attente}>
+          {!apt ? (
+            niveau.appartements.length ? (
+              <PlanEditeur key={`n${niveau.id}-${JSON.stringify(niveau.appartements.map(a => a.geometrie))}`} titre={`${niveau.nom} — appartements`}
+                cadre={{ largeur: batiment.largeur_m, profondeur: batiment.profondeur_m }}
+                elements={niveau.appartements.map(a => ({ id: a.id, code: a.code, label: a.nom, geometrie: a.geometrie, ref_modele_3d: a.ref_modele_3d, couleur: COULEURS_ETAT[a.etat_affiche] }))}
+                onEnregistrer={enregistrer(guesthouseAPI.appartements)} />
+            ) : <div style={{ fontSize: 13, color: '#94a3b8' }}>Aucun appartement sur ce niveau.</div>
+          ) : apt.pieces.length ? (
+            <PlanEditeur key={`a${apt.id}-${JSON.stringify(apt.pieces.map(p => p.geometrie))}`} titre={`${apt.code} — pièces (repère de l'appartement)`}
+              cadre={{ largeur: apt.geometrie?.largeur, profondeur: apt.geometrie?.profondeur }}
+              elements={apt.pieces.map(p => ({ id: p.id, code: p.code, label: p.nom || p.type, geometrie: p.geometrie, ref_modele_3d: p.ref_modele_3d, couleur: p.couleur }))}
+              onEnregistrer={enregistrer(guesthouseAPI.pieces)} />
+          ) : <div style={{ fontSize: 13, color: '#94a3b8' }}>Aucune pièce saisie dans cet appartement.</div>}
+        </Suspense>
+      </div>
+    </div>
+  )
+}
