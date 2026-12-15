@@ -41,14 +41,21 @@ export default function GuestHouse() {
   const [bId, setBId] = useState(null)
   const [maquette, setMaquette] = useState(null)
   const [fiche, setFiche] = useState(null)
-  const [entree, setEntree] = useState(null)   // « Entrer dans l'appartement » depuis une fiche
+  const [entree, setEntree] = useState(null)
+  const [erreurChargement, setErreurChargement] = useState(null)   // « Entrer dans l'appartement » depuis une fiche
   const autorise = accesGuestHouse(user)
 
   const chargerBatiments = useCallback(() => guesthouseAPI.batiments.list().then(r => {
     const l = r.data.results || r.data
     setBatiments(l)
     setBId(id => (id && l.some(b => b.id === id)) ? id : l[0]?.id ?? null)
-  }).catch(() => setBatiments([])), [])
+    setErreurChargement(null)
+  }).catch(e => {
+    // Ne JAMAIS confondre « serveur en panne / pas à jour » avec « aucun bâtiment » : avant, une erreur
+    // 404 / 500 affichait « Aucun bâtiment enregistré » sur tous les onglets (15/12/2026).
+    setErreurChargement(e?.response ? `Le serveur a répondu ${e.response.status}${e.response.status === 404 ? " : le module Guest House n'est pas encore installé sur le serveur (mise en ligne + migrations)." : '.'}` : 'Serveur injoignable (connexion ?).')
+    setBatiments(null)
+  }), [])
   const chargerMaquette = useCallback(() => {
     if (!bId) { setMaquette(null); return }
     guesthouseAPI.batiments.maquette(bId).then(r => setMaquette(r.data)).catch(e => toast.error(erreur(e)))
@@ -82,7 +89,27 @@ export default function GuestHouse() {
       </div>
 
       {onglet === 'supervision' && <Supervision batiment={batiment} maquette={maquette} onMaj={chargerMaquette} />}
-      {onglet !== 'supervision' && batiments && !batiment && <CreationBatiment onCree={b => { chargerBatiments().then(() => setBId(b.id)) }} />}
+      {onglet !== 'supervision' && erreurChargement && (
+        <div style={{ ...carte, borderColor: '#fecaca', background: '#fff1f2' }}>
+          <b style={{ color: '#b91c1c' }}>⚠️ Impossible de charger la Guest House.</b>
+          <div style={{ fontSize: 13, color: '#7f1d1d', margin: '6px 0 10px' }}>{erreurChargement}</div>
+          <button type="button" onClick={chargerBatiments} style={btn('#b91c1c')}>↻ Réessayer</button>
+        </div>
+      )}
+      {onglet !== 'supervision' && !erreurChargement && batiments === null && attente}
+      {onglet === 'admin' && batiments && !batiment && <CreationBatiment onCree={b => { chargerBatiments().then(() => setBId(b.id)) }} />}
+      {['3d', 'modelisation', 'carte'].includes(onglet) && batiments && !batiment && (
+        <div style={{ ...carte, maxWidth: 560 }}>
+          <b>{{ '3d': '🏢 Bâtiment 3D', modelisation: '📐 Modélisation', carte: '🗺️ Carte SIG' }[onglet]}</b>
+          <p style={{ fontSize: 13, color: '#475569', margin: '6px 0 12px' }}>
+            {{ '3d': "La maquette 3D se construit à partir du bâtiment, de ses niveaux, appartements et pièces.",
+              modelisation: "La modélisation place les appartements et les pièces sur le plan de chaque niveau.",
+              carte: "La carte positionne le bâtiment (origine, orientation, emprise)." }[onglet]}
+            {' '}Aucun bâtiment n'est encore enregistré : commencez par le créer.
+          </p>
+          <button type="button" onClick={() => setOnglet('admin')} style={btn()}>🛠️ Créer le bâtiment (Administration)</button>
+        </div>
+      )}
       {onglet === '3d' && batiment && (
         <Batiment3D maquette={maquette} entree={entree} onFiche={(type, id) => setFiche({ type, id })} onAdmin={() => setOnglet('admin')} />
       )}
