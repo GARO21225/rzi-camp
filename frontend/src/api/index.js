@@ -440,6 +440,8 @@ export const guesthouseAPI = {
   personnes: (q, expatries) => api.get('/api/guesthouse/personnes/', { params: { q, expatries: expatries ? 1 : undefined } }),
   attribuer: (demandeId, d) => api.post(`/api/guesthouse/demandes/${demandeId}/attribuer/`, d),
   refuser: (demandeId, commentaire) => api.post(`/api/guesthouse/demandes/${demandeId}/refuser/`, { commentaire }),
+  horsGuestHouse: (demandeId, d) => api.post(`/api/guesthouse/demandes/${demandeId}/hors-guest-house/`, d),
+  chambresLibres: (du, au) => api.get('/api/guesthouse/chambres-libres/', { params: { du, au } }),
   batiments: { ...ghCrud('batiments'),
     maquette: (id) => api.get(`/api/guesthouse/batiments/${id}/maquette/`),
     geometrie: (id, d) => api.patch(`/api/guesthouse/batiments/${id}/geometrie/`, d),

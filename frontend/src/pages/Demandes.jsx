@@ -754,6 +754,19 @@ export default function Demandes() {
                           <input type="number" min={0} max={59} value={don.duree_trajet_min ? mn : ''} placeholder="min" aria-label="Minutes" onChange={e=>set('duree_trajet_min', h*60 + (Number(e.target.value)||0))} style={inp}/>
                         </div></div>
                     </div>
+                    {/* Passage par la Guest House (vers l'aéroport ou vers le camp) : chambre à prévoir */}
+                    <label style={{ display:'flex', gap:8, alignItems:'center', marginTop:10, fontSize:13, fontWeight:600, color:NAVY, cursor:'pointer' }}>
+                      <input type="checkbox" checked={!!don.transit_guesthouse} onChange={e=>setForm({ ...form, donnees: { ...don, transit_guesthouse: e.target.checked,
+                        gh_arrivee: e.target.checked ? (don.gh_arrivee || form.date_debut_souhaitee) : '', gh_depart: e.target.checked ? don.gh_depart || '' : '' } })}/>
+                      🏨 Je passe par la Guest House (transit vers l'aéroport ou le camp)
+                    </label>
+                    {don.transit_guesthouse && (
+                      <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit,minmax(150px,1fr))', gap:8, marginTop:6 }}>
+                        <div><label style={LBL}>Arrivée à la Guest House</label><input type="date" value={don.gh_arrivee||''} min={today} onChange={e=>set('gh_arrivee', e.target.value)} style={inp}/></div>
+                        <div><label style={LBL}>Départ de la Guest House</label><input type="date" value={don.gh_depart||''} min={don.gh_arrivee||today} onChange={e=>set('gh_depart', e.target.value)} style={inp}/></div>
+                        <div style={{ fontSize:11, color:'var(--text-dim)', alignSelf:'end' }}>Sans date de départ : une nuit. Si la Guest House est complète, on vous proposera l'hôtel ou de vous loger vous-même.</div>
+                      </div>
+                    )}
                     <div style={{ fontSize:12, marginTop:8, color: arr ? '#047857' : 'var(--text-dim)' }}>
                       {arr ? `🕒 Arrivée estimée : ${new Date(arr.camp.date+'T00:00:00').toLocaleDateString('fr-FR',{weekday:'short',day:'2-digit',month:'short'})} à ${arr.camp.heure} (heure du camp)${arr.decalageH ? ` · décalage ${arr.decalageH>0?'+':''}${arr.decalageH} h` : ''}`
                         : "Renseignez l'heure, le fuseau et la durée pour calculer l'heure d'arrivée."}

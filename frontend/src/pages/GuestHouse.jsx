@@ -146,6 +146,23 @@ function Supervision({ maquette, onMaj }) {
   const [t, setT] = useState(null)
   const [attrib, setAttrib] = useState(null)
   const [refus, setRefus] = useState(null)   // { demande, motif }
+  // Attribution : chambres RÉELLEMENT libres sur les dates ; si aucune → hôtel ou « se loge lui-même »
+  const ouvrirAttribution = async d => {
+    setAttrib({ demande: d, piece: '', libres: null, externe: null })
+    try {
+      const r = await guesthouseAPI.chambresLibres(d.date_debut, d.date_fin || d.date_debut)
+      const libres = r.data.chambres || []
+      setAttrib(a => a && a.demande.id === d.id ? { ...a, libres, externe: libres.length ? null : { solution: 'hotel', nom_hotel: '', adresse: '', notes: '' } } : a)
+    } catch (e) { toast.error(erreur(e)); setAttrib(null) }
+  }
+  const validerExterne = async () => {
+    const x = attrib.externe
+    try {
+      await guesthouseAPI.horsGuestHouse(attrib.demande.id, x)
+      toast.success(x.solution === 'hotel' ? 'Hébergement à l\'hôtel enregistré — la personne est prévenue.' : 'Enregistré : la personne se loge par ses propres moyens (prévenue).')
+      setAttrib(null); charger()
+    } catch (e) { toast.error(erreur(e)) }
+  }
   const charger = useCallback(() => guesthouseAPI.tableau().then(r => setT(r.data)).catch(e => toast.error(erreur(e))), [])
   useEffect(() => { charger(); const i = setInterval(charger, 60000); return () => clearInterval(i) }, [charger])
   if (!t) return attente
@@ -154,7 +171,7 @@ function Supervision({ maquette, onMaj }) {
   const prete = async (o, fait) => { try { await guesthouseAPI.occupations.preparee(o.id, fait); charger(); onMaj() } catch (e) { toast.error(erreur(e)) } }
   const attribuer = async () => {
     if (!attrib.piece) { toast.error('Choisissez la chambre.'); return }
-    try { await guesthouseAPI.attribuer(attrib.demande.id, { piece: attrib.piece }); toast.success('Chambre attribuée — demande validée, le résident est prévenu.'); setAttrib(null); charger(); onMaj() }
+    try { await guesthouseAPI.attribuer(attrib.demande.id, { piece: attrib.piece }); toast.success(attrib.demande.transit ? 'Chambre attribuée — le voyageur est prévenu.' : 'Chambre attribuée — demande validée, le résident est prévenu.'); setAttrib(null); charger(); onMaj() }
     catch (e) { toast.error(erreur(e)) }
   }
   const tuiles = [['📝', 'Nouvelles demandes', c.nouvelles_demandes, '#1d4ed8'], ['⚠️', 'Modifications (30 j)', c.modifications_30j, '#b45309'],
@@ -207,11 +224,11 @@ function Supervision({ maquette, onMaj }) {
         <Liste titre="🛏️ Demandes d'hébergement" nb={t.demandes_hebergement.length} vide="Aucune demande d'hébergement.">
           {t.demandes_hebergement.map(d => (
             <div key={d.id} style={{ ...ligne, display: 'flex', gap: 8, alignItems: 'center' }}>
-              <div style={{ flex: 1, minWidth: 0 }}><b>{d.nom}</b> <span style={{ color: '#64748b', fontSize: 12 }}>· {d.hebergement === 'guesthouse' ? 'Guest House' : 'Camp'} · {d.statut_label}</span>
-                <div style={{ fontSize: 12 }}>{fmtJ(d.date_debut)} → {fmtJ(d.date_fin)}</div></div>
-              {d.attribuee ? <span style={{ fontSize: 12, color: '#047857', fontWeight: 700 }}>Attribué</span>
-                : <span style={{ display: 'inline-flex', gap: 6 }}>
-                  <button type="button" disabled={!apts.length} onClick={() => setAttrib({ demande: d, appartement: (apts.find(a => a.chambres_libres > 0) || apts[0])?.id, piece: '' })} style={btn('#0e7490')}>Attribuer</button>
+              <div style={{ flex: 1, minWidth: 0 }}><b>{d.nom}</b> <span style={{ color: '#64748b', fontSize: 12 }}>· {d.transit ? '🧳 transit (voyage)' : d.hebergement === 'guesthouse' ? 'Guest House' : 'Camp'} · {d.statut_label}</span>
+                <div style={{ fontSize: 12 }}>{fmtJ(d.date_debut)} → {fmtJ(d.date_fin)}{d.transit && (d.origine || d.destination) ? ` · ${d.origine || '—'} → ${d.destination || '—'}` : ''}</div></div>
+              {d.attribuee ? <span style={{ fontSize: 12, color: d.solution?.type === 'chambre' ? '#047857' : '#b45309', fontWeight: 700, textAlign: 'right' }}>{d.solution?.libelle || 'Attribué'}</span>
+                : <span style={{ display: 'inline-flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                  <button type="button" onClick={() => ouvrirAttribution(d)} style={btn('#0e7490')}>Loger</button>
                   {['en_attente', 'proposition'].includes(d.statut) && <button type="button" onClick={() => setRefus({ demande: d, motif: '' })} style={btn('#fff', '#b91c1c')}>Refuser</button>}
                 </span>}
             </div>
@@ -239,22 +256,52 @@ function Supervision({ maquette, onMaj }) {
       )}
       {attrib && (
         <div onClick={() => setAttrib(null)} style={{ position: 'fixed', inset: 0, zIndex: 1200, background: 'rgba(15,23,42,.6)', backdropFilter: 'blur(4px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
-          <div onClick={e => e.stopPropagation()} style={{ background: '#fff', borderRadius: 16, padding: 18, width: 'min(420px, 100%)' }}>
-            <b>Attribuer une chambre à {attrib.demande.nom}</b>
-            <div style={{ fontSize: 12, color: '#047857', marginTop: 2 }}>La demande est validée en même temps et le résident est prévenu.</div>
-            <div style={{ fontSize: 12, color: '#64748b', margin: '4px 0 10px' }}>Du {fmtJ(attrib.demande.date_debut)} au {fmtJ(attrib.demande.date_fin)}</div>
-            <select value={attrib.appartement || ''} onChange={e => setAttrib({ ...attrib, appartement: Number(e.target.value), piece: '' })} style={inp}>
-              {apts.map(a => <option key={a.id} value={a.id}>{a.code} · {a.niveau} · {a.chambres_libres}/{a.capacite} chambre(s) libre(s)</option>)}
-            </select>
-            <select value={attrib.piece} onChange={e => setAttrib({ ...attrib, piece: e.target.value })} style={{ ...inp, marginTop: 8 }} aria-label="Chambre">
-              <option value="">— Choisir la chambre —</option>
-              {(apts.find(a => a.id === attrib.appartement)?.pieces || []).filter(p => p.est_chambre).map(p => <option key={p.id} value={p.id} disabled={p.etat_affiche !== 'disponible'}>{p.code} — {p.nom || p.type} · {LIBELLES_ETAT[p.etat_affiche]}</option>)}
-            </select>
-            <div style={{ fontSize: 12, color: '#64748b', marginTop: 6 }}>Une personne par chambre : un appartement de N chambres loge N résidents.</div>
-            <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
-              <button type="button" onClick={attribuer} style={{ ...btn(), flex: 1 }}>Attribuer</button>
-              <button type="button" onClick={() => setAttrib(null)} style={btn('#fff', '#0f172a')}>Annuler</button>
+          <div onClick={e => e.stopPropagation()} style={{ background: '#fff', borderRadius: 16, padding: 18, width: 'min(440px, 100%)', maxHeight: '90vh', overflowY: 'auto' }}>
+            <b>Loger {attrib.demande.nom}</b>
+            <div style={{ fontSize: 12, color: '#64748b', margin: '2px 0 10px' }}>
+              {attrib.demande.transit ? '🧳 Passage par la Guest House pendant son voyage · ' : ''}du {fmtJ(attrib.demande.date_debut)} au {fmtJ(attrib.demande.date_fin)}
             </div>
+            {attrib.libres === null && <div style={{ fontSize: 13, color: '#64748b' }}>Recherche des chambres libres…</div>}
+            {attrib.libres && !attrib.externe && (
+              <>
+                <select value={attrib.piece} onChange={e => setAttrib({ ...attrib, piece: e.target.value })} style={inp} aria-label="Chambre libre">
+                  <option value="">— Choisir une chambre libre ({attrib.libres.length}) —</option>
+                  {attrib.libres.map(c => <option key={c.id} value={c.id}>{c.code} · appartement {c.appartement_code} · {c.niveau}</option>)}
+                </select>
+                <div style={{ fontSize: 12, color: '#047857', marginTop: 6 }}>
+                  {attrib.demande.transit ? 'Le voyageur est prévenu de sa chambre ; son voyage garde sa propre validation.' : 'La demande est validée en même temps et le résident est prévenu.'}
+                </div>
+                <div style={{ display: 'flex', gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
+                  <button type="button" onClick={attribuer} style={{ ...btn(), flex: 1 }}>Attribuer la chambre</button>
+                  <button type="button" onClick={() => setAttrib({ ...attrib, externe: { solution: 'hotel', nom_hotel: '', adresse: '', notes: '' } })} style={btn('#fff', '#b45309')}>Pas de chambre…</button>
+                </div>
+              </>
+            )}
+            {attrib.externe && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <div style={{ fontSize: 13, color: '#b45309', fontWeight: 700, background: '#fffbeb', borderRadius: 10, padding: '8px 10px' }}>
+                  {attrib.libres?.length === 0 ? '🏨 Guest House complète sur ces dates.' : 'Pas de chambre à la Guest House pour cette demande.'} Solution :
+                </div>
+                {[['hotel', '🏨 Hébergé à l\'hôtel'], ['autonome', '🏠 Se loge par ses propres moyens']].map(([v, l]) => (
+                  <label key={v} style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 14, cursor: 'pointer' }}>
+                    <input type="radio" name="sol-gh" checked={attrib.externe.solution === v} onChange={() => setAttrib({ ...attrib, externe: { ...attrib.externe, solution: v } })} /> {l}
+                  </label>
+                ))}
+                {attrib.externe.solution === 'hotel' && (
+                  <>
+                    <input value={attrib.externe.nom_hotel} onChange={e => setAttrib({ ...attrib, externe: { ...attrib.externe, nom_hotel: e.target.value } })} placeholder="Nom de l'hôtel (conseillé)" style={inp} />
+                    <input value={attrib.externe.adresse} onChange={e => setAttrib({ ...attrib, externe: { ...attrib.externe, adresse: e.target.value } })} placeholder="Adresse / quartier (facultatif)" style={inp} />
+                  </>
+                )}
+                <textarea rows={2} value={attrib.externe.notes} onChange={e => setAttrib({ ...attrib, externe: { ...attrib.externe, notes: e.target.value } })} placeholder="Message pour la personne (facultatif)" style={inp} />
+                <div style={{ fontSize: 12, color: '#64748b' }}>La personne est prévenue.{attrib.demande.transit ? '' : ' Sa demande d\'hébergement est traitée avec cette solution.'}</div>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  <button type="button" onClick={validerExterne} style={{ ...btn('#b45309'), flex: 1 }}>Valider cette solution</button>
+                  {attrib.libres?.length > 0 && <button type="button" onClick={() => setAttrib({ ...attrib, externe: null })} style={btn('#fff', '#0f172a')}>← Chambres libres</button>}
+                </div>
+              </div>
+            )}
+            <button type="button" onClick={() => setAttrib(null)} style={{ ...btn('#fff', '#0f172a'), marginTop: 10, width: '100%' }}>Fermer</button>
           </div>
         </div>
       )}

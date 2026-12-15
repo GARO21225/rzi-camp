@@ -120,6 +120,21 @@ d'architecte, pas de textures réelles). Le bouton « Rendu photoréaliste » ut
 logiciels (lancer de rayons) ; le niveau visuel final dépendra surtout du **modèle fourni** : un IFC / GLB
 détaillé du client, ou un modèle retravaillé dans Blender, s'affiche et se rend avec ses propres matériaux.
 
+## 7 bis. Transit et Guest House complète (15/12/2026)
+
+- **Transit** : dans une demande de VOYAGE, l'expatrié coche « 🏨 Je passe par la Guest House » (vers l'aéroport
+  ou le camp) + dates d'arrivée / de départ à la Guest House (sans départ : une nuit). Stocké dans
+  `Demande.donnees` (`transit_guesthouse`, `gh_arrivee`, `gh_depart`) — pas de nouveau circuit. L'Admin GH
+  est prévenu (« transit Guest House — chambre à prévoir ») ; la demande apparaît dans « Hébergements à
+  prévoir ». Attribuer une chambre à un transit NE valide PAS le voyage (il garde sa validation par le
+  Centre de mobilité) ; le voyageur est prévenu de sa chambre. Dates contrôlées (pas dans le passé,
+  départ ≥ arrivée) ; changement de ces dates = notification « modifiée ».
+- **Guest House complète** : « Loger » cherche les chambres RÉELLEMENT libres sur les dates
+  (`/api/guesthouse/chambres-libres/`). Aucune → solution « 🏨 Hébergé à l'hôtel » (nom, adresse) ou
+  « 🏠 Se loge par ses propres moyens » (`/api/guesthouse/demandes/<id>/hors-guest-house/`, modèle
+  `HebergementExterneGH`, migration `guesthouse 0003`). La personne est prévenue ; une demande
+  d'hébergement en attente est traitée avec cette solution ; annuler la demande annule aussi la solution.
+
 ## 8. Tests
 
 `backend/guesthouse/tests.py` (24 tests) : notification à l'Admin GH à la création d'une demande de voyage /

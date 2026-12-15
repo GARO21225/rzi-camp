@@ -35,6 +35,9 @@ LIBELLES_CHAMPS = {
     "fuseau_embarquement": "Fuseau horaire",
     "duree_trajet_min": "Durée du trajet (min)",
     "hebergement": "Hébergement",
+    "transit_guesthouse": "Passage par la Guest House",
+    "gh_arrivee": "Arrivée à la Guest House",
+    "gh_depart": "Départ de la Guest House",
     "message_demandeur": "Message",
     "motif": "Motif",
     "itineraire_modele": "Itinéraire",
@@ -172,6 +175,11 @@ def notifier_demande_creee(demande):
         msg = resume_voyage(nom, demande.date_debut_souhaitee, d.get("heure_embarquement"),
                             d.get("lieu_embarquement") or d.get("origine"), d.get("destination"),
                             d.get("numero_vol"), arr)
+        from .views import transit_guesthouse
+        t = transit_guesthouse(demande)
+        if t:
+            sujet = f"transit Guest House — {nom}"
+            msg += f"\n🏨 Passe par la Guest House du {_fmt(t[0])} au {_fmt(t[1])} : chambre à prévoir"
     else:
         sujet = f"nouvelle demande d'hébergement — {nom}"
         msg = (f"👤 {nom}\n🏠 {('Guest House' if d.get('hebergement') == 'guesthouse' else 'Camp')}"

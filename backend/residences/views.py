@@ -3319,6 +3319,20 @@ class DemandeViewSet(viewsets.ModelViewSet):
                     return Response({
                         "error": "Les demandes de voyage doivent être envoyées au moins 48h avant la date de départ. Pour un départ plus proche, contactez l'administrateur directement."
                     }, status=400)
+        # Passage par la Guest House (expatrié, 15/12/2026) : dates cohérentes et pas dans le passé.
+        don_t = data.get("donnees") if isinstance(data.get("donnees"), dict) else {}
+        if data.get("type_demande") == "voyage" and str(don_t.get("transit_guesthouse", "")).lower() in ("1", "true", "oui"):
+            for champ, lib in (("gh_arrivee", "L'arrivée à la Guest House"), ("gh_depart", "Le départ de la Guest House")):
+                if don_t.get(champ):
+                    try:
+                        datetime.date.fromisoformat(str(don_t[champ])[:10])
+                    except ValueError:
+                        return Response({"error": f"{lib} : date invalide."}, status=400)
+                    refus = _refus_date_passee(don_t.get(champ), lib)
+                    if refus:
+                        return refus
+            if don_t.get("gh_arrivee") and don_t.get("gh_depart") and str(don_t["gh_depart"])[:10] < str(don_t["gh_arrivee"])[:10]:
+                return Response({"error": "Le départ de la Guest House ne peut pas précéder l'arrivée."}, status=400)
         if jours and data.get("type_demande") == "voyage":
             # Jours de circulation (Abidjan → Camp : mar/jeu/sam · Camp → Abidjan : lun/mer/ven)
             from voyages.views import _refus_jour
@@ -3722,6 +3736,8 @@ class DemandeViewSet(viewsets.ModelViewSet):
         try:
             from guesthouse.models import OccupationGH
             OccupationGH.objects.filter(demande=demande, statut="prevue").update(statut="annulee")
+            from guesthouse.models import HebergementExterneGH
+            HebergementExterneGH.objects.filter(demande=demande).update(annule=True)
             from accounts.destinataires import comptes_admin
             from evenements.models import SimpleNotification
             admins = [a for a in comptes_admin() if a.pk != request.user.pk]

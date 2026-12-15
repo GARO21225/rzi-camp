@@ -175,3 +175,34 @@ class OccupationGH(models.Model):
 
     def __str__(self):
         return f"{self.occupant_nom} — {self.appartement.code} ({self.date_arrivee})"
+
+
+class HebergementExterneGH(models.Model):
+    """Réponse « pas de chambre libre à la Guest House » à une demande d'expatrié (hébergement ou transit) :
+    la personne est logée à l'HÔTEL, ou se loge PAR SES PROPRES MOYENS. Gardé pour la logistique
+    (qui dort où, quand) et l'historique ; la personne est prévenue par la cloche (+ push / WhatsApp)."""
+    SOLUTIONS = [
+        ("hotel", "Hébergé à l'hôtel"),
+        ("autonome", "Se loge par ses propres moyens"),
+    ]
+    demande = models.ForeignKey("residences.Demande", on_delete=models.CASCADE, related_name="hebergements_externes_gh")
+    personnel = models.ForeignKey("residences.Personnel", on_delete=models.SET_NULL, null=True, blank=True,
+                                  related_name="hebergements_externes_gh")
+    occupant_nom = models.CharField(max_length=200, blank=True, default="")
+    solution = models.CharField(max_length=10, choices=SOLUTIONS)
+    nom_hotel = models.CharField(max_length=150, blank=True, default="")
+    adresse = models.CharField(max_length=250, blank=True, default="")
+    date_arrivee = models.DateField(null=True, blank=True)
+    date_depart = models.DateField(null=True, blank=True)
+    notes = models.TextField(blank=True, default="")
+    annule = models.BooleanField(default=False)
+    cree_par = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    date_creation = models.DateTimeField(auto_now_add=True)
+    history = HistoricalRecords()
+
+    class Meta:
+        ordering = ["-date_creation"]
+        verbose_name = "Hébergement hors Guest House"
+
+    def __str__(self):
+        return f"{self.occupant_nom} — {self.get_solution_display()}"
