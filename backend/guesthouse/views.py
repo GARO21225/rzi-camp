@@ -14,7 +14,7 @@ from rest_framework.response import Response
 
 from accounts.perimetres import est_admin_guesthouse
 
-from .etats import INCIDENT_OUVERT, etat_affiche, incidents_par_code, occupations_actives
+from .etats import INCIDENT_OUVERT, etat_affiche, etat_appartement, incidents_par_code, occupations_actives
 from .models import AppartementGH, BatimentGH, NiveauGH, OccupationGH, PieceGH, TypePieceGH
 from .serializers import (AppartementGHSerializer, BatimentGHSerializer, NiveauGHSerializer,
                           OccupationGHSerializer, PieceGHSerializer, TypePieceGHSerializer, valider_geometrie)
@@ -194,7 +194,7 @@ class BatimentGHViewSet(viewsets.ModelViewSet):
             pieces_par_apt.setdefault(p.appartement_id, []).append({
                 "id": p.id, "code": p.code, "nom": p.nom, "type": p.type_piece.label, "type_code": p.type_piece.code,
                 "icone": p.type_piece.icone, "couleur": p.type_piece.couleur, "est_chambre": p.type_piece.est_chambre,
-                "capacite": p.capacite, "surface_m2": p.surface_m2, "geometrie": p.geometrie,
+                "surface_m2": p.surface_m2, "geometrie": p.geometrie,
                 "ref_modele_3d": p.ref_modele_3d, "etat": p.etat,
                 "etat_affiche": etat_affiche(p, occ_p, ouverts(p.code), j),
                 "occupants": [_occupation_json(o) for o in occ_p], "incidents_ouverts": len(ouverts(p.code)),
@@ -203,10 +203,13 @@ class BatimentGHViewSet(viewsets.ModelViewSet):
         for a in apts:
             occ_a = [o for o in occs if o.appartement_id == a.id]
             inc_a = ouverts(a.code)
+            chambres = [p for p in pieces_par_apt.get(a.id, []) if p["est_chambre"]]
+            libres = sum(1 for p in chambres if p["etat_affiche"] == "disponible")
             par_niveau.setdefault(a.niveau_id, []).append({
-                "id": a.id, "code": a.code, "nom": a.nom, "capacite": a.capacite, "surface_m2": a.surface_m2,
+                "id": a.id, "code": a.code, "nom": a.nom, "capacite": len(chambres), "chambres_libres": libres,
+                "surface_m2": a.surface_m2,
                 "equipements": a.equipements, "geometrie": a.geometrie, "ref_modele_3d": a.ref_modele_3d,
-                "etat": a.etat, "etat_affiche": etat_affiche(a, occ_a, inc_a, j),
+                "etat": a.etat, "etat_affiche": etat_appartement(a, [p["etat_affiche"] for p in chambres], inc_a),
                 "occupants": [_occupation_json(o) for o in occ_a],
                 "incidents_ouverts": len(inc_a) + sum(len(ouverts(p["code"])) for p in pieces_par_apt.get(a.id, [])),
                 "pieces": pieces_par_apt.get(a.id, []),
@@ -326,7 +329,6 @@ class AppartementGHViewSet(_EspaceViewSet):
         ouverts = [i for i in incs.get(a.code, []) if i.statut in INCIDENT_OUVERT]
         data = AppartementGHSerializer(a).data
         data["batiment_code"] = a.niveau.batiment.code
-        data["etat_affiche"] = etat_affiche(a, occ, ouverts, j)
         data["pieces"] = []
         for p in pieces:
             occ_p = [o for o in occ if o.piece_id == p.id]
@@ -335,6 +337,9 @@ class AppartementGHViewSet(_EspaceViewSet):
             d["etat_affiche"] = etat_affiche(p, occ_p, ouv_p, j)
             d["occupants"] = [_occupation_json(o) for o in occ_p]
             data["pieces"].append(d)
+        chambres = [d for d, p in zip(data["pieces"], pieces) if p.actif and p.type_piece.est_chambre]
+        data["etat_affiche"] = etat_appartement(a, [d["etat_affiche"] for d in chambres], ouverts)
+        data["chambres_libres"] = sum(1 for d in chambres if d["etat_affiche"] == "disponible")
         data.update(self._fiche(a, codes, a.occupations.all()))
         return Response(data)
 
@@ -570,7 +575,7 @@ def attribuer_demande(request, demande_id):
         return Response({"error": "Cette demande est annulée ou rejetée."}, status=400)
     pers = getattr(d.demandeur, "personnel", None)
     data = {
-        "appartement": request.data.get("appartement"), "piece": request.data.get("piece") or None,
+        "piece": request.data.get("piece") or None,
         "personnel": getattr(pers, "id", None),
         "occupant_nom": d.demandeur.get_full_name() or d.demandeur.username,
         "demande": d.id, "date_arrivee": request.data.get("date_arrivee") or d.date_debut_souhaitee,

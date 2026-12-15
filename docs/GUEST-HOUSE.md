@@ -56,16 +56,21 @@ modification ; Incident pour la maintenance ; simple-history pour l'historique d
 | `BatimentGH` | code (unique), nom, nb_niveaux_prevus (6), latitude, longitude, altitude_m, rotation_deg, largeur_m, profondeur_m, emprise_geojson, crs_modele, modele_3d (+ format), actif |
 | `NiveauGH` | batiment, numero (unique par bâtiment), nom, altitude_m, hauteur_m |
 | `TypePieceGH` | code, label, icône, couleur, est_chambre, actif — configurable (Salon, Chambre, Cuisine, Salle de bains, Toilettes, Bureau fournis) |
-| `AppartementGH` | niveau, code (unique, = identifiant maintenance), nom, surface_m2, capacite, description, equipements, etat (disponible / maintenance / hors_service), **geometrie**, **ref_modele_3d**, actif |
-| `PieceGH` | appartement, type_piece, code (unique, distinct des codes d'appartement), nom, surface_m2, capacite (couchages), description, equipements, etat, **geometrie**, **ref_modele_3d**, actif |
-| `OccupationGH` | appartement, piece (facultatif), personnel, occupant_nom, demande, date_arrivee, date_depart, statut (prévue / en cours / terminée / annulée), preparee (+ date, par), notes |
+| `AppartementGH` | niveau, code (unique, = identifiant maintenance), nom, surface_m2, description, equipements, etat (disponible / maintenance / hors_service), **geometrie**, **ref_modele_3d**, actif |
+| `PieceGH` | appartement, type_piece, code (unique, distinct des codes d'appartement), nom, surface_m2, description, equipements, etat, **geometrie**, **ref_modele_3d**, actif |
+| `OccupationGH` | piece (**chambre obligatoire**), appartement (déduit de la chambre), personnel, occupant_nom, demande, date_arrivee, date_depart, statut (prévue / en cours / terminée / annulée), preparee (+ date, par), notes |
 
 Tous historisés (`django-simple-history`). Suppression : un espace ayant des séjours ou des interventions de
 maintenance est **retiré du parc** (`actif = False`), jamais effacé ; un niveau qui contient des appartements ne se
 supprime pas (409) ; un séjour « supprimé » est annulé.
 
-État affiché (`guesthouse/etats.py`, calculé, jamais stocké ni simulé) : hors service > maintenance (état saisi ou
-incident ouvert) > occupé (séjour en cours aujourd'hui) > réservé (séjour prévu) > disponible.
+**On ne loge que dans les chambres, une personne par chambre** : capacité d'un appartement = nombre de chambres
+actives (calculée, jamais saisie) ; un séjour porte toujours sur une chambre ; deux séjours ne se chevauchent pas
+dans la même chambre.
+
+État affiché (`guesthouse/etats.py`, calculé, jamais stocké ni simulé) — chambre : hors service > maintenance
+(état saisi ou incident ouvert) > occupée > réservée > disponible ; appartement : d'après ses chambres (toutes
+occupées = occupé, une partie = partiellement occupé, sinon réservé / disponible), sauf maintenance / hors service.
 
 ## 4. Migrations
 
@@ -97,7 +102,7 @@ pas traitée ; bloc « ✈️ Embarquement » et choix Camp / Guest House pour u
 
 | Option | Décision |
 |---|---|
-| Three.js | **Retenu** (MIT, ~150 Ko gzip, chargé seulement à l'ouverture de la vue 3D). |
+| Three.js | **Retenu** (MIT, ~160 Ko gzip, chargé seulement à l'ouverture de la vue 3D). Maquette « type BIM » générée depuis les données (`components/guesthouse/construireBim.js`) : dalles béton, façade vitrée, cloisons et portes, sols et mobilier symbolique selon le type de pièce, ombres portées, reflets (RoomEnvironment), coupe horizontale à 1,30 m en vue d'étage / éclatée, vue éclatée animée. |
 | glTF / GLB | **Format d'affichage retenu** : un objet dont le nom = `ref_modele_3d` d'un appartement / d'une pièce devient cliquable et prend la couleur de son état réel. |
 | IFC + That Open Engine (web-ifc) | Non embarqué : plusieurs Mo de WebAssembly pour un seul bâtiment. Un `.ifc` peut être déposé (conservé) ; il se convertit hors ligne en glTF avec **IfcConvert (IfcOpenShell)** ou **Blender + BlenderBIM/Bonsai**, en gardant les **GlobalId comme noms d'objets** → liaison directe avec `ref_modele_3d`. À réévaluer si le client fournit plusieurs maquettes IFC à mettre à jour souvent. |
 | Blender | Préparation / reconstruction du modèle (export glTF). |

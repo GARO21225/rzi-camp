@@ -211,14 +211,19 @@ class JumeauNumeriqueTests(BaseGH):
         self.chambre = TypePieceGH.objects.get(code="chambre")
 
     def test_crud_appartement_et_pieces_puis_maquette(self):
-        a = self.c.post("/api/guesthouse/appartements/", {"niveau": self.n2["id"], "code": "a201", "capacite": 2,
+        a = self.c.post("/api/guesthouse/appartements/", {"niveau": self.n2["id"], "code": "a201",
                                                           "equipements": "Climatiseur, TV"}, format="json")
         self.assertEqual(a.status_code, 201, a.content)
         self.assertEqual(a.data["code"], "A201")
         self.assertEqual(a.data["equipements"], ["Climatiseur", "TV"])
         p = self.c.post("/api/guesthouse/pieces/", {"appartement": a.data["id"], "type_piece": self.chambre.id,
-                                                    "code": "A201-C1", "capacite": 1}, format="json")
+                                                    "code": "A201-C1"}, format="json")
         self.assertEqual(p.status_code, 201, p.content)
+        salon = TypePieceGH.objects.get(code="salon")
+        self.c.post("/api/guesthouse/pieces/", {"appartement": a.data["id"], "type_piece": self.chambre.id, "code": "A201-C2"}, format="json")
+        self.c.post("/api/guesthouse/pieces/", {"appartement": a.data["id"], "type_piece": salon.id, "code": "A201-S"}, format="json")
+        # capacité = nombre de chambres (le salon ne compte pas)
+        self.assertEqual(self.c.get(f"/api/guesthouse/appartements/{a.data['id']}/").data["capacite"], 2)
         # même identifiant interdit entre appartement et pièce (sert à la maintenance)
         r = self.c.post("/api/guesthouse/pieces/", {"appartement": a.data["id"], "type_piece": self.chambre.id,
                                                     "code": "A201"}, format="json")
@@ -242,24 +247,33 @@ class JumeauNumeriqueTests(BaseGH):
 
     def test_etats_reels_occupation_et_maintenance(self):
         from maintenance.models import Incident
-        apt = AppartementGH.objects.create(niveau_id=self.n2["id"], code="A202", capacite=1)
-        piece = PieceGH.objects.create(appartement=apt, type_piece=self.chambre, code="A202-C1", capacite=1)
+        apt = AppartementGH.objects.create(niveau_id=self.n2["id"], code="A202")
+        piece = PieceGH.objects.create(appartement=apt, type_piece=self.chambre, code="A202-C1")
+        PieceGH.objects.create(appartement=apt, type_piece=self.chambre, code="A202-C2")
         OccupationGH.objects.create(appartement=apt, piece=piece, occupant_nom="John Smith",
                                     date_arrivee=datetime.date.today(), statut="en_cours")
         m = self.c.get(f"/api/guesthouse/batiments/{self.b['id']}/maquette/").data
-        self.assertEqual(m["niveaux"][0]["appartements"][0]["etat_affiche"], "occupe")
+        a = m["niveaux"][0]["appartements"][0]
+        # 1 chambre occupée sur 2 : appartement « partiel », une place libre
+        self.assertEqual((a["etat_affiche"], a["capacite"], a["chambres_libres"]), ("partiel", 2, 1))
         Incident.objects.create(titre="Fuite", description="x", categorie="Plomberie", residence="A202-C1", bloc="GH1")
         f = self.c.get(f"/api/guesthouse/pieces/{piece.id}/fiche/").data
         self.assertEqual(f["etat_affiche"], "maintenance")
         self.assertEqual(f["incidents"][0]["titre"], "Fuite")
         self.assertTrue(f["historique"])
 
-    def test_pas_de_surreservation(self):
-        apt = AppartementGH.objects.create(niveau_id=self.n2["id"], code="A203", capacite=1)
-        base = {"appartement": apt.id, "occupant_nom": "X", "date_arrivee": self.dans5, "date_depart": self.dans8}
-        self.assertEqual(self.c.post("/api/guesthouse/occupations/", base, format="json").status_code, 201)
-        r = self.c.post("/api/guesthouse/occupations/", dict(base, occupant_nom="Y"), format="json")
-        self.assertEqual(r.status_code, 400)
+    def test_une_personne_par_chambre_et_seulement_dans_une_chambre(self):
+        apt = AppartementGH.objects.create(niveau_id=self.n2["id"], code="A203")
+        ch = PieceGH.objects.create(appartement=apt, type_piece=self.chambre, code="A203-C1")
+        salon = PieceGH.objects.create(appartement=apt, type_piece=TypePieceGH.objects.get(code="salon"), code="A203-S")
+        base = {"piece": ch.id, "occupant_nom": "X", "date_arrivee": self.dans5, "date_depart": self.dans8}
+        r = self.c.post("/api/guesthouse/occupations/", base, format="json")
+        self.assertEqual(r.status_code, 201, r.content)
+        self.assertEqual(r.data["appartement"], apt.id)
+        self.assertEqual(self.c.post("/api/guesthouse/occupations/", dict(base, occupant_nom="Y"), format="json").status_code, 400)
+        self.assertEqual(self.c.post("/api/guesthouse/occupations/", dict(base, piece=salon.id), format="json").status_code, 400)
+        sans = {"appartement": apt.id, "occupant_nom": "Z", "date_arrivee": self.dans5}
+        self.assertEqual(self.c.post("/api/guesthouse/occupations/", sans, format="json").status_code, 400)
 
     def test_suppression_logique_si_historique(self):
         apt = AppartementGH.objects.create(niveau_id=self.n2["id"], code="A204")
@@ -272,11 +286,12 @@ class JumeauNumeriqueTests(BaseGH):
         self.assertEqual(self.c.delete(f"/api/guesthouse/niveaux/{self.n2['id']}/").status_code, 409)
 
     def test_attribution_depuis_une_demande_puis_annulation(self):
-        apt = AppartementGH.objects.create(niveau_id=self.n2["id"], code="A206", capacite=1)
+        apt = AppartementGH.objects.create(niveau_id=self.n2["id"], code="A206")
+        ch = PieceGH.objects.create(appartement=apt, type_piece=self.chambre, code="A206-C1")
         d = Demande.objects.create(type_demande="reservation_residence", demandeur=self.expat_user,
                                    date_debut_souhaitee=self.dans5, date_fin_souhaitee=self.dans8,
                                    donnees={"hebergement": "guesthouse"})
-        r = self.c.post(f"/api/guesthouse/demandes/{d.id}/attribuer/", {"appartement": apt.id}, format="json")
+        r = self.c.post(f"/api/guesthouse/demandes/{d.id}/attribuer/", {"piece": ch.id}, format="json")
         self.assertEqual(r.status_code, 201, r.content)
         t = self.c.get("/api/guesthouse/tableau/").data
         self.assertEqual(t["compteurs"]["a_preparer"], 1)

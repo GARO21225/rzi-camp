@@ -68,7 +68,7 @@ export default function FicheEspace({ type, id, onClose, onOuvrir, onEntrer, onC
               {!f.actif && <span style={{ fontSize: 12, color: '#b91c1c' }}>Retiré du parc</span>}
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: 8, marginTop: 12 }}>
-              {[['Surface', f.surface_m2 ? `${f.surface_m2} m²` : '—'], ['Capacité', f.capacite ?? '—'],
+              {[['Surface', f.surface_m2 ? `${f.surface_m2} m²` : '—'], [type === 'piece' ? 'Résidents' : 'Capacité', type === 'piece' ? (f.est_chambre ? '1 (chambre)' : '— (pas une chambre)') : `${f.capacite} chambre(s) · ${f.chambres_libres ?? 0} libre(s)`],
                 ['État saisi', { disponible: 'Disponible', maintenance: 'Maintenance', hors_service: 'Hors service' }[f.etat] || f.etat],
                 ['Modèle 3D', f.ref_modele_3d || (f.geometrie ? 'plan saisi' : 'non relié')]].map(([l, v]) => (
                 <div key={l} style={{ background: '#f8fafc', borderRadius: 10, padding: '8px 10px' }}>

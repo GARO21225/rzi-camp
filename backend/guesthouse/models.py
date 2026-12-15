@@ -94,7 +94,8 @@ class AppartementGH(models.Model):
     code = models.CharField(max_length=20, unique=True, help_text="Identifiant unique (sert aussi aux demandes de maintenance)")
     nom = models.CharField(max_length=100, blank=True, default="")
     surface_m2 = models.DecimalField(max_digits=7, decimal_places=1, null=True, blank=True)
-    capacite = models.PositiveSmallIntegerField(default=1)
+    # Pas de champ « capacité » : on ne loge que dans les CHAMBRES (une personne par chambre) —
+    # capacité de l'appartement = nombre de chambres actives (propriété ci-dessous).
     description = models.TextField(blank=True, default="")
     equipements = models.JSONField(default=list, blank=True)
     etat = models.CharField(max_length=15, choices=ETATS, default="disponible")
@@ -110,6 +111,10 @@ class AppartementGH(models.Model):
         ordering = ["niveau__numero", "code"]
         verbose_name = "Appartement Guest House"
 
+    @property
+    def capacite(self):
+        return self.pieces.filter(actif=True, type_piece__est_chambre=True).count()
+
     def __str__(self):
         return self.nom or self.code
 
@@ -120,7 +125,6 @@ class PieceGH(models.Model):
     code = models.CharField(max_length=20, unique=True)
     nom = models.CharField(max_length=100, blank=True, default="")
     surface_m2 = models.DecimalField(max_digits=7, decimal_places=1, null=True, blank=True)
-    capacite = models.PositiveSmallIntegerField(default=0, help_text="Couchages (chambres)")
     description = models.TextField(blank=True, default="")
     equipements = models.JSONField(default=list, blank=True)
     etat = models.CharField(max_length=15, choices=ETATS, default="disponible")
@@ -139,7 +143,7 @@ class PieceGH(models.Model):
 
 
 class OccupationGH(models.Model):
-    """Séjour (réel ou prévu) dans un appartement — éventuellement une chambre précise.
+    """Séjour (réel ou prévu) dans une CHAMBRE d'un appartement (une personne par chambre).
     Créé depuis une demande d'hébergement existante (residences.Demande) ou saisi par l'Admin GH."""
     STATUTS = [
         ("prevue", "Prévue"),

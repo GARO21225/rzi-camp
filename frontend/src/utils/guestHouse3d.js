@@ -6,6 +6,7 @@
 export const COULEURS_ETAT = {
   disponible: '#22c55e',
   occupe: '#3b82f6',
+  partiel: '#8b5cf6',
   reserve: '#f59e0b',
   maintenance: '#ef4444',
   hors_service: '#64748b',
@@ -15,6 +16,7 @@ export const COULEURS_ETAT = {
 export const LIBELLES_ETAT = {
   disponible: 'Disponible',
   occupe: 'Occupé',
+  partiel: 'Partiellement occupé',
   reserve: 'Réservé',
   maintenance: 'Maintenance',
   hors_service: 'Hors service',

@@ -1,7 +1,10 @@
 """État réel affiché d'un appartement / d'une pièce, calculé depuis la base (jamais tiré au hasard).
 
-Priorité : hors service > maintenance (état saisi OU incident de maintenance ouvert) > occupé
-(occupation en cours aujourd'hui) > réservé (occupation prévue à venir) > disponible. Inactif = retiré.
+Chambre : hors service > maintenance (état saisi OU incident ouvert) > occupée (séjour en cours
+aujourd'hui) > réservée (séjour prévu) > disponible. Autres pièces : seulement disponible / maintenance.
+Appartement (on ne loge que dans les chambres) : hors service / maintenance s'il l'est lui-même, sinon
+d'après ses chambres : toutes occupées = occupé, une partie = « partiel », aucune mais une réservée =
+réservé, sinon disponible. Inactif = retiré.
 """
 import datetime
 
@@ -47,3 +50,22 @@ def incidents_par_code(codes, bloc=None):
     for inc in qs.order_by("-id").only("id", "titre", "statut", "priorite", "residence", "categorie"):
         out.setdefault(inc.residence, []).append(inc)
     return out
+
+
+def etat_appartement(apt, etats_chambres, incidents_ouverts):
+    """etats_chambres : états affichés des chambres actives de l'appartement."""
+    if not apt.actif:
+        return "retire"
+    if apt.etat == "hors_service":
+        return "hors_service"
+    if apt.etat == "maintenance" or incidents_ouverts:
+        return "maintenance"
+    utiles = [e for e in etats_chambres if e not in ("hors_service", "maintenance", "retire")]
+    occ = sum(1 for e in utiles if e == "occupe")
+    if utiles and occ == len(utiles):
+        return "occupe"
+    if occ:
+        return "partiel"
+    if any(e == "reserve" for e in utiles):
+        return "reserve"
+    return "disponible"

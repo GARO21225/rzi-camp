@@ -91,6 +91,8 @@ class AppartementGHSerializer(_EspaceSerializer):
     niveau_numero = serializers.IntegerField(source="niveau.numero", read_only=True)
     batiment = serializers.IntegerField(source="niveau.batiment_id", read_only=True)
     nb_pieces = serializers.SerializerMethodField()
+    # Capacité = nombre de chambres (une personne par chambre) — calculée, jamais saisie.
+    capacite = serializers.IntegerField(read_only=True)
 
     class Meta:
         model = AppartementGH
@@ -105,11 +107,12 @@ class AppartementGHSerializer(_EspaceSerializer):
 class PieceGHSerializer(_EspaceSerializer):
     type_label = serializers.CharField(source="type_piece.label", read_only=True)
     type_icone = serializers.CharField(source="type_piece.icone", read_only=True)
+    est_chambre = serializers.BooleanField(source="type_piece.est_chambre", read_only=True)
 
     class Meta:
         model = PieceGH
-        fields = ["id", "appartement", "type_piece", "type_label", "type_icone", "code", "nom", "surface_m2",
-                  "capacite", "description", "equipements", "etat", "geometrie", "ref_modele_3d", "actif",
+        fields = ["id", "appartement", "type_piece", "type_label", "type_icone", "est_chambre", "code", "nom", "surface_m2",
+                  "description", "equipements", "etat", "geometrie", "ref_modele_3d", "actif",
                   "date_creation"]
         read_only_fields = ["geometrie", "ref_modele_3d", "actif", "date_creation"]
 
@@ -125,6 +128,7 @@ class OccupationGHSerializer(serializers.ModelSerializer):
                   "personnel_societe", "demande", "date_arrivee", "date_depart", "statut", "preparee", "preparee_le",
                   "notes", "date_creation"]
         read_only_fields = ["preparee", "preparee_le", "date_creation"]
+        extra_kwargs = {"appartement": {"required": False}}
 
     def validate(self, attrs):
         inst = self.instance
@@ -132,10 +136,16 @@ class OccupationGHSerializer(serializers.ModelSerializer):
         dep = attrs.get("date_depart", getattr(inst, "date_depart", None))
         if arr and dep and dep < arr:
             raise serializers.ValidationError("La date de départ ne peut pas précéder la date d'arrivée.")
-        apt = attrs.get("appartement", getattr(inst, "appartement", None))
         piece = attrs.get("piece", getattr(inst, "piece", None))
-        if piece and apt and piece.appartement_id != apt.id:
-            raise serializers.ValidationError("Cette pièce n'appartient pas à l'appartement choisi.")
+        # On ne loge que dans une CHAMBRE (une personne par chambre) : l'appartement découle de la chambre.
+        if not piece:
+            raise serializers.ValidationError("Choisissez la chambre : on loge uniquement dans les chambres.")
+        if not piece.type_piece.est_chambre:
+            raise serializers.ValidationError(f"{piece.code} n'est pas une chambre : on ne peut pas y loger quelqu'un.")
+        if not piece.actif:
+            raise serializers.ValidationError(f"La chambre {piece.code} est retirée du parc.")
+        apt = piece.appartement
+        attrs["appartement"] = apt
         if apt and not apt.actif:
             raise serializers.ValidationError("Cet appartement est retiré du parc.")
         pers = attrs.get("personnel", getattr(inst, "personnel", None))
@@ -151,18 +161,15 @@ class OccupationGHSerializer(serializers.ModelSerializer):
 
     @staticmethod
     def _controle_capacite(apt, piece, arr, dep, inst):
-        """Pas de surréservation : séjours qui se chevauchent ≤ capacité (chambre si précisée, sinon appartement)."""
+        """Pas de surréservation : une chambre = une personne sur une période donnée."""
         from django.db.models import Q
-        qs = OccupationGH.objects.filter(statut__in=("prevue", "en_cours"), appartement=apt)
+        qs = OccupationGH.objects.filter(statut__in=("prevue", "en_cours"), piece=piece)
         if inst:
             qs = qs.exclude(pk=inst.pk)
         qs = qs.filter(Q(date_depart__isnull=True) | Q(date_depart__gte=arr))
         if dep:
             qs = qs.filter(date_arrivee__lte=dep)
-        if piece:
-            cap = piece.capacite or 1
-            if qs.filter(piece=piece).count() >= cap:
-                raise serializers.ValidationError(f"La pièce {piece.code} est déjà occupée / réservée sur ces dates.")
-        if qs.count() >= max(apt.capacite or 1, 1):
+        autre = qs.first()
+        if autre:
             raise serializers.ValidationError(
-                f"L'appartement {apt.code} est complet sur ces dates (capacité {apt.capacite}).")
+                f"La chambre {piece.code} est déjà attribuée à {autre.occupant_nom} sur ces dates.")
