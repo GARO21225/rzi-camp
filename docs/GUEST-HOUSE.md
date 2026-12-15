@@ -111,6 +111,14 @@ pas traitée ; bloc « ✈️ Embarquement » et choix Camp / Guest House pour u
 | PostGIS | Non nécessaire : un seul bâtiment, emprise GeoJSON (comme la Carte SIG existante). |
 | MapLibre / CesiumJS | Non retenus : Leaflet suffit (bâtiment visible aussi sur la Carte SIG générale pour le Super Admin / l'Admin GH). |
 
+### Présentation « maquette BIM en coupe » (par défaut)
+Rendu blanc d'architecte sur fond bleu nuit : façade avant **ouverte** (les deux côtés vus par la caméra), garde-corps
+vitrés, bandeaux lumineux sous les dalles (halo), cloisons tournées vers la caméra coupées à 1,10 m et murs du fond
+pleine hauteur → chaque étage montre ses pièces meublées ; **panneau de données** par niveau (chambres libres /
+occupées / réservées / en maintenance — chiffres RÉELS de la maquette) ; occlusion ambiante + halo sur ordinateur
+(post-traitement coupé sur téléphone). Bascule « 🏛️ Maquette / 🎨 Matières », « ✂️ Façade ouverte »,
+« 📊 Données par niveau ». La vue éclatée garde tout cela.
+
 ### Pourquoi ce n'est pas « Lumion / 3ds Max »
 Lumion, 3ds Max + V-Ray / Corona calculent une image **hors ligne** (secondes à minutes par image, carte
 graphique de station de travail), avec des **modèles détaillés et des matériaux photo** (textures scannées,
