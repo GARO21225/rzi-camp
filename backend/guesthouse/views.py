@@ -562,15 +562,22 @@ def tableau(request):
     })
 
 
+def _demande_hebergement_expatrie(demande_id):
+    from residences.models import Demande
+    return (Demande.objects.filter(pk=demande_id, type_demande="reservation_residence",
+                                   demandeur__personnel__est_expatrie=True)
+            .select_related("demandeur").first())
+
+
 @api_view(["POST"])
 @permission_classes([AccesGuestHouse])
 def attribuer_demande(request, demande_id):
-    """Attribue un logement Guest House à une demande d'hébergement existante (residences.Demande) :
-    crée le séjour prévu aux dates de la demande. La demande elle-même suit son circuit habituel."""
-    from residences.models import Demande
-    d = Demande.objects.filter(pk=demande_id, type_demande="reservation_residence").select_related("demandeur").first()
+    """Attribue une CHAMBRE Guest House à la demande d'hébergement d'un expatrié (residences.Demande) et la
+    VALIDE si elle était en attente (même effet que « Valider » dans Demandes : statut, traité par,
+    notification au demandeur). Le séjour prévu est créé aux dates de la demande."""
+    d = _demande_hebergement_expatrie(demande_id)
     if not d:
-        return Response({"error": "Demande d'hébergement introuvable."}, status=404)
+        return Response({"error": "Demande d'hébergement d'expatrié introuvable."}, status=404)
     if d.statut in ("annulee", "rejetee"):
         return Response({"error": "Cette demande est annulée ou rejetée."}, status=400)
     pers = getattr(d.demandeur, "personnel", None)
@@ -583,5 +590,36 @@ def attribuer_demande(request, demande_id):
     }
     ser = OccupationGHSerializer(data=data)
     ser.is_valid(raise_exception=True)
-    o = ser.save(enregistre_par=request.user)
+    with transaction.atomic():
+        o = ser.save(enregistre_par=request.user)
+        if d.statut in ("en_attente", "proposition"):
+            d.statut = "validee"
+            d.traite_par = request.user
+            d.residence_attribuee = o.piece.code[:20]
+            d.commentaire_admin = f"Guest House — chambre {o.piece.code} (appartement {o.appartement.code})"
+            d.date_traitement = timezone.now()
+            d.save()
+            d.notifier_demandeur(f"✅ Votre demande d'hébergement est validée.\n🏨 Guest House : chambre {o.piece.code}, "
+                                 f"appartement {o.appartement.code}.")
     return Response(OccupationGHSerializer(o).data, status=201)
+
+
+@api_view(["POST"])
+@permission_classes([AccesGuestHouse])
+def refuser_demande(request, demande_id):
+    """Refus motivé d'une demande d'hébergement d'expatrié (même règle que « Rejeter » dans Demandes)."""
+    d = _demande_hebergement_expatrie(demande_id)
+    if not d:
+        return Response({"error": "Demande d'hébergement d'expatrié introuvable."}, status=404)
+    if d.statut not in ("en_attente", "proposition"):
+        return Response({"error": "Cette demande a déjà été traitée."}, status=400)
+    motif = (request.data.get("commentaire") or "").strip()
+    if not motif:
+        return Response({"error": "Vous devez justifier le refus."}, status=400)
+    d.statut = "rejetee"
+    d.traite_par = request.user
+    d.commentaire_admin = motif
+    d.date_traitement = timezone.now()
+    d.save()
+    d.notifier_demandeur(f"❌ Votre demande d'hébergement a été refusée.\nMotif : {motif}")
+    return Response({"ok": True})

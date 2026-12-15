@@ -145,6 +145,7 @@ const ligne = { padding: '8px 0', borderBottom: '1px solid #f1f5f9', fontSize: 1
 function Supervision({ maquette, onMaj }) {
   const [t, setT] = useState(null)
   const [attrib, setAttrib] = useState(null)
+  const [refus, setRefus] = useState(null)   // { demande, motif }
   const charger = useCallback(() => guesthouseAPI.tableau().then(r => setT(r.data)).catch(e => toast.error(erreur(e))), [])
   useEffect(() => { charger(); const i = setInterval(charger, 60000); return () => clearInterval(i) }, [charger])
   if (!t) return attente
@@ -153,7 +154,7 @@ function Supervision({ maquette, onMaj }) {
   const prete = async (o, fait) => { try { await guesthouseAPI.occupations.preparee(o.id, fait); charger(); onMaj() } catch (e) { toast.error(erreur(e)) } }
   const attribuer = async () => {
     if (!attrib.piece) { toast.error('Choisissez la chambre.'); return }
-    try { await guesthouseAPI.attribuer(attrib.demande.id, { piece: attrib.piece }); toast.success('Chambre attribuée.'); setAttrib(null); charger(); onMaj() }
+    try { await guesthouseAPI.attribuer(attrib.demande.id, { piece: attrib.piece }); toast.success('Chambre attribuée — demande validée, le résident est prévenu.'); setAttrib(null); charger(); onMaj() }
     catch (e) { toast.error(erreur(e)) }
   }
   const tuiles = [['📝', 'Nouvelles demandes', c.nouvelles_demandes, '#1d4ed8'], ['⚠️', 'Modifications (30 j)', c.modifications_30j, '#b45309'],
@@ -209,7 +210,10 @@ function Supervision({ maquette, onMaj }) {
               <div style={{ flex: 1, minWidth: 0 }}><b>{d.nom}</b> <span style={{ color: '#64748b', fontSize: 12 }}>· {d.hebergement === 'guesthouse' ? 'Guest House' : 'Camp'} · {d.statut_label}</span>
                 <div style={{ fontSize: 12 }}>{fmtJ(d.date_debut)} → {fmtJ(d.date_fin)}</div></div>
               {d.attribuee ? <span style={{ fontSize: 12, color: '#047857', fontWeight: 700 }}>Attribué</span>
-                : <button type="button" disabled={!apts.length} onClick={() => setAttrib({ demande: d, appartement: (apts.find(a => a.chambres_libres > 0) || apts[0])?.id, piece: '' })} style={btn('#0e7490')}>Attribuer</button>}
+                : <span style={{ display: 'inline-flex', gap: 6 }}>
+                  <button type="button" disabled={!apts.length} onClick={() => setAttrib({ demande: d, appartement: (apts.find(a => a.chambres_libres > 0) || apts[0])?.id, piece: '' })} style={btn('#0e7490')}>Attribuer</button>
+                  {['en_attente', 'proposition'].includes(d.statut) && <button type="button" onClick={() => setRefus({ demande: d, motif: '' })} style={btn('#fff', '#b91c1c')}>Refuser</button>}
+                </span>}
             </div>
           ))}
         </Liste>
@@ -218,10 +222,26 @@ function Supervision({ maquette, onMaj }) {
           {t.departs_guesthouse.map(o => <div key={`d${o.id}`} style={ligne}>🛫 <b>{fmtJ(o.date_depart)}</b> — {o.occupant_nom} · {o.appartement_code}</div>)}
         </Liste>
       </div>
+      {refus && (
+        <div onClick={() => setRefus(null)} style={{ position: 'fixed', inset: 0, zIndex: 1200, background: 'rgba(15,23,42,.6)', backdropFilter: 'blur(4px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+          <div onClick={e => e.stopPropagation()} style={{ background: '#fff', borderRadius: 16, padding: 18, width: 'min(420px, 100%)' }}>
+            <b>Refuser la demande de {refus.demande.nom}</b>
+            <textarea rows={3} value={refus.motif} onChange={e => setRefus({ ...refus, motif: e.target.value })} placeholder="Motif (obligatoire, transmis au demandeur)" style={{ ...inp, marginTop: 10 }} />
+            <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
+              <button type="button" style={{ ...btn('#b91c1c'), flex: 1 }} onClick={async () => {
+                if (!refus.motif.trim()) { toast.error('Indiquez le motif du refus.'); return }
+                try { await guesthouseAPI.refuser(refus.demande.id, refus.motif.trim()); toast.success('Demande refusée, le demandeur est prévenu.'); setRefus(null); charger() } catch (e) { toast.error(erreur(e)) }
+              }}>Refuser</button>
+              <button type="button" onClick={() => setRefus(null)} style={btn('#fff', '#0f172a')}>Annuler</button>
+            </div>
+          </div>
+        </div>
+      )}
       {attrib && (
         <div onClick={() => setAttrib(null)} style={{ position: 'fixed', inset: 0, zIndex: 1200, background: 'rgba(15,23,42,.6)', backdropFilter: 'blur(4px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
           <div onClick={e => e.stopPropagation()} style={{ background: '#fff', borderRadius: 16, padding: 18, width: 'min(420px, 100%)' }}>
-            <b>Attribuer un logement à {attrib.demande.nom}</b>
+            <b>Attribuer une chambre à {attrib.demande.nom}</b>
+            <div style={{ fontSize: 12, color: '#047857', marginTop: 2 }}>La demande est validée en même temps et le résident est prévenu.</div>
             <div style={{ fontSize: 12, color: '#64748b', margin: '4px 0 10px' }}>Du {fmtJ(attrib.demande.date_debut)} au {fmtJ(attrib.demande.date_fin)}</div>
             <select value={attrib.appartement || ''} onChange={e => setAttrib({ ...attrib, appartement: Number(e.target.value), piece: '' })} style={inp}>
               {apts.map(a => <option key={a.id} value={a.id}>{a.code} · {a.niveau} · {a.chambres_libres}/{a.capacite} chambre(s) libre(s)</option>)}
@@ -250,6 +270,11 @@ function Batiment3D({ maquette, entree, onFiche, onAdmin }) {
   const [eclate, setEclate] = useState(0)
   const [masques, setMasques] = useState([])
   const [modeleActif, setModeleActif] = useState(true)
+  // Rendu photoréaliste (lancer de rayons) : passes calculées, demande d'image
+  const [photo, setPhoto] = useState(false)
+  const [passes, setPasses] = useState(0)
+  const [capture, setCapture] = useState(0)
+  useEffect(() => { setPhoto(false) }, [mode, niveauId, aptId, eclate, masques, modeleActif])
   const niveaux = maquette?.niveaux || []
   useEffect(() => {
     if (!entree) return
@@ -280,8 +305,20 @@ function Batiment3D({ maquette, entree, onFiche, onAdmin }) {
         <span style={{ fontSize: 13, color: '#475569' }}>
           {mode === 'batiment' ? 'Touchez un plancher pour ouvrir l\'étage' : mode === 'etage' ? `${niveauCourant?.nom || ''} — touchez un appartement` : `${aptCourant?.code || ''} — touchez une pièce`}
         </span>
+        <span style={{ display: 'inline-flex', gap: 6, marginLeft: 'auto', alignItems: 'center', flexWrap: 'wrap' }}>
+          <button type="button" onClick={() => { setPasses(0); setPhoto(p => !p) }}
+            style={btn(photo ? '#b45309' : '#fff', photo ? '#fff' : '#0f172a')}>{photo ? '⏹ Arrêter le rendu' : '📸 Rendu photoréaliste'}</button>
+          {photo && (
+            <>
+              <span style={{ fontSize: 12, color: '#475569', fontVariantNumeric: 'tabular-nums' }}>
+                {passes < 0 ? 'Rendu impossible sur cet appareil' : passes < 2 ? 'Préparation…' : `${passes} passes`}
+              </span>
+              <button type="button" disabled={passes < 20} onClick={() => setCapture(c => c + 1)} style={{ ...btn('#047857'), opacity: passes < 20 ? 0.5 : 1 }}>💾 Image</button>
+            </>
+          )}
+        </span>
         {modeleDispo && (
-          <label style={{ marginLeft: 'auto', fontSize: 13, display: 'flex', gap: 6, alignItems: 'center' }}>
+          <label style={{ fontSize: 13, display: 'flex', gap: 6, alignItems: 'center' }}>
             <input type="checkbox" checked={modeleActif} onChange={e => setModeleActif(e.target.checked)} /> Modèle importé
           </label>
         )}
@@ -305,8 +342,10 @@ function Batiment3D({ maquette, entree, onFiche, onAdmin }) {
       )}
       <Suspense fallback={attente}>
         <Vue3D maquette={maquette} mode={mode} niveauId={niveauId} appartementId={aptId} eclate={eclate} masques={masques}
-          modeleActif={modeleActif && modeleDispo} onSelection={selection} hauteur={typeof window !== 'undefined' && window.innerWidth < 700 ? 380 : 540} />
+          modeleActif={modeleActif && modeleDispo} onSelection={selection} hauteur={typeof window !== 'undefined' && window.innerWidth < 700 ? 380 : 540}
+          photo={photo} onPhoto={setPasses} capture={capture} />
       </Suspense>
+      {photo && <div style={{ fontSize: 12, color: '#64748b' }}>Lancer de rayons : l'image s'affine à chaque passe (lumière réelle, ombres douces, reflets). Ne bougez pas la vue pour la laisser se terminer ; bouger relance le calcul.</div>}
       <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', fontSize: 12, color: '#334155' }}>
         {Object.entries(LIBELLES_ETAT).filter(([k]) => k !== 'retire').map(([k, l]) => (
           <span key={k} style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}><span style={{ width: 11, height: 11, borderRadius: 3, background: COULEURS_ETAT[k] }} />{l} ({compte[k] || 0})</span>
@@ -535,17 +574,30 @@ function Modele3D({ batiment, onMaj }) {
   const envoyer = async e => {
     const f = e.target.files?.[0]; e.target.value = ''
     if (!f) return
-    setEnvoi(true)
-    try { await guesthouseAPI.batiments.envoyerModele(batiment.id, f); toast.success('Modèle 3D enregistré.'); onMaj() } catch (er) { toast.error(erreur(er)) } finally { setEnvoi(false) }
+    setEnvoi('Envoi…')
+    try {
+      let aEnvoyer = f
+      if (/\.ifc$/i.test(f.name)) {
+        // IFC converti ICI, dans le navigateur (web-ifc) : objets nommés par leur GlobalId
+        setEnvoi('Conversion IFC…')
+        const { ifcVersGlb } = await import('../components/guesthouse/convertirIfc')
+        const r = await ifcVersGlb(f, (i, total) => setEnvoi(`Conversion IFC… ${Math.round(i / Math.max(total, 1) * 100)} %`))
+        aEnvoyer = r.fichier
+        toast.success(`IFC converti : ${r.nbElements} éléments (${Object.entries(r.elements).slice(0, 4).map(([k, v]) => `${v} ${k}`).join(', ')}).`)
+        setEnvoi('Envoi…')
+      }
+      await guesthouseAPI.batiments.envoyerModele(batiment.id, aEnvoyer)
+      toast.success('Modèle 3D enregistré — visible dans « Bâtiment 3D ».'); onMaj()
+    } catch (er) { toast.error(er?.response ? erreur(er) : (er?.message || 'Conversion impossible.')) } finally { setEnvoi(false) }
   }
   return (
     <div style={{ marginTop: 14, borderTop: '1px solid #e2e8f0', paddingTop: 10 }}>
       <b style={{ fontSize: 13 }}>📦 Modèle 3D source (BIM)</b>
       <div style={{ fontSize: 12, color: '#64748b', margin: '4px 0 8px' }}>
-        {batiment.a_modele_3d ? `Modèle transmis : ${batiment.modele_3d_format.toUpperCase()}${batiment.modele_3d_format === 'ifc' ? ' — conservé ; à convertir en glTF (IfcConvert / Blender) pour l\'affichage, en gardant les GlobalId comme noms d\'objets.' : '.'}`
+        {batiment.a_modele_3d ? `Modèle importé : ${batiment.modele_3d_format.toUpperCase()}. Reliez ses objets aux espaces dans « Modélisation » (nom de l'objet ou GlobalId IFC).`
           : 'Aucun modèle transmis par le client : la vue 3D est générée à partir des données saisies.'}
       </div>
-      <label style={{ ...btn('#fff', '#0f172a'), display: 'inline-block' }}>{envoi ? 'Envoi…' : '⬆️ Importer .glb / .gltf / .ifc'}
+      <label style={{ ...btn('#fff', '#0f172a'), display: 'inline-block' }}>{envoi || '⬆️ Importer .ifc / .glb / .gltf'}
         <input type="file" accept=".glb,.gltf,.ifc" onChange={envoyer} style={{ display: 'none' }} disabled={envoi} />
       </label>
       {batiment.a_modele_3d && <button type="button" style={{ ...btn('#fff', '#b91c1c'), marginLeft: 6 }} onClick={async () => {

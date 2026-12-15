@@ -34,7 +34,10 @@
     "react-leaflet": "^4.2.1",
     "react-router-dom": "^6.22.0",
     "recharts": "^2.12.0",
-    "three": "^0.170.0",
+    "three": "0.187.0",
+    "three-gpu-pathtracer": "0.0.28",
+    "three-mesh-bvh": "0.9.18",
+    "web-ifc": "0.0.80",
     "zustand": "^4.5.0"
   },
   "devDependencies": {
