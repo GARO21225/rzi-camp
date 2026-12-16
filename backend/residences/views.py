@@ -60,7 +60,7 @@ class PersonnelViewSet(viewsets.ModelViewSet):
         """Export CSV du personnel - libre-service, pas besoin de passer par un dev. ADMIN seulement
         (noms, téléphones, matricules de tout le camp : était ouvert à tout compte connecté)."""
         u = request.user
-        if not (u.is_staff or u.is_superuser or getattr(getattr(u, "profile", None), "role", "") == "admin"):
+        if not self._gere_fiches(u):
             return Response({"error": "Réservé aux administrateurs."}, status=403)
         qs = self.get_queryset()
         actif = request.query_params.get("actif")
@@ -86,8 +86,7 @@ class PersonnelViewSet(viewsets.ModelViewSet):
     def import_csv_data(self, request):
         """Import massif du personnel depuis les données CSV préparées par le frontend."""
         u = request.user
-        is_admin = u.is_staff or u.is_superuser or (hasattr(u,"profile") and getattr(u.profile,"role","")=="admin")
-        if not is_admin:
+        if not self._gere_fiches(u):
             return Response({"error":"Seul l'admin peut importer du personnel."}, status=403)
         from django.db import connection
         from accounts.models import Parametre
@@ -310,7 +309,7 @@ class PersonnelViewSet(viewsets.ModelViewSet):
         })
 
     def create(self, request, *args, **kwargs):
-        if not (request.user.is_staff or request.user.is_superuser or (hasattr(request.user,"profile") and request.user.profile.role=="admin")):
+        if not self._gere_fiches(request.user):
             return Response({"error":"Seul l'admin peut créer du personnel."}, status=403)
         response = super().create(request, *args, **kwargs)
         p = Personnel.objects.get(id=response.data["id"])
@@ -466,6 +465,14 @@ class PersonnelViewSet(viewsets.ModelViewSet):
         return Response(OccupationHistorySerializer(qs, many=True).data)
 
 
+    @classmethod
+    def _gere_fiches(cls, user):
+        """Voir / créer / modifier les fiches du personnel : admins du camp + Admin Guest House (16/12/2026,
+        Edgar : « il doit pouvoir voir le personnel et créer »). Suppression, import en masse et rôles
+        d'administration restent aux admins (assigner_role : Super Admin pour les rôles d'administration)."""
+        from accounts.perimetres import role_de, ROLE_ADMIN_GUESTHOUSE
+        return cls._is_admin(user) or (user.is_authenticated and role_de(user) == ROLE_ADMIN_GUESTHOUSE)
+
     # ── Accès admin uniquement ──────────────────────────────────────────
     @staticmethod
     def _is_admin(user):
@@ -561,8 +568,8 @@ class PersonnelViewSet(viewsets.ModelViewSet):
         return {k: n for k, n in comptes.items() if n}
 
     def partial_update(self, request, *args, **kwargs):
-        """Modifier un personnel — admin uniquement"""
-        if not self._is_admin(request.user):
+        """Modifier un personnel — admin (ou Admin Guest House)"""
+        if not self._gere_fiches(request.user):
             return Response({"error": "Admin requis"}, status=403)
         return super().partial_update(request, *args, **kwargs)
 
@@ -579,7 +586,7 @@ class PersonnelViewSet(viewsets.ModelViewSet):
         # On refait donc le controle admin ici et on delegue directement a
         # l'implementation reelle de update() (partial=True pour accepter
         # une requete PUT partielle sans planter sur des champs absents).
-        if not self._is_admin(request.user):
+        if not self._gere_fiches(request.user):
             return Response({"error": "Admin requis"}, status=403)
         kwargs["partial"] = True
         return super().update(request, *args, **kwargs)
@@ -3794,8 +3801,7 @@ def declarer_soustraitants_masse(request):
       - visiteur      : organisation du visiteur + département Roxgold qui l'accueille (obligatoire).
     duree_h = 0 → sans date d'expiration (sinon désactivés à l'échéance, acces_temporaires)."""
     u = request.user
-    is_admin = u.is_staff or u.is_superuser or (hasattr(u,"profile") and getattr(u.profile,"role","")=="admin")
-    if not is_admin:
+    if not PersonnelViewSet._gere_fiches(u):   # admins + Admin Guest House (16/12/2026)
         return Response({"error":"Admin requis pour créer des comptes en masse"}, status=403)
     type_p = request.data.get('type_personnel') or 'sous_traitant'
     if type_p not in ('roxgold', 'sous_traitant', 'visiteur'):

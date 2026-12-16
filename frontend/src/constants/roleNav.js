@@ -187,7 +187,7 @@ function depuisMenuPages(menuPages) {
 // carte de la Guest House. Un menu enregistré en base (Paramétrage → Rôles & Accès) filtre les pages ;
 // tableau de bord, SOS et Guides restent toujours.
 const PAGES_ADMIN_GH = {
-  '/': '/', '/carte': '/guesthouse?onglet=carte', '/guesthouse': '/guesthouse', '/boutique': '/boutique',
+  '/': '/', '/carte': '/guesthouse?onglet=carte', '/personnel': '/personnel', '/guesthouse': '/guesthouse', '/boutique': '/boutique',
   '/maintenance': '/maintenance', '/sos': '/sos', '/evenements': '/evenements', '/demandes': '/demandes',
   '/parametrage': '/parametrage', '/guides': '/guides',
 }
