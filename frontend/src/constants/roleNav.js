@@ -190,6 +190,8 @@ function depuisMenuPages(menuPages) {
 const PAGES_ADMIN_GH = {
   '/': '/', '/carte': '/guesthouse', '/personnel': '/personnel', '/residences': '/residences', '/boutique': '/boutique',
   '/rapports': '/rapports', '/historique': '/historique', '/annuaire': '/annuaire',
+  // Centre de Mobilité (voyages des expatriés) et Plaintes (expatriés / logés GH) — 16/12/2026
+  '/rotations': '/rotations', '/plaintes': '/plaintes',
   '/maintenance': '/maintenance', '/sos': '/sos', '/evenements': '/evenements', '/demandes': '/demandes',
   '/parametrage': '/parametrage', '/guides': '/guides',
 }

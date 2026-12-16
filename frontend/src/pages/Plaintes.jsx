@@ -44,7 +44,10 @@ export default function Plaintes() {
   const navigate = useNavigate()
   const isMobile = useIsMobile()
   const { user } = useStore()
+  // Admin Guest House (pas admin du camp)
+  const estAdminGH = user?.profile?.role === 'admin_guesthouse' && !user?.is_staff && !user?.is_superuser
   const isAdmin = !!(user?.is_staff || user?.is_superuser) || user?.profile?.role === 'admin' || user?.profile?.role === 'manager' || user?.profile?.role === 'superviseur'
+    || estAdminGH   // Admin Guest House : plaintes des expatriés / logés GH (filtré par le serveur, 16/12/2026)
   const CATEGORIES = usePlainteCategories()
 
   const [liste, setListe] = useState([])
@@ -85,7 +88,7 @@ export default function Plaintes() {
   const [pourPersonne, setPourPersonne] = useState(null)
   useEffect(() => {
     if (isAdmin && nouvelleModal && personnes.length === 0)
-      personnelAPI.list({ page_size: 5000 }).then(r => setPersonnes((r.data?.results || r.data || []).map(p => ({ id: p.id, nom: `${p.nom} ${p.prenom || ''}`.trim(), detail: p.societe || '' })))).catch(() => {})
+      personnelAPI.list({ page_size: 5000 }).then(r => setPersonnes((r.data?.results || r.data || []).filter(p => !estAdminGH || p.est_expatrie).map(p => ({ id: p.id, nom: `${p.nom} ${p.prenom || ''}`.trim(), detail: p.societe || '' })))).catch(() => {})
   }, [isAdmin, nouvelleModal])
   const chargerFrise = useCallback(async (id) => {
     setFrise(null)

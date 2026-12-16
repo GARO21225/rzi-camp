@@ -2310,10 +2310,18 @@ class PlainteViewSet(viewsets.ModelViewSet):
     serializer_class = PlainteSerializer
 
     def _habilite(self, u):
-        """Superviseur/admin - meme motif que partout ailleurs dans le projet (regle 55 : ne pas recreer un systeme de permissions)."""
+        """Superviseur/admin - meme motif que partout ailleurs dans le projet (regle 55 : ne pas recreer un systeme de permissions).
+        Admin Guest House (16/12/2026) : habilité, mais sur les plaintes des expatriés / logés GH seulement
+        (get_queryset et dashboard filtrent)."""
         if u.is_staff or u.is_superuser: return True
         role = getattr(getattr(u, "profile", None), "role", "")
-        return role in ("admin", "manager", "superviseur")
+        from accounts.perimetres import est_admin_guesthouse_seul
+        return role in ("admin", "manager", "superviseur") or est_admin_guesthouse_seul(u)
+
+    @staticmethod
+    def _perimetre(u, qs):
+        from accounts.perimetres import est_admin_guesthouse_seul, q_personnel_guesthouse
+        return qs.filter(q_personnel_guesthouse("occupant")) if est_admin_guesthouse_seul(u) else qs
 
     def _peut_traiter(self, u, p):
         """Superviseur/admin, ou la personne (ex. technicien) à qui CETTE plainte est affectée."""
@@ -2323,6 +2331,7 @@ class PlainteViewSet(viewsets.ModelViewSet):
         qs = super().get_queryset()
         u = self.request.user
         if self._habilite(u):
+            qs = self._perimetre(u, qs)
             statut = self.request.query_params.get("statut")
             categorie = self.request.query_params.get("categorie")
             priorite = self.request.query_params.get("priorite")
@@ -2357,7 +2366,7 @@ class PlainteViewSet(viewsets.ModelViewSet):
         from accounts.notifications import notifier_whatsapp
         notifier_whatsapp([user_cible], titre, message)
 
-    def _notifier_habilites(self, titre, message):
+    def _notifier_habilites(self, titre, message, occupant=None):
         # BUG REEL CORRIGE ICI : ne couvrait que is_staff/is_superuser,
         # pas un compte dont le SEUL marqueur admin est profile.role=="admin"
         # (c'est le cas ailleurs dans le projet, ex: confirmer_depart) - un
@@ -2368,6 +2377,11 @@ class PlainteViewSet(viewsets.ModelViewSet):
             from evenements.models import SimpleNotification
             from accounts.destinataires import comptes_admin
             admins = set(comptes_admin())
+            # Plainte d'un expatrié / logé Guest House : l'Admin Guest House est prévenu aussi (16/12/2026)
+            if occupant is not None:
+                from accounts.perimetres import comptes_admin_guesthouse, q_personnel_guesthouse
+                if Personnel.objects.filter(pk=occupant.pk).filter(q_personnel_guesthouse()).exists():
+                    admins |= set(comptes_admin_guesthouse())
             from accounts.notifications import sans_relais_whatsapp
             with sans_relais_whatsapp():   # copie WhatsApp envoyée juste dessous (réglage plaintes)
                 for a in admins:
@@ -2424,7 +2438,7 @@ class PlainteViewSet(viewsets.ModelViewSet):
             commentaire=request.data.get("commentaire",""), photo_base64=request.data.get("photo_base64",""),
             statut="a_qualifier",
         )
-        self._notifier_habilites("🧹 Nouvelle plainte", f"{pers.nom} {pers.prenom} ({batiment.residence}) — {categorie} : {description[:80]}")
+        self._notifier_habilites("🧹 Nouvelle plainte", f"{pers.nom} {pers.prenom} ({batiment.residence}) — {categorie} : {description[:80]}", occupant=pers)
         return Response(PlainteSerializer(plainte).data, status=201)
 
     def _doublon_recent(self, pers, categorie, description):
@@ -2467,6 +2481,9 @@ class PlainteViewSet(viewsets.ModelViewSet):
         pers = Personnel.objects.filter(pk=personnel_id).first()
         if not pers:
             return Response({"error":"Personnel introuvable."}, status=404)
+        from accounts.perimetres import est_admin_guesthouse_seul, q_personnel_guesthouse
+        if est_admin_guesthouse_seul(request.user) and not Personnel.objects.filter(pk=pers.pk).filter(q_personnel_guesthouse()).exists():
+            return Response({"error": "Admin Guest House : seulement pour un expatrié ou une personne logée à la Guest House."}, status=403)
         batiment = Plainte.hebergement_actif_de(pers)
         if not batiment:
             return Response({"error": f"{pers.nom} {pers.prenom} n'a pas d'hébergement actif — impossible de créer une plainte liée à une chambre."}, status=400)
@@ -2493,7 +2510,7 @@ class PlainteViewSet(viewsets.ModelViewSet):
             categorie=categorie, sous_categorie=sous_categorie, description=description,
             commentaire=request.data.get("commentaire",""), photo_base64=photo, statut="a_qualifier",
         )
-        self._notifier_habilites("🧹 Nouvelle plainte (signalée par un admin)", f"{pers.nom} {pers.prenom} ({batiment.residence}) — {categorie} : {description[:80]}")
+        self._notifier_habilites("🧹 Nouvelle plainte (signalée par un admin)", f"{pers.nom} {pers.prenom} ({batiment.residence}) — {categorie} : {description[:80]}", occupant=pers)
         return Response(PlainteSerializer(plainte).data, status=201)
 
     @action(detail=True, methods=["post"])
@@ -2691,7 +2708,7 @@ class PlainteViewSet(viewsets.ModelViewSet):
             p.save()
             p.statut = "en_cours"
             p.save()
-            self._notifier_habilites("🧹 Plainte réouverte", f"#{p.id} — {p.occupant.nom} {p.occupant.prenom} : le problème persiste.")
+            self._notifier_habilites("🧹 Plainte réouverte", f"#{p.id} — {p.occupant.nom} {p.occupant.prenom} : le problème persiste.", occupant=p.occupant)
             # La personne affectée doit aussi savoir que le travail est à reprendre.
             if p.affecte_a_id and not (p.affecte_a.is_staff or p.affecte_a.is_superuser):
                 self._notifier(p.affecte_a, "🧹 Plainte réouverte — à reprendre", f"#{p.id} ({p.batiment.residence}) — le problème persiste. {p.motif_reouverture}".strip())
@@ -2808,7 +2825,7 @@ class PlainteViewSet(viewsets.ModelViewSet):
         from django.db.models import Count
         from collections import Counter
         q = request.query_params
-        qs = Plainte.objects.all()
+        qs = self._perimetre(request.user, Plainte.objects.all())
         if q.get("du"): qs = qs.filter(date_creation__date__gte=q["du"])
         if q.get("au"): qs = qs.filter(date_creation__date__lte=q["au"])
         if q.get("categorie"): qs = qs.filter(categorie=q["categorie"])
