@@ -6,7 +6,8 @@ import React, { lazy, Suspense, useCallback, useEffect, useMemo, useState } from
 import { useSearchParams } from 'react-router-dom'
 import { useStore } from '../store'
 import { accesGuestHouse } from '../constants/roleNav'
-import { guesthouseAPI } from '../api'
+import { guesthouseAPI, incidents as incidentsAPI, boutique as boutiqueAPI } from '../api'
+import { useNavigate } from 'react-router-dom'
 import { toast, confirmDialog } from '../toast'
 import { COULEURS_ETAT, LIBELLES_ETAT } from '../utils/guestHouse3d'
 import FicheEspace from '../components/guesthouse/FicheEspace'
@@ -105,12 +106,17 @@ const ONGLETS = [
   ['modelisation', '📐 Modélisation'], ['carte', '🗺️ Carte SIG'],
 ]
 
+// Admin Guest House (pas Super Admin) : la supervision EST son tableau de bord (« / ») ; la page Guest House ne
+// garde que le bâtiment (16/12/2026, Edgar : « tableau de bord et Guest House, tout est mélangé »)
+const estAdminGHSeul = user => user?.profile?.role === 'admin_guesthouse' && !user?.is_staff && !user?.is_superuser
+
 export default function GuestHouse() {
   const { user } = useStore()
+  const onglets = estAdminGHSeul(user) ? ONGLETS.filter(([k]) => k !== 'supervision') : ONGLETS
   // Onglet dans l'adresse (?onglet=carte) : « Carte GIS » du menu ouvre directement la carte de la Guest House
   const [params, setParams] = useSearchParams()
-  const onglet = ONGLETS.some(([k]) => k === params.get('onglet')) ? params.get('onglet') : 'supervision'
-  const setOnglet = k => setParams(k === 'supervision' ? {} : { onglet: k }, { replace: true })
+  const onglet = onglets.some(([k]) => k === params.get('onglet')) ? params.get('onglet') : onglets[0][0]
+  const setOnglet = k => setParams(k === onglets[0][0] ? {} : { onglet: k }, { replace: true })
   const [batiments, setBatiments] = useState(null)
   const [bId, setBId] = useState(null)
   const [maquette, setMaquette] = useState(null)
@@ -148,13 +154,13 @@ export default function GuestHouse() {
       <EnTete batiment={batiment} batiments={batiments} bId={bId} setBId={setBId} maquette={maquette} />
       <div role="tablist" aria-label="Sections de la Guest House" onKeyDown={e => {
         // Flèches gauche / droite entre les onglets (motif WAI-ARIA « tabs »)
-        const i = ONGLETS.findIndex(([k]) => k === onglet)
-        const j = e.key === 'ArrowRight' ? (i + 1) % ONGLETS.length : e.key === 'ArrowLeft' ? (i - 1 + ONGLETS.length) % ONGLETS.length : e.key === 'Home' ? 0 : e.key === 'End' ? ONGLETS.length - 1 : -1
+        const i = onglets.findIndex(([k]) => k === onglet)
+        const j = e.key === 'ArrowRight' ? (i + 1) % onglets.length : e.key === 'ArrowLeft' ? (i - 1 + onglets.length) % onglets.length : e.key === 'Home' ? 0 : e.key === 'End' ? onglets.length - 1 : -1
         if (j < 0) return
-        e.preventDefault(); setOnglet(ONGLETS[j][0]); document.getElementById(`gh-onglet-${ONGLETS[j][0]}`)?.focus()
+        e.preventDefault(); setOnglet(onglets[j][0]); document.getElementById(`gh-onglet-${onglets[j][0]}`)?.focus()
       }}
         style={{ display: 'flex', gap: 4, overflowX: 'auto', padding: 4, marginBottom: 14, background: '#f1f5f9', border: '1px solid #e2e8f0', borderRadius: 12, scrollbarWidth: 'none' }}>
-        {ONGLETS.map(([k, l]) => (
+        {onglets.map(([k, l]) => (
           <button key={k} id={`gh-onglet-${k}`} className="gh-onglet" role="tab" aria-selected={onglet === k} aria-controls="gh-panneau" tabIndex={onglet === k ? 0 : -1}
             type="button" onClick={() => setOnglet(k)}
             style={{ padding: '9px 14px', borderRadius: 9, border: 'none', whiteSpace: 'nowrap', flex: '1 0 auto', fontWeight: 700, fontSize: 13,
@@ -215,7 +221,7 @@ export default function GuestHouse() {
 }
 
 // ── En-tête : bâtiment + taux d'occupation des chambres (réel) ─────────────────────────────────
-function EnTete({ batiment, batiments, bId, setBId, maquette }) {
+function EnTete({ batiment, batiments, bId, setBId, maquette, surtitre = 'Hébergement des expatriés' }) {
   const c = syntheseChambres(maquette)
   const taux = c.total ? Math.round((c.occupe / c.total) * 100) : 0
   const pastilles = [['occupe', c.occupe], ['reserve', c.reserve], ['disponible', c.disponible], ['indisponible', c.indisponible]]
@@ -223,7 +229,7 @@ function EnTete({ batiment, batiments, bId, setBId, maquette }) {
     <header style={{ background: 'linear-gradient(135deg, #0f172a 0%, #1e3a8a 100%)', color: '#fff', borderRadius: 16, padding: '16px 18px', marginBottom: 12,
       display: 'flex', gap: 16, flexWrap: 'wrap', alignItems: 'center' }}>
       <div style={{ flex: '1 1 260px', minWidth: 0 }}>
-        <div style={{ fontSize: 12, fontWeight: 700, letterSpacing: '.06em', textTransform: 'uppercase', color: '#bfdbfe' }}>Hébergement des expatriés</div>
+        <div style={{ fontSize: 12, fontWeight: 700, letterSpacing: '.06em', textTransform: 'uppercase', color: '#bfdbfe' }}>{surtitre}</div>
         <h1 style={{ margin: '2px 0 0', fontSize: 22, lineHeight: 1.25, textWrap: 'balance', color: '#fff' }}>🏨 {batiment ? batiment.nom : 'Guest House'}</h1>
         <div style={{ fontSize: 13, color: '#cbd5e1', marginTop: 2 }}>
           {batiment ? `${batiment.code} · ${maquette?.niveaux?.length ?? '…'} niveau(x) · jumeau numérique, voyages et logistique` : 'Jumeau numérique · voyages et logistique'}
@@ -917,6 +923,65 @@ function Modelisation({ batiment, maquette, onMaj }) {
           ) : <div style={{ fontSize: 13, color: '#64748b' }}>Aucune pièce saisie dans cet appartement.</div>}
         </Suspense>
       </div>
+    </div>
+  )
+}
+
+
+// ── Tableau de bord de l'Admin Guest House (« / ») ─────────────────────────────────────────────────
+// Synthèse de SON périmètre, données réelles uniquement : occupation des chambres, maintenance de la Guest
+// House (filtrée par le serveur), stock du bar (son entrepôt), puis la supervision (demandes, préparatifs,
+// voyages) avec ses actions. Le bâtiment (3D, administration, modélisation, carte) reste dans « Guest House ».
+export function TableauBordGuestHouse() {
+  const navigate = useNavigate()
+  const [batiments, setBatiments] = useState(null)
+  const [maquette, setMaquette] = useState(null)
+  const [maint, setMaint] = useState(null)
+  const [stock, setStock] = useState(null)
+  const bId = batiments?.[0]?.id
+  const chargerMaquette = useCallback(() => {
+    if (bId) guesthouseAPI.batiments.maquette(bId).then(r => setMaquette(r.data)).catch(() => {})
+  }, [bId])
+  useEffect(() => {
+    guesthouseAPI.batiments.list().then(r => setBatiments(r.data.results || r.data)).catch(() => setBatiments([]))
+    incidentsAPI.stats().then(r => setMaint(r.data)).catch(() => setMaint(false))
+    boutiqueAPI.articles().then(r => {
+      const l = (r.data.results || r.data || []).filter(a => a.actif !== false)
+      // Même règle que l'écran Gestion Stock : rupture = 0 ; faible = ≤ seuil (5 par défaut)
+      setStock({ rupture: l.filter(a => Number(a.stock) <= 0).length,
+        faible: l.filter(a => Number(a.stock) > 0 && Number(a.stock) <= (a.stock_min || 5)).length, total: l.length })
+    }).catch(() => setStock(false))
+  }, [])
+  useEffect(() => { chargerMaquette() }, [chargerMaquette])
+  const modules = [
+    { titre: '🛠️ Maintenance Guest House', lien: '/maintenance', vide: maint === false ? 'Indisponible' : null,
+      chiffres: maint ? [['Ouvertes', maint.ouverts ?? 0, '#1d4ed8'], ['SLA dépassé', maint.sla_depasse ?? 0, '#b91c1c'], ['Critiques', maint.critique ?? 0, '#b45309']] : null },
+    { titre: '🛒 Bar & Boutique (entrepôt)', lien: '/boutique', vide: stock === false ? 'Indisponible' : null,
+      chiffres: stock ? [['Articles', stock.total, '#0f172a'], ['Rupture', stock.rupture, '#b91c1c'], ['Stock faible', stock.faible, '#b45309']] : null },
+  ]
+  return (
+    <div className="gh-page" style={{ padding: '16px 16px 40px', maxWidth: 1400, margin: '0 auto' }}>
+      <style>{STYLES_PAGE}</style>
+      <EnTete batiment={batiments?.[0]} batiments={null} maquette={maquette} surtitre="Tableau de bord · Guest House" />
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 300px), 1fr))', gap: 12, marginBottom: 12 }}>
+        {modules.map(m => (
+          <button key={m.lien} type="button" className="gh-tuile" onClick={() => navigate(m.lien)} aria-label={`${m.titre} — ouvrir`}
+            style={{ ...carte, textAlign: 'left', font: 'inherit', color: 'inherit', transition: 'border-color .15s ease-out, box-shadow .15s ease-out' }}>
+            <div style={{ display: 'flex', alignItems: 'center', fontWeight: 800, fontSize: 14, color: '#0f172a', marginBottom: 8 }}>
+              <span style={{ flex: 1 }}>{m.titre}</span><span aria-hidden="true" style={{ color: '#64748b' }}>›</span>
+            </div>
+            {m.vide ? <div style={{ fontSize: 13, color: '#64748b' }}>{m.vide}</div> : !m.chiffres ? <div style={{ fontSize: 13, color: '#64748b' }}>⏳</div> : (
+              <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap' }}>
+                {m.chiffres.map(([l, n, col]) => (
+                  <div key={l}><div style={{ fontSize: 24, fontWeight: 800, color: n ? col : '#64748b', fontVariantNumeric: 'tabular-nums', lineHeight: 1.2 }}>{n}</div>
+                    <div style={{ fontSize: 12, color: '#475569', fontWeight: 600 }}>{l}</div></div>
+                ))}
+              </div>
+            )}
+          </button>
+        ))}
+      </div>
+      <Supervision maquette={maquette} onMaj={chargerMaquette} />
     </div>
   )
 }

@@ -44,6 +44,7 @@ const Presences = lazy(() => import('./pages/Presences'))
 
 const Demandes = lazy(() => import('./pages/Demandes'))
 const GuestHouse = lazy(() => import('./pages/GuestHouse'))
+const TableauBordGuestHouse = lazy(() => import('./pages/GuestHouse').then(m => ({ default: m.TableauBordGuestHouse })))
 const Conduite = lazy(() => import('./pages/Conduite'))
 const Sos = lazy(() => import('./pages/Sos'))
 const Guides = lazy(() => import('./pages/Guides'))
@@ -154,7 +155,7 @@ function RoleHome() {
   // Admin Guest House : son accueil est un tableau de bord d'ADMINISTRATEUR (la supervision Guest House),
   // jamais l'accueil résident / agent (16/12/2026).
   if (user?.profile?.role === 'admin_guesthouse' && !isAdminUser(user)) {
-    return <Suspense fallback={<div style={{padding:40,textAlign:'center',color:'#64748b'}}>Chargement...</div>}><GuestHouse /></Suspense>
+    return <Suspense fallback={<div style={{padding:40,textAlign:'center',color:'#64748b'}}>Chargement...</div>}><TableauBordGuestHouse /></Suspense>
   }
   if (user && !isAdminUser(user)) return <Navigate to="/accueil" replace />
   return <Suspense fallback={<div style={{padding:40,textAlign:'center',color:'#94a3b8'}}>Chargement...</div>}><Dashboard /></Suspense>
