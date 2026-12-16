@@ -183,11 +183,12 @@ function depuisMenuPages(menuPages) {
 }
 
 // Admin Guest House (16/12/2026, Edgar : « garde la même arborescence que le menu du camp ») : le MENU ADMIN
-// DU CAMP, mêmes groupes, mêmes libellés, même ordre, réduit aux pages de son périmètre. « Carte GIS » ouvre la
-// carte de la Guest House. Un menu enregistré en base (Paramétrage → Rôles & Accès) filtre les pages ;
+// DU CAMP, mêmes groupes, mêmes libellés, même ordre, réduit aux pages de son périmètre. À la place de « Carte GIS »
+// (16/12/2026, Edgar : « trouve un autre nom ») : « Jumeau numérique » = la page Guest House (3D + plan de
+// situation sur la même page) ; l'entrée « Guest House » d'Hébergement serait un doublon, elle disparaît. Un menu enregistré en base (Paramétrage → Rôles & Accès) filtre les pages ;
 // tableau de bord, SOS et Guides restent toujours.
 const PAGES_ADMIN_GH = {
-  '/': '/', '/carte': '/guesthouse?onglet=carte', '/personnel': '/personnel', '/residences': '/residences', '/guesthouse': '/guesthouse', '/boutique': '/boutique',
+  '/': '/', '/carte': '/guesthouse', '/personnel': '/personnel', '/residences': '/residences', '/boutique': '/boutique',
   '/rapports': '/rapports', '/historique': '/historique', '/annuaire': '/annuaire',
   '/maintenance': '/maintenance', '/sos': '/sos', '/evenements': '/evenements', '/demandes': '/demandes',
   '/parametrage': '/parametrage', '/guides': '/guides',
@@ -199,7 +200,8 @@ export function menuAdminGuestHouse(menuPages) {
     .filter(i => i.group || (PAGES_ADMIN_GH[i.to] && (!choisies || choisies.has(i.to))))
     .map(i => (i.group ? i : { ...i, to: PAGES_ADMIN_GH[i.to],
       // Le bar est son entrepôt (Edgar, 16/12/2026)
-      ...(i.to === '/boutique' ? { label: '🏬 Warehouse (Bar & Boutique)' } : {}) }))
+      ...(i.to === '/boutique' ? { label: '🏬 Warehouse (Bar & Boutique)' } : {}),
+      ...(i.to === '/carte' ? { label: '🏙️ Jumeau numérique' } : {}) }))
   // retirer les groupes vides
   return items.filter((i, n) => !i.group || (items[n + 1] && !items[n + 1].group))
 }

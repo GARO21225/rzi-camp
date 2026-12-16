@@ -479,8 +479,9 @@ class AdminGuestHouseDroitsTests(BaseGH):
         r = self.c.post("/api/boutique/articles/", {"nom": "Soda", "prix": 500, "stock": 10, "categorie": "boisson"}, format="json")
         self.assertEqual(r.status_code, 403)
 
-    def test_parametrage_modifiable_par_le_super_admin_seulement(self):
-        """16/12/2026 : l'Admin GH voit le Paramétrage, seul le Super Admin le modifie."""
+    def test_parametrage_admin_gh_modifie_ses_onglets_seulement(self):
+        """16/12/2026 : l'Admin GH modifie les onglets qu'il voit (départements, motifs, groupes de diffusion),
+        jamais les réglages généraux, secrets ni rôles."""
         self.c.force_authenticate(self.super)
         r = self.c.post("/api/parametres/sauver/", {"parametres": [{"cle": "sla_haute_h", "valeur": "6"}]}, format="json")
         self.assertEqual(r.status_code, 200, r.content)
@@ -488,7 +489,12 @@ class AdminGuestHouseDroitsTests(BaseGH):
         self.assertEqual(self.c.get("/api/parametres/").status_code, 200)
         r = self.c.post("/api/parametres/sauver/", {"parametres": [{"cle": "sla_haute_h", "valeur": "7"}]}, format="json")
         self.assertEqual(r.status_code, 403)
-        self.assertEqual(self.c.post("/api/departements/", {"nom": "X"}, format="json").status_code, 403)
+        self.assertEqual(self.c.post("/api/departements/", {"nom": "Dépt GH"}, format="json").status_code, 201)
+        r = self.c.post("/api/parametres/sauver/", {"parametres": [{"cle": "mobilite_motifs", "valeur": "Mission,Congé"}]}, format="json")
+        self.assertEqual(r.status_code, 200, r.content)
+        r = self.c.post("/api/parametres/sauver/", {"parametres": [{"cle": "mobilite_motifs", "valeur": "A"}, {"cle": "sms_smspro_token", "valeur": "x"}]}, format="json")
+        self.assertEqual(r.status_code, 403)
+        self.assertFalse(any(p["cle"] == "sms_smspro_token" for p in self.c.get("/api/parametres/").data))
         r = self.c.post("/api/roles/", {"code": "x_test", "label": "X"}, format="json")
         self.assertEqual(r.status_code, 403)
         self.c.force_authenticate(self.local_user)

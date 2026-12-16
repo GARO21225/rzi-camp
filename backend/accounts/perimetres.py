@@ -70,6 +70,18 @@ def est_admin_parametrage(user):
 from rest_framework.permissions import BasePermission  # noqa: E402
 
 
+def peut_modifier_referentiels(user):
+    """Peut modifier les référentiels du Paramétrage qu'il VOIT : Super Admin, Admin Camp ET Admin Guest House
+    (16/12/2026, Edgar : « je t'ai dit que les admin guest house peuvent modifier ») — départements & sociétés,
+    groupes de diffusion, motifs de déplacement. Les réglages généraux, secrets et rôles restent à
+    est_admin_parametrage / Super Admin."""
+    return est_admin_parametrage(user) or est_admin_guesthouse(user)
+
+
+# Paramètres (table Parametre) que l'Admin Guest House peut enregistrer : ceux de SES onglets seulement.
+CLES_PARAMETRES_ADMIN_GH = {"mobilite_motifs"}
+
+
 class EstAdminParametrage(BasePermission):
     message = "Réservé aux administrateurs."
 

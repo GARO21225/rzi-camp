@@ -854,8 +854,8 @@ class GroupeDiffusionViewSet(viewsets.ModelViewSet):
                          "copie": codes_copie(), "cle_copie": CLE_COPIE})
 
     def _is_admin(self, u):
-        from accounts.perimetres import est_admin_parametrage
-        return est_admin_parametrage(u)
+        from accounts.perimetres import peut_modifier_referentiels
+        return peut_modifier_referentiels(u)
 
     def create(self, request, *args, **kwargs):
         if not self._is_admin(request.user):

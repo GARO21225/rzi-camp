@@ -4484,8 +4484,8 @@ class _ReferentielAdminViewSet(viewsets.ModelViewSet):
         if self.request.method in ("GET", "HEAD", "OPTIONS"):
             return [IsAuthenticated()]
         u = self.request.user
-        from accounts.perimetres import est_admin_parametrage
-        if not est_admin_parametrage(u):
+        from accounts.perimetres import peut_modifier_referentiels
+        if not peut_modifier_referentiels(u):
             from rest_framework.exceptions import PermissionDenied
             raise PermissionDenied("Admin requis")
         return [IsAuthenticated()]
