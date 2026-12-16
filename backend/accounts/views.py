@@ -157,12 +157,21 @@ def est_parametre_reserve(cle):
     return bool(_RESERVE.search(cle or ""))
 
 @api_view(["POST"])
-@permission_classes([EstAdminParametrage])
+@permission_classes([IsAuthenticated])
 def sauver_parametres(request):
-    """Sauvegarde en masse : {"parametres": [{"cle":..., "valeur":..., "description":...}, ...]}"""
+    """Sauvegarde en masse : {"parametres": [{"cle":..., "valeur":..., "description":...}, ...]}
+    Super Admin / Admin Camp : tout ; Admin Guest House : seulement les clés de ses onglets
+    (CLES_PARAMETRES_ADMIN_GH), jamais un secret ni un réglage général."""
+    from accounts.perimetres import est_admin_guesthouse, CLES_PARAMETRES_ADMIN_GH
     items = request.data.get('parametres', [])
     if not isinstance(items, list):
         return Response({'error': 'Format invalide : "parametres" doit être une liste'}, status=400)
+    if not est_admin_parametrage(request.user):
+        if not est_admin_guesthouse(request.user):
+            return Response({'error': 'Réservé aux administrateurs.'}, status=403)
+        hors = sorted({(it.get('cle') or '').strip() for it in items if isinstance(it, dict)} - CLES_PARAMETRES_ADMIN_GH - {''})
+        if hors:
+            return Response({'error': "Ces réglages sont réservés au Super Admin : " + ", ".join(hors)}, status=403)
     saved = 0
     for it in items:
         cle = (it.get('cle') or '').strip()

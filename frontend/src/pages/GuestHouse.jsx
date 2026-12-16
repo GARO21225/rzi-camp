@@ -3,7 +3,6 @@
 // métier (niveaux, appartements, pièces, séjours), modélisation géométrique (plan) et SIG.
 // Données : backend/guesthouse/ (+ demandes et voyages existants). Rien d'inventé.
 import React, { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
 import { useStore } from '../store'
 import { accesGuestHouse } from '../constants/roleNav'
 import { guesthouseAPI, incidents as incidentsAPI, boutique as boutiqueAPI } from '../api'
@@ -101,38 +100,23 @@ function syntheseChambres(maquette) {
   return c
 }
 
-const ONGLETS = [
-  ['supervision', '📊 Supervision'], ['3d', '🏢 Bâtiment 3D'], ['admin', '🛠️ Administration'],
-  ['modelisation', '📐 Modélisation'], ['carte', '🗺️ Carte SIG'],
-]
-
 // Admin Guest House (pas Super Admin) : la supervision EST son tableau de bord (« / ») ; la page Guest House ne
 // garde que le bâtiment (16/12/2026, Edgar : « tableau de bord et Guest House, tout est mélangé »)
 const estAdminGHSeul = user => user?.profile?.role === 'admin_guesthouse' && !user?.is_staff && !user?.is_superuser
 
-export default function GuestHouse() {
-  const { user } = useStore()
-  const onglets = estAdminGHSeul(user) ? ONGLETS.filter(([k]) => k !== 'supervision') : ONGLETS
-  // Onglet dans l'adresse (?onglet=carte) : « Carte GIS » du menu ouvre directement la carte de la Guest House
-  const [params, setParams] = useSearchParams()
-  const onglet = onglets.some(([k]) => k === params.get('onglet')) ? params.get('onglet') : onglets[0][0]
-  const setOnglet = k => setParams(k === onglets[0][0] ? {} : { onglet: k }, { replace: true })
+// Chargement partagé : page Guest House (3D + carte) et Paramétrage (Administration / Modélisation)
+function useDonneesGuestHouse(autorise) {
   const [batiments, setBatiments] = useState(null)
   const [bId, setBId] = useState(null)
   const [maquette, setMaquette] = useState(null)
-  const [fiche, setFiche] = useState(null)
-  const [entree, setEntree] = useState(null)
-  const [erreurChargement, setErreurChargement] = useState(null)   // « Entrer dans l'appartement » depuis une fiche
-  const autorise = accesGuestHouse(user)
-
+  const [erreurChargement, setErreurChargement] = useState(null)
   const chargerBatiments = useCallback(() => guesthouseAPI.batiments.list().then(r => {
     const l = r.data.results || r.data
     setBatiments(l)
     setBId(id => (id && l.some(b => b.id === id)) ? id : l[0]?.id ?? null)
     setErreurChargement(null)
   }).catch(e => {
-    // Ne JAMAIS confondre « serveur en panne / pas à jour » avec « aucun bâtiment » : avant, une erreur
-    // 404 / 500 affichait « Aucun bâtiment enregistré » sur tous les onglets (15/12/2026).
+    // Ne JAMAIS confondre « serveur en panne / pas à jour » avec « aucun bâtiment » (15/12/2026).
     setErreurChargement(e?.response ? `Le serveur a répondu ${e.response.status}${e.response.status === 404 ? " : le module Guest House n'est pas encore installé sur le serveur (mise en ligne + migrations)." : '.'}` : 'Serveur injoignable (connexion ?).')
     setBatiments(null)
   }), [])
@@ -142,85 +126,128 @@ export default function GuestHouse() {
   }, [bId])
   useEffect(() => { if (autorise) chargerBatiments() }, [autorise, chargerBatiments])
   useEffect(() => { chargerMaquette() }, [chargerMaquette])
+  return { batiments, bId, setBId, maquette, erreurChargement, chargerBatiments, chargerMaquette, batiment: batiments?.find(b => b.id === bId) }
+}
+
+function ErreurChargement({ texte, onReessayer }) {
+  return (
+    <div style={{ ...carte, borderColor: '#fecaca', background: '#fff1f2' }}>
+      <b style={{ color: '#b91c1c' }}>⚠️ Impossible de charger la Guest House.</b>
+      <div style={{ fontSize: 13, color: '#7f1d1d', margin: '6px 0 10px' }}>{texte}</div>
+      <button type="button" onClick={onReessayer} style={btn('#b91c1c')}>↻ Réessayer</button>
+    </div>
+  )
+}
+
+const titreSection = { fontSize: 15, fontWeight: 800, color: '#0f172a', margin: '22px 0 10px', display: 'flex', alignItems: 'center', gap: 8 }
+
+// Page Guest House (16/12/2026, Edgar : « Carte SIG et Bâtiment 3D sur la même page, je ne veux pas de
+// bouton ») : jumeau numérique = maquette 3D puis plan de situation, l'un sous l'autre, sans onglets.
+// Administration et Modélisation sont dans Paramétrage (ParametrageGuestHouse ci-dessous).
+export default function GuestHouse() {
+  const { user } = useStore()
+  const navigate = useNavigate()
+  const autorise = accesGuestHouse(user)
+  const d = useDonneesGuestHouse(autorise)
+  const { batiments, bId, setBId, maquette, erreurChargement, chargerBatiments, chargerMaquette, batiment } = d
+  const [fiche, setFiche] = useState(null)
+  const [entree, setEntree] = useState(null)   // « Entrer dans l'appartement » depuis une fiche
+  const versAdministration = () => navigate('/parametrage?onglet=gh-admin')
 
   if (!autorise) {
     return <div style={{ padding: 24 }}><div style={carte}>🔒 Module réservé au Super Admin et à l'Admin Guest House.</div></div>
   }
-  const batiment = batiments?.find(b => b.id === bId)
 
   return (
     <div className="gh-page" style={{ padding: '16px 16px 40px', maxWidth: 1400, margin: '0 auto' }}>
       <style>{STYLES_PAGE}</style>
       <EnTete batiment={batiment} batiments={batiments} bId={bId} setBId={setBId} maquette={maquette} />
-      <div role="tablist" aria-label="Sections de la Guest House" onKeyDown={e => {
-        // Flèches gauche / droite entre les onglets (motif WAI-ARIA « tabs »)
-        const i = onglets.findIndex(([k]) => k === onglet)
-        const j = e.key === 'ArrowRight' ? (i + 1) % onglets.length : e.key === 'ArrowLeft' ? (i - 1 + onglets.length) % onglets.length : e.key === 'Home' ? 0 : e.key === 'End' ? onglets.length - 1 : -1
-        if (j < 0) return
-        e.preventDefault(); setOnglet(onglets[j][0]); document.getElementById(`gh-onglet-${onglets[j][0]}`)?.focus()
-      }}
-        style={{ display: 'flex', gap: 4, overflowX: 'auto', padding: 4, marginBottom: 14, background: '#f1f5f9', border: '1px solid #e2e8f0', borderRadius: 12, scrollbarWidth: 'none' }}>
-        {onglets.map(([k, l]) => (
-          <button key={k} id={`gh-onglet-${k}`} className="gh-onglet" role="tab" aria-selected={onglet === k} aria-controls="gh-panneau" tabIndex={onglet === k ? 0 : -1}
-            type="button" onClick={() => setOnglet(k)}
-            style={{ padding: '9px 14px', borderRadius: 9, border: 'none', whiteSpace: 'nowrap', flex: '1 0 auto', fontWeight: 700, fontSize: 13,
-              background: onglet === k ? '#fff' : 'transparent', color: onglet === k ? '#1e3a8a' : '#475569',
-              boxShadow: onglet === k ? '0 1px 3px rgba(15,23,42,.12), 0 0 0 1px #e2e8f0' : 'none',
-              transition: 'background-color .15s ease-out, color .15s ease-out, box-shadow .15s ease-out' }}>{l}</button>
-        ))}
-      </div>
-      <div id="gh-panneau" role="tabpanel" aria-labelledby={`gh-onglet-${onglet}`}>
-
-      {onglet === 'supervision' && <Supervision batiment={batiment} maquette={maquette} onMaj={chargerMaquette} />}
-      {onglet !== 'supervision' && erreurChargement && (
-        <div style={{ ...carte, borderColor: '#fecaca', background: '#fff1f2' }}>
-          <b style={{ color: '#b91c1c' }}>⚠️ Impossible de charger la Guest House.</b>
-          <div style={{ fontSize: 13, color: '#7f1d1d', margin: '6px 0 10px' }}>{erreurChargement}</div>
-          <button type="button" onClick={chargerBatiments} style={btn('#b91c1c')}>↻ Réessayer</button>
-        </div>
-      )}
-      {onglet !== 'supervision' && !erreurChargement && batiments === null && attente}
-      {onglet === 'admin' && batiments && !batiment && <CreationBatiment onCree={b => { chargerBatiments().then(() => setBId(b.id)) }} />}
-      {['3d', 'modelisation', 'carte'].includes(onglet) && batiments && !batiment && (
+      {erreurChargement && <ErreurChargement texte={erreurChargement} onReessayer={chargerBatiments} />}
+      {!erreurChargement && batiments === null && attente}
+      {batiments && !batiment && (
         <div style={{ ...carte, maxWidth: 560 }}>
-          <b>{{ '3d': '🏢 Bâtiment 3D', modelisation: '📐 Modélisation', carte: '🗺️ Carte SIG' }[onglet]}</b>
+          <b>🏢 Aucun bâtiment enregistré</b>
           <p style={{ fontSize: 13, color: '#475569', margin: '6px 0 12px' }}>
-            {{ '3d': "La maquette 3D se construit à partir du bâtiment, de ses niveaux, appartements et pièces.",
-              modelisation: "La modélisation place les appartements et les pièces sur le plan de chaque niveau.",
-              carte: "La carte positionne le bâtiment (origine, orientation, emprise)." }[onglet]}
-            {' '}Aucun bâtiment n'est encore enregistré : commencez par le créer.
+            La maquette 3D et le plan de situation se construisent à partir du bâtiment, de ses niveaux, appartements et
+            pièces, saisis dans Paramétrage → Guest House · Administration.
           </p>
-          <button type="button" onClick={() => setOnglet('admin')} style={btn()}>🛠️ Créer le bâtiment (Administration)</button>
+          <button type="button" onClick={versAdministration} style={btn()}>⚙️ Ouvrir l'administration</button>
         </div>
       )}
-      {onglet === '3d' && batiment && (
-        <Batiment3D maquette={maquette} entree={entree} onFiche={(type, id) => setFiche({ type, id })} onAdmin={() => setOnglet('admin')} />
+      {batiment && (
+        <>
+          <section aria-labelledby="gh-titre-3d">
+            <h2 id="gh-titre-3d" style={{ ...titreSection, marginTop: 4 }}>🏢 Bâtiment 3D</h2>
+            <Batiment3D maquette={maquette} entree={entree} onFiche={(type, id) => setFiche({ type, id })} onAdmin={versAdministration} />
+          </section>
+          <section aria-labelledby="gh-titre-carte" id="gh-carte">
+            <h2 id="gh-titre-carte" style={titreSection}>📍 Plan de situation</h2>
+            <Suspense fallback={attente}>
+              <CarteGuestHouse key={batiment.id + JSON.stringify(batiment.emprise_geojson)} batiment={batiment} peutModifier
+                onOuvrir3D={() => document.getElementById('gh-titre-3d')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                onEnregistrer={async f => {
+                  const v = Object.fromEntries(Object.entries(f).map(([k, x]) => [k, x === '' ? null : x]))
+                  try { await guesthouseAPI.batiments.geometrie(batiment.id, v); toast.success('Position enregistrée.'); chargerBatiments() } catch (e) { toast.error(erreur(e)) }
+                }} />
+            </Suspense>
+          </section>
+        </>
       )}
-      {onglet === 'admin' && batiment && (
-        <Administration batiment={batiment} maquette={maquette} onMaj={() => { chargerMaquette(); chargerBatiments() }} onFiche={(type, id) => setFiche({ type, id })} />
-      )}
-      {onglet === 'modelisation' && batiment && <Modelisation batiment={batiment} maquette={maquette} onMaj={chargerMaquette} />}
-      {onglet === 'carte' && batiment && (
-        <Suspense fallback={attente}>
-          <CarteGuestHouse key={batiment.id + JSON.stringify(batiment.emprise_geojson)} batiment={batiment} peutModifier
-            onOuvrir3D={() => setOnglet('3d')}
-            onEnregistrer={async f => {
-              const d = Object.fromEntries(Object.entries(f).map(([k, v]) => [k, v === '' ? null : v]))
-              try { await guesthouseAPI.batiments.geometrie(batiment.id, d); toast.success('Position enregistrée.'); chargerBatiments() } catch (e) { toast.error(erreur(e)) }
-            }} />
-        </Suspense>
+      {/* Super Admin : la supervision (demandes, préparatifs, voyages) reste sur sa page Guest House, sous le
+          bâtiment ; l'Admin GH l'a sur son tableau de bord. */}
+      {!estAdminGHSeul(user) && (
+        <section aria-labelledby="gh-titre-sup">
+          <h2 id="gh-titre-sup" style={titreSection}>📊 Supervision</h2>
+          <Supervision batiment={batiment} maquette={maquette} onMaj={chargerMaquette} />
+        </section>
       )}
       {fiche && (
         <FicheEspace type={fiche.type} id={fiche.id} onClose={() => setFiche(null)} onOuvrir={(type, id) => setFiche({ type, id })}
           onChange={chargerMaquette}
-          onEntrer={a => { setFiche(null); setOnglet('3d'); setEntree({ id: a.id, t: Date.now() }) }} />
+          onEntrer={a => { setFiche(null); setEntree({ id: a.id, t: Date.now() }); document.getElementById('gh-titre-3d')?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }} />
       )}
-      </div>
     </div>
   )
 }
 
-// ── En-tête : bâtiment + taux d'occupation des chambres (réel) ─────────────────────────────────
+// Paramétrage → « 🏨 Guest House · Administration » / « 📐 Guest House · Modélisation » (16/12/2026)
+export function ParametrageGuestHouse({ section = 'admin' }) {
+  const { user } = useStore()
+  const navigate = useNavigate()
+  const autorise = accesGuestHouse(user)
+  const { batiments, bId, setBId, maquette, erreurChargement, chargerBatiments, chargerMaquette, batiment } = useDonneesGuestHouse(autorise)
+  const [fiche, setFiche] = useState(null)
+  if (!autorise) return <div style={carte}>🔒 Réservé au Super Admin et à l'Admin Guest House.</div>
+  return (
+    <div className="gh-page">
+      <style>{STYLES_PAGE}</style>
+      {batiments && batiments.length > 1 && (
+        <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 13, fontWeight: 700, marginBottom: 12 }}>
+          Bâtiment
+          <select value={bId ?? ''} onChange={e => setBId(Number(e.target.value))} style={{ ...inp, width: 'auto' }}>
+            {batiments.map(b => <option key={b.id} value={b.id}>{b.nom}</option>)}
+          </select>
+        </label>
+      )}
+      {erreurChargement && <ErreurChargement texte={erreurChargement} onReessayer={chargerBatiments} />}
+      {!erreurChargement && batiments === null && attente}
+      {section === 'admin' && batiments && !batiment && <CreationBatiment onCree={b => { chargerBatiments().then(() => setBId(b.id)) }} />}
+      {section === 'modelisation' && batiments && !batiment && (
+        <div style={{ ...carte, maxWidth: 560 }}>Aucun bâtiment enregistré : créez-le d'abord dans « Guest House · Administration ».</div>
+      )}
+      {section === 'admin' && batiment && (
+        <Administration batiment={batiment} maquette={maquette} onMaj={() => { chargerMaquette(); chargerBatiments() }} onFiche={(type, id) => setFiche({ type, id })} />
+      )}
+      {section === 'modelisation' && batiment && <Modelisation batiment={batiment} maquette={maquette} onMaj={chargerMaquette} />}
+      {fiche && (
+        <FicheEspace type={fiche.type} id={fiche.id} onClose={() => setFiche(null)} onOuvrir={(type, id) => setFiche({ type, id })}
+          onChange={chargerMaquette}
+          onEntrer={() => { setFiche(null); navigate('/guesthouse') }} />
+      )}
+    </div>
+  )
+}
+
 function EnTete({ batiment, batiments, bId, setBId, maquette, surtitre = 'Hébergement des expatriés' }) {
   const c = syntheseChambres(maquette)
   const taux = c.total ? Math.round((c.occupe / c.total) * 100) : 0
@@ -622,7 +649,7 @@ function Batiment3D({ maquette, entree, onFiche, onAdmin }) {
             ))}
           </div>
           {niveaux.some(n => n.appartements.some(a => !a.geometrie)) && !(modeleActif && modeleDispo) && (
-            <div style={{ marginTop: 10, fontSize: 12, color: '#92400e', background: '#fffbeb', borderRadius: 8, padding: '7px 9px' }}>⚠️ Disposition automatique pour les espaces sans géométrie (onglet Modélisation).</div>
+            <div style={{ marginTop: 10, fontSize: 12, color: '#92400e', background: '#fffbeb', borderRadius: 8, padding: '7px 9px' }}>⚠️ Disposition automatique pour les espaces sans géométrie (Paramétrage → Guest House · Modélisation).</div>
           )}
         </section>
       </aside>
@@ -886,7 +913,7 @@ function Modelisation({ batiment, maquette, onMaj }) {
   const [aptId, setAptId] = useState('')
   useEffect(() => { if (!niveauId && niveaux[0]) setNiveauId(niveaux[0].id) }, [niveaux, niveauId])
   if (!maquette) return attente
-  if (!niveaux.length) return <div style={carte}>Ajoutez d'abord les niveaux et les appartements (onglet Administration).</div>
+  if (!niveaux.length) return <div style={carte}>Ajoutez d'abord les niveaux et les appartements (Paramétrage → Guest House · Administration).</div>
   const niveau = niveaux.find(n => n.id === niveauId) || niveaux[0]
   const apt = niveau.appartements.find(a => a.id === Number(aptId))
   const enregistrer = api => async (id, d) => {
@@ -896,7 +923,7 @@ function Modelisation({ batiment, maquette, onMaj }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
       <div style={{ ...carte, fontSize: 13, color: '#475569' }}>
-        La <b>modélisation</b> place les espaces dans le plan (et les relie aux objets d'un modèle 3D importé). Elle ne change ni le nom, ni la capacité, ni l'occupation : c'est l'onglet Administration.
+        La <b>modélisation</b> place les espaces dans le plan (et les relie aux objets d'un modèle 3D importé). Elle ne change ni le nom, ni la capacité, ni l'occupation : c'est « Guest House · Administration ».
       </div>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
         <select value={niveau.id} onChange={e => { setNiveauId(Number(e.target.value)); setAptId('') }} style={{ ...inp, width: 'auto' }} aria-label="Niveau">
@@ -1011,7 +1038,7 @@ export function ResidencesGuestHouse() {
           <h1 style={{ margin: 0, fontSize: 22, color: '#0f172a' }}>🏠 Résidences · Guest House</h1>
           <div style={{ fontSize: 13, color: '#475569' }}>Chambres créées dans le bâtiment (BIM) · état réel au {data?.date ? fmt(data.date) : '…'}</div>
         </div>
-        <button type="button" onClick={() => navigate('/guesthouse?onglet=admin')} style={btn('#fff', '#1e3a8a')}>🛠️ Ajouter / modifier des chambres</button>
+        <button type="button" onClick={() => navigate('/parametrage?onglet=gh-admin')} style={btn('#fff', '#1e3a8a')}>🛠️ Ajouter / modifier des chambres</button>
       </div>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
         {[['', 'Toutes', chambres.length, '#0f172a'], ...['disponible', 'occupe', 'reserve', 'maintenance', 'hors_service'].map(k => [k, LIBELLES_ETAT[k], compte[k] || 0, COULEURS_ETAT[k]])].map(([k, l, n, col]) => (
@@ -1051,7 +1078,7 @@ export function ResidencesGuestHouse() {
         </div>
       )}
       {fiche && <FicheEspace type="piece" id={fiche} onClose={() => setFiche(null)} onOuvrir={(type, id) => type === 'piece' && setFiche(id)} onChange={charger}
-        onEntrer={() => navigate('/guesthouse?onglet=3d')} />}
+        onEntrer={() => navigate('/guesthouse')} />}
     </div>
   )
 }

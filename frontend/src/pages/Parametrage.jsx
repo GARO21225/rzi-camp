@@ -1,7 +1,10 @@
 import { chargerPolice } from '../hooks/useTheme'
 import { htmlBadges, optionsBadges } from '../utils/badgesQr'
-import React, { useEffect, useState, useRef } from 'react'
-import { useNavigate } from 'react-router-dom'
+import React, { lazy, Suspense, useEffect, useState, useRef } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
+import { accesGuestHouse } from '../constants/roleNav'
+// Guest House : Administration + Modélisation déplacées ici (16/12/2026, demande d'Edgar)
+const ParametrageGuestHouse = lazy(() => import('./GuestHouse').then(m => ({ default: m.ParametrageGuestHouse })))
 import { parametres as paramAPI, personnel as personnelAPI, rolesAPI, rapportsPlanifiesAPI, groupesDiffusion as groupesDiffusionAPI, itinerairesModeles as itinerairesAPI, etapesItineraireModele as etapesItineraireAPI, plaintesCategories as plaintesCategoriesAPI } from '../api'
 import { useStore } from '../store'
 import InductionAdmin from './InductionAdmin'
@@ -120,7 +123,8 @@ const LIENS_RAPIDES = [
   { to: '/mon-compte',      label: 'Mon compte', icon: '👤', desc: 'Mot de passe, informations personnelles' },
 ]
 
-const ONGLETS_ADMIN_GH = ['departements', 'motifs-mobilite', 'groupes-diffusion', 'badges', 'catalogue']
+const ONGLETS_ADMIN_GH = ['gh-admin', 'gh-modelisation', 'departements', 'motifs-mobilite', 'groupes-diffusion', 'badges', 'catalogue']
+const ONGLETS_GUESTHOUSE = [['gh-admin', '🏨 Guest House · Administration'], ['gh-modelisation', '📐 Guest House · Modélisation']]
 
 const TABS = [
   ['general',    '⚙️ Général & SLA'],
@@ -160,20 +164,23 @@ export default function Parametrage() {
   const navigate = useNavigate()
   const isMobile = useIsMobile()
   const { user } = useStore()
-  // Modifier le Paramétrage = SUPER ADMIN seulement (16/12/2026, Edgar : « seuls les Super Admin font des
-  // modifications qui impactent l'application ») ; l'Admin Guest House VOIT ce qui le concerne (lecture seule),
-  // sauf le catalogue de son entrepôt (bar), qu'il gère.
   // Admin Guest House (16/12/2026, Edgar : « vide ce qui ne vaut pas la peine, il doit se concentrer sur ce
-  // qu'il doit faire ») : seulement les réglages de son travail — sociétés / départements (fiches du personnel),
-  // motifs de déplacement (demandes de voyage), groupes de diffusion (événements), badges QR, catalogue du bar.
-  const onglets = user?.profile?.role === 'admin_guesthouse' && !user?.is_staff && !user?.is_superuser
-    ? TABS.filter(([k]) => ONGLETS_ADMIN_GH.includes(k)) : TABS
+  // qu'il doit faire ») : seulement les réglages de son travail — Guest House (administration, modélisation),
+  // sociétés / départements, motifs de déplacement, groupes de diffusion, badges QR, catalogue du bar —
+  // et il les MODIFIE (« je t'ai dit que les admin guest house peuvent modifier ») : serveur =
+  // accounts/perimetres.peut_modifier_referentiels / CLES_PARAMETRES_ADMIN_GH. Réglages généraux, secrets et
+  // rôles : Super Admin (+ Admin Camp hors rôles).
+  const adminGH = user?.profile?.role === 'admin_guesthouse' && !user?.is_staff && !user?.is_superuser
+  const tous = adminGH ? [...ONGLETS_GUESTHOUSE, ...TABS] : accesGuestHouse(user) ? [TABS[0], ...ONGLETS_GUESTHOUSE, ...TABS.slice(1)] : TABS
+  const onglets = adminGH ? tous.filter(([k]) => ONGLETS_ADMIN_GH.includes(k)) : tous
   const superAdmin = !!(user?.is_superuser || ((user?.is_staff || user?.profile?.role === 'admin') && !['admin_camp', 'admin_guesthouse'].includes(user?.profile?.role)))
-  // Super Admin ET Admin Camp modifient (16/12/2026, Edgar : « oui il peut modifier ») ; l'Admin GH lit.
   const isAdmin = !!(user?.is_staff || user?.is_superuser) && user?.profile?.role !== 'admin_guesthouse'
+  const peutModifier = isAdmin || adminGH   // onglets que l'Admin GH voit : il les modifie
 
-  const [tab, setTab] = useState(() => onglets[0][0])
-  const [mobileOpen, setMobileOpen] = useState(false)
+  const [params, setParams] = useSearchParams()
+  const [tab, setTabEtat] = useState(() => (onglets.some(([k]) => k === params.get('onglet')) ? params.get('onglet') : onglets[0][0]))
+  const setTab = k => { setTabEtat(k); setParams(k === onglets[0][0] ? {} : { onglet: k }, { replace: true }) }
+  const [mobileOpen, setMobileOpen] = useState(() => !!params.get('onglet'))   // lien direct (?onglet=) : ouvre l'onglet sur téléphone
   const [valeurs, setValeurs] = useState({})
   const [descriptions, setDescriptions] = useState({})
   const [loading, setLoading] = useState(true)
@@ -224,7 +231,7 @@ export default function Parametrage() {
       <div style={{ padding:16 }}>
         <h2 style={{ fontSize:20, fontWeight:700, marginBottom:4 }}>⚙️ Paramétrage</h2>
         <p style={{ fontSize:13, color:'#64748b', marginBottom:16 }}>
-          {!isAdmin && "Lecture seule — les modifications (valables pour toute l'application) sont réservées au Super Admin."}
+          {!peutModifier && "Lecture seule — les modifications (valables pour toute l'application) sont réservées au Super Admin."}
         </p>
         <div style={{background:'#fff',border:'1px solid #e2e8f0',borderRadius:14,padding:'4px 14px'}}>
           {onglets.map(([k,l]) => (
@@ -247,13 +254,13 @@ export default function Parametrage() {
         <div style={{display:'flex',alignItems:'center',gap:10,marginBottom:16}}>
           <button aria-label="Retour" onClick={()=>setMobileOpen(false)}
             style={{background:'none',border:'none',padding:4,color:'#0F1A2E',fontSize:20,cursor:'pointer'}}>‹</button>
-          <span style={{fontSize:15,fontWeight:700,color:'#0F1A2E'}}>{TABS.find(([k])=>k===tab)?.[1]}</span>
+          <span style={{fontSize:15,fontWeight:700,color:'#0F1A2E'}}>{onglets.find(([k])=>k===tab)?.[1]}</span>
         </div>
       ) : (
       <>
       <h2 style={{ fontSize:20, fontWeight:700, marginBottom:4 }}>⚙️ Paramétrage</h2>
       <p style={{ fontSize:13, color:'#64748b', marginBottom:16 }}>
-        Réglages centraux de l'application. {!isAdmin && "Lecture seule — les modifications (valables pour toute l'application) sont réservées au Super Admin."}
+        Réglages centraux de l'application. {!peutModifier && "Lecture seule — les modifications (valables pour toute l'application) sont réservées au Super Admin."}
       </p>
 
       <div style={{ display:'flex', gap:6, marginBottom:18, flexWrap:'wrap' }}>
@@ -279,6 +286,14 @@ export default function Parametrage() {
         }}>{msg.text}</div>
       )}
 
+      {(tab === 'gh-admin' || tab === 'gh-modelisation') && (
+        <MapSafe libelle="Cet onglet">
+          <Suspense fallback={<div style={{ padding: 30, textAlign: 'center', color: '#64748b' }}>⏳ Chargement…</div>}>
+            <ParametrageGuestHouse section={tab === 'gh-admin' ? 'admin' : 'modelisation'} />
+          </Suspense>
+        </MapSafe>
+      )}
+
       {tab === 'general' && (
         <GeneralTab
           isAdmin={isAdmin} valeurs={valeurs} handleChange={handleChange}
@@ -291,11 +306,11 @@ export default function Parametrage() {
       )}
 
       {tab === 'motifs-mobilite' && (
-        <MapSafe libelle="Cet onglet"><MotifsMobiliteTab isAdmin={isAdmin} /></MapSafe>
+        <MapSafe libelle="Cet onglet"><MotifsMobiliteTab isAdmin={peutModifier} /></MapSafe>
       )}
 
       {tab === 'departements' && (
-        <MapSafe libelle="Cet onglet"><DepartementsEntreprisesTab isAdmin={isAdmin} /></MapSafe>
+        <MapSafe libelle="Cet onglet"><DepartementsEntreprisesTab isAdmin={peutModifier} /></MapSafe>
       )}
 
       {tab === 'rapports-planifies' && (
@@ -303,7 +318,7 @@ export default function Parametrage() {
       )}
 
       {tab === 'groupes-diffusion' && (
-        <MapSafe libelle="Cet onglet"><GroupesDiffusionTab isAdmin={isAdmin} /></MapSafe>
+        <MapSafe libelle="Cet onglet"><GroupesDiffusionTab isAdmin={peutModifier} /></MapSafe>
       )}
 
       {tab === 'apparence' && (
