@@ -47,6 +47,18 @@ const STYLES_PAGE = `
   .gh-page input, .gh-page select, .gh-page textarea { font-size: 16px !important; }
   .gh-page .gh-x { width: 44px !important; height: 44px !important; }
 }
+.gh-page .gh-3d-grille { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.gh-page .gh-niveaux { display: flex; flex-direction: column; gap: 6px; }
+/* Réglages 3D : sur une ligne qui défile au doigt sur téléphone (la vue 3D reste visible), sur plusieurs lignes ailleurs */
+.gh-page .gh-reglages { flex-wrap: wrap; }
+.gh-page .gh-reglages > * { flex-shrink: 0; }
+@media (max-width: 699px) {
+  .gh-page .gh-reglages { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .gh-page .gh-reglages label { min-width: 240px; }
+  .gh-page .gh-long { display: none; }
+}
+@media (min-width: 1100px) { .gh-page .gh-3d-grille { grid-template-columns: minmax(0, 1fr) 260px; align-items: start; } }
+@media (max-width: 1099px) { .gh-page .gh-niveaux { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr)); } }
 @media (prefers-reduced-motion: reduce) { .gh-page * { transition: none !important; scroll-behavior: auto !important; } }
 `
 // Fenêtre modale : Échap ferme, focus placé dans la fenêtre à l'ouverture
@@ -487,77 +499,117 @@ function Batiment3D({ maquette, entree, onFiche, onAdmin }) {
   const modeleDispo = maquette.batiment.a_modele_3d && maquette.batiment.modele_3d_format !== 'ifc'
   const niveauCourant = niveaux.find(n => n.id === niveauId)
   const aptCourant = niveauCourant?.appartements.find(a => a.id === aptId)
+  const fil = [['batiment', '🏢 Bâtiment', true], ['etage', niveauCourant ? niveauCourant.nom : 'Étage', !!niveauId], ['interieur', aptCourant ? aptCourant.code : 'Intérieur', !!aptId]]
+  const consigne = photo ? "Rendu en cours : ne bougez pas la vue, l'image s'affine à chaque passe (bouger relance le calcul)."
+    : mode === 'batiment' ? 'Touchez un plancher pour ouvrir l\'étage · glisser pour tourner, pincer pour zoomer'
+      : mode === 'etage' ? 'Touchez un appartement pour ouvrir sa fiche' : 'Touchez une pièce pour ouvrir sa fiche'
+  const bascule = (actif, onClick, libelle, titre) => (
+    <button type="button" aria-pressed={actif} onClick={onClick} title={titre}
+      style={{ padding: '7px 11px', borderRadius: 99, fontSize: 12, fontWeight: 700, border: `1px solid ${actif ? '#1e3a8a' : '#cbd5e1'}`,
+        background: actif ? '#eef2ff' : '#fff', color: actif ? '#1e3a8a' : '#475569', transition: 'background-color .15s ease-out, border-color .15s ease-out, color .15s ease-out' }}>
+      <span aria-hidden="true">{actif ? '✓ ' : ''}</span>{libelle}
+    </button>
+  )
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-        {[['batiment', '🏢 Bâtiment'], ['etage', '🧱 Étage'], ['interieur', '🚪 Intérieur']].map(([k, l]) => (
-          <button key={k} type="button" disabled={(k === 'etage' && !niveauId) || (k === 'interieur' && !aptId)} onClick={() => setMode(k)}
-            style={{ ...btn(mode === k ? '#0f172a' : '#fff', mode === k ? '#fff' : '#0f172a'), opacity: (k === 'etage' && !niveauId) || (k === 'interieur' && !aptId) ? 0.45 : 1 }}>{l}</button>
-        ))}
-        <span style={{ fontSize: 13, color: '#475569' }}>
-          {mode === 'batiment' ? 'Touchez un plancher pour ouvrir l\'étage' : mode === 'etage' ? `${niveauCourant?.nom || ''} — touchez un appartement` : `${aptCourant?.code || ''} — touchez une pièce`}
-        </span>
-        <span style={{ display: 'inline-flex', gap: 6, marginLeft: 'auto', alignItems: 'center', flexWrap: 'wrap' }}>
-          <button type="button" onClick={() => { setPasses(0); setPhoto(p => !p) }}
-            style={btn(photo ? '#b45309' : '#fff', photo ? '#fff' : '#0f172a')}>{photo ? '⏹ Arrêter le rendu' : '📸 Rendu photoréaliste'}</button>
-          {photo && (
-            <>
-              <span style={{ fontSize: 12, color: '#475569', fontVariantNumeric: 'tabular-nums' }}>
+    <div className="gh-3d-grille">
+      <div style={{ ...carte, padding: 0, overflow: 'hidden', minWidth: 0 }}>
+        {/* Barre du haut : fil d'Ariane (bâtiment › étage › appartement) + rendu photoréaliste */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', padding: '10px 12px', borderBottom: '1px solid #e2e8f0' }}>
+          <nav aria-label="Niveau de détail" style={{ display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap', flex: '1 1 0', minWidth: 0 }}>
+            {fil.map(([k, l, ok], n) => (
+              <React.Fragment key={k}>
+                {n > 0 && <span aria-hidden="true" style={{ color: '#94a3b8', padding: '0 2px' }}>›</span>}
+                <button type="button" disabled={!ok} aria-current={mode === k ? 'page' : undefined} onClick={() => setMode(k)}
+                  style={{ border: 'none', borderRadius: 8, padding: '6px 9px', fontSize: 13, fontWeight: mode === k ? 800 : 600,
+                    background: mode === k ? '#0f172a' : 'transparent', color: mode === k ? '#fff' : ok ? '#1e3a8a' : '#94a3b8',
+                    transition: 'background-color .15s ease-out, color .15s ease-out' }}>{l}</button>
+              </React.Fragment>
+            ))}
+          </nav>
+          <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+            {photo && (
+              <span aria-live="polite" style={{ fontSize: 12, color: '#475569', fontVariantNumeric: 'tabular-nums' }}>
                 {passes < 0 ? 'Rendu impossible sur cet appareil' : passes < 2 ? 'Préparation…' : `${passes} passes`}
               </span>
-              <button type="button" disabled={passes < 20} onClick={() => setCapture(c => c + 1)} style={{ ...btn('#047857'), opacity: passes < 20 ? 0.5 : 1 }}>💾 Image</button>
-            </>
+            )}
+            {photo && <button type="button" disabled={passes < 20} onClick={() => setCapture(c => c + 1)} title={passes < 20 ? "Disponible après 20 passes" : "Enregistrer l'image"}
+              style={{ ...btn('#047857'), opacity: passes < 20 ? 0.5 : 1 }}>💾 Image</button>}
+            <button type="button" aria-pressed={photo} onClick={() => { setPasses(0); setPhoto(p => !p) }}
+              aria-label={photo ? 'Arrêter le rendu photoréaliste' : 'Rendu photoréaliste'}
+              style={btn(photo ? '#b45309' : '#fff', photo ? '#fff' : '#0f172a')}>{photo ? '⏹' : '📸'}<span className="gh-long">{photo ? ' Arrêter le rendu' : ' Rendu photoréaliste'}</span></button>
+          </span>
+        </div>
+        {/* Réglages de présentation */}
+        <div className="gh-reglages" style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 12px', background: '#f8fafc', borderBottom: '1px solid #e2e8f0' }}>
+          <span role="group" aria-label="Présentation" style={{ display: 'inline-flex', padding: 3, gap: 2, background: '#e2e8f0', borderRadius: 10 }}>
+            {[['maquette', '🏛️ Maquette'], ['realiste', '🎨 Matières']].map(([k, l]) => (
+              <button key={k} type="button" onClick={() => setRendu(k)} aria-pressed={rendu === k}
+                style={{ border: 'none', borderRadius: 8, padding: '6px 11px', fontSize: 12, fontWeight: 700, background: rendu === k ? '#fff' : 'transparent', color: rendu === k ? '#0f172a' : '#475569',
+                  boxShadow: rendu === k ? '0 1px 2px rgba(15,23,42,.15)' : 'none', transition: 'background-color .15s ease-out, color .15s ease-out, box-shadow .15s ease-out' }}>{l}</button>
+            ))}
+          </span>
+          {mode === 'batiment' && bascule(facadeOuverte, () => setFacadeOuverte(v => !v), '✂️ Façade ouverte', 'Retire la façade avant pour voir l\'intérieur des étages')}
+          {mode === 'batiment' && bascule(panneaux, () => setPanneaux(v => !v), '📊 Données par niveau', 'Panneaux d\'occupation au-dessus de chaque niveau')}
+          {modeleDispo && bascule(modeleActif, () => setModeleActif(v => !v), '🧊 Modèle importé', 'Affiche le modèle 3D importé (glTF / IFC converti)')}
+          {mode === 'batiment' && (
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 12, fontWeight: 700, color: '#475569', flex: '1 1 200px', maxWidth: 320 }}>
+              Vue éclatée
+              <input type="range" min={0} max={1} step={0.05} value={eclate} onChange={e => setEclate(Number(e.target.value))} style={{ flex: 1, accentColor: '#1e3a8a' }}
+                aria-valuetext={`${Math.round(eclate * 100)} %`} />
+              <span style={{ width: 38, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{Math.round(eclate * 100)} %</span>
+            </label>
           )}
-        </span>
-        {modeleDispo && (
-          <label style={{ fontSize: 13, display: 'flex', gap: 6, alignItems: 'center' }}>
-            <input type="checkbox" checked={modeleActif} onChange={e => setModeleActif(e.target.checked)} /> Modèle importé
-          </label>
-        )}
+        </div>
+        <div style={{ background: '#0b1220', position: 'relative' }}>
+          <Suspense fallback={<div role="status" style={{ height: typeof window !== 'undefined' && window.innerWidth < 700 ? 380 : 540, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#cbd5e1', fontSize: 13 }}>⏳ Préparation de la maquette 3D…</div>}>
+            <Vue3D maquette={maquette} mode={mode} niveauId={niveauId} appartementId={aptId} eclate={eclate} masques={masques}
+              modeleActif={modeleActif && modeleDispo} onSelection={selection} hauteur={typeof window !== 'undefined' && window.innerWidth < 700 ? 380 : 540}
+              photo={photo} onPhoto={setPasses} capture={capture} rendu={rendu} facadeOuverte={facadeOuverte} panneaux={panneaux} />
+          </Suspense>
+        </div>
+        <div aria-live="polite" style={{ padding: '8px 12px', fontSize: 12, color: '#475569', borderTop: '1px solid #e2e8f0' }}>👆 {consigne}</div>
       </div>
-      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-        {niveaux.map(n => {
-          const cache = masques.includes(n.id)
-          return (
-            <span key={n.id} style={{ display: 'inline-flex', border: '1px solid #cbd5e1', borderRadius: 9, overflow: 'hidden', background: n.id === niveauId ? '#e0e7ff' : '#fff' }}>
-              <button type="button" onClick={() => { setNiveauId(n.id); setMode('etage') }} style={{ border: 'none', background: 'transparent', padding: '6px 10px', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>{n.nom} · {n.appartements.length}</button>
-              <button type="button" aria-label={cache ? `Afficher ${n.nom}` : `Masquer ${n.nom}`} onClick={() => setMasques(m => cache ? m.filter(x => x !== n.id) : [...m, n.id])}
-                style={{ border: 'none', borderLeft: '1px solid #e2e8f0', background: 'transparent', padding: '6px 8px', cursor: 'pointer', opacity: cache ? 0.4 : 1 }}>{cache ? '🙈' : '👁️'}</button>
-            </span>
-          )
-        })}
-      </div>
-      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-        <span style={{ display: 'inline-flex', border: '1px solid #cbd5e1', borderRadius: 9, overflow: 'hidden' }}>
-          {[['maquette', '🏛️ Maquette'], ['realiste', '🎨 Matières']].map(([k, l]) => (
-            <button key={k} type="button" onClick={() => setRendu(k)} aria-pressed={rendu === k}
-              style={{ border: 'none', padding: '6px 11px', fontSize: 12, fontWeight: 700, cursor: 'pointer', background: rendu === k ? '#0f172a' : '#fff', color: rendu === k ? '#fff' : '#0f172a', transition: 'background-color .15s ease-out, color .15s ease-out' }}>{l}</button>
-          ))}
-        </span>
-        {mode === 'batiment' && <>
-          <label style={{ fontSize: 13, display: 'inline-flex', gap: 5, alignItems: 'center' }}><input type="checkbox" checked={facadeOuverte} onChange={e => setFacadeOuverte(e.target.checked)} /> ✂️ Façade ouverte</label>
-          <label style={{ fontSize: 13, display: 'inline-flex', gap: 5, alignItems: 'center' }}><input type="checkbox" checked={panneaux} onChange={e => setPanneaux(e.target.checked)} /> 📊 Données par niveau</label>
-        </>}
-      </div>
-      {mode === 'batiment' && (
-        <label style={{ fontSize: 13, display: 'flex', gap: 8, alignItems: 'center', maxWidth: 360 }}>Vue éclatée
-          <input type="range" min={0} max={1} step={0.05} value={eclate} onChange={e => setEclate(Number(e.target.value))} style={{ flex: 1 }} />
-        </label>
-      )}
-      <Suspense fallback={attente}>
-        <Vue3D maquette={maquette} mode={mode} niveauId={niveauId} appartementId={aptId} eclate={eclate} masques={masques}
-          modeleActif={modeleActif && modeleDispo} onSelection={selection} hauteur={typeof window !== 'undefined' && window.innerWidth < 700 ? 380 : 540}
-          photo={photo} onPhoto={setPasses} capture={capture} rendu={rendu} facadeOuverte={facadeOuverte} panneaux={panneaux} />
-      </Suspense>
-      {photo && <div style={{ fontSize: 12, color: '#64748b' }}>Lancer de rayons : l'image s'affine à chaque passe (lumière réelle, ombres douces, reflets). Ne bougez pas la vue pour la laisser se terminer ; bouger relance le calcul.</div>}
-      <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', fontSize: 12, color: '#334155' }}>
-        {Object.entries(LIBELLES_ETAT).filter(([k]) => k !== 'retire').map(([k, l]) => (
-          <span key={k} style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}><span style={{ width: 11, height: 11, borderRadius: 3, background: COULEURS_ETAT[k] }} />{l} ({compte[k] || 0})</span>
-        ))}
-        {niveaux.some(n => n.appartements.some(a => !a.geometrie)) && !(modeleActif && modeleDispo) && (
-          <span style={{ color: '#b45309' }}>⚠️ Disposition automatique pour les espaces sans géométrie (onglet Modélisation).</span>
-        )}
-      </div>
+
+      {/* Panneau latéral : niveaux (ouvrir / masquer) + légende des états */}
+      <aside style={{ display: 'flex', flexDirection: 'column', gap: 12, minWidth: 0 }}>
+        <section aria-label="Niveaux" style={carte}>
+          <h2 style={{ fontSize: 14, fontWeight: 800, margin: '0 0 8px', color: '#0f172a' }}>Niveaux</h2>
+          <div className="gh-niveaux">
+            {[...niveaux].reverse().map(n => {
+              const cache = masques.includes(n.id)
+              const actif = n.id === niveauId
+              return (
+                <div key={n.id} style={{ display: 'flex', alignItems: 'stretch', border: `1px solid ${actif ? '#1e3a8a' : '#e2e8f0'}`, borderRadius: 10, overflow: 'hidden', background: actif ? '#eef2ff' : '#fff' }}>
+                  <button type="button" aria-current={actif ? 'true' : undefined} onClick={() => { setNiveauId(n.id); setMode('etage') }}
+                    style={{ flex: 1, minWidth: 0, border: 'none', background: 'transparent', padding: '8px 10px', textAlign: 'left', fontSize: 13, fontWeight: 700,
+                      color: cache ? '#64748b' : '#0f172a', textDecoration: cache ? 'line-through' : 'none' }}>
+                    {n.nom}<span style={{ display: 'block', fontSize: 11, fontWeight: 600, color: '#64748b' }}>{n.appartements.length} appartement(s)</span>
+                  </button>
+                  <button type="button" aria-pressed={!cache} aria-label={cache ? `Afficher ${n.nom}` : `Masquer ${n.nom}`} title={cache ? 'Afficher' : 'Masquer'}
+                    onClick={() => setMasques(m => cache ? m.filter(x => x !== n.id) : [...m, n.id])}
+                    style={{ border: 'none', borderLeft: '1px solid #e2e8f0', background: cache ? '#f1f5f9' : 'transparent', width: 44, fontSize: 15 }}>{cache ? '🙈' : '👁️'}</button>
+                </div>
+              )
+            })}
+          </div>
+          {masques.length > 0 && <button type="button" onClick={() => setMasques([])} style={{ ...btn('#fff', '#1e3a8a'), marginTop: 8, width: '100%' }}>Tout afficher</button>}
+        </section>
+        <section aria-label="Légende des états" style={carte}>
+          <h2 style={{ fontSize: 14, fontWeight: 800, margin: '0 0 8px', color: '#0f172a' }}>Appartements</h2>
+          <div style={{ display: 'grid', gap: 6 }}>
+            {Object.entries(LIBELLES_ETAT).filter(([k]) => k !== 'retire').map(([k, l]) => (
+              <div key={k} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: compte[k] ? '#0f172a' : '#64748b' }}>
+                <span aria-hidden="true" style={{ width: 12, height: 12, borderRadius: 3, background: COULEURS_ETAT[k], opacity: compte[k] ? 1 : 0.45, flexShrink: 0 }} />
+                <span style={{ flex: 1 }}>{l}</span>
+                <b style={{ fontVariantNumeric: 'tabular-nums' }}>{compte[k] || 0}</b>
+              </div>
+            ))}
+          </div>
+          {niveaux.some(n => n.appartements.some(a => !a.geometrie)) && !(modeleActif && modeleDispo) && (
+            <div style={{ marginTop: 10, fontSize: 12, color: '#92400e', background: '#fffbeb', borderRadius: 8, padding: '7px 9px' }}>⚠️ Disposition automatique pour les espaces sans géométrie (onglet Modélisation).</div>
+          )}
+        </section>
+      </aside>
     </div>
   )
 }
