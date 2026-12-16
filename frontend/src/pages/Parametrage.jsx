@@ -160,6 +160,8 @@ export default function Parametrage() {
   const { user } = useStore()
   // Admin Guest House : modifie aussi le Paramétrage (16/12/2026) ; « Rôles & Accès » reste au Super Admin.
   const isAdmin = !!(user?.is_staff || user?.is_superuser || user?.profile?.role === 'admin_guesthouse')
+  // Admin Guest House : pas d'induction Camp à la Guest House (16/12/2026)
+  const onglets = user?.profile?.role === 'admin_guesthouse' && !user?.is_staff ? TABS.filter(([k]) => k !== 'induction') : TABS
   const superAdmin = !!(user?.is_superuser || ((user?.is_staff || user?.profile?.role === 'admin') && !['admin_camp', 'admin_guesthouse'].includes(user?.profile?.role)))
 
   const [tab, setTab] = useState('general')
@@ -217,7 +219,7 @@ export default function Parametrage() {
           {!isAdmin && "Lecture seule — réservé aux administrateurs pour la modification."}
         </p>
         <div style={{background:'#fff',border:'1px solid #e2e8f0',borderRadius:14,padding:'4px 14px'}}>
-          {TABS.map(([k,l]) => (
+          {onglets.map(([k,l]) => (
             <button key={k} onClick={()=>{setTab(k);setMobileOpen(true)}}
               style={{display:'flex',alignItems:'center',gap:12,width:'100%',textAlign:'left',
                 background:'none',border:'none',borderBottom:'1px solid rgba(15,26,46,.08)',
@@ -247,7 +249,7 @@ export default function Parametrage() {
       </p>
 
       <div style={{ display:'flex', gap:6, marginBottom:18, flexWrap:'wrap' }}>
-        {TABS.map(([k,l]) => (
+        {onglets.map(([k,l]) => (
           <button key={k} onClick={()=>setTab(k)}
             style={{
               padding:'8px 16px', borderRadius:9, border:'none', cursor:'pointer',
