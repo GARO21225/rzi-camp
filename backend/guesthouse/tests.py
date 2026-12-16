@@ -597,3 +597,67 @@ class AdminGuestHouseDroitsTests(BaseGH):
         self.assertIn("Ancien Résident", titres)
         self.assertIn("Fuite GH", titres)
         self.assertNotIn("Fuite camp", titres)
+
+
+class MobilitePlaintesAdminGHTests(BaseGH):
+    """16/12/2026 (Edgar : « Mobilité et Plaintes ») : Centre de Mobilité et Plaintes de l'Admin Guest House,
+    limités aux expatriés / logés Guest House."""
+
+    def setUp(self):
+        super().setUp()
+        from voyages.models import Rotation
+        self.local = Personnel.objects.get(user=self.local_user)
+        commun = {"destination": "Abidjan", "origine": "Camp Roxgold Sango", "date_depart": self.dans5, "date_retour_prevue": self.dans8}
+        Rotation.objects.create(rotation_id="EXP1", date_depart=self.dans5, date_retour_prevue=self.dans5)
+        Rotation.objects.create(rotation_id="CAMP1", date_depart=self.dans5, date_retour_prevue=self.dans5)
+        self.v_expat = Voyage.objects.create(personnel=self.expat, rotation_id="EXP1", **commun)
+        self.v_local_meme_convoi = Voyage.objects.create(personnel=self.local, rotation_id="EXP1", **commun)
+        Voyage.objects.create(personnel=self.local, rotation_id="CAMP1", **{**commun, "date_depart": self.dans8})
+
+    def test_convois_avec_expatries_seulement_et_passagers_expatries(self):
+        self.c.force_authenticate(self.gh)
+        r = self.c.get("/api/voyages/rotations/")
+        self.assertEqual(r.status_code, 200, r.content)
+        rots = {x["rotation_id"]: x for x in r.data["rotations"]}
+        self.assertEqual(set(rots), {"EXP1"})
+        self.assertEqual([p["personnel_id"] for p in rots["EXP1"]["passagers"]], [self.expat.id])
+        self.assertEqual(rots["EXP1"]["nb_passagers"], 2)   # places : tout le convoi
+
+    def test_admin_gh_agit_sur_le_voyage_d_un_expatrie_pas_sur_un_autre(self):
+        self.c.force_authenticate(self.gh)
+        ok = self.c.post(f"/api/voyages/{self.v_expat.id}/valider/", {}, format="json")
+        self.assertEqual(ok.status_code, 200, ok.content)
+        refus = self.c.post(f"/api/voyages/{self.v_local_meme_convoi.id}/valider/", {}, format="json")
+        self.assertIn(refus.status_code, (403, 404))
+        # convoi : reste à l'administration du camp
+        self.assertEqual(self.c.post("/api/voyages/partir_rotation/", {"rotation_id": "EXP1"}, format="json").status_code, 403)
+
+    def test_listes_nominatives_du_centre_de_mobilite_limitees(self):
+        for url in ("/api/voyages/rappels_rotation/", "/api/voyages/demandes_a_organiser/"):
+            self.c.force_authenticate(self.expat_user)
+            self.assertEqual(self.c.get(url).status_code, 200, url)
+        Voyage.objects.filter(pk=self.v_local_meme_convoi.pk).update(statut="en_voyage", date_retour_prevue=datetime.date.today())
+        Voyage.objects.filter(pk=self.v_expat.pk).update(statut="en_voyage", date_retour_prevue=datetime.date.today())
+        self.c.force_authenticate(self.expat_user)
+        self.assertEqual([x["id"] for x in self.c.get("/api/voyages/rappels_rotation/").data], [self.v_expat.id])
+        self.c.force_authenticate(self.gh)
+        self.assertEqual([x["id"] for x in self.c.get("/api/voyages/rappels_rotation/").data], [self.v_expat.id])
+        self.c.force_authenticate(self.super)
+        self.assertEqual(len(self.c.get("/api/voyages/rappels_rotation/").data), 2)
+
+    def test_plaintes_des_expatries_seulement(self):
+        from residences.models import Batiment, Plainte
+        ch1 = Batiment.objects.create(residence="X01", bloc="X", statut="Occupé")
+        ch2 = Batiment.objects.create(residence="X02", bloc="X", statut="Occupé")
+        p_exp = Plainte.objects.create(occupant=self.expat, batiment=ch1, type_occupant="resident_principal", categorie="Propreté", description="a")
+        Plainte.objects.create(occupant=self.local, batiment=ch2, type_occupant="resident_principal", categorie="Propreté", description="b")
+        self.c.force_authenticate(self.gh)
+        r = self.c.get("/api/plaintes/?page_size=1000")
+        self.assertEqual(r.status_code, 200, r.content)
+        lst = r.data.get("results", r.data) if isinstance(r.data, dict) else r.data
+        self.assertEqual([x["id"] for x in lst], [p_exp.id])
+        d = self.c.get("/api/plaintes/dashboard/")
+        self.assertEqual(d.status_code, 200, d.content)
+        self.c.force_authenticate(self.super)
+        r = self.c.get("/api/plaintes/?page_size=1000")
+        self.assertEqual(len(r.data.get("results", r.data) if isinstance(r.data, dict) else r.data), 2)

@@ -181,6 +181,45 @@ def _appliquer_itineraire_a_voyage(voyage, itineraire):
         precedente = et.ville
 
 
+# ── Périmètres du Centre de Mobilité (16/12/2026) ─────────────────────────────────────────────────────────
+# Super Admin / Admin Camp : tout. Admin Guest House : les voyages des EXPATRIÉS (lecture + actions sur ces
+# voyages : valider, refuser, modifier, partir, revenir, annuler, changer de convoi) et les convois qui
+# transportent au moins un expatrié (en lecture : les convois — véhicules et chauffeurs du camp — restent
+# gérés par l'administration du camp).
+def _est_admin(u):
+    return bool(u and u.is_authenticated and (u.is_staff or u.is_superuser or getattr(getattr(u, "profile", None), "role", "") == "admin"))
+
+
+def _est_admin_gh(u):
+    return bool(u and u.is_authenticated and u.is_active and not _est_admin(u)
+                and getattr(getattr(u, "profile", None), "role", "") == "admin_guesthouse")
+
+
+def _gere_personnel(u, personnel_id):
+    """Peut agir comme administrateur pour le voyage de cette personne."""
+    if _est_admin(u):
+        return True
+    if not _est_admin_gh(u) or not personnel_id:
+        return False
+    from residences.models import Personnel as _P
+    return _P.objects.filter(pk=personnel_id, est_expatrie=True).exists()
+
+
+def _gere_voyage(u, voyage):
+    if _est_admin(u):
+        return True
+    return _est_admin_gh(u) and bool(voyage and voyage.personnel_id and voyage.personnel.est_expatrie)
+
+
+def _filtre_voyages_perimetre(u, qs, champ="personnel"):
+    """Voyages nominatifs visibles : admin = tous ; Admin GH = expatriés ; autre = les siens."""
+    if _est_admin(u):
+        return qs
+    if _est_admin_gh(u):
+        return qs.filter(**{f"{champ}__est_expatrie": True})
+    return qs.filter(**{f"{champ}__user": u})
+
+
 class VoyageViewSet(viewsets.ModelViewSet):
     queryset = Voyage.objects.select_related("personnel","batiment","enregistre_par").all()
     serializer_class = VoyageSerializer
@@ -234,7 +273,7 @@ class VoyageViewSet(viewsets.ModelViewSet):
         date_depart = request.data.get("date_depart")
         date_retour = request.data.get("date_retour_prevue")
         u = request.user
-        is_admin = u.is_staff or u.is_superuser or (hasattr(u,"profile") and getattr(u.profile,"role","")=="admin")
+        is_admin = _gere_personnel(u, personnel_id)   # Admin GH : pour un expatrié
         if not is_admin:
             # Un non-admin ne déclare que SON voyage (03/12/2026) : avant, il pouvait en créer un au nom
             # d'un collègue (« X demande un voyage » envoyé aux admins sans que X n'ait rien demandé).
@@ -262,7 +301,7 @@ class VoyageViewSet(viewsets.ModelViewSet):
         # cree en connaissance de cause (urgence, medical) et n'est jamais
         # bloque par cette regle, meme pour le compte d'un tiers.
         u = request.user
-        is_admin = u.is_staff or u.is_superuser or (hasattr(u,"profile") and getattr(u.profile,"role","")=="admin")
+        is_admin = _gere_personnel(u, personnel_id)   # Admin GH : pour un expatrié
         if not is_admin and date_depart:
             from django.utils import timezone
             from datetime import datetime, timedelta
@@ -280,7 +319,7 @@ class VoyageViewSet(viewsets.ModelViewSet):
 
     def perform_create(self, serializer):
         u = self.request.user
-        is_admin = u.is_staff or u.is_superuser or (hasattr(u,"profile") and getattr(u.profile,"role","")=="admin")
+        is_admin = _est_admin(u) or (_est_admin_gh(u) and _gere_personnel(u, getattr(serializer.validated_data.get('personnel'), 'id', None)))
         # Un admin qui cree directement un voyage EST la validation (il n'y
         # a personne d'autre a attendre) - seul un agent qui declare son
         # propre voyage passe par le workflow "en attente".
@@ -309,7 +348,7 @@ class VoyageViewSet(viewsets.ModelViewSet):
     def valider(self, request, pk=None):
         """Valide une demande de voyage (workflow agence : demande -> validation)."""
         u = request.user
-        is_admin = u.is_staff or u.is_superuser or (hasattr(u,"profile") and getattr(u.profile,"role","")=="admin")
+        is_admin = _gere_voyage(u, self.get_object())   # Admin GH : voyages des expatriés (16/12/2026)
         if not is_admin:
             return Response({"error":"Admin requis"}, status=403)
         voyage = self.get_object()
@@ -338,7 +377,7 @@ class VoyageViewSet(viewsets.ModelViewSet):
     def refuser(self, request, pk=None):
         """Refuse une demande de voyage, avec motif."""
         u = request.user
-        is_admin = u.is_staff or u.is_superuser or (hasattr(u,"profile") and getattr(u.profile,"role","")=="admin")
+        is_admin = _gere_voyage(u, self.get_object())   # Admin GH : voyages des expatriés (16/12/2026)
         if not is_admin:
             return Response({"error":"Admin requis"}, status=403)
         voyage = self.get_object()
@@ -389,7 +428,7 @@ class VoyageViewSet(viewsets.ModelViewSet):
         (ex: le véhicule initialement prévu tombe en panne, ou le véhicule
         du retour doit différer de celui de l'aller)."""
         u = request.user
-        is_admin = u.is_staff or u.is_superuser or (hasattr(u,"profile") and getattr(u.profile,"role","")=="admin")
+        is_admin = _gere_voyage(u, self.get_object())   # Admin GH : voyages des expatriés (16/12/2026)
         if not is_admin:
             return Response({"error":"Admin requis"}, status=403)
         voyage = self.get_object()
@@ -431,7 +470,7 @@ class VoyageViewSet(viewsets.ModelViewSet):
         conflits de dates, comme rejoindre_rotation.
         """
         u = request.user
-        is_admin = u.is_staff or u.is_superuser or (hasattr(u,"profile") and getattr(u.profile,"role","")=="admin")
+        is_admin = _gere_voyage(u, self.get_object())   # Admin GH : voyages des expatriés (16/12/2026)
         if not is_admin:
             return Response({"error":"Admin requis"}, status=403)
         voyage = self.get_object()
@@ -488,7 +527,7 @@ class VoyageViewSet(viewsets.ModelViewSet):
 
     def destroy(self, request, *args, **kwargs):
         u = request.user
-        is_admin = u.is_staff or u.is_superuser or (hasattr(u,"profile") and getattr(u.profile,"role","")=="admin")
+        is_admin = _gere_voyage(u, self.get_object())   # Admin GH : voyages des expatriés (16/12/2026)
         if not is_admin:
             return Response({"error":"Admin requis"}, status=403)
         return super().destroy(request, *args, **kwargs)
@@ -503,7 +542,7 @@ class VoyageViewSet(viewsets.ModelViewSet):
         # self.partial_update(), dont l'implementation DRF standard
         # rappelle self.update() - ca boucleraient a l'infini).
         u = request.user
-        is_admin = u.is_staff or u.is_superuser or (hasattr(u,"profile") and getattr(u.profile,"role","")=="admin")
+        is_admin = _gere_voyage(u, self.get_object())   # Admin GH : voyages des expatriés (16/12/2026)
         if not is_admin:
             return Response({"error":"Admin requis"}, status=403)
         kwargs["partial"] = True
@@ -520,7 +559,7 @@ class VoyageViewSet(viewsets.ModelViewSet):
 
     def partial_update(self, request, *args, **kwargs):
         u = request.user
-        is_admin = u.is_staff or u.is_superuser or (hasattr(u,"profile") and getattr(u.profile,"role","")=="admin")
+        is_admin = _gere_voyage(u, self.get_object())   # Admin GH : voyages des expatriés (16/12/2026)
         if not is_admin:
             return Response({"error":"Admin requis"}, status=403)
         return super().partial_update(request, *args, **kwargs)
@@ -529,7 +568,7 @@ class VoyageViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=["post"])
     def partir(self, request, pk=None):
         u = request.user
-        is_admin = u.is_staff or u.is_superuser or (hasattr(u,"profile") and getattr(u.profile,"role","")=="admin")
+        is_admin = _gere_voyage(u, self.get_object())   # Admin GH : voyages des expatriés (16/12/2026)
         if not is_admin:
             return Response({"error":"Admin requis"}, status=403)
         voyage = self.get_object()
@@ -602,7 +641,7 @@ class VoyageViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=["post"])
     def revenir(self, request, pk=None):
         u = request.user
-        is_admin = u.is_staff or u.is_superuser or (hasattr(u,"profile") and getattr(u.profile,"role","")=="admin")
+        is_admin = _gere_voyage(u, self.get_object())   # Admin GH : voyages des expatriés (16/12/2026)
         if not is_admin:
             return Response({"error":"Admin requis"}, status=403)
         voyage = self.get_object()
@@ -638,7 +677,7 @@ class VoyageViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=["post"])
     def annuler(self, request, pk=None):
         u = request.user
-        is_admin = u.is_staff or u.is_superuser or (hasattr(u,"profile") and getattr(u.profile,"role","")=="admin")
+        is_admin = _gere_voyage(u, self.get_object())   # Admin GH : voyages des expatriés (16/12/2026)
         if not is_admin:
             return Response({"error":"Admin requis"}, status=403)
         voyage = self.get_object()
@@ -657,7 +696,7 @@ class VoyageViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=["delete"])
     def supprimer_planifie(self, request, pk=None):
         u = request.user
-        is_admin = u.is_staff or u.is_superuser or (hasattr(u,"profile") and getattr(u.profile,"role","")=="admin")
+        is_admin = _gere_voyage(u, self.get_object())   # Admin GH : voyages des expatriés (16/12/2026)
         if not is_admin:
             return Response({"error":"Admin requis"}, status=403)
         voyage = self.get_object()
@@ -764,11 +803,7 @@ class VoyageViewSet(viewsets.ModelViewSet):
             .order_by("-date_retour_effective"))
         # Données nominatives d'autres personnes : réservées aux admins.
         # Un utilisateur simple ne voit que ses propres retours anticipés.
-        u = request.user
-        role = getattr(getattr(u, "profile", None), "role", "")
-        if not (u.is_staff or u.is_superuser or role == "admin"):
-            pers = getattr(u, "personnel", None)
-            qs = qs.filter(personnel=pers) if pers else qs.none()
+        qs = _filtre_voyages_perimetre(request.user, qs)   # Admin GH : expatriés ; autre : les siens
         data = [{
             "id": v.id,
             "personnel_nom": f"{v.personnel.nom} {v.personnel.prenom}" if v.personnel else "—",
@@ -791,6 +826,9 @@ class VoyageViewSet(viewsets.ModelViewSet):
             .select_related("personnel")
             .filter(date_retour_prevue__lte=today+timedelta(days=3))
             .order_by("date_retour_prevue"))
+        # Noms d'autres personnes : jamais pour un simple compte (avant le 16/12/2026, toute personne connectée
+        # recevait les retours de tout le camp).
+        en_cours = _filtre_voyages_perimetre(request.user, en_cours)
         return Response([{
             "id": v.id,
             "personnel_nom": f"{v.personnel.nom} {v.personnel.prenom}",
@@ -815,7 +853,14 @@ class VoyageViewSet(viewsets.ModelViewSet):
         # QUE le regroupement de lignes Voyage qui la partageaient). Les
         # rotations a 0 passager s'affichent donc maintenant normalement,
         # pretes a recevoir des personnes ensuite (section 11 du document).
-        rotations_qs = list(Rotation.objects.all().order_by("-date_depart").values(
+        admin_gh = _est_admin_gh(u)
+        rot_base = Rotation.objects.all()
+        if admin_gh:
+            # Admin Guest House : seulement les convois qui transportent au moins un expatrié, et dans la liste
+            # des passagers, seulement les expatriés (places libres / occupées calculées sur tout le convoi).
+            rot_base = rot_base.filter(rotation_id__in=Voyage.objects.filter(personnel__est_expatrie=True)
+                                       .exclude(statut="annule").values("rotation_id"))
+        rotations_qs = list(rot_base.order_by("-date_depart").values(
             "rotation_id","date_depart","date_retour_prevue","destination","origine",
             "vehicule","vehicule_matricule","vehicule_photo","conducteur","conducteur_secondaire","nb_places_total","heure_depart","point_rdv",
             "motif","niveau_alerte","trajet_aller_seul","itineraire_modele_id",
@@ -845,7 +890,7 @@ class VoyageViewSet(viewsets.ModelViewSet):
             .exclude(statut="annule")
             .select_related("personnel")
             .values("id","rotation_id","personnel_id","personnel__nom","personnel__prenom",
-                    "personnel__societe","statut","statut_validation","destination"))
+                    "personnel__societe","personnel__est_expatrie","statut","statut_validation","destination"))
         passagers_par_rotation = {}
         for p in tous_passagers:
             passagers_par_rotation.setdefault(p["rotation_id"], []).append(p)
@@ -926,6 +971,8 @@ class VoyageViewSet(viewsets.ModelViewSet):
             # visible via les outils reseau du navigateur).
             if is_admin:
                 g["passagers"] = passagers
+            elif admin_gh:
+                g["passagers"] = [p for p in passagers if p["personnel__est_expatrie"]]
             g["nb_passagers"] = len(passagers)
             # Occupees/reservees EXCLUENT le statut "retour" - une personne
             # deja rentree a termine son aller-retour, elle ne doit plus
@@ -969,6 +1016,10 @@ class VoyageViewSet(viewsets.ModelViewSet):
             .filter(type_demande="voyage", statut="validee")
             .select_related("demandeur", "demandeur__personnel")
             .prefetch_related("voyages_generes"))
+        # Même règle que les voyages (16/12/2026 : la liste nominative était renvoyée à tout compte connecté)
+        if not _est_admin(request.user):
+            demandes = (demandes.filter(demandeur__personnel__est_expatrie=True) if _est_admin_gh(request.user)
+                        else demandes.filter(demandeur=request.user))
         # Voyages préchargés (prefetch_related) : filtrés en Python pour ne pas
         # refaire une requête par demande ; convois chargés en une fois.
         voyages_par_demande = {}

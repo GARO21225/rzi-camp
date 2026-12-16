@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { toast, confirmDialog } from '../toast'
 import LieuInput from '../components/LieuInput'
 import SelectRecherche from '../components/SelectRecherche'
@@ -98,9 +98,16 @@ export default function MissionControl() {
   const { user } = useStore()
   const role = (user?.is_staff || user?.is_superuser) ? 'admin' : (user?.profile?.role || 'agent')
   const isAdmin = user?.is_staff === true || user?.is_superuser === true || role === 'admin'
+  // Admin Guest House (16/12/2026, Edgar : « Mobilité ») : voit les voyages des expatriés et les convois qui en
+  // transportent (filtrés par le serveur) ; agit sur les VOYAGES des expatriés (départ, arrivée, annulation,
+  // suppression, création) — les convois (véhicules / chauffeurs du camp) restent à l'administration du camp.
+  const adminGH = role === 'admin_guesthouse'
+  const gere = isAdmin || adminGH
   const [view,       setView]      = useState('apercu')
-  const { voyages, rotations, demandesAOrganiser, demandesVoyageEnAttente, personnel, stats, loading, rappels,
+  const { voyages, rotations, demandesAOrganiser, demandesVoyageEnAttente, personnel: personnelTous, stats, loading, rappels,
     flotte, itineraires, retoursAnticipes, echecs, load } = useMobilityData()
+  // Admin GH : listes de personnes limitées aux expatriés (le serveur refuse les autres)
+  const personnel = useMemo(() => (adminGH ? personnelTous.filter(p => p.est_expatrie) : personnelTous), [adminGH, personnelTous])
   const [demandesSelectionnees, setDemandesSelectionnees] = useState([])
   // Demandes de voyage (page Demandes) encore en_attente - affichees ICI
   // AUSSI dans l'onglet Validations (demande d'Edgar : pouvoir valider
@@ -826,7 +833,7 @@ export default function MissionControl() {
         )}
 
         {/* Retours anticipés — visible peu importe l'onglet actif */}
-        {isAdmin && retoursAnticipes.length > 0 && (
+        {gere && retoursAnticipes.length > 0 && (
           <div style={{margin:'0 0 14px',background:`${C.green}12`,border:`1px solid ${C.green}40`,borderRadius:10,padding:'10px 14px'}}>
             <div style={{fontSize:12,fontWeight:700,color:C.green,marginBottom:4}}>
               ⚡ {retoursAnticipes.length} personne(s) rentrée(s) plus tôt que prévu récemment
@@ -965,7 +972,7 @@ export default function MissionControl() {
                           → {v.destination} · Retour {fmt(v.date_retour_prevue)}
                         </div>
                       </div>
-                      {isAdmin && <button className="mc-btn mc-btn-success" style={{padding:'4px 10px',fontSize:10}}
+                      {gere && <button className="mc-btn mc-btn-success" style={{padding:'4px 10px',fontSize:10}}
                         onClick={()=>marquerArrivee(v)}>{libelleArrivee(v)}</button>}
                     </div>
                   ))}
@@ -1143,7 +1150,7 @@ export default function MissionControl() {
                             🔗 Ajouter à un convoi
                           </button>
                         )}
-                        {isAdmin && v.statut==='en_voyage' && (
+                        {gere && v.statut==='en_voyage' && (
                           <button className="mc-btn mc-btn-success" style={{padding:'5px 12px',fontSize:11}}
                             onClick={e=>{e.stopPropagation();marquerArrivee(v)}}>
                             {libelleArrivee(v)}
@@ -1951,7 +1958,7 @@ export default function MissionControl() {
                         overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{v}</span>
                     </div>
                   ))}
-                  {isAdmin && (
+                  {gere && (
                   <div style={{marginTop:10,display:'flex',gap:6}}>
                     {selVoyage.statut==='planifie'&&<button className="mc-btn mc-btn-primary"
                       style={{flex:1,fontSize:11}}
@@ -2512,7 +2519,7 @@ export default function MissionControl() {
                         <a href={`${BASE}/api/voyages/${v.id}/billet/?token=${tok()}`} target="_blank" rel="noreferrer"
                           className="mc-btn mc-btn-primary" style={{fontSize:11,textDecoration:'none',justifyContent:'center'}}>🎫 Billet</a>
                         <button className="mc-btn" style={{fontSize:11,background:C.border,color:C.text}} onClick={()=>ouvrirDetail(v)}>Détails</button>
-                        {isAdmin && <button className="mc-btn" style={{fontSize:11,background:`${C.red}18`,color:C.red}}
+                        {gere && <button className="mc-btn" style={{fontSize:11,background:`${C.red}18`,color:C.red}}
                           onClick={async ()=>{
                             const ok = await confirmDialog(`Supprimer définitivement le voyage de ${v.personnel_nom} vers ${v.destination} ? Cette action est irréversible.`)
                             if (!ok) return

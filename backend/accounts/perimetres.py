@@ -47,6 +47,22 @@ def est_admin_guesthouse(user):
     return est_super_admin(user) or role_de(user) == ROLE_ADMIN_GUESTHOUSE
 
 
+def est_admin_guesthouse_seul(user):
+    """Rôle Admin Guest House (et pas administrateur du camp) : ses écrans sont limités au périmètre GH."""
+    return bool(user and user.is_authenticated and user.is_active and not est_admin(user)
+                and role_de(user) == ROLE_ADMIN_GUESTHOUSE)
+
+
+def q_personnel_guesthouse(champ=""):
+    """Filtre « personne du périmètre Guest House » sur un champ qui pointe vers Personnel : expatrié, ou logé
+    (ou attendu) à la Guest House. Ex. q_personnel_guesthouse("occupant") pour les plaintes."""
+    from guesthouse.models import OccupationGH
+    loges = OccupationGH.objects.filter(statut__in=("prevue", "en_cours")).values("personnel_id")
+    if not champ:   # filtre directement sur Personnel
+        return Q(est_expatrie=True) | Q(pk__in=loges)
+    return Q(**{f"{champ}__est_expatrie": True}) | Q(**{f"{champ}__in": loges})
+
+
 def comptes_admin_guesthouse():
     """Comptes actifs ayant le rôle Admin Guest House (destinataires des notifications Guest House)."""
     return User.objects.filter(is_active=True, profile__role=ROLE_ADMIN_GUESTHOUSE).distinct()
