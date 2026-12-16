@@ -125,6 +125,30 @@ class ConsommationBoutique(models.Model):
     def __str__(self): return f"{self.article.nom} x{self.quantite}"
 
 
+class MouvementStock(models.Model):
+    """Suivi du stock du bar / Warehouse (16/12/2026, Edgar : « le bar devient le warehouse, on doit pouvoir
+    faire les suivis ») : UNE ligne par mouvement — vente, entrée (réception), sortie (perte, casse,
+    consommation interne), correction d'inventaire — avec le stock avant / après, qui et pourquoi.
+    Avant, seule une ligne de texte dans AuditLog gardait les ajustements, et les ventes rien du tout."""
+    TYPES = [("vente", "Vente"), ("entree", "Entrée"), ("sortie", "Sortie"), ("correction", "Correction d'inventaire")]
+    article = models.ForeignKey(ArticleBoutique, on_delete=models.CASCADE, related_name="mouvements")
+    type_mouvement = models.CharField(max_length=20, choices=TYPES, db_index=True)
+    quantite = models.IntegerField(help_text="Variation du stock : positive (entrée) ou négative (vente, sortie)")
+    stock_avant = models.IntegerField(null=True, blank=True)
+    stock_apres = models.IntegerField(null=True, blank=True)
+    motif = models.CharField(max_length=255, blank=True, default="")
+    par = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True)
+    par_nom = models.CharField(max_length=150, blank=True, default="")
+    vente = models.ForeignKey(ConsommationBoutique, on_delete=models.SET_NULL, null=True, blank=True)
+    date = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        ordering = ["-date", "-id"]
+
+    def __str__(self):
+        return f"{self.get_type_mouvement_display()} {self.article_id} {self.quantite:+d}"
+
+
 class BonCaisse(models.Model):
     """Ticket de caisse annuel — 100 000 FCFA par résident"""
     personnel      = models.ForeignKey('residences.Personnel', on_delete=models.CASCADE, related_name='bons_caisse')

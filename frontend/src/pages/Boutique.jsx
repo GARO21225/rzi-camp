@@ -11,6 +11,7 @@ import { useIsMobile } from '../hooks/useIsMobile'
 import { MobileMoneyBadge, MOBILE_MONEY_LABELS } from '../components/MobileMoneyIcons'
 import { toast, confirmDialog } from '../toast'
 import { API_BASE } from '../api'
+import MouvementsStock from '../components/MouvementsStock'
 
 // ── Images par défaut (fallback si pas d'image en DB) ──────
 const DEFAULT_PHOTOS = {
@@ -1236,7 +1237,7 @@ export default function Boutique({ embedded = false } = {}) {
       {!embedded && (
       <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:14,flexWrap:'wrap',gap:10}}>
         <div>
-          <h2 style={{fontSize:22,fontWeight:800,color:'var(--rzc-navy)',margin:0}}>🛒 Bar & Boutique</h2>
+          <h2 style={{fontSize:22,fontWeight:800,color:'var(--rzc-navy)',margin:0}}>{user?.profile?.role === 'admin_guesthouse' ? '🏬 Warehouse · Bar & Boutique' : '🛒 Bar & Boutique'}</h2>
           <p style={{fontSize:12,color:'var(--rzc-text-3)',margin:'3px 0 0'}}>
             {loading?'...':`${articles.length} articles · ${allCatsPresent.length} catégories · ${statsJour?.total||0} ventes aujourd'hui`}
             {horairesBoutique && ` · 🕐 ${horairesBoutique.debut} - ${horairesBoutique.fin}`}
@@ -1312,7 +1313,7 @@ export default function Boutique({ embedded = false } = {}) {
         {[
           ['caisse','🛒 Caisse'],
           ['historique','📋 Historique'],
-          ...((isAdmin || estGerant) ? [['stock','📊 Gestion Stock']] : []),
+          ...((isAdmin || estGerant) ? [['stock','📊 Gestion Stock'], ['mouvements','🔁 Suivi des mouvements']] : []),
           ...(isAdmin ? [['analyses','📈 Analyses'],['bons','🎫 Bons de Caisse']] : [])
         ].map(([k,l])=>(
           <button key={k} onClick={()=>setTab(k)}
@@ -1972,6 +1973,8 @@ export default function Boutique({ embedded = false } = {}) {
           })}
         </div>
       )}
+
+      {tab==='mouvements' && (isAdmin || estGerant) && <MouvementsStock articles={articles} />}
 
       {tab==='stock' && (
         <div style={{padding:'0 4px'}}>

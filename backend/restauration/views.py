@@ -644,7 +644,7 @@ class _IsRestoOuAdmin(BasePermission):
         if not u or not u.is_authenticated: return False
         if u.is_staff or u.is_superuser: return True
         role = getattr(getattr(u, 'profile', None), 'role', None)
-        return role in ('restauration', 'admin', 'camp_boss', 'admin_guesthouse')   # = isResto de Restauration.jsx (+ Admin GH : Paramétrage → questions d'avis)
+        return role in ('restauration', 'admin', 'camp_boss')   # = isResto de Restauration.jsx
 
 
 class AuditLogViewSet(viewsets.ReadOnlyModelViewSet):
@@ -895,6 +895,19 @@ class ArticleBoutiqueViewSet(viewsets.ModelViewSet):
     def create(self, request, *args, **kwargs):
         return self._ecriture_admin(request) or super().create(request, *args, **kwargs)
 
+    def perform_create(self, serializer):
+        a = serializer.save()
+        if a.stock:
+            from .stock import enregistrer_mouvement
+            enregistrer_mouvement(a.id, "entree", a.stock, 0, a.stock, "Stock initial (création de l'article)", self.request.user)
+
+    def perform_update(self, serializer):
+        avant = serializer.instance.stock
+        a = serializer.save()
+        if a.stock != avant:
+            from .stock import enregistrer_mouvement
+            enregistrer_mouvement(a.id, "correction", a.stock - avant, avant, a.stock, "Modification de la fiche article", self.request.user)
+
     def update(self, request, *args, **kwargs):
         return self._ecriture_admin(request) or super().update(request, *args, **kwargs)
 
@@ -953,6 +966,9 @@ class ArticleBoutiqueViewSet(viewsets.ModelViewSet):
             from .models import AuditLog, ArticleBoutique
             from accounts.audit import _ip_client
             art_nom = ArticleBoutique.objects.filter(pk=pk).values_list('nom', flat=True).first() or f"#{pk}"
+            from .stock import enregistrer_mouvement
+            enregistrer_mouvement(pk, {"add": "entree", "remove": "sortie"}.get(op, "correction"),
+                                  nouveau - stock_actuel, stock_actuel, nouveau, raison, u)
             AuditLog.objects.create(
                 utilisateur=u, module='boutique', action='ajustement_stock',
                 detail=f"{art_nom}: {stock_actuel} → {nouveau} ({op}, qté {qte})" + (f" — {raison}" if raison else ""),
@@ -972,6 +988,28 @@ class ArticleBoutiqueViewSet(viewsets.ModelViewSet):
             'total': qs.count(),
             'montant_total': float(qs.aggregate(t=Sum('montant'))['t'] or 0),
         })
+
+    @action(detail=False, methods=['get'])
+    def mouvements(self, request):
+        """Suivi du stock (Warehouse) : mouvements filtrés par période (?debut=AAAA-MM-JJ&fin=), article,
+        type ; totaux par type sur la période. Admin, Admin Guest House et gérant du bar."""
+        if _profil_bar(request.user) not in ("admin", "gerant"):
+            return _refus("Réservé à l'administrateur et au gérant du bar.")
+        from .models import MouvementStock
+        from django.db.models import Sum, Count
+        qs = MouvementStock.objects.select_related("article")
+        p = request.query_params
+        if p.get("debut"): qs = qs.filter(date__date__gte=p["debut"])
+        if p.get("fin"): qs = qs.filter(date__date__lte=p["fin"])
+        if p.get("article"): qs = qs.filter(article_id=p["article"])
+        if p.get("type"): qs = qs.filter(type_mouvement=p["type"])
+        totaux = {x["type_mouvement"]: {"lignes": x["n"], "quantite": x["q"] or 0}
+                  for x in qs.values("type_mouvement").annotate(n=Count("id"), q=Sum("quantite")).order_by()}
+        lignes = [{"id": m.id, "date": m.date, "article": m.article_id, "article_nom": m.article.nom,
+                   "unite": m.article.unite, "type": m.type_mouvement, "type_label": m.get_type_mouvement_display(),
+                   "quantite": m.quantite, "stock_avant": m.stock_avant, "stock_apres": m.stock_apres,
+                   "motif": m.motif, "par": m.par_nom} for m in qs[:2000]]
+        return Response({"totaux": totaux, "lignes": lignes, "tronque": qs.count() > 2000})
 
     @action(detail=False, methods=['get'])
     def alertes_stock(self, request):
@@ -1110,6 +1148,8 @@ class ConsommationBoutiqueViewSet(viewsets.ModelViewSet):
                     cid = cur.fetchone()[0]
 
                 # ── Décrémenter le stock (AVANT débit bon pour éviter rollback) ──
+                cur.execute("SELECT stock FROM restauration_articleboutique WHERE id=%s", [art_id])
+                stock_avant = (cur.fetchone() or [None])[0]
                 cur.execute(
                     "UPDATE restauration_articleboutique"
                     " SET stock = CASE WHEN stock > %s THEN stock - %s ELSE 0 END"   # = GREATEST(0, …), portable
@@ -1120,6 +1160,11 @@ class ConsommationBoutiqueViewSet(viewsets.ModelViewSet):
                 cur.execute("SELECT stock FROM restauration_articleboutique WHERE id=%s", [art_id])
                 new_stock = cur.fetchone()
                 # (stock décrémenté confirmé)
+                # Suivi du Warehouse : la vente sort du stock (16/12/2026)
+                from .stock import enregistrer_mouvement
+                apres = new_stock[0] if new_stock else None
+                enregistrer_mouvement(art_id, "vente", (apres - stock_avant) if (apres is not None and stock_avant is not None) else -qte,
+                                      stock_avant, apres, agent_nom or "", request.user, cid)
 
                 # Débit bon
                 if mode == 'bon' and pers_id:

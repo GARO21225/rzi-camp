@@ -712,10 +712,13 @@ class NotificationViewSet(viewsets.ReadOnlyModelViewSet):
             # Event-based notifications
             try:
                 if hasattr(request.user, 'personnel'):
-                    ev_notifs = Notification.objects.filter(
+                    # 16/12/2026 : compter les non lues AVANT de couper à 10 (filtrer une liste déjà coupée lève une
+                    # erreur, avalée ici : les notifications d'événement n'apparaissaient jamais dans la cloche)
+                    base_ev = Notification.objects.filter(
                         personnel=request.user.personnel
-                    ).select_related('evenement').order_by('-date_envoi')[:10]
-                    count += ev_notifs.filter(lu=False).count()
+                    ).select_related('evenement').order_by('-date_envoi')
+                    count += base_ev.filter(lu=False).count()
+                    ev_notifs = base_ev[:10]
                     for n in ev_notifs:
                         all_notifs.append({
                             'id': str(n.id),

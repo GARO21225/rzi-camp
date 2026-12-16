@@ -3289,8 +3289,19 @@ class DemandeViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         user = self.request.user
         is_admin = user.is_staff or user.is_superuser
+        from accounts.perimetres import role_de, ROLE_ADMIN_GUESTHOUSE
         if is_admin:
             qs = Demande.objects.select_related("demandeur","traite_par").all()
+        elif role_de(user) == ROLE_ADMIN_GUESTHOUSE:
+            # Admin Guest House (16/12/2026, Edgar : « ne voir que les voyages des expatriés et les demandes
+            # de la Guest House ») : voyages des expatriés + leurs demandes d'hébergement à la Guest House
+            # (+ les siennes). Les demandes d'hébergement au CAMP restent à l'admin du camp.
+            from django.db.models import Q
+            expat = Q(demandeur__personnel__est_expatrie=True)
+            qs = Demande.objects.select_related("demandeur","traite_par").filter(
+                (expat & Q(type_demande="voyage"))
+                | (expat & Q(type_demande="reservation_residence", donnees__hebergement="guesthouse"))
+                | Q(demandeur=user))
         else:
             qs = Demande.objects.select_related("demandeur","traite_par").filter(demandeur=user)
 

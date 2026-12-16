@@ -22,6 +22,9 @@ TYPES = {
     "mobilite":    "✈️ Mobilité (départs / retours)",
     "boutique":    "🛒 Boutique & stock",
     "restauration": "🍽️ Restauration — repas servis (par restaurant, superviseur, société)",
+    # 16/12/2026 : rapport limité à la Guest House (occupation, séjours, demandes des expatriés, maintenance,
+    # warehouse) — seul type accessible à l'Admin Guest House (guesthouse/rapport.py)
+    "guesthouse":  "🏨 Guest House — occupation, séjours, demandes, maintenance, warehouse",
 }
 OPTIONS_DEFAUT = {
     "horizon_jours": 1, "seuil_stock": 5, "details": False,
@@ -37,6 +40,8 @@ OPTIONS_DEFAUT = {
     "resto_par_societe": True, "resto_par_entite": True, "resto_graphiques": True, "resto_tendance": True,
     # Maintenance (rapport complet) : période sur la date de déclaration, vide = tout
     "maint_debut": "", "maint_fin": "",
+    # Guest House : période (gh_debut / gh_fin) ou les gh_jours derniers jours
+    "gh_jours": 30, "gh_debut": "", "gh_fin": "",
 }
 BOOLS_OCC = ("occ_departements", "occ_soustraitants", "occ_visiteurs", "occ_graphiques", "occ_tendance", "masquer_zeros",
              "resto_par_restaurant", "resto_par_repas", "resto_par_superviseur", "resto_par_societe", "resto_par_entite", "resto_graphiques", "resto_tendance")
@@ -357,7 +362,10 @@ def generer_contenu_rapport(nom, type_rapport="synthese", options=None, largeur=
         cles = ["residences", "occupation"]
     else:
         cles = list(SECTIONS) if type_rapport not in SECTIONS else [type_rapport]
-    if type_rapport == "maintenance":
+    if type_rapport == "guesthouse":
+        from guesthouse.rapport import section_guesthouse
+        corps = section_guesthouse(o, today)
+    elif type_rapport == "maintenance":
         # Rapport complet : le MÊME que la page Rapports / Maintenance (une seule source)
         from maintenance.rapport import rapport_html
         corps = rapport_html(debut=o["maint_debut"] or None, fin=o["maint_fin"] or None, largeur=max(600, largeur))

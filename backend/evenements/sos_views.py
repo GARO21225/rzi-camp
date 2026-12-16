@@ -28,8 +28,31 @@ def _secours():
         | Q(personnel__profil__in=PROFILS_SECOURS)))
 
 
-def _peut_traiter(u):
-    return _est_admin(u) or getattr(getattr(u, "personnel", None), "profil", "") in PROFILS_SECOURS
+def _est_admin_gh(u):
+    from accounts.perimetres import role_de, ROLE_ADMIN_GUESTHOUSE
+    return bool(u and u.is_authenticated and role_de(u) == ROLE_ADMIN_GUESTHOUSE)
+
+
+def _q_guesthouse():
+    """SOS du périmètre Guest House (16/12/2026, Edgar : « le SOS est différent du camp ») : émis par un
+    expatrié ou par une personne logée (ou attendue) à la Guest House."""
+    from guesthouse.models import OccupationGH
+    loges = OccupationGH.objects.filter(statut__in=("prevue", "en_cours")).values("personnel_id")
+    return Q(user__personnel__est_expatrie=True) | Q(user__personnel__in=loges)
+
+
+def _concerne_guesthouse(sos):
+    return AlerteSOS.objects.filter(pk=sos.pk).filter(_q_guesthouse()).exists()
+
+
+def _peut_traiter(u, sos=None):
+    """Console SOS du camp : admins + sécurité / médical / HSE. Admin Guest House : la même console,
+    limitée aux SOS de la Guest House (expatriés et personnes logées à la Guest House)."""
+    if _est_admin(u) or getattr(getattr(u, "personnel", None), "profil", "") in PROFILS_SECOURS:
+        return True
+    if _est_admin_gh(u):
+        return sos is None or _concerne_guesthouse(sos)
+    return False
 
 
 def _carte(sos):
@@ -97,7 +120,9 @@ def sos(request):
     u = request.user
     if request.method == "GET":
         qs = AlerteSOS.objects.select_related("pris_en_charge_par")
-        if not _peut_traiter(u):
+        if _est_admin_gh(u) and not _est_admin(u):
+            qs = qs.filter(_q_guesthouse() | Q(user=u))
+        elif not _peut_traiter(u):
             qs = qs.filter(user=u)
         peut = _peut_traiter(u)
         zone = zone_camp()
@@ -134,7 +159,11 @@ def sos(request):
         else:
             details.append("position GPS non disponible")
         titre = "🆘 SOS — demande d'aide urgente" if not recent else "🆘 SOS — position reçue"
-        for a in _secours():
+        destinataires = _secours()
+        if _concerne_guesthouse(sos):   # l'Admin Guest House est aussi prévenu des SOS de son périmètre
+            from accounts.perimetres import comptes_admin_guesthouse
+            destinataires |= set(comptes_admin_guesthouse())
+        for a in destinataires:
             if a.pk != u.pk:
                 SimpleNotification.objects.create(user=a, titre=titre, message=" · ".join(details), type_notif="alerte")
     return Response(_donnees(sos), status=201 if not recent else 200)
@@ -143,11 +172,11 @@ def sos(request):
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
 def sos_prendre_en_charge(request, pk):
-    if not _peut_traiter(request.user):
-        return Response({"detail": "Réservé aux admins, à la sécurité, au médical et au HSE."}, status=403)
     s = AlerteSOS.objects.filter(pk=pk).first()
     if not s:
         return Response({"detail": "SOS introuvable."}, status=404)
+    if not _peut_traiter(request.user, s):
+        return Response({"detail": "Réservé aux admins, à la sécurité, au médical et au HSE."}, status=403)
     action = request.data.get("action", "prendre")
     if action == "clore":
         s.statut, s.date_cloture = "clos", timezone.now()
@@ -195,11 +224,11 @@ def sos_position(request, pk):
 def sos_position_secours(request, pk):
     """Guidage dans l'appli : le téléphone du secouriste (« Me guider ») renvoie sa position ; la personne
     en SOS la voit (« Les secours arrivent »). Réservé aux profils qui traitent les SOS."""
-    if not _peut_traiter(request.user):
-        return Response({"detail": "Réservé aux admins, à la sécurité, au médical et au HSE."}, status=403)
     s = AlerteSOS.objects.filter(pk=pk).first()
     if not s:
         return Response({"detail": "SOS introuvable."}, status=404)
+    if not _peut_traiter(request.user, s):
+        return Response({"detail": "Réservé aux admins, à la sécurité, au médical et au HSE."}, status=403)
     if s.statut == "clos":
         return Response({**_donnees(s), "suivi_termine": True})
     lat, lng = _nombre(request.data.get("latitude"), -90, 90), _nombre(request.data.get("longitude"), -180, 180)

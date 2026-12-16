@@ -1,0 +1,118 @@
+"""Rapport Guest House (16/12/2026, Edgar : « les rapports … uniquement pour la Guest House ») : même format
+que les rapports par e-mail du camp (accounts/rapports_email : tableaux HTML lisibles par tous les clients
+mail), mais UNIQUEMENT les données de la Guest House. Sert à la page Rapports de l'Admin Guest House ET aux
+rapports automatiques de type « guesthouse ». Aucune donnée inventée : tout vient de la base."""
+import datetime
+
+from django.db.models import Q, Sum
+
+
+def periode(o, today):
+    """(début, fin) : gh_debut / gh_fin si donnés, sinon les gh_jours (défaut 30) derniers jours."""
+    def d(x):
+        try:
+            return datetime.date.fromisoformat(str(x))
+        except (TypeError, ValueError):
+            return None
+    fin = d(o.get("gh_fin")) or today
+    debut = d(o.get("gh_debut"))
+    if not debut:
+        try:
+            jours = max(1, min(366, int(o.get("gh_jours") or 30)))
+        except (TypeError, ValueError):
+            jours = 30
+        debut = fin - datetime.timedelta(days=jours - 1)
+    return debut, fin
+
+
+def section_guesthouse(o, today):
+    from accounts.rapports_email import _barres, _jauge, _kpis, _liste, _titre
+    from maintenance.models import Incident
+    from residences.models import Demande
+    from restauration.models import ArticleBoutique, ConsommationBoutique, MouvementStock
+    from voyages.models import Voyage
+    from accounts.perimetres import codes_guesthouse
+    from .etats import chambres_avec_etat
+    from .models import HebergementExterneGH, OccupationGH
+
+    debut, fin = periode(o, today)
+    out = [f"<p style='font-size:13px;color:#475569;margin:0 0 6px'>Période : du <b>{debut:%d/%m/%Y}</b> au <b>{fin:%d/%m/%Y}</b> "
+           f"· situation des chambres au {today:%d/%m/%Y}</p>"]
+
+    # ── Occupation des chambres (une personne par chambre) ──
+    chambres = chambres_avec_etat(today)
+    etats = {}
+    for c in chambres:
+        etats[c["etat"]] = etats.get(c["etat"], 0) + 1
+    total = len(chambres)
+    occ = etats.get("occupe", 0)
+    taux = round(occ / total * 100) if total else 0
+    out.append(_titre("🏨 Occupation des chambres"))
+    out.append(_kpis([("Chambres", total, "#0F2A5C"), ("Occupées", occ, "#2563EB"), ("Réservées", etats.get("reserve", 0), "#D97706"),
+                      ("Libres", etats.get("disponible", 0), "#16A34A"), ("Taux d'occupation", f"{taux} %", "#0F2A5C")]))
+    if total:
+        out.append(_jauge(f"Taux d'occupation : {taux} %", taux, "#2563EB"))
+
+    # ── Séjours (arrivées / départs de la période) ──
+    sejours = OccupationGH.objects.exclude(statut="annulee").select_related("appartement", "piece")
+    arrivees = sejours.filter(date_arrivee__gte=debut, date_arrivee__lte=fin)
+    departs = sejours.filter(date_depart__gte=debut, date_depart__lte=fin)
+    nuitees = 0
+    for s in sejours.filter(date_arrivee__lte=fin).filter(Q(date_depart__isnull=True) | Q(date_depart__gte=debut)):
+        a = max(s.date_arrivee, debut)
+        b = min(s.date_depart or fin, fin)
+        nuitees += max(0, (b - a).days)
+    externes = HebergementExterneGH.objects.filter(annule=False).filter(
+        Q(date_arrivee__isnull=True) | Q(date_arrivee__lte=fin)).filter(Q(date_depart__isnull=True) | Q(date_depart__gte=debut))
+    out.append(_titre("🛬 Séjours"))
+    out.append(_kpis([("Arrivées", arrivees.count(), "#047857"), ("Départs", departs.count(), "#7C3AED"),
+                      ("Nuitées", nuitees, "#0F2A5C"), ("Hors Guest House (hôtel / autonome)", externes.count(), "#B45309")]))
+    if o.get("details"):
+        out.append(_liste([f"{s.date_arrivee:%d/%m} → {s.date_depart:%d/%m} · {s.occupant_nom or s.personnel or '—'} · {s.piece.code if s.piece else s.appartement.code}"
+                           if s.date_depart else f"{s.date_arrivee:%d/%m} → … · {s.occupant_nom or s.personnel or '—'} · {s.piece.code if s.piece else s.appartement.code}"
+                           for s in arrivees.order_by("date_arrivee")]))
+
+    # ── Demandes (voyages des expatriés + hébergement Guest House) ──
+    dem = Demande.objects.filter(demandeur__personnel__est_expatrie=True, date_creation__date__gte=debut, date_creation__date__lte=fin).filter(
+        Q(type_demande="voyage") | Q(type_demande="reservation_residence", donnees__hebergement="guesthouse"))
+    voyages = Voyage.objects.filter(personnel__est_expatrie=True, date_depart__gte=debut, date_depart__lte=fin).exclude(statut="annule")
+    out.append(_titre("📝 Demandes & voyages des expatriés"))
+    out.append(_kpis([("Demandes de voyage", dem.filter(type_demande="voyage").count(), "#1D4ED8"),
+                      ("Demandes d'hébergement", dem.filter(type_demande="reservation_residence").count(), "#0E7490"),
+                      ("En attente", dem.filter(statut__in=("en_attente", "proposition")).count(), "#B45309"),
+                      ("Voyages (départs)", voyages.count(), "#0F2A5C")]))
+    from django.db.models import Count
+    libelles = dict(Demande._meta.get_field("statut").choices or [])
+    out.append(_barres("Demandes par statut", [(libelles.get(k, k), n) for k, n in
+                                               dem.values_list("statut").annotate(n=Count("id")).order_by("-n")], "#1D4ED8"))
+
+    # ── Maintenance de la Guest House ──
+    codes = codes_guesthouse()
+    inc = Incident.objects.filter(residence__in=codes)
+    inc_p = inc.filter(date_creation__date__gte=debut, date_creation__date__lte=fin)
+    ouverts = inc.exclude(statut__in=("resolu", "cloture", "annule"))
+    out.append(_titre("🛠️ Maintenance Guest House"))
+    out.append(_kpis([("Déclarées sur la période", inc_p.count(), "#0F2A5C"), ("Ouvertes aujourd'hui", ouverts.count(), "#1D4ED8"),
+                      ("SLA dépassé", ouverts.filter(sla_depasse=True).count(), "#DC2626"),
+                      ("Résolues sur la période", inc.filter(date_resolution__date__gte=debut, date_resolution__date__lte=fin).count(), "#16A34A")]))
+    out.append(_barres("Par catégorie (période)", list(inc_p.values_list("categorie").annotate(n=Count("id")).order_by("-n"))[:10], "#EA580C"))
+    if o.get("details"):
+        out.append(_liste([f"{i.residence} · {i.titre} · {i.get_statut_display()}" for i in ouverts.order_by("-date_creation")]))
+
+    # ── Warehouse (bar & boutique) ──
+    seuil = int(o.get("seuil_stock") or 5)
+    arts = ArticleBoutique.objects.filter(actif=True)
+    ventes = ConsommationBoutique.objects.filter(date_conso__date__gte=debut, date_conso__date__lte=fin)
+    mv = MouvementStock.objects.filter(date__date__gte=debut, date__date__lte=fin)
+    tot = {k: v or 0 for k, v in ((t, mv.filter(type_mouvement=t).aggregate(q=Sum("quantite"))["q"]) for t in ("entree", "sortie", "vente", "correction"))}
+    ca = int(ventes.aggregate(m=Sum("montant"))["m"] or 0)
+    out.append(_titre("🏬 Warehouse (bar & boutique)"))
+    out.append(_kpis([("Ventes", ventes.count(), "#1D4ED8"), ("Chiffre d'affaires", f"{ca:,} FCFA".replace(",", " "), "#0F2A5C"),
+                      ("Entrées en stock", f"+{tot['entree']}", "#047857"), ("Sorties (hors ventes)", tot["sortie"], "#B45309"),
+                      ("Ruptures", arts.filter(stock__lte=0).count(), "#DC2626")]))
+    top = list(ventes.values_list("article__nom").annotate(n=Sum("quantite")).order_by("-n")[:8])
+    out.append(_barres("Articles les plus vendus (quantité)", top, "#1D4ED8", pct_total=False))
+    bas = list(arts.filter(stock__lte=seuil).order_by("stock").values_list("nom", "stock")[:10])
+    if bas:
+        out.append(_liste([f"{n} — {'épuisé' if s <= 0 else f'{s} en stock'}" for n, s in bas]))
+    return "".join(out)

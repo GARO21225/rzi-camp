@@ -362,3 +362,26 @@ class CandidatsSansComptesFantomesTests(TestCase):
         noms = [x["nom"] for x in c.get("/api/restaurants/candidats/").data]
         self.assertTrue(any("Vivant" in n or "vivant_c" in n for n in noms))
         self.assertFalse(any("Fantome" in n or "fantome_c" in n for n in noms))
+
+
+class SuiviWarehouseTests(TestCase):
+    """16/12/2026 : chaque mouvement du stock est journalisé (vente, entrée, sortie, correction)."""
+
+    def setUp(self):
+        from rest_framework.test import APIClient
+        self.c = APIClient()
+        self.admin = User.objects.create_user("adm_wh", password="x", is_staff=True)
+        self.c.force_authenticate(self.admin)
+
+    def test_journal_des_mouvements(self):
+        from .models import MouvementStock
+        r = self.c.post("/api/boutique/articles/", {"nom": "Eau", "prix": 300, "stock": 10, "categorie": "boisson"}, format="json")
+        aid = r.data["id"]
+        self.c.post(f"/api/boutique/articles/{aid}/ajuster_stock/", {"operation": "add", "quantite": 24, "raison": "Livraison"}, format="json")
+        self.c.post(f"/api/boutique/articles/{aid}/ajuster_stock/", {"operation": "remove", "quantite": 2, "raison": "Casse"}, format="json")
+        self.c.post("/api/boutique/consommations/", {"article": aid, "quantite": 3, "mode_paiement": "especes"}, format="json")
+        types = list(MouvementStock.objects.filter(article_id=aid).order_by("id").values_list("type_mouvement", "quantite", "stock_apres"))
+        self.assertEqual(types, [("entree", 10, 10), ("entree", 24, 34), ("sortie", -2, 32), ("vente", -3, 29)])
+        j = self.c.get("/api/boutique/articles/mouvements/").data
+        self.assertEqual(j["totaux"]["vente"]["quantite"], -3)
+        self.assertEqual(len(j["lignes"]), 4)

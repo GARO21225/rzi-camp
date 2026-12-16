@@ -69,3 +69,23 @@ def etat_appartement(apt, etats_chambres, incidents_ouverts):
     if any(e == "reserve" for e in utiles):
         return "reserve"
     return "disponible"
+
+
+def chambres_avec_etat(aujourd_hui=None):
+    """Toutes les chambres actives de la Guest House avec leur état RÉEL du jour, leurs séjours en cours / à
+    venir et leurs incidents ouverts — source unique de la page Résidences et du rapport Guest House."""
+    from .models import OccupationGH, PieceGH
+    j = aujourd_hui or datetime.date.today()
+    chambres = list(PieceGH.objects.filter(actif=True, type_piece__est_chambre=True, appartement__actif=True)
+                    .select_related("appartement", "appartement__niveau", "type_piece")
+                    .order_by("appartement__niveau__numero", "appartement__code", "code"))
+    occs = {}
+    for o in occupations_actives(OccupationGH.objects.filter(piece__in=chambres).select_related("personnel"), j).order_by("date_arrivee"):
+        occs.setdefault(o.piece_id, []).append(o)
+    incs = incidents_par_code([c.code for c in chambres])
+    out = []
+    for c in chambres:
+        ouverts = [i for i in incs.get(c.code, []) if i.statut in INCIDENT_OUVERT]
+        out.append({"piece": c, "etat": etat_affiche(c, occs.get(c.id, []), ouverts, j),
+                    "occupations": occs.get(c.id, []), "incidents": ouverts})
+    return out

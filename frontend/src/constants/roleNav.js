@@ -187,7 +187,8 @@ function depuisMenuPages(menuPages) {
 // carte de la Guest House. Un menu enregistré en base (Paramétrage → Rôles & Accès) filtre les pages ;
 // tableau de bord, SOS et Guides restent toujours.
 const PAGES_ADMIN_GH = {
-  '/': '/', '/carte': '/guesthouse?onglet=carte', '/personnel': '/personnel', '/guesthouse': '/guesthouse', '/boutique': '/boutique',
+  '/': '/', '/carte': '/guesthouse?onglet=carte', '/personnel': '/personnel', '/residences': '/residences', '/guesthouse': '/guesthouse', '/boutique': '/boutique',
+  '/rapports': '/rapports',
   '/maintenance': '/maintenance', '/sos': '/sos', '/evenements': '/evenements', '/demandes': '/demandes',
   '/parametrage': '/parametrage', '/guides': '/guides',
 }
@@ -196,7 +197,9 @@ export function menuAdminGuestHouse(menuPages) {
   const choisies = menuPages?.length ? new Set([...menuPages, ...TOUJOURS_ADMIN_GH]) : null
   const items = ROLE_NAV.admin
     .filter(i => i.group || (PAGES_ADMIN_GH[i.to] && (!choisies || choisies.has(i.to))))
-    .map(i => (i.group ? i : { ...i, to: PAGES_ADMIN_GH[i.to] }))
+    .map(i => (i.group ? i : { ...i, to: PAGES_ADMIN_GH[i.to],
+      // Le bar est son entrepôt (Edgar, 16/12/2026)
+      ...(i.to === '/boutique' ? { label: '🏬 Warehouse (Bar & Boutique)' } : {}) }))
   // retirer les groupes vides
   return items.filter((i, n) => !i.group || (items[n + 1] && !items[n + 1].group))
 }

@@ -956,7 +956,7 @@ export function TableauBordGuestHouse() {
   const modules = [
     { titre: '🛠️ Maintenance Guest House', lien: '/maintenance', vide: maint === false ? 'Indisponible' : null,
       chiffres: maint ? [['Ouvertes', maint.ouverts ?? 0, '#1d4ed8'], ['SLA dépassé', maint.sla_depasse ?? 0, '#b91c1c'], ['Critiques', maint.critique ?? 0, '#b45309']] : null },
-    { titre: '🛒 Bar & Boutique (entrepôt)', lien: '/boutique', vide: stock === false ? 'Indisponible' : null,
+    { titre: '🏬 Warehouse (Bar & Boutique)', lien: '/boutique', vide: stock === false ? 'Indisponible' : null,
       chiffres: stock ? [['Articles', stock.total, '#0f172a'], ['Rupture', stock.rupture, '#b91c1c'], ['Stock faible', stock.faible, '#b45309']] : null },
   ]
   return (
@@ -982,6 +982,122 @@ export function TableauBordGuestHouse() {
         ))}
       </div>
       <Supervision maquette={maquette} onMaj={chargerMaquette} />
+    </div>
+  )
+}
+
+
+// ── Résidences de la Guest House (« Hébergement & Mobilité › Résidences », 16/12/2026) ─────────────────
+// Même rubrique que le camp ; les chambres viennent du jumeau numérique (BIM) — créer une chambre dans
+// Administration la fait apparaître ici. État réel du jour, occupant, prochaine arrivée, pannes ouvertes.
+export function ResidencesGuestHouse() {
+  const [data, setData] = useState(null)
+  const [q, setQ] = useState('')
+  const [etat, setEtat] = useState('')
+  const [fiche, setFiche] = useState(null)
+  const navigate = useNavigate()
+  const charger = useCallback(() => guesthouseAPI.residences().then(r => setData(r.data)).catch(e => { toast.error(erreur(e)); setData({ chambres: [] }) }), [])
+  useEffect(() => { charger() }, [charger])
+  const chambres = data?.chambres || []
+  const compte = chambres.reduce((c, x) => ({ ...c, [x.etat]: (c[x.etat] || 0) + 1 }), {})
+  const filtrees = chambres.filter(c => (!etat || c.etat === etat) && (!q || `${c.code} ${c.appartement_code} ${c.niveau} ${c.occupant} ${c.prochain}`.toLowerCase().includes(q.toLowerCase())))
+  const fmt = d => d ? new Date(d).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short' }) : ''
+  return (
+    <div className="gh-page" style={{ padding: '16px 16px 40px', maxWidth: 1400, margin: '0 auto' }}>
+      <style>{STYLES_PAGE}</style>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 12 }}>
+        <div style={{ flex: '1 1 260px' }}>
+          <h1 style={{ margin: 0, fontSize: 22, color: '#0f172a' }}>🏠 Résidences · Guest House</h1>
+          <div style={{ fontSize: 13, color: '#475569' }}>Chambres créées dans le bâtiment (BIM) · état réel au {data?.date ? fmt(data.date) : '…'}</div>
+        </div>
+        <button type="button" onClick={() => navigate('/guesthouse?onglet=admin')} style={btn('#fff', '#1e3a8a')}>🛠️ Ajouter / modifier des chambres</button>
+      </div>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
+        {[['', 'Toutes', chambres.length, '#0f172a'], ...['disponible', 'occupe', 'reserve', 'maintenance', 'hors_service'].map(k => [k, LIBELLES_ETAT[k], compte[k] || 0, COULEURS_ETAT[k]])].map(([k, l, n, col]) => (
+          <button key={k || 'tout'} type="button" aria-pressed={etat === k} onClick={() => setEtat(k)}
+            style={{ padding: '7px 12px', borderRadius: 99, border: `1px solid ${etat === k ? col : '#cbd5e1'}`, background: etat === k ? '#f8fafc' : '#fff',
+              fontSize: 12.5, fontWeight: 700, color: '#0f172a', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+            <span aria-hidden="true" style={{ width: 9, height: 9, borderRadius: 3, background: col }} />{l} <b style={{ fontVariantNumeric: 'tabular-nums' }}>{n}</b>
+          </button>
+        ))}
+        <input value={q} onChange={e => setQ(e.target.value)} placeholder="Rechercher chambre, appartement, occupant…" aria-label="Rechercher"
+          style={{ ...inp, width: 'auto', flex: '1 1 220px' }} />
+      </div>
+      {!data ? attente : !chambres.length ? (
+        <div style={{ ...carte, maxWidth: 560 }}>Aucune chambre n'est encore créée dans le bâtiment. Ajoutez les appartements et leurs pièces de type « chambre » dans <b>Guest House › Administration</b> : elles apparaîtront ici.</div>
+      ) : (
+        <div style={{ ...carte, padding: 0, overflowX: 'auto' }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13, minWidth: 760 }}>
+            <thead><tr style={{ background: '#f8fafc', textAlign: 'left' }}>
+              {['Chambre', 'Appartement', 'Niveau', 'État', 'Occupant', 'Prochaine arrivée', 'Pannes'].map(h => <th key={h} style={{ padding: '10px 12px', fontSize: 12, color: '#475569' }}>{h}</th>)}
+            </tr></thead>
+            <tbody>
+              {filtrees.map(c => (
+                <tr key={c.id} onClick={() => setFiche(c.id)} style={{ borderTop: '1px solid #f1f5f9', cursor: 'pointer' }}>
+                  <td style={{ padding: '10px 12px', fontWeight: 800 }}>{c.code}{c.nom ? <span style={{ fontWeight: 400, color: '#64748b' }}> · {c.nom}</span> : ''}</td>
+                  <td style={{ padding: '10px 12px' }}>{c.appartement_code}</td>
+                  <td style={{ padding: '10px 12px' }}>{c.niveau}</td>
+                  <td style={{ padding: '10px 12px' }}><span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 700 }}>
+                    <span aria-hidden="true" style={{ width: 9, height: 9, borderRadius: 3, background: COULEURS_ETAT[c.etat] }} />{LIBELLES_ETAT[c.etat] || c.etat}</span></td>
+                  <td style={{ padding: '10px 12px' }}>{c.occupant ? <>{c.occupant}<div style={{ fontSize: 12, color: '#64748b' }}>{fmt(c.arrivee)} → {c.depart ? fmt(c.depart) : '…'}</div></> : '—'}</td>
+                  <td style={{ padding: '10px 12px' }}>{c.prochain ? <>{c.prochain}<div style={{ fontSize: 12, color: '#64748b' }}>{fmt(c.prochaine_arrivee)}</div></> : '—'}</td>
+                  <td style={{ padding: '10px 12px', color: c.incidents.length ? '#b91c1c' : '#64748b', fontWeight: c.incidents.length ? 700 : 400 }}>{c.incidents.length ? `🔧 ${c.incidents.length}` : '—'}</td>
+                </tr>
+              ))}
+              {!filtrees.length && <tr><td colSpan={7} style={{ padding: 20, textAlign: 'center', color: '#64748b' }}>Aucune chambre ne correspond.</td></tr>}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {fiche && <FicheEspace type="piece" id={fiche} onClose={() => setFiche(null)} onOuvrir={(type, id) => type === 'piece' && setFiche(id)} onChange={charger}
+        onEntrer={() => navigate('/guesthouse?onglet=3d')} />}
+    </div>
+  )
+}
+
+// ── Rapports de la Guest House (« Pilotage & Analyse › Rapports », 16/12/2026) ─────────────────────────
+// Même contenu à l'écran, à l'impression et dans les rapports automatiques (type « guesthouse »).
+const RapportsPlanifies = lazy(() => import('./Parametrage').then(m => ({ default: m.RapportsPlanifiesTab })))
+export function RapportsGuestHouse() {
+  const [jours, setJours] = useState(30)
+  const [debut, setDebut] = useState('')
+  const [fin, setFin] = useState('')
+  const [details, setDetails] = useState(false)
+  const [rap, setRap] = useState(null)
+  const generer = useCallback(() => {
+    setRap(null)
+    guesthouseAPI.rapport({ gh_jours: jours, gh_debut: debut || undefined, gh_fin: fin || undefined, details: details ? 1 : undefined })
+      .then(r => setRap(r.data)).catch(e => { toast.error(erreur(e)); setRap({ html: '' }) })
+  }, [jours, debut, fin, details])
+  useEffect(() => { generer() }, [generer])
+  const imprimer = () => import('../utils/impression').then(m => m.imprimerHtml(rap.html, rap.sujet || 'Rapport Guest House'))
+  return (
+    <div className="gh-page" style={{ padding: '16px 16px 40px', maxWidth: 1100, margin: '0 auto' }}>
+      <style>{STYLES_PAGE}</style>
+      <h1 style={{ margin: '0 0 2px', fontSize: 22, color: '#0f172a' }}>📄 Rapports · Guest House</h1>
+      <div style={{ fontSize: 13, color: '#475569', marginBottom: 12 }}>Uniquement les données de la Guest House : occupation, séjours, demandes et voyages des expatriés, maintenance, warehouse.</div>
+      <div style={{ ...carte, display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'flex-end', marginBottom: 12 }}>
+        <span role="group" aria-label="Période" style={{ display: 'inline-flex', gap: 4 }}>
+          {[7, 30, 90].map(n => (
+            <button key={n} type="button" aria-pressed={!debut && jours === n} onClick={() => { setDebut(''); setFin(''); setJours(n) }}
+              style={btn(!debut && jours === n ? '#1e3a8a' : '#fff', !debut && jours === n ? '#fff' : '#0f172a')}>{n} j</button>
+          ))}
+        </span>
+        <label style={{ fontSize: 12, fontWeight: 700, color: '#475569' }}>Du<br /><input type="date" value={debut} onChange={e => setDebut(e.target.value)} style={{ ...inp, width: 'auto' }} /></label>
+        <label style={{ fontSize: 12, fontWeight: 700, color: '#475569' }}>Au<br /><input type="date" value={fin} onChange={e => setFin(e.target.value)} style={{ ...inp, width: 'auto' }} /></label>
+        <label style={{ display: 'inline-flex', gap: 6, alignItems: 'center', fontSize: 13 }}><input type="checkbox" checked={details} onChange={e => setDetails(e.target.checked)} /> Détail nominatif</label>
+        <button type="button" onClick={imprimer} disabled={!rap?.html} style={{ ...btn('#047857'), marginLeft: 'auto', opacity: rap?.html ? 1 : 0.5 }}>🖨️ Imprimer / PDF</button>
+      </div>
+      <div style={{ ...carte, padding: 0, overflow: 'hidden', marginBottom: 16 }}>
+        {!rap ? attente : rap.html
+          // HTML produit par NOTRE serveur (guesthouse/rapport.py, valeurs échappées) — même rendu que l'e-mail
+          ? <div style={{ padding: 8, overflowX: 'auto' }} dangerouslySetInnerHTML={{ __html: rap.html }} />
+          : <div style={{ padding: 20, color: '#64748b' }}>Rapport indisponible.</div>}
+      </div>
+      <h2 style={{ fontSize: 17, color: '#0f172a', margin: '0 0 8px' }}>📧 Rapports automatiques (par e-mail)</h2>
+      <div style={{ ...carte }}>
+        <Suspense fallback={attente}><RapportsPlanifies isAdmin typeImpose="guesthouse" /></Suspense>
+      </div>
     </div>
   )
 }

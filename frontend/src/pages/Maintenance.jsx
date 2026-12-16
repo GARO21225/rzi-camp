@@ -3,7 +3,7 @@ import LieuIncident from '../components/LieuIncident'
 import { TableauTechnicien, AssignationsPanel } from '../components/TechnicienPanels'
 import { useSurPulse } from '../hooks/useSurPulse'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { incidents as incAPI } from '../api'
+import { incidents as incAPI, guesthouseAPI } from '../api'
 import { useStore } from '../store'
 import { useIsMobile } from '../hooks/useIsMobile'
 import { toast, confirmDialog } from '../toast'
@@ -69,6 +69,8 @@ export default function Maintenance() {
   const { user } = useStore()
   // Admin Guest House : écran de gestion, limité par le serveur aux incidents de la Guest House (16/12/2026)
   const isAdmin = !!(user?.is_staff || user?.is_superuser || ['admin', 'admin_guesthouse'].includes(user?.profile?.role))
+  // Admin Guest House : SES lieux = appartements et pièces de la Guest House, jamais les résidences du camp
+  const estAdminGH = user?.profile?.role === 'admin_guesthouse' && !user?.is_staff && !user?.is_superuser
   // Un simple agent qui vient de declarer un incident n'a aucun usage des
   // tableaux de bord/graphiques (charge par technicien, top residences,
   // import/export CSV en masse...) concus pour qui GERE une file de
@@ -213,6 +215,16 @@ export default function Maintenance() {
     const BASE = API_BASE
     const token = localStorage.getItem('access_token') || ''
     const h = {'Authorization':`Bearer ${token}`}
+    if (estAdminGH) {
+      // Codes réels des appartements et des pièces de la Guest House (même code = Incident.residence)
+      Promise.all([guesthouseAPI.appartements.list({ page_size: 1000 }), guesthouseAPI.pieces.list({ page_size: 1000 })])
+        .then(([a, p]) => {
+          const codes = [...(a.data.results || a.data || []), ...(p.data.results || p.data || [])]
+            .filter(x => x.actif !== false).map(x => x.code).filter(Boolean)
+          setResidences([...new Set(codes)].sort((x, y) => x.localeCompare(y, 'fr', { numeric: true })))
+        }).catch(() => {})
+      return
+    }
     // Noms de toutes les résidences (ouvert à tout connecté, sans occupants) : la liste complète est
     // indispensable pour un non-admin, qui ne voit que SA chambre via /api/batiments/.
     fetch(`${BASE}/api/batiments/noms/`, {headers:h})
@@ -537,7 +549,7 @@ export default function Maintenance() {
             incidents declares n'en a aucun usage. ── */}
         {isGestionnaire && (
           <div style={{ display:'flex', gap:8, marginBottom:14, overflowX:'auto' }}>
-            {[['incidents','🔧 Incidents'], ...(isTechnicien ? [['tableau','📋 Mon tableau de bord']] : []), ...(isAdmin ? [['assignations','👥 Assignations']] : [])].map(([v,l])=>(
+            {[['incidents','🔧 Incidents'], ...(isTechnicien ? [['tableau','📋 Mon tableau de bord']] : []), ...(isAdmin && !estAdminGH ? [['assignations','👥 Assignations']] : [])].map(([v,l])=>(
               <button key={v} onClick={()=>setVue(v)}
                 style={{ flexShrink:0, padding:'8px 16px', borderRadius:99, border:'none', cursor:'pointer', fontSize:13, fontWeight:700, fontFamily:'inherit',
                   background: vue===v ? 'var(--rzc-navy)' : '#e2e8f0', color: vue===v ? '#fff' : '#334155' }}>{l}</button>
@@ -545,7 +557,7 @@ export default function Maintenance() {
           </div>
         )}
         {isTechnicien && vue==='tableau' && <TableauTechnicien onOuvrirIncident={ouvrirIncident} />}
-        {isAdmin && vue==='assignations' && <AssignationsPanel onOuvrirIncident={ouvrirIncident} />}
+        {isAdmin && !estAdminGH && vue==='assignations' && <AssignationsPanel onOuvrirIncident={ouvrirIncident} />}
         {isGestionnaire && vue==='incidents' && <>
         {/* ── Filtres du tableau de bord (interactif : chaque indicateur est cliquable) ── */}
         <div style={{ display:'flex', gap:8, flexWrap:'wrap', alignItems:'center', marginBottom:12, background:'#F3F5F9', border:'1px solid #D8DEE9', borderRadius:12, padding:10 }}>
@@ -1119,7 +1131,7 @@ export default function Maintenance() {
                     </select>
                   </div>
                 </div>
-                <LieuIncident residence={form.residence} bloc={form.bloc} isMobile={isMobile} style={inp}
+                <LieuIncident guestHouse={estAdminGH} residence={form.residence} bloc={form.bloc} isMobile={isMobile} style={inp}
                   residences={residences.length>0 ? residences : [...new Set(incidents.map(i=>i.residence).filter(Boolean))].sort()}
                   onChange={({residence,bloc})=>setForm(f=>({...f,residence,bloc}))}/>
                 <label style={{ display:'flex', alignItems:'center', gap:8, padding:'10px 14px',
@@ -1463,7 +1475,7 @@ export default function Maintenance() {
                     </select>
                   </div>
                 </div>
-                <LieuIncident residence={editInc.residence||''} bloc={editInc.bloc||''} isMobile={isMobile} style={inp}
+                <LieuIncident guestHouse={estAdminGH} residence={editInc.residence||''} bloc={editInc.bloc||''} isMobile={isMobile} style={inp}
                   residences={residences.length>0 ? residences : [...new Set(incidents.map(i=>i.residence).filter(Boolean))].sort()}
                   onChange={({residence,bloc})=>setEditInc(x=>({...x,residence,bloc}))}/>
                 <div style={{ display:'flex', gap:10 }}>
