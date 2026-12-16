@@ -789,3 +789,63 @@ def rapport(request):
         opts["details"] = str(opts["details"]).lower() in ("1", "true", "oui")
     sujet, html = generer_contenu_rapport("Rapport Guest House", "guesthouse", opts, largeur=960)
     return Response({"sujet": sujet, "html": html})
+
+
+@api_view(["GET"])
+@permission_classes([AccesGuestHouse])
+def historique(request):
+    """Historique de la Guest House (« Pilotage & Analyse › Historique », 16/12/2026, Edgar) : séjours terminés,
+    hébergements hors Guest House, demandes traitées des expatriés (voyages + hébergement GH), voyages des
+    expatriés effectués, pannes de la Guest House clôturées / résolues. Période ?debut=&fin= (défaut : 90 jours),
+    ?type= pour ne garder qu'une famille. Données réelles uniquement."""
+    from maintenance.models import Incident
+    from residences.models import Demande
+    from voyages.models import Voyage
+    from accounts.perimetres import codes_guesthouse
+    j = timezone.localdate()
+    fin = _date(request.query_params.get("fin")) or j
+    debut = _date(request.query_params.get("debut")) or (fin - datetime.timedelta(days=89))
+    t = request.query_params.get("type") or ""
+    lignes = []
+
+    if t in ("", "sejour"):
+        for o in (OccupationGH.objects.filter(statut__in=("terminee", "annulee"))
+                  .filter(Q(date_depart__gte=debut, date_depart__lte=fin) | Q(date_depart__isnull=True, date_arrivee__gte=debut, date_arrivee__lte=fin))
+                  .select_related("appartement", "piece", "personnel")):
+            nom = o.occupant_nom or (f"{o.personnel.nom} {o.personnel.prenom}".strip() if o.personnel else "")
+            lignes.append({"date": o.date_depart or o.date_arrivee, "type": "sejour", "titre": f"{nom or '—'} · {o.piece.code if o.piece else o.appartement.code}",
+                           "detail": f"{o.date_arrivee:%d/%m/%Y} → {o.date_depart:%d/%m/%Y}" if o.date_depart else f"arrivée {o.date_arrivee:%d/%m/%Y}",
+                           "statut": o.get_statut_display()})
+    if t in ("", "externe"):
+        for e in (HebergementExterneGH.objects.filter(date_arrivee__isnull=False, date_arrivee__lte=fin)
+                  .filter(Q(date_depart__isnull=True) | Q(date_depart__gte=debut))):
+            lignes.append({"date": e.date_depart or e.date_arrivee, "type": "externe",
+                           "titre": f"{e.occupant_nom or '—'} · {'Hôtel ' + e.nom_hotel if e.solution == 'hotel' else 'se loge seul'}",
+                           "detail": e.adresse or "", "statut": "Annulé" if e.annule else e.get_solution_display()})
+    if t in ("", "demande"):
+        dem = (Demande.objects.filter(demandeur__personnel__est_expatrie=True)
+               .filter(Q(type_demande="voyage") | Q(type_demande="reservation_residence", donnees__hebergement="guesthouse"))
+               .exclude(statut__in=("en_attente", "proposition"))
+               .filter(Q(date_traitement__date__gte=debut, date_traitement__date__lte=fin)
+                       | Q(date_traitement__isnull=True, date_creation__date__gte=debut, date_creation__date__lte=fin))
+               .select_related("demandeur"))
+        for d in dem:
+            u = d.demandeur
+            lignes.append({"date": (d.date_traitement or d.date_creation).date(), "type": "demande",
+                           "titre": f"{(u.get_full_name() or u.username) if u else '—'} · {'voyage' if d.type_demande == 'voyage' else 'hébergement'}",
+                           "detail": (d.commentaire_admin or "")[:160], "statut": d.get_statut_display()})
+    if t in ("", "voyage"):
+        for v in (Voyage.objects.filter(personnel__est_expatrie=True, date_depart__gte=debut, date_depart__lte=min(fin, j))
+                  .select_related("personnel")):
+            p = v.personnel
+            lignes.append({"date": v.date_depart, "type": "voyage", "titre": f"{(p.nom + ' ' + p.prenom).strip() if p else '—'} · {v.origine or '—'} → {v.destination or '—'}",
+                           "detail": "", "statut": v.get_statut_display() if hasattr(v, "get_statut_display") else v.statut})
+    if t in ("", "maintenance"):
+        for i in (Incident.objects.filter(residence__in=codes_guesthouse(), statut__in=("resolu", "cloture", "annule"))
+                  .filter(Q(date_resolution__date__gte=debut, date_resolution__date__lte=fin)
+                          | Q(date_resolution__isnull=True, date_creation__date__gte=debut, date_creation__date__lte=fin))):
+            lignes.append({"date": (i.date_resolution or i.date_creation).date(), "type": "maintenance",
+                           "titre": f"{i.residence} · {i.titre}", "detail": i.get_categorie_display() if hasattr(i, "get_categorie_display") else i.categorie,
+                           "statut": i.get_statut_display()})
+    lignes.sort(key=lambda x: x["date"], reverse=True)
+    return Response({"debut": debut, "fin": fin, "lignes": lignes[:3000], "tronque": len(lignes) > 3000})

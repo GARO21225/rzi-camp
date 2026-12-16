@@ -47,6 +47,7 @@ const GuestHouse = lazy(() => import('./pages/GuestHouse'))
 const TableauBordGuestHouse = lazy(() => import('./pages/GuestHouse').then(m => ({ default: m.TableauBordGuestHouse })))
 const ResidencesGuestHouse = lazy(() => import('./pages/GuestHouse').then(m => ({ default: m.ResidencesGuestHouse })))
 const RapportsGuestHouse = lazy(() => import('./pages/GuestHouse').then(m => ({ default: m.RapportsGuestHouse })))
+const HistoriqueGuestHouse = lazy(() => import('./pages/GuestHouse').then(m => ({ default: m.HistoriqueGuestHouse })))
 const Conduite = lazy(() => import('./pages/Conduite'))
 const Sos = lazy(() => import('./pages/Sos'))
 const Guides = lazy(() => import('./pages/Guides'))
@@ -303,7 +304,7 @@ export default function App() {
           <Route path="residences" element={<Suspense fallback={<div style={{padding:40,textAlign:"center",color:"#94a3b8"}}>⏳ Chargement...</div>}><SelonAdminGH gh={<ResidencesGuestHouse />}><Residences /></SelonAdminGH></Suspense>} />
           <Route path="personnel" element={<Suspense fallback={<div style={{padding:40,textAlign:"center",color:"#94a3b8"}}>⏳ Chargement...</div>}><Personnel /></Suspense>} />
           <Route path="evenements" element={<Suspense fallback={<div style={{padding:40,textAlign:"center",color:"#94a3b8"}}>⏳ Chargement...</div>}><Evenements /></Suspense>} />
-          <Route path="historique" element={<Suspense fallback={<div style={{padding:40,textAlign:"center",color:"#94a3b8"}}>⏳ Chargement...</div>}><Historique /></Suspense>} />
+          <Route path="historique" element={<Suspense fallback={<div style={{padding:40,textAlign:"center",color:"#94a3b8"}}>⏳ Chargement...</div>}><SelonAdminGH gh={<HistoriqueGuestHouse />}><Historique /></SelonAdminGH></Suspense>} />
           <Route path="voyages" element={<Suspense fallback={<div style={{padding:40,textAlign:"center",color:"#94a3b8"}}>⏳ Chargement...</div>}><Voyages /></Suspense>} />
           <Route path="restauration" element={<Suspense fallback={<div style={{padding:40,textAlign:"center",color:"#94a3b8"}}>⏳ Chargement...</div>}><Restauration /></Suspense>} />
           <Route path="restaurants" element={<Suspense fallback={<div style={{padding:40,textAlign:"center",color:"#94a3b8"}}>⏳ Chargement...</div>}><RestaurantsGestion /></Suspense>} />

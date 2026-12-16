@@ -444,6 +444,7 @@ export const guesthouseAPI = {
   chambresLibres: (du, au) => api.get('/api/guesthouse/chambres-libres/', { params: { du, au } }),
   residences: () => api.get('/api/guesthouse/residences/'),          // chambres du BIM + état réel (16/12/2026)
   rapport: (p) => api.get('/api/guesthouse/rapport/', { params: p }),  // rapport Guest House à la demande
+  historique: (p) => api.get('/api/guesthouse/historique/', { params: p }),   // historique Guest House
   batiments: { ...ghCrud('batiments'),
     maquette: (id) => api.get(`/api/guesthouse/batiments/${id}/maquette/`),
     geometrie: (id, d) => api.patch(`/api/guesthouse/batiments/${id}/geometrie/`, d),

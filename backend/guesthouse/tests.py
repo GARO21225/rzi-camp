@@ -574,3 +574,20 @@ class AdminGuestHouseDroitsTests(BaseGH):
         self.assertEqual(self.c.get("/api/rapports-planifies/instantane/?type=synthese").status_code, 403)
         self.c.force_authenticate(self.local_user)
         self.assertEqual(self.c.get("/api/guesthouse/residences/").status_code, 403)
+
+    def test_historique_guest_house(self):
+        import datetime as dt
+        from maintenance.models import Incident
+        piece = PieceGH.objects.get(code="A001-C1")
+        hier = dt.date.today() - dt.timedelta(days=1)
+        OccupationGH.objects.create(appartement=piece.appartement, piece=piece, occupant_nom="Ancien Résident",
+                                    date_arrivee=hier - dt.timedelta(days=5), date_depart=hier, statut="terminee")
+        Incident.objects.filter(pk=self.inc_gh.pk).update(statut="cloture")
+        Incident.objects.filter(pk=self.inc_camp.pk).update(statut="cloture")
+        self.c.force_authenticate(self.gh)
+        r = self.c.get("/api/guesthouse/historique/")
+        self.assertEqual(r.status_code, 200, r.content)
+        titres = " ".join(x["titre"] for x in r.data["lignes"])
+        self.assertIn("Ancien Résident", titres)
+        self.assertIn("Fuite GH", titres)
+        self.assertNotIn("Fuite camp", titres)
