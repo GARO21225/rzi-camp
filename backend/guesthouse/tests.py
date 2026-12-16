@@ -494,3 +494,16 @@ class AdminGuestHouseDroitsTests(BaseGH):
         r = self.c.get("/api/induction-camp/statut/")
         self.assertEqual(r.status_code, 200, r.content)
         self.assertFalse(r.data["requise"])
+
+    def test_admin_gh_voit_et_cree_le_personnel_mais_ne_supprime_pas(self):
+        self.c.force_authenticate(self.gh)
+        self.assertEqual(self.c.get("/api/personnel/").status_code, 200)
+        r = self.c.post("/api/personnel/", {"nom": "Durand", "prenom": "Paul", "societe": "ROXGOLD",
+                                            "type_personnel": "roxgold", "est_expatrie": True, "telephone": "0701020304", "numero_whatsapp": "0701020304"}, format="json")
+        self.assertEqual(r.status_code, 201, r.content)
+        m = self.c.patch(f"/api/personnel/{r.data['id']}/", {"pays_origine": "France"}, format="json")
+        self.assertEqual(m.status_code, 200, m.content)
+        self.assertEqual(self.c.delete(f"/api/personnel/{r.data['id']}/").status_code, 403)
+        self.c.force_authenticate(self.local_user)
+        r2 = self.c.post("/api/personnel/", {"nom": "X", "prenom": "Y", "societe": "Z"}, format="json")
+        self.assertEqual(r2.status_code, 403)
