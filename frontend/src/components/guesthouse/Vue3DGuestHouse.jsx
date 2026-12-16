@@ -30,17 +30,20 @@ function etiquette(texte, couleur = '#0f172a') {
   const l = Math.ceil(ctx.measureText(texte).width) + 44
   c.width = l; c.height = t + 22
   ctx.font = `600 ${t}px IBM Plex Sans, sans-serif`
-  ctx.fillStyle = 'rgba(255,255,255,.94)'
+  // Pastille pleine de la couleur de l'état, texte blanc : lisible de loin et sur tout fond
+  const neutre = couleur === '#0f172a'
+  ctx.fillStyle = neutre ? 'rgba(255,255,255,.94)' : couleur
   ctx.beginPath(); ctx.roundRect ? ctx.roundRect(0, 0, l, t + 22, 16) : ctx.rect(0, 0, l, t + 22); ctx.fill()
-  ctx.fillStyle = couleur
+  ctx.fillStyle = neutre ? couleur : 'rgba(255,255,255,.9)'
   ctx.beginPath(); ctx.arc(20, (t + 22) / 2, 8, 0, Math.PI * 2); ctx.fill()
-  ctx.fillStyle = '#0f172a'; ctx.textBaseline = 'middle'
+  ctx.fillStyle = neutre ? '#0f172a' : '#ffffff'; ctx.textBaseline = 'middle'
   ctx.fillText(texte, 34, (t + 22) / 2 + 1)
   const tex = new THREE.CanvasTexture(c)
   tex.colorSpace = THREE.SRGBColorSpace
-  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true }))
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true, toneMapped: false }))
   s.scale.set(l / 75, (t + 22) / 75, 1)
   s.renderOrder = 10
+  s.layers.set(1)   // calque des étiquettes, voir rendre()
   return s
 }
 
@@ -78,6 +81,7 @@ export default function Vue3DGuestHouse({ maquette, mode, niveauId, appartementI
     scene.environment = envTex
 
     const camera = new THREE.PerspectiveCamera(40, el.clientWidth / el.clientHeight, 0.1, 1500)
+    camera.layers.enableAll()   // calque 0 = scène, calque 1 = étiquettes / panneaux (voir rendre())
     camera.position.set(45, 35, 50)
     const controls = new OrbitControls(camera, renderer.domElement)
     controls.enableDamping = !reduit()
@@ -98,6 +102,7 @@ export default function Vue3DGuestHouse({ maquette, mode, niveauId, appartementI
     // Deux rendus : « maquette » (blanc d'architecte sur fond bleu nuit, comme une présentation BIM)
     // et « realiste » (matières, ciel). Les deux jeux de matériaux sont prêts, on bascule sans recharger.
     const jeux = { realiste: creerMateriaux('realiste'), maquette: creerMateriaux('maquette') }
+    jeux.photo = jeux.realiste   // « Photo » : mêmes matières, éclairées par un VRAI ciel HDRI (voir chargerHdri)
     jeux.realiste.textures.herbe.repeat.set(220, 220)
     const M = jeux.realiste
     const fondNuit = (() => {
@@ -176,8 +181,20 @@ export default function Vue3DGuestHouse({ maquette, mode, niveauId, appartementI
         if (n < ph.max || bouge) demander()
         return
       }
-      if (composer && st.current.post) composer.render()
-      else renderer.render(scene, camera)
+      if (composer && st.current.post) {
+        // Étiquettes (calque 1) dessinées APRÈS le post-traitement : l'occlusion ambiante et le
+        // bloom les assombrissaient (pastilles d'état illisibles).
+        camera.layers.set(0)
+        composer.render()
+        camera.layers.set(1)
+        const fond = scene.background
+        scene.background = null   // sinon le ciel serait redessiné par-dessus l'image composée
+        renderer.autoClear = false
+        renderer.render(scene, camera)
+        renderer.autoClear = true
+        scene.background = fond
+        camera.layers.enableAll()
+      } else renderer.render(scene, camera)
       if (bouge) demander()
     }
     const demander = () => { if (!rafId) rafId = requestAnimationFrame(rendre) }
@@ -242,7 +259,7 @@ export default function Vue3DGuestHouse({ maquette, mode, niveauId, appartementI
         if (cache && o.visible) { o.visible = false; masquer.push(o) }
       })
       scene.fog = null
-      scene.environment = ciel
+      scene.environment = st.current.hdri?.tex || ciel   // ciel HDRI réel (flottants) s'il est chargé
       scene.environmentIntensity = 1
       const pt = new WebGLPathTracer(renderer)
       // Charge par image limitée : avant (16/12/2026) 2×2 tuiles, 5 rebonds, pleine résolution → page figée
@@ -270,15 +287,50 @@ export default function Vue3DGuestHouse({ maquette, mode, niveauId, appartementI
       masquer.splice(0).forEach(o => { o.visible = true })
       scene.fog = brumeActive ? brume : null
       scene.environment = envTex
+      appliquerStyle(st.current.style || 'maquette')   // remet l'éclairage du style affiché (ciel HDRI en « Photo »)
       demander()
+    }
+
+    // ── Rendu « Photo » (16/12/2026, Edgar : « un rendu comme une photo ») : éclairage par un VRAI ciel
+    // photographié en HDR (Poly Haven, CC0, via @pmndrs/assets — chargé seulement à la demande, ~350 Ko),
+    // utilisé à la fois comme fond, comme lumière ambiante et pour les reflets (vitrages, sols), + tonalité
+    // AgX (rendu « pellicule »). C'est ce qui donne l'aspect photographique en temps réel, sur tout appareil.
+    const chargerHdri = async () => {
+      if (st.current.hdri) return st.current.hdri
+      const [{ EXRLoader }, { default: url }] = await Promise.all([
+        import('three/examples/jsm/loaders/EXRLoader.js'), import('@pmndrs/assets/hdri/sky.exr.js')])
+      const tex = await new EXRLoader().setDataType(THREE.FloatType).loadAsync(url)
+      tex.mapping = THREE.EquirectangularReflectionMapping
+      st.current.hdri = { tex, env: pmrem.fromEquirectangular(tex).texture }
+      return st.current.hdri
     }
 
     const appliquerStyle = (style) => {
       const J = jeux[style] || jeux.realiste
       st.current.M = J
+      st.current.style = style
       sol.material = J.herbe
       parvis.material = J.dallage
-      if (style === 'maquette') {
+      renderer.toneMapping = style === 'photo' ? THREE.AgXToneMapping : THREE.ACESFilmicToneMapping
+      if (style === 'photo') {
+        const h = st.current.hdri
+        if (!h) {   // ciel pas encore chargé : rendu « matières » en attendant, puis bascule
+          chargerHdri().then(() => { if (st.current.style === 'photo') { appliquerStyle('photo'); demander() } })
+            .catch(e => console.error('[ciel HDRI]', e))
+        }
+        scene.background = h ? h.tex : ciel
+        scene.backgroundBlurriness = 0.02
+        scene.backgroundIntensity = 1
+        scene.environment = h ? h.env : envTex
+        scene.environmentIntensity = 1
+        scene.fog = null; brumeActive = false
+        hemi.intensity = 0.12; hemi.color.set(0xf4f8ff); hemi.groundColor.set(0xb9b3a6)
+        ambiance.intensity = 0
+        soleil.intensity = 3.2
+        renderer.toneMappingExposure = 0.95
+        st.current.post = !!composer
+      } else if (style === 'maquette') {
+        scene.environment = envTex
         scene.background = fondNuit; scene.fog = null; brumeActive = false
         hemi.intensity = 0.55; hemi.color.set(0xdfe9f7); hemi.groundColor.set(0x223047)
         ambiance.intensity = 1.35
@@ -287,6 +339,7 @@ export default function Vue3DGuestHouse({ maquette, mode, niveauId, appartementI
         renderer.toneMappingExposure = 0.95
         st.current.post = !!composer
       } else {
+        scene.environment = envTex
         scene.background = ciel; scene.fog = brume; brumeActive = true
         hemi.intensity = 0.55; hemi.color.set(0xf4f8ff); hemi.groundColor.set(0xb9b3a6)
         soleil.intensity = 2.4
@@ -440,11 +493,13 @@ export default function Vue3DGuestHouse({ maquette, mode, niveauId, appartementI
           const px = L / 2 + 2.4 + lp * 0.35, pz = P / 2 - lp * 0.25
           pan.position.set(px, h * 0.48, pz)
           pan.rotation.y = Math.PI / 4
+          pan.layers.set(1)   // dessiné après le post-traitement, comme les étiquettes (texte net)
           g.add(pan)
           const ligne = new THREE.Line(new THREE.BufferGeometry().setFromPoints([
             new THREE.Vector3(L / 2 + 0.3, h * 0.48, pz), new THREE.Vector3(px - lp * 0.35, h * 0.48, pz)]),
-          new THREE.LineBasicMaterial({ color: 0xbfdbfe, transparent: true, opacity: 0.8 }))
+          new THREE.LineBasicMaterial({ color: 0xbfdbfe, transparent: true, opacity: 0.8, depthTest: false }))
           ligne.userData.panneau = true
+          ligne.layers.set(1)
           g.add(ligne)
         }
         const yCible = base + (mode === 'batiment' ? eclate * i * h * 1.35 : 0)

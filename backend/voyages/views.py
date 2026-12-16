@@ -218,7 +218,10 @@ class VoyageViewSet(viewsets.ModelViewSet):
         u = self.request.user
         role = getattr(getattr(u, "profile", None), "role", None)
         is_admin = u.is_staff or u.is_superuser or role == "admin"
-        if not is_admin:
+        if not is_admin and role == "admin_guesthouse":
+            # Admin Guest House (16/12/2026) : voyages de TOUS les expatriés (+ les siens), lecture (périmètre GH)
+            qs = qs.filter(Q(personnel__est_expatrie=True) | Q(personnel__user=u))
+        elif not is_admin:
             qs = qs.filter(personnel__user=u)
         return qs
 

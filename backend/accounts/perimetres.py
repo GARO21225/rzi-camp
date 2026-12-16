@@ -59,12 +59,12 @@ def comptes_super_admin():
 
 
 def est_admin_parametrage(user):
-    """Peut MODIFIER les réglages du Paramétrage, qui valent pour toute l'application : SUPER ADMIN seulement
-    (16/12/2026, Edgar : « seuls les Super Admin font des modifications qui impactent l'application »).
-    L'Admin Guest House les voit en lecture ; il gère seulement le catalogue de son entrepôt (bar)."""
+    """Peut MODIFIER les réglages du Paramétrage (valables pour toute l'application) : Super Admin et Admin Camp
+    (16/12/2026, Edgar : « oui il peut modifier »). L'Admin Guest House les voit en lecture ; il gère seulement
+    le catalogue de son entrepôt (bar)."""
     if not user or not user.is_authenticated or not user.is_active:
         return False
-    return est_super_admin(user)
+    return est_admin(user)
 
 
 from rest_framework.permissions import BasePermission  # noqa: E402

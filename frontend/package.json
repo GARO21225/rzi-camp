@@ -26,6 +26,7 @@
     "@capacitor/splash-screen": "^8.0.2",
     "@capacitor/status-bar": "^8.0.3",
     "@capgo/capacitor-updater": "8.54.2",
+    "@pmndrs/assets": "1.7.0",
     "axios": "^1.6.7",
     "html5-qrcode": "^2.3.8",
     "leaflet": "^1.9.4",

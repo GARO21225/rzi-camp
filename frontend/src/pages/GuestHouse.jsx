@@ -481,7 +481,8 @@ function Batiment3D({ maquette, entree, onFiche, onAdmin }) {
   const [masques, setMasques] = useState([])
   const [modeleActif, setModeleActif] = useState(true)
   // Présentation : maquette blanche « en coupe » (par défaut) ou matières ; façade ouverte ; panneaux de données
-  const [rendu, setRendu] = useState('maquette')
+  // « Photo » par défaut (16/12/2026) : vrai ciel HDRI (éclairage + reflets) + tonalité AgX
+  const [rendu, setRendu] = useState('photo')
   const [facadeOuverte, setFacadeOuverte] = useState(true)
   const [panneaux, setPanneaux] = useState(true)
   // Rendu photoréaliste (lancer de rayons) : passes calculées, demande d'image
@@ -557,7 +558,7 @@ function Batiment3D({ maquette, entree, onFiche, onAdmin }) {
         {/* Réglages de présentation */}
         <div className="gh-reglages" style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 12px', background: '#f8fafc', borderBottom: '1px solid #e2e8f0' }}>
           <span role="group" aria-label="Présentation" style={{ display: 'inline-flex', padding: 3, gap: 2, background: '#e2e8f0', borderRadius: 10 }}>
-            {[['maquette', '🏛️ Maquette'], ['realiste', '🎨 Matières']].map(([k, l]) => (
+            {[['photo', '📷 Photo'], ['maquette', '🏛️ Maquette'], ['realiste', '🎨 Matières']].map(([k, l]) => (
               <button key={k} type="button" onClick={() => setRendu(k)} aria-pressed={rendu === k}
                 style={{ border: 'none', borderRadius: 8, padding: '6px 11px', fontSize: 12, fontWeight: 700, background: rendu === k ? '#fff' : 'transparent', color: rendu === k ? '#0f172a' : '#475569',
                   boxShadow: rendu === k ? '0 1px 2px rgba(15,23,42,.15)' : 'none', transition: 'background-color .15s ease-out, color .15s ease-out, box-shadow .15s ease-out' }}>{l}</button>
@@ -1097,6 +1098,66 @@ export function RapportsGuestHouse() {
       <h2 style={{ fontSize: 17, color: '#0f172a', margin: '0 0 8px' }}>📧 Rapports automatiques (par e-mail)</h2>
       <div style={{ ...carte }}>
         <Suspense fallback={attente}><RapportsPlanifies isAdmin typeImpose="guesthouse" /></Suspense>
+      </div>
+    </div>
+  )
+}
+
+
+// ── Historique de la Guest House (« Pilotage & Analyse › Historique », 16/12/2026) ─────────────────────
+const FAMILLES_HIST = [['', 'Tout'], ['sejour', '🛏️ Séjours'], ['externe', '🏨 Hors Guest House'], ['demande', '📝 Demandes'],
+  ['voyage', '🧳 Voyages'], ['maintenance', '🛠️ Maintenance']]
+export function HistoriqueGuestHouse() {
+  const aujourd = new Date().toISOString().slice(0, 10)
+  const [debut, setDebut] = useState(new Date(Date.now() - 89 * 86400000).toISOString().slice(0, 10))
+  const [fin, setFin] = useState(aujourd)
+  const [type, setType] = useState('')
+  const [q, setQ] = useState('')
+  const [data, setData] = useState(null)
+  useEffect(() => {
+    setData(null)
+    guesthouseAPI.historique({ debut, fin, type: type || undefined }).then(r => setData(r.data)).catch(e => { toast.error(erreur(e)); setData({ lignes: [] }) })
+  }, [debut, fin, type])
+  const lignes = (data?.lignes || []).filter(l => !q || `${l.titre} ${l.detail} ${l.statut}`.toLowerCase().includes(q.toLowerCase()))
+  const libelle = Object.fromEntries(FAMILLES_HIST)
+  const exporter = () => {
+    const csv = ['Date;Type;Objet;Détail;Statut', ...lignes.map(l => [new Date(l.date).toLocaleDateString('fr-FR'), libelle[l.type] || l.type, l.titre, (l.detail || '').replace(/;/g, ','), l.statut].join(';'))].join('\n')
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' }))
+    a.download = `historique-guest-house-${debut}-au-${fin}.csv`; a.click()
+  }
+  return (
+    <div className="gh-page" style={{ padding: '16px 16px 40px', maxWidth: 1200, margin: '0 auto' }}>
+      <style>{STYLES_PAGE}</style>
+      <h1 style={{ margin: '0 0 2px', fontSize: 22, color: '#0f172a' }}>📋 Historique · Guest House</h1>
+      <div style={{ fontSize: 13, color: '#475569', marginBottom: 12 }}>Séjours terminés, hébergements hors Guest House, demandes traitées, voyages des expatriés et pannes clôturées.</div>
+      <div style={{ ...carte, display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'flex-end', marginBottom: 12 }}>
+        <label style={{ fontSize: 12, fontWeight: 700, color: '#475569' }}>Du<br /><input type="date" value={debut} max={fin} onChange={e => setDebut(e.target.value)} style={{ ...inp, width: 'auto' }} /></label>
+        <label style={{ fontSize: 12, fontWeight: 700, color: '#475569' }}>Au<br /><input type="date" value={fin} min={debut} onChange={e => setFin(e.target.value)} style={{ ...inp, width: 'auto' }} /></label>
+        <input value={q} onChange={e => setQ(e.target.value)} placeholder="Rechercher un nom, une chambre…" aria-label="Rechercher" style={{ ...inp, width: 'auto', flex: '1 1 200px' }} />
+        <button type="button" onClick={exporter} disabled={!lignes.length} style={{ ...btn('#047857'), opacity: lignes.length ? 1 : 0.5 }}>📤 Export CSV</button>
+      </div>
+      <div role="tablist" aria-label="Type" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 12 }}>
+        {FAMILLES_HIST.map(([k, l]) => (
+          <button key={k || 'tout'} type="button" role="tab" aria-selected={type === k} onClick={() => setType(k)}
+            style={btn(type === k ? '#1e3a8a' : '#fff', type === k ? '#fff' : '#0f172a')}>{l}</button>
+        ))}
+      </div>
+      <div style={{ ...carte, padding: 0, overflowX: 'auto' }}>
+        {!data ? attente : !lignes.length ? <div style={{ padding: 24, textAlign: 'center', color: '#64748b' }}>Rien sur cette période.</div> : (
+          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13, minWidth: 680 }}>
+            <thead><tr style={{ background: '#f8fafc', textAlign: 'left' }}>
+              {['Date', 'Type', 'Objet', 'Détail', 'Statut'].map(h => <th key={h} style={{ padding: '10px 12px', fontSize: 12, color: '#475569' }}>{h}</th>)}
+            </tr></thead>
+            <tbody>{lignes.map((l, i) => (
+              <tr key={i} style={{ borderTop: '1px solid #f1f5f9' }}>
+                <td style={{ padding: '9px 12px', whiteSpace: 'nowrap' }}>{new Date(l.date).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' })}</td>
+                <td style={{ padding: '9px 12px', whiteSpace: 'nowrap' }}>{libelle[l.type] || l.type}</td>
+                <td style={{ padding: '9px 12px', fontWeight: 600 }}>{l.titre}</td>
+                <td style={{ padding: '9px 12px', color: '#475569' }}>{l.detail || '—'}</td>
+                <td style={{ padding: '9px 12px' }}>{l.statut}</td>
+              </tr>))}</tbody>
+          </table>
+        )}
       </div>
     </div>
   )

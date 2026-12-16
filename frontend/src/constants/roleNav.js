@@ -188,7 +188,7 @@ function depuisMenuPages(menuPages) {
 // tableau de bord, SOS et Guides restent toujours.
 const PAGES_ADMIN_GH = {
   '/': '/', '/carte': '/guesthouse?onglet=carte', '/personnel': '/personnel', '/residences': '/residences', '/guesthouse': '/guesthouse', '/boutique': '/boutique',
-  '/rapports': '/rapports',
+  '/rapports': '/rapports', '/historique': '/historique', '/annuaire': '/annuaire',
   '/maintenance': '/maintenance', '/sos': '/sos', '/evenements': '/evenements', '/demandes': '/demandes',
   '/parametrage': '/parametrage', '/guides': '/guides',
 }

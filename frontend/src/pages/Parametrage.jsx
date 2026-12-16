@@ -169,7 +169,8 @@ export default function Parametrage() {
   const onglets = user?.profile?.role === 'admin_guesthouse' && !user?.is_staff && !user?.is_superuser
     ? TABS.filter(([k]) => ONGLETS_ADMIN_GH.includes(k)) : TABS
   const superAdmin = !!(user?.is_superuser || ((user?.is_staff || user?.profile?.role === 'admin') && !['admin_camp', 'admin_guesthouse'].includes(user?.profile?.role)))
-  const isAdmin = superAdmin
+  // Super Admin ET Admin Camp modifient (16/12/2026, Edgar : « oui il peut modifier ») ; l'Admin GH lit.
+  const isAdmin = !!(user?.is_staff || user?.is_superuser) && user?.profile?.role !== 'admin_guesthouse'
 
   const [tab, setTab] = useState(() => onglets[0][0])
   const [mobileOpen, setMobileOpen] = useState(false)
