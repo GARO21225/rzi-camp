@@ -442,6 +442,8 @@ export const guesthouseAPI = {
   refuser: (demandeId, commentaire) => api.post(`/api/guesthouse/demandes/${demandeId}/refuser/`, { commentaire }),
   horsGuestHouse: (demandeId, d) => api.post(`/api/guesthouse/demandes/${demandeId}/hors-guest-house/`, d),
   chambresLibres: (du, au) => api.get('/api/guesthouse/chambres-libres/', { params: { du, au } }),
+  residences: () => api.get('/api/guesthouse/residences/'),          // chambres du BIM + état réel (16/12/2026)
+  rapport: (p) => api.get('/api/guesthouse/rapport/', { params: p }),  // rapport Guest House à la demande
   batiments: { ...ghCrud('batiments'),
     maquette: (id) => api.get(`/api/guesthouse/batiments/${id}/maquette/`),
     geometrie: (id, d) => api.patch(`/api/guesthouse/batiments/${id}/geometrie/`, d),
@@ -576,6 +578,7 @@ export const boutique = {
   // Stock management
   updateStock:     (id,d)     => api.post(`/api/boutique/articles/${id}/ajuster_stock/`, d),
   alertesStock:    (p)        => api.get('/api/boutique/articles/alertes_stock/', {params:p}),
+  mouvements:      (p)        => api.get('/api/boutique/articles/mouvements/', {params:p}),   // suivi du Warehouse
   // Analyses
   analyses:        (p)        => api.get('/api/boutique/consommations/analyses/', {params:p}),
 }

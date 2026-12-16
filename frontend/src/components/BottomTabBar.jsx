@@ -29,7 +29,7 @@ const TABS = {
     { to:'/', label:'Accueil', icon:'📊', exact:true },
     { to:'/guesthouse', label:'Guest House', icon:'🏨' },
     { to:'/demandes', label:'Demandes', icon:'📝' },
-    { to:'/boutique', label:'Bar', icon:'🛒' },
+    { to:'/boutique', label:'Warehouse', icon:'🏬' },
     { to:'/maintenance', label:'Maintenance', icon:'🛠️' },
   ],
   agent: [

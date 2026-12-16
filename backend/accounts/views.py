@@ -516,11 +516,23 @@ class RapportPlanifieViewSet(viewsets.ModelViewSet):
     serializer_class = RapportPlanifieSerializer
 
     def _is_admin(self, u):
-        return est_admin_parametrage(u)
+        from accounts.perimetres import est_admin
+        return est_admin(u) or self._admin_gh(u)
+
+    @staticmethod
+    def _admin_gh(u):
+        """Admin Guest House (16/12/2026) : ses rapports automatiques, UNIQUEMENT de type « guesthouse »."""
+        from accounts.perimetres import est_admin, role_de, ROLE_ADMIN_GUESTHOUSE
+        return bool(u and u.is_authenticated and not est_admin(u) and role_de(u) == ROLE_ADMIN_GUESTHOUSE)
 
     def _check(self, request):
         if not self._is_admin(request.user):
             return Response({"error":"Admin requis"}, status=403)
+        if self._admin_gh(request.user):
+            t = request.data.get("type_rapport") if request.method in ("POST", "PUT", "PATCH") else None
+            t = t or request.query_params.get("type") or (request.data.get("type") if request.method == "POST" else None)
+            if t and t != "guesthouse":
+                return Response({"error": "Rapport limité à la Guest House."}, status=403)
         return None
 
     def get_queryset(self):
@@ -529,6 +541,8 @@ class RapportPlanifieViewSet(viewsets.ModelViewSet):
         # email de destinataires, une info sensible).
         if not self._is_admin(self.request.user):
             return RapportPlanifie.objects.none()
+        if self._admin_gh(self.request.user):
+            return RapportPlanifie.objects.filter(type_rapport="guesthouse")
         return RapportPlanifie.objects.all()
 
     def list(self, request, *args, **kwargs):
@@ -540,7 +554,10 @@ class RapportPlanifieViewSet(viewsets.ModelViewSet):
         if err: return err
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        serializer.save(cree_par=request.user)
+        if self._admin_gh(request.user):
+            serializer.save(cree_par=request.user, type_rapport="guesthouse")
+        else:
+            serializer.save(cree_par=request.user)
         return Response(serializer.data, status=201)
 
     def update(self, request, *args, **kwargs):
@@ -555,7 +572,8 @@ class RapportPlanifieViewSet(viewsets.ModelViewSet):
     @action(detail=False, methods=["get"], url_path="types")
     def types(self, request):
         from .rapports_email import TYPES, OPTIONS_DEFAUT
-        return self._check(request) or Response({"types": TYPES, "options_defaut": OPTIONS_DEFAUT})
+        types = {"guesthouse": TYPES["guesthouse"]} if self._admin_gh(request.user) else TYPES
+        return self._check(request) or Response({"types": types, "options_defaut": OPTIONS_DEFAUT})
 
     @action(detail=True, methods=["post"], url_path="envoyer")
     def envoyer(self, request, pk=None):

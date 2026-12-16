@@ -551,8 +551,10 @@ def tableau(request):
     from voyages.models import Voyage
     j = timezone.localdate()
     horizon = j + datetime.timedelta(days=int(request.query_params.get("jours") or 30))
-    demandes = (Demande.objects.filter(demandeur__personnel__est_expatrie=True,
-                                       type_demande__in=("voyage", "reservation_residence"))
+    # Demandes de la Guest House : voyages des expatriés (dont transits) + hébergement demandé à la Guest House
+    # (une demande d'hébergement au CAMP relève de l'admin du camp, 16/12/2026)
+    demandes = (Demande.objects.filter(demandeur__personnel__est_expatrie=True)
+                .filter(Q(type_demande="voyage") | Q(type_demande="reservation_residence", donnees__hebergement="guesthouse"))
                 .select_related("demandeur", "demandeur__personnel"))
     voyages = list(Voyage.objects.filter(personnel__est_expatrie=True, date_depart__gte=j - datetime.timedelta(days=1),
                                          date_depart__lte=horizon).exclude(statut="annule")
@@ -750,3 +752,40 @@ def hebergement_externe(request, demande_id):
         d.notifier_demandeur(f"🏨 {texte}")
     return Response({"id": e.id, "solution": e.solution, "nom_hotel": e.nom_hotel,
                      "date_arrivee": e.date_arrivee, "date_depart": e.date_depart}, status=201)
+
+
+@api_view(["GET"])
+@permission_classes([AccesGuestHouse])
+def residences(request):
+    """Page « Résidences » de l'Admin Guest House (16/12/2026, Edgar : « hébergement comme au camp, les
+    chambres viennent du BIM ») : chaque chambre créée dans le jumeau numérique, avec son état réel du jour,
+    son occupant actuel / prochain et ses pannes ouvertes. Même règle d'état que la maquette 3D (etats.py)."""
+    from .etats import chambres_avec_etat
+    j = timezone.localdate()
+    lignes = []
+    for c in chambres_avec_etat(j):
+        p = c["piece"]
+        actuel = next((o for o in c["occupations"] if o.date_arrivee <= j), None)
+        prochain = next((o for o in c["occupations"] if o.date_arrivee > j), None)
+        nom = lambda o: (o.occupant_nom or (f"{o.personnel.nom} {o.personnel.prenom}".strip() if o.personnel else "")) if o else ""
+        lignes.append({
+            "id": p.id, "code": p.code, "nom": p.nom, "appartement": p.appartement_id, "appartement_code": p.appartement.code,
+            "niveau": p.appartement.niveau.nom or f"Niveau {p.appartement.niveau.numero}", "niveau_numero": p.appartement.niveau.numero,
+            "etat": c["etat"], "occupant": nom(actuel), "arrivee": actuel.date_arrivee if actuel else None,
+            "depart": actuel.date_depart if actuel else None, "prochain": nom(prochain),
+            "prochaine_arrivee": prochain.date_arrivee if prochain else None,
+            "incidents": [{"id": i.id, "titre": i.titre, "statut": i.statut} for i in c["incidents"]],
+        })
+    return Response({"date": j, "chambres": lignes})
+
+
+@api_view(["GET"])
+@permission_classes([AccesGuestHouse])
+def rapport(request):
+    """Rapport Guest House à la demande (même contenu que le rapport automatique « guesthouse »)."""
+    from accounts.rapports_email import generer_contenu_rapport
+    opts = {k: request.query_params.get(k) for k in ("gh_jours", "gh_debut", "gh_fin", "details") if request.query_params.get(k)}
+    if "details" in opts:
+        opts["details"] = str(opts["details"]).lower() in ("1", "true", "oui")
+    sujet, html = generer_contenu_rapport("Rapport Guest House", "guesthouse", opts, largeur=960)
+    return Response({"sujet": sujet, "html": html})

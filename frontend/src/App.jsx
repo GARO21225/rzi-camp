@@ -45,6 +45,8 @@ const Presences = lazy(() => import('./pages/Presences'))
 const Demandes = lazy(() => import('./pages/Demandes'))
 const GuestHouse = lazy(() => import('./pages/GuestHouse'))
 const TableauBordGuestHouse = lazy(() => import('./pages/GuestHouse').then(m => ({ default: m.TableauBordGuestHouse })))
+const ResidencesGuestHouse = lazy(() => import('./pages/GuestHouse').then(m => ({ default: m.ResidencesGuestHouse })))
+const RapportsGuestHouse = lazy(() => import('./pages/GuestHouse').then(m => ({ default: m.RapportsGuestHouse })))
 const Conduite = lazy(() => import('./pages/Conduite'))
 const Sos = lazy(() => import('./pages/Sos'))
 const Guides = lazy(() => import('./pages/Guides'))
@@ -159,6 +161,12 @@ function RoleHome() {
   }
   if (user && !isAdminUser(user)) return <Navigate to="/accueil" replace />
   return <Suspense fallback={<div style={{padding:40,textAlign:'center',color:'#94a3b8'}}>Chargement...</div>}><Dashboard /></Suspense>
+}
+
+// Admin Guest House : même rubrique que le camp, mais la page de SON périmètre (Résidences, Rapports — 16/12/2026)
+function SelonAdminGH({ gh, children }) {
+  const { user } = useStore()
+  return user?.profile?.role === 'admin_guesthouse' && !isAdminUser(user) ? gh : children
 }
 
 // /accueil = espace résident ; un Admin Guest House est renvoyé vers son tableau de bord d'admin.
@@ -292,7 +300,7 @@ export default function App() {
         <Route path="/" element={<PrivateRoute><Layout /></PrivateRoute>}>
           <Route index element={<RoleHome />} />
           <Route path="carte" element={<Suspense fallback={<div style={{padding:40,textAlign:'center',color:'#64748b'}}>⏳ Chargement...</div>}><MapPage /></Suspense>} />
-          <Route path="residences" element={<Suspense fallback={<div style={{padding:40,textAlign:"center",color:"#94a3b8"}}>⏳ Chargement...</div>}><Residences /></Suspense>} />
+          <Route path="residences" element={<Suspense fallback={<div style={{padding:40,textAlign:"center",color:"#94a3b8"}}>⏳ Chargement...</div>}><SelonAdminGH gh={<ResidencesGuestHouse />}><Residences /></SelonAdminGH></Suspense>} />
           <Route path="personnel" element={<Suspense fallback={<div style={{padding:40,textAlign:"center",color:"#94a3b8"}}>⏳ Chargement...</div>}><Personnel /></Suspense>} />
           <Route path="evenements" element={<Suspense fallback={<div style={{padding:40,textAlign:"center",color:"#94a3b8"}}>⏳ Chargement...</div>}><Evenements /></Suspense>} />
           <Route path="historique" element={<Suspense fallback={<div style={{padding:40,textAlign:"center",color:"#94a3b8"}}>⏳ Chargement...</div>}><Historique /></Suspense>} />
@@ -310,7 +318,7 @@ export default function App() {
           <Route path="parametrage" element={<Suspense fallback={<div style={{padding:40,textAlign:"center",color:"#94a3b8"}}>⏳ Chargement...</div>}><Parametrage /></Suspense>} />
           <Route path="status"     element={<Suspense fallback={<div style={{padding:40,textAlign:"center",color:"#94a3b8"}}>⏳ Chargement...</div>}><StatusPage /></Suspense>} />
           <Route path="presences"  element={<Suspense fallback={<div style={{padding:40,textAlign:"center",color:"#94a3b8"}}>⏳ Chargement...</div>}><Presences /></Suspense>} />
-          <Route path="rapports" element={<Suspense fallback={<div style={{padding:40,textAlign:'center',color:'#64748b'}}>⏳</div>}><RapportsPage /></Suspense>} />
+          <Route path="rapports" element={<Suspense fallback={<div style={{padding:40,textAlign:'center',color:'#64748b'}}>⏳</div>}><SelonAdminGH gh={<RapportsGuestHouse />}><RapportsPage /></SelonAdminGH></Suspense>} />
           <Route path="workflows" element={<Suspense fallback={<div style={{padding:40,textAlign:"center",color:"#94a3b8"}}>⏳ Chargement...</div>}><WorkflowHub /></Suspense>} />
           <Route path="induction-camp" element={<Suspense fallback={<div style={{padding:40,textAlign:'center',color:'#94a3b8'}}>⏳</div>}><InductionCamp /></Suspense>} />
           <Route path="induction-admin" element={<Suspense fallback={<div style={{padding:40,textAlign:'center',color:'#94a3b8'}}>⏳</div>}><InductionAdmin /></Suspense>} />

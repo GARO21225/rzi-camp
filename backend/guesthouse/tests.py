@@ -479,10 +479,16 @@ class AdminGuestHouseDroitsTests(BaseGH):
         r = self.c.post("/api/boutique/articles/", {"nom": "Soda", "prix": 500, "stock": 10, "categorie": "boisson"}, format="json")
         self.assertEqual(r.status_code, 403)
 
-    def test_admin_gh_modifie_le_parametrage_mais_pas_les_roles(self):
-        self.c.force_authenticate(self.gh)
+    def test_parametrage_modifiable_par_le_super_admin_seulement(self):
+        """16/12/2026 : l'Admin GH voit le Paramétrage, seul le Super Admin le modifie."""
+        self.c.force_authenticate(self.super)
         r = self.c.post("/api/parametres/sauver/", {"parametres": [{"cle": "sla_haute_h", "valeur": "6"}]}, format="json")
         self.assertEqual(r.status_code, 200, r.content)
+        self.c.force_authenticate(self.gh)
+        self.assertEqual(self.c.get("/api/parametres/").status_code, 200)
+        r = self.c.post("/api/parametres/sauver/", {"parametres": [{"cle": "sla_haute_h", "valeur": "7"}]}, format="json")
+        self.assertEqual(r.status_code, 403)
+        self.assertEqual(self.c.post("/api/departements/", {"nom": "X"}, format="json").status_code, 403)
         r = self.c.post("/api/roles/", {"code": "x_test", "label": "X"}, format="json")
         self.assertEqual(r.status_code, 403)
         self.c.force_authenticate(self.local_user)
@@ -507,3 +513,64 @@ class AdminGuestHouseDroitsTests(BaseGH):
         self.c.force_authenticate(self.local_user)
         r2 = self.c.post("/api/personnel/", {"nom": "X", "prenom": "Y", "societe": "Z"}, format="json")
         self.assertEqual(r2.status_code, 403)
+
+    def test_sos_admin_gh_console_limitee_a_la_guest_house(self):
+        from evenements.models import AlerteSOS
+        self.c.force_authenticate(self.expat_user)
+        self.assertEqual(self.c.post("/api/sos/", {"message": "aide"}, format="json").status_code, 201)
+        self.c.force_authenticate(self.local_user)
+        self.c.post("/api/sos/", {"message": "camp"}, format="json")
+        sos_expat = AlerteSOS.objects.get(user=self.expat_user)
+        sos_camp = AlerteSOS.objects.get(user=self.local_user)
+        # prévenu du SOS de l'expatrié seulement
+        self.assertTrue(SimpleNotification.objects.filter(user=self.gh, titre__startswith="🆘").count() == 1)
+        self.c.force_authenticate(self.gh)
+        r = self.c.get("/api/sos/").data
+        self.assertTrue(r["peut_traiter"])
+        self.assertEqual([a["id"] for a in r["alertes"]], [sos_expat.id])
+        self.assertEqual(self.c.post(f"/api/sos/{sos_expat.id}/prise-en-charge/", {}, format="json").status_code, 200)
+        self.assertEqual(self.c.post(f"/api/sos/{sos_camp.id}/prise-en-charge/", {}, format="json").status_code, 403)
+
+    def test_demandes_visibles_admin_gh(self):
+        from residences.models import Demande
+        d1 = self.creer_demande_voyage(self.expat_user)
+        gh = Demande.objects.create(demandeur=self.expat_user, type_demande="reservation_residence",
+                                    donnees={"hebergement": "guesthouse"}, date_debut_souhaitee=self.dans5)
+        camp = Demande.objects.create(demandeur=self.expat_user, type_demande="reservation_residence",
+                                      donnees={"hebergement": "camp"}, date_debut_souhaitee=self.dans5)
+        local = Demande.objects.create(demandeur=self.local_user, type_demande="voyage", date_debut_souhaitee=self.dans5)
+        self.c.force_authenticate(self.gh)
+        r = self.c.get("/api/demandes/?page_size=1000").data
+        ids = {x["id"] for x in (r["results"] if isinstance(r, dict) else r)}
+        self.assertEqual(ids, {d1.id, gh.id})
+        self.assertNotIn(camp.id, ids); self.assertNotIn(local.id, ids)
+
+    def test_residences_et_rapports_guest_house(self):
+        import datetime as dt
+        from accounts.models import RapportPlanifie
+        piece = PieceGH.objects.get(code="A001-C1")
+        OccupationGH.objects.create(appartement=piece.appartement, piece=piece, personnel=self.expat, occupant_nom="Smith John",
+                                    date_arrivee=dt.date.today(), date_depart=dt.date.today() + dt.timedelta(days=3), statut="en_cours")
+        self.c.force_authenticate(self.gh)
+        r = self.c.get("/api/guesthouse/residences/")
+        self.assertEqual(r.status_code, 200, r.content)
+        ch = {x["code"]: x for x in r.data["chambres"]}
+        self.assertEqual(ch["A001-C1"]["etat"], "maintenance")   # panne ouverte : prioritaire sur l occupation
+        self.assertEqual(ch["A001-C1"]["occupant"], "Smith John")
+        self.assertEqual(ch["A001-C1"]["incidents"][0]["titre"], "Fuite GH")
+        rap = self.c.get("/api/guesthouse/rapport/?gh_jours=7")
+        self.assertEqual(rap.status_code, 200, rap.content)
+        self.assertIn("Occupation des chambres", rap.data["html"])
+        # rapports automatiques : seulement le type Guest House
+        cree = self.c.post("/api/rapports-planifies/", {"nom": "GH hebdo", "type_rapport": "guesthouse", "frequence": "hebdomadaire",
+                                                        "jour_semaine": 0, "destinataires": ["a@b.ci"]}, format="json")
+        self.assertEqual(cree.status_code, 201, cree.content)
+        refus = self.c.post("/api/rapports-planifies/", {"nom": "Camp", "type_rapport": "synthese", "frequence": "hebdomadaire",
+                                                         "jour_semaine": 0, "destinataires": ["a@b.ci"]}, format="json")
+        self.assertEqual(refus.status_code, 403)
+        RapportPlanifie.objects.create(nom="Camp", type_rapport="synthese", destinataires=["x@y.ci"])
+        noms = [x["nom"] for x in (lambda d: d["results"] if isinstance(d, dict) else d)(self.c.get("/api/rapports-planifies/").data)]
+        self.assertEqual(noms, ["GH hebdo"])
+        self.assertEqual(self.c.get("/api/rapports-planifies/instantane/?type=synthese").status_code, 403)
+        self.c.force_authenticate(self.local_user)
+        self.assertEqual(self.c.get("/api/guesthouse/residences/").status_code, 403)

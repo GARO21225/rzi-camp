@@ -67,6 +67,11 @@ export default function Demandes() {
   const { user } = useStore()
   const role = (user?.is_staff || user?.is_superuser) ? 'admin' : (user?.profile?.role || 'agent')
   const isAdmin = ['admin'].includes(role) || user?.is_staff || user?.is_superuser
+  // Admin Guest House (16/12/2026) : vue de gestion, limitée par le serveur aux voyages des expatriés et aux
+  // demandes d'hébergement Guest House ; il loge / refuse depuis son tableau de bord, les voyages restent
+  // validés par l'admin du camp (Centre de mobilité).
+  const estAdminGH = !isAdmin && user?.profile?.role === 'admin_guesthouse'
+  const vueAdmin = isAdmin || estAdminGH
   // Seuls les admins et les personnes ayant le droit Centre de mobilité peuvent demander un voyage
   const peutVoyager = !!isAdmin || user?.profile?.droit_mobilite !== false
   // Expatrié (fiche personnel) : vol, heure / lieu d'embarquement, fuseau → heure d'arrivée estimée,
@@ -76,7 +81,7 @@ export default function Demandes() {
   const [data, setData] = useState([])
   const [stats, setStats] = useState(null)
   const [loading, setLoading] = useState(true)
-  const [tab, setTab] = useState(isAdmin ? 'pending' : 'mes_demandes')
+  const [tab, setTab] = useState(vueAdmin ? 'pending' : 'mes_demandes')
 
   // Filet de securite contre une condition de course: si le profil
   // utilisateur (role admin) se charge APRES le tout premier rendu de
@@ -88,8 +93,8 @@ export default function Demandes() {
   // totalement dependante du timing reseau (parfois ca marchait,
   // parfois non, sans rapport avec le code de l'action elle-meme).
   useEffect(() => {
-    if (isAdmin && tab === 'mes_demandes') setTab('pending')
-  }, [isAdmin])
+    if (vueAdmin && tab === 'mes_demandes') setTab('pending')
+  }, [vueAdmin])
   const [createModal, setCreateModal] = useState(null) // 'reservation'|'voyage'|'maintenance'
   const [detailModal, setDetailModal] = useState(null)
   const [actionModal, setActionModal] = useState(null) // {demande, action:'valider'|'rejeter'|'proposer'}
@@ -349,7 +354,7 @@ export default function Demandes() {
 
   const filterData = () => {
     let base
-    if (!isAdmin && tab === 'proposition_recue') base = data.filter(d=>d.statut==='proposition')
+    if (!vueAdmin && tab === 'proposition_recue') base = data.filter(d=>d.statut==='proposition')
     else if (isAdmin && tab === 'pending') {
       // Fusionne demandes classiques + voyages + inductions + incidents + plaintes en attente, tries par date
       base = [...data, ...voyagesEnAttente, ...inductionsEnAttente, ...incidentsEnAttente, ...plaintesEnAttente].sort((a,b)=>new Date(b.date_creation||0)-new Date(a.date_creation||0))
@@ -401,16 +406,19 @@ export default function Demandes() {
       {isAdmin && d.statut === 'proposition' && (
         <span style={{ fontSize:12, color:'#1E3A8A', fontStyle:'italic', alignSelf:'center' }}>Réponse attendue…</span>
       )}
-      {!isAdmin && d.statut === 'proposition' && (
+      {!vueAdmin && d.statut === 'proposition' && (
         <>
           <button className="dm-btn" onClick={()=>doAgentAction(d,'accepter')} style={bt('ok')}><Ico d={IC.check}/> Accepter</button>
           <button className="dm-btn" onClick={()=>doAgentAction(d,'refuser')} style={bt('ko')}><Ico d={IC.croix}/> Refuser</button>
         </>
       )}
-      {!isAdmin && !d._source && ['en_attente','proposition'].includes(d.statut) && ['voyage','reservation_residence'].includes(d.type_demande) && (
+      {!vueAdmin && !d._source && ['en_attente','proposition'].includes(d.statut) && ['voyage','reservation_residence'].includes(d.type_demande) && (
         <button className="dm-btn" onClick={()=>ouvrirModification(d)} style={bt('neutre')}>✏️ Modifier</button>
       )}
-      {!isAdmin && d.statut === 'en_attente' && (
+      {estAdminGH && ['en_attente','proposition'].includes(d.statut) && (d.type_demande === 'reservation_residence' || d.donnees?.transit_guesthouse) && (
+        <button className="dm-btn" onClick={()=>navigate('/')} style={bt('ok')}>🏨 Loger / refuser</button>
+      )}
+      {!vueAdmin && d.statut === 'en_attente' && (
         <button className="dm-btn" onClick={()=>doAgentAction(d,'annuler')} style={bt('neutre')}><Ico d={IC.annuler}/> Annuler la demande</button>
       )}
       {isAdmin && d._source !== 'plainte' && (
@@ -429,10 +437,10 @@ export default function Demandes() {
           <h2 style={{ ...TITRE, fontSize:isMobile?26:32, fontWeight:700, color:NAVY, margin:0, lineHeight:1.1, textTransform:'uppercase' }}>Demandes & Workflow</h2>
           <div style={{ width:44, height:3, background:GOLD, borderRadius:2, marginTop:6 }}/>
           <p style={{ fontSize:13, color:INK, marginTop:8, marginBottom:0 }}>
-            {isAdmin ? 'Validation admin · Suivi complet des demandes' : 'Soumettez vos demandes · Suivez leur statut'}
+            {estAdminGH ? 'Voyages des expatriés · demandes d\'hébergement Guest House' : isAdmin ? 'Validation admin · Suivi complet des demandes' : 'Soumettez vos demandes · Suivez leur statut'}
           </p>
         </div>
-        {!isAdmin && !isMobile && (
+        {!vueAdmin && !isMobile && (
           <div style={{ display:'flex', gap:8 }}>
             <button className="dm-btn" onClick={()=>setCreateModal('reservation_residence')}
               style={{ background:NAVY, color:'#fff', border:'1px solid '+NAVY, minHeight:40, padding:'8px 16px', borderRadius:10, cursor:'pointer', fontSize:13, fontWeight:700, fontFamily:'inherit' }}>
@@ -471,7 +479,7 @@ export default function Demandes() {
       </div>
 
       {/* FABs mobile — remplacent les 2 boutons d'action agent, cachés dans le header exigu */}
-      {!isAdmin && isMobile && (
+      {!vueAdmin && isMobile && (
         <div style={{ position:'fixed', right:16, bottom:'calc(98px + var(--zone-bas))', display:'flex', flexDirection:'column', gap:10, zIndex:80 }}>
           <button onClick={()=>setCreateModal('reservation_residence')} aria-label="Réserver résidence"
             style={{ width:46, height:46, borderRadius:23, background:NAVY, border:'none', boxShadow:'0 6px 16px rgba(15,42,92,.4)', fontSize:19, cursor:'pointer' }} className="dm-btn">
@@ -510,7 +518,7 @@ export default function Demandes() {
       <div style={isMobile
         ? { display:'flex', gap:8, marginBottom:14, overflowX:'auto', paddingBottom:4 }
         : { display:'flex', gap:2, marginBottom:16, background:'#F3F5F9', borderRadius:12, padding:4, border:'1px solid '+LIGNE, maxWidth:900 }}>
-        {(isAdmin ? ADMIN_TABS : AGENT_TABS).map(([k,l])=>(
+        {(vueAdmin ? ADMIN_TABS : AGENT_TABS).map(([k,l])=>(
           <button key={k} className="dm-pill" onClick={()=>setTab(k)} aria-pressed={tab===k}
             style={isMobile
               ? { flexShrink:0, minHeight:40, padding:'7px 16px', borderRadius:99, border:tab===k?'1px solid '+NAVY:'1px solid '+LIGNE, cursor:'pointer', fontSize:13, fontWeight:600, fontFamily:'inherit', background:tab===k?NAVY:'#fff', color:tab===k?'#fff':'#334155' }
@@ -528,8 +536,8 @@ export default function Demandes() {
           {filterData().length === 0 && (
             <div style={{ gridColumn:'1 / -1', background:'#fff', border:'1px solid '+LIGNE, borderRadius:14, padding:40, textAlign:'center', color:INK, boxShadow:'var(--shadow)' }}>
               <div style={{ fontSize:40, marginBottom:10 }}>📋</div>
-              <div style={{ ...TITRE, fontSize:20, fontWeight:600, color:NAVY }}>{isAdmin ? "Aucune demande en attente" : "Aucune demande soumise"}</div>
-              {!isAdmin && <div style={{ fontSize:12, marginTop:6 }}>Utilisez les boutons pour soumettre une demande</div>}
+              <div style={{ ...TITRE, fontSize:20, fontWeight:600, color:NAVY }}>{vueAdmin ? "Aucune demande en attente" : "Aucune demande soumise"}</div>
+              {!vueAdmin && <div style={{ fontSize:12, marginTop:6 }}>Utilisez les boutons pour soumettre une demande</div>}
             </div>
           )}
           {!isMobile && filterData().length > 0 && (
@@ -537,7 +545,7 @@ export default function Demandes() {
               <table style={{ width:'100%', borderCollapse:'collapse', fontSize:13 }}>
                 <thead>
                   <tr style={{ background:'#F3F5F9', textAlign:'left' }}>
-                    {['Type', ...(isAdmin ? ['Demandeur'] : []), 'Détail', 'Date', 'Statut', 'Actions'].map(h => (
+                    {['Type', ...(vueAdmin ? ['Demandeur'] : []), 'Détail', 'Date', 'Statut', 'Actions'].map(h => (
                       <th key={h} style={{ padding:'11px 16px', fontSize:11.5, fontWeight:700, textTransform:'uppercase', letterSpacing:.8, color:INK, whiteSpace:'nowrap' }}>{h}</th>))}
                   </tr>
                 </thead>
@@ -552,7 +560,7 @@ export default function Demandes() {
                             <span style={{ width:32, height:32, borderRadius:9, background:tc.bg, display:'inline-flex', alignItems:'center', justifyContent:'center', fontSize:16 }}>{tc.icon}</span>{tc.label}
                           </span>
                         </td>
-                        {isAdmin && <td style={{ padding:'14px 16px', fontWeight:600 }}>{d.demandeur_nom}</td>}
+                        {vueAdmin && <td style={{ padding:'14px 16px', fontWeight:600 }}>{d.demandeur_nom}</td>}
                         <td style={{ padding:'14px 16px', minWidth:200, maxWidth:380 }}>
                           {d.message_demandeur && <div style={{ lineHeight:1.45, marginBottom:4 }}>{d.message_demandeur}</div>}
                           <div style={{ display:'flex', gap:12, fontSize:12, color:INK, flexWrap:'wrap' }}>
@@ -588,7 +596,7 @@ export default function Demandes() {
                   <div style={{ display:'flex', alignItems:'center', gap:8, flexWrap:'wrap', marginBottom:4 }}>
                     <span style={{ fontWeight:700, fontSize:15, color:NAVY }}>{tc.label}</span>
                     <span style={{ background:sc.bg, color:sc.color, padding:'2px 10px', borderRadius:20, fontSize:11, fontWeight:700 }}>{sc.label}</span>
-                    {isAdmin && <span style={{ fontSize:12.5, color:INK }}>par {d.demandeur_nom}</span>}
+                    {vueAdmin && <span style={{ fontSize:12.5, color:INK }}>par {d.demandeur_nom}</span>}
                   </div>
                   {d.message_demandeur && <div style={{ fontSize:13, color:'#334155', marginBottom:6, lineHeight:1.4, ...(isMobile ? { display:'-webkit-box', WebkitLineClamp:2, WebkitBoxOrient:'vertical', overflow:'hidden' } : {}) }}>{d.message_demandeur}</div>}
                   <div style={{ display:'flex', gap:12, fontSize:12, color:INK, flexWrap:'wrap' }}>

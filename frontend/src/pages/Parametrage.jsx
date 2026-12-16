@@ -160,14 +160,16 @@ export default function Parametrage() {
   const navigate = useNavigate()
   const isMobile = useIsMobile()
   const { user } = useStore()
-  // Admin Guest House : modifie aussi le Paramétrage (16/12/2026) ; « Rôles & Accès » reste au Super Admin.
-  const isAdmin = !!(user?.is_staff || user?.is_superuser || user?.profile?.role === 'admin_guesthouse')
+  // Modifier le Paramétrage = SUPER ADMIN seulement (16/12/2026, Edgar : « seuls les Super Admin font des
+  // modifications qui impactent l'application ») ; l'Admin Guest House VOIT ce qui le concerne (lecture seule),
+  // sauf le catalogue de son entrepôt (bar), qu'il gère.
   // Admin Guest House (16/12/2026, Edgar : « vide ce qui ne vaut pas la peine, il doit se concentrer sur ce
   // qu'il doit faire ») : seulement les réglages de son travail — sociétés / départements (fiches du personnel),
   // motifs de déplacement (demandes de voyage), groupes de diffusion (événements), badges QR, catalogue du bar.
   const onglets = user?.profile?.role === 'admin_guesthouse' && !user?.is_staff && !user?.is_superuser
     ? TABS.filter(([k]) => ONGLETS_ADMIN_GH.includes(k)) : TABS
   const superAdmin = !!(user?.is_superuser || ((user?.is_staff || user?.profile?.role === 'admin') && !['admin_camp', 'admin_guesthouse'].includes(user?.profile?.role)))
+  const isAdmin = superAdmin
 
   const [tab, setTab] = useState(() => onglets[0][0])
   const [mobileOpen, setMobileOpen] = useState(false)
@@ -221,7 +223,7 @@ export default function Parametrage() {
       <div style={{ padding:16 }}>
         <h2 style={{ fontSize:20, fontWeight:700, marginBottom:4 }}>⚙️ Paramétrage</h2>
         <p style={{ fontSize:13, color:'#64748b', marginBottom:16 }}>
-          {!isAdmin && "Lecture seule — réservé aux administrateurs pour la modification."}
+          {!isAdmin && "Lecture seule — les modifications (valables pour toute l'application) sont réservées au Super Admin."}
         </p>
         <div style={{background:'#fff',border:'1px solid #e2e8f0',borderRadius:14,padding:'4px 14px'}}>
           {onglets.map(([k,l]) => (
@@ -250,7 +252,7 @@ export default function Parametrage() {
       <>
       <h2 style={{ fontSize:20, fontWeight:700, marginBottom:4 }}>⚙️ Paramétrage</h2>
       <p style={{ fontSize:13, color:'#64748b', marginBottom:16 }}>
-        Réglages centraux de l'application. {!isAdmin && "Lecture seule — réservé aux administrateurs pour la modification."}
+        Réglages centraux de l'application. {!isAdmin && "Lecture seule — les modifications (valables pour toute l'application) sont réservées au Super Admin."}
       </p>
 
       <div style={{ display:'flex', gap:6, marginBottom:18, flexWrap:'wrap' }}>
@@ -1370,10 +1372,11 @@ const JOURS_SEMAINE_OPTS = [
   [0,'Lundi'],[1,'Mardi'],[2,'Mercredi'],[3,'Jeudi'],[4,'Vendredi'],[5,'Samedi'],[6,'Dimanche'],
 ]
 
-function RapportsPlanifiesTab({ isAdmin }) {
+// typeImpose : rapports automatiques d'un seul type (Admin Guest House → « guesthouse », 16/12/2026)
+export function RapportsPlanifiesTab({ isAdmin, typeImpose = null }) {
   const [liste, setListe] = useState([])
   const [loading, setLoading] = useState(true)
-  const FORM0 = { nom:'', type_rapport:'synthese', frequence:'hebdomadaire', jour_semaine:0, jour_mois:1, heure:'07:00', destinataires:'', horizon_jours:1, seuil_stock:5, details:false,
+  const FORM0 = { nom:'', type_rapport: typeImpose || 'synthese', gh_jours: 7, frequence:'hebdomadaire', jour_semaine:0, jour_mois:1, heure:'07:00', destinataires:'', horizon_jours:1, seuil_stock:5, details:false,
     jour_reference:'aujourdhui', occ_departements:true, occ_soustraitants:true, occ_visiteurs:true, occ_graphiques:true, occ_tendance:true, jours_tendance:7, masquer_zeros:false,
     resto_periode:'hier', resto_par_restaurant:true, resto_par_repas:true, resto_par_superviseur:true, resto_par_societe:true, resto_par_entite:true, resto_graphiques:true, resto_tendance:true }
   const [form, setForm] = useState(FORM0)
@@ -1397,7 +1400,7 @@ function RapportsPlanifiesTab({ isAdmin }) {
     try {
       const payload = {
         nom: form.nom.trim(), type_rapport: form.type_rapport, frequence: form.frequence, heure: form.heure, destinataires,
-        options: { horizon_jours: Number(form.horizon_jours)||1, seuil_stock: Number(form.seuil_stock)||0, details: !!form.details,
+        options: { gh_jours: Number(form.gh_jours)||7, horizon_jours: Number(form.horizon_jours)||1, seuil_stock: Number(form.seuil_stock)||0, details: !!form.details,
           jour_reference: form.jour_reference, occ_departements: !!form.occ_departements, occ_soustraitants: !!form.occ_soustraitants, occ_visiteurs: !!form.occ_visiteurs,
           occ_graphiques: !!form.occ_graphiques, occ_tendance: !!form.occ_tendance, jours_tendance: Number(form.jours_tendance)||7, masquer_zeros: !!form.masquer_zeros,
           resto_periode: form.resto_periode, resto_par_restaurant: !!form.resto_par_restaurant, resto_par_repas: !!form.resto_par_repas, resto_par_superviseur: !!form.resto_par_superviseur,
@@ -1414,7 +1417,7 @@ function RapportsPlanifiesTab({ isAdmin }) {
   }
   const modifier = (r) => {
     const o = r.options || {}
-    setForm({ nom:r.nom, type_rapport:r.type_rapport, frequence:r.frequence, jour_semaine:r.jour_semaine ?? 0, jour_mois:r.jour_mois ?? 1,
+    setForm({ nom:r.nom, type_rapport:r.type_rapport, gh_jours:o.gh_jours ?? 7, frequence:r.frequence, jour_semaine:r.jour_semaine ?? 0, jour_mois:r.jour_mois ?? 1,
       heure:(r.heure||'07:00').slice(0,5), destinataires:(r.destinataires||[]).join(', '),
       horizon_jours:o.horizon_jours ?? 1, seuil_stock:o.seuil_stock ?? 5, details:!!o.details,
       jour_reference:o.jour_reference ?? 'aujourdhui', occ_departements:o.occ_departements ?? true, occ_soustraitants:o.occ_soustraitants ?? true, occ_visiteurs:o.occ_visiteurs ?? true,
@@ -1459,10 +1462,10 @@ function RapportsPlanifiesTab({ isAdmin }) {
           <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(160px,1fr))',gap:10,marginBottom:10}}>
             <input value={form.nom} onChange={e=>setForm(f=>({...f,nom:e.target.value}))} placeholder="Nom (ex: Rapport direction)"
               style={{border:'1px solid #e2e8f0',borderRadius:8,padding:'8px 12px',fontSize:13}}/>
-            <select value={form.type_rapport} onChange={e=>setForm(f=>({...f,type_rapport:e.target.value}))}
+            {!typeImpose && <select value={form.type_rapport} onChange={e=>setForm(f=>({...f,type_rapport:e.target.value}))}
               style={{border:'1px solid #e2e8f0',borderRadius:8,padding:'8px 12px',fontSize:13}}>
               {Object.entries(types).map(([k,l])=><option key={k} value={k}>{l}</option>)}
-            </select>
+            </select>}
             <select value={form.frequence} onChange={e=>setForm(f=>({...f,frequence:e.target.value}))}
               style={{border:'1px solid #e2e8f0',borderRadius:8,padding:'8px 12px',fontSize:13}}>
               <option value="quotidien">Quotidien</option>
@@ -1483,6 +1486,10 @@ function RapportsPlanifiesTab({ isAdmin }) {
               style={{border:'1px solid #e2e8f0',borderRadius:8,padding:'8px 12px',fontSize:13}}/>
           </div>
           <div style={{display:'flex',gap:14,flexWrap:'wrap',alignItems:'center',marginBottom:10,fontSize:12.5,color:'#475569'}}>
+            {form.type_rapport === 'guesthouse' && (
+              <label>Période couverte (derniers jours) <input type="number" min={1} max={366} value={form.gh_jours} onChange={e=>setForm(f=>({...f,gh_jours:e.target.value}))}
+                style={{width:70,border:'1px solid #e2e8f0',borderRadius:6,padding:'4px 8px'}}/></label>
+            )}
             {['synthese','mobilite','residences'].includes(form.type_rapport) && (
               <label>Horizon (jours) <input type="number" min={1} max={60} value={form.horizon_jours} onChange={e=>setForm(f=>({...f,horizon_jours:e.target.value}))}
                 style={{width:60,border:'1px solid #e2e8f0',borderRadius:6,padding:'4px 8px'}}/></label>

@@ -18,5 +18,7 @@ urlpatterns = [
     path("demandes/<int:demande_id>/refuser/", views.refuser_demande, name="gh-refuser"),
     path("demandes/<int:demande_id>/hors-guest-house/", views.hebergement_externe, name="gh-externe"),
     path("chambres-libres/", views.chambres_libres, name="gh-chambres-libres"),
+    path("residences/", views.residences, name="gh-residences"),
+    path("rapport/", views.rapport, name="gh-rapport"),
     path("", include(router.urls)),
 ]
