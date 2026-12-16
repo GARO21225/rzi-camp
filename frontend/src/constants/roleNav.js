@@ -117,20 +117,7 @@ export const ROLE_NAV = {
     { to:'/residences', label:'🏠 Résidences' },
   ],
   // Admin Guest House (15/12/2026) : module Guest House + voyages / hébergements de tous les expatriés.
-  // 16/12/2026 (demande d'Edgar) : accueil = tableau de bord Guest House, bar (warehouse) administré,
-  // Paramétrage, maintenance limitée à la Guest House (filtre côté serveur).
-  admin_guesthouse: [
-    { to:'/', label:'📊 Tableau de bord', exact:true },
-    { to:'/guesthouse', label:'🏨 Guest House' },
-    { to:'/demandes', label:'📝 Demandes' },
-    { to:'/boutique', label:'🛒 Bar & Boutique' },
-    { to:'/maintenance', label:'🛠️ Maintenance' },
-    // Carte SIG et Paramétrage DANS la Guest House (16/12/2026, Edgar : « la carte affichée n'est pas celle
-    // de la Guest House », « ramène les paramètres dans la Guest House »)
-    { to:'/guesthouse?onglet=carte', label:'🗺️ Carte SIG' },
-    { to:'/evenements', label:'📅 Événements' },
-    { to:'/guesthouse?onglet=parametres', label:'⚙️ Paramétrage' },
-  ],
+  // admin_guesthouse : construit plus bas à partir du menu admin du camp (même arborescence)
   manager: [
     { to:'/carte', label:'🗺️ Carte GIS' },
     { to:'/evenements', label:'📅 Événements' },
@@ -195,6 +182,25 @@ function depuisMenuPages(menuPages) {
   return filtered.length ? filtered : null
 }
 
+// Admin Guest House (16/12/2026, Edgar : « garde la même arborescence que le menu du camp ») : le MENU ADMIN
+// DU CAMP, mêmes groupes, mêmes libellés, même ordre, réduit aux pages de son périmètre. « Carte GIS » ouvre la
+// carte de la Guest House. Un menu enregistré en base (Paramétrage → Rôles & Accès) filtre les pages ;
+// tableau de bord, SOS et Guides restent toujours.
+const PAGES_ADMIN_GH = {
+  '/': '/', '/carte': '/guesthouse?onglet=carte', '/guesthouse': '/guesthouse', '/boutique': '/boutique',
+  '/maintenance': '/maintenance', '/sos': '/sos', '/evenements': '/evenements', '/demandes': '/demandes',
+  '/parametrage': '/parametrage', '/guides': '/guides',
+}
+const TOUJOURS_ADMIN_GH = ['/', '/sos', '/guides']
+export function menuAdminGuestHouse(menuPages) {
+  const choisies = menuPages?.length ? new Set([...menuPages, ...TOUJOURS_ADMIN_GH]) : null
+  const items = ROLE_NAV.admin
+    .filter(i => i.group || (PAGES_ADMIN_GH[i.to] && (!choisies || choisies.has(i.to))))
+    .map(i => (i.group ? i : { ...i, to: PAGES_ADMIN_GH[i.to] }))
+  // retirer les groupes vides
+  return items.filter((i, n) => !i.group || (items[n + 1] && !items[n + 1].group))
+}
+
 // Menu effectif d'un non-admin = pages de SON MÉTIER (gérant du bar,
 // technicien, HSE...) + pages de RÉSIDENT (demandes, voyages, repas...).
 // Jusqu'ici /api/auth/me/ renvoyait « agent » pour tout le monde (bug
@@ -205,17 +211,7 @@ export function buildNav(role, isAdmin, roleMenuOverride, agentMenuOverride) {
   if (isAdmin) return ROLE_NAV.admin
   // Admin Guest House = un ADMINISTRATEUR (16/12/2026) : son menu d'admin + ses pages personnelles,
   // pas le menu résident (Mes demandes, Repas, Mon bar…) qui lui donnait un accueil d'agent.
-  if (role === 'admin_guesthouse') {
-    // Le tableau de bord « / » reste toujours en tête (depuisMenuPages l'exclut : réservé aux admins)
-    // Menu enregistré en base : « /carte » et « /parametrage » ouvrent leurs onglets de la Guest House
-    const versGH = { '/carte': ROLE_NAV.admin_guesthouse.find(i => i.to.endsWith('onglet=carte')),
-      '/parametrage': ROLE_NAV.admin_guesthouse.find(i => i.to.endsWith('onglet=parametres')) }
-    const pages = (depuisMenuPages(roleMenuOverride) || ROLE_NAV.admin_guesthouse.filter(i => i.to !== '/'))
-      .map(i => versGH[i.to] || i)
-      .filter(i => !['/induction-camp', '/induction'].includes(i.to))   // pas d'induction Camp à la Guest House
-    return [ROLE_NAV.admin_guesthouse[0], ...pages,
-      { to:'/mon-compte', label:'👤 Mon compte' }, { to:'/guides', label:'📘 Aide & tutos' }, { to:'/sos', label:'🆘 SOS' }]
-  }
+  if (role === 'admin_guesthouse') return menuAdminGuestHouse(roleMenuOverride)
   const resident = depuisMenuPages(agentMenuOverride) || ROLE_NAV.agent
   // Induction QHSE : HSE et service médical gèrent tous les dossiers ; les autres ne voient QUE la leur.
   const gere = role === 'hse' || role === 'medical'

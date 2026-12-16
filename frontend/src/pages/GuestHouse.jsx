@@ -14,7 +14,6 @@ import FicheEspace from '../components/guesthouse/FicheEspace'
 const Vue3D = lazy(() => import('../components/guesthouse/Vue3DGuestHouse'))
 const PlanEditeur = lazy(() => import('../components/guesthouse/PlanEditeur'))
 const CarteGuestHouse = lazy(() => import('../components/guesthouse/CarteGuestHouse'))
-const Parametrage = lazy(() => import('./Parametrage'))
 
 const attente = <div role="status" style={{ padding: 40, textAlign: 'center', color: '#64748b' }}>⏳ Chargement…</div>
 const inp = { padding: '8px 10px', border: '1px solid #cbd5e1', borderRadius: 8, fontSize: 13, width: '100%', boxSizing: 'border-box', background: '#fff' }
@@ -103,13 +102,12 @@ function syntheseChambres(maquette) {
 
 const ONGLETS = [
   ['supervision', '📊 Supervision'], ['3d', '🏢 Bâtiment 3D'], ['admin', '🛠️ Administration'],
-  ['modelisation', '📐 Modélisation'], ['carte', '🗺️ Carte SIG'], ['parametres', '⚙️ Paramètres'],
+  ['modelisation', '📐 Modélisation'], ['carte', '🗺️ Carte SIG'],
 ]
 
 export default function GuestHouse() {
   const { user } = useStore()
-  // Onglet dans l'adresse (?onglet=carte, ?onglet=parametres) : le menu ouvre directement la carte SIG
-  // ou le Paramétrage de la Guest House (16/12/2026)
+  // Onglet dans l'adresse (?onglet=carte) : « Carte GIS » du menu ouvre directement la carte de la Guest House
   const [params, setParams] = useSearchParams()
   const onglet = ONGLETS.some(([k]) => k === params.get('onglet')) ? params.get('onglet') : 'supervision'
   const setOnglet = k => setParams(k === 'supervision' ? {} : { onglet: k }, { replace: true })
@@ -167,16 +165,15 @@ export default function GuestHouse() {
       </div>
       <div id="gh-panneau" role="tabpanel" aria-labelledby={`gh-onglet-${onglet}`}>
 
-      {onglet === 'parametres' && <Suspense fallback={attente}><Parametrage /></Suspense>}
       {onglet === 'supervision' && <Supervision batiment={batiment} maquette={maquette} onMaj={chargerMaquette} />}
-      {!['supervision', 'parametres'].includes(onglet) && erreurChargement && (
+      {onglet !== 'supervision' && erreurChargement && (
         <div style={{ ...carte, borderColor: '#fecaca', background: '#fff1f2' }}>
           <b style={{ color: '#b91c1c' }}>⚠️ Impossible de charger la Guest House.</b>
           <div style={{ fontSize: 13, color: '#7f1d1d', margin: '6px 0 10px' }}>{erreurChargement}</div>
           <button type="button" onClick={chargerBatiments} style={btn('#b91c1c')}>↻ Réessayer</button>
         </div>
       )}
-      {!['supervision', 'parametres'].includes(onglet) && !erreurChargement && batiments === null && attente}
+      {onglet !== 'supervision' && !erreurChargement && batiments === null && attente}
       {onglet === 'admin' && batiments && !batiment && <CreationBatiment onCree={b => { chargerBatiments().then(() => setBId(b.id)) }} />}
       {['3d', 'modelisation', 'carte'].includes(onglet) && batiments && !batiment && (
         <div style={{ ...carte, maxWidth: 560 }}>
