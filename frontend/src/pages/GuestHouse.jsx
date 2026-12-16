@@ -499,6 +499,10 @@ function Batiment3D({ maquette, entree, onFiche, onAdmin }) {
   const modeleDispo = maquette.batiment.a_modele_3d && maquette.batiment.modele_3d_format !== 'ifc'
   const niveauCourant = niveaux.find(n => n.id === niveauId)
   const aptCourant = niveauCourant?.appartements.find(a => a.id === aptId)
+  // Rendu photoréaliste : ordinateur seulement (16/12/2026 : sur téléphone, le lancer de rayons sature la carte
+  // graphique → perte du contexte WebGL et page plantée). Petit écran tactile ou appareil à peu de mémoire = non.
+  const photoPossible = typeof window === 'undefined' || !(
+    (window.matchMedia?.('(pointer: coarse)').matches && window.innerWidth < 1024) || (navigator.deviceMemory && navigator.deviceMemory < 4))
   const fil = [['batiment', '🏢 Bâtiment', true], ['etage', niveauCourant ? niveauCourant.nom : 'Étage', !!niveauId], ['interieur', aptCourant ? aptCourant.code : 'Intérieur', !!aptId]]
   const consigne = photo ? "Rendu en cours : ne bougez pas la vue, l'image s'affine à chaque passe (bouger relance le calcul)."
     : mode === 'batiment' ? 'Touchez un plancher pour ouvrir l\'étage · glisser pour tourner, pincer pour zoomer'
@@ -534,7 +538,8 @@ function Batiment3D({ maquette, entree, onFiche, onAdmin }) {
             )}
             {photo && <button type="button" disabled={passes < 20} onClick={() => setCapture(c => c + 1)} title={passes < 20 ? "Disponible après 20 passes" : "Enregistrer l'image"}
               style={{ ...btn('#047857'), opacity: passes < 20 ? 0.5 : 1 }}>💾 Image</button>}
-            <button type="button" aria-pressed={photo} onClick={() => { setPasses(0); setPhoto(p => !p) }}
+            <button type="button" aria-pressed={photo} disabled={!photoPossible} onClick={() => { setPasses(0); setPhoto(p => !p) }}
+              title={photoPossible ? undefined : "Le rendu photoréaliste demande la carte graphique d'un ordinateur : il n'est pas proposé sur téléphone (il faisait planter la page)."}
               aria-label={photo ? 'Arrêter le rendu photoréaliste' : 'Rendu photoréaliste'}
               style={btn(photo ? '#b45309' : '#fff', photo ? '#fff' : '#0f172a')}>{photo ? '⏹' : '📸'}<span className="gh-long">{photo ? ' Arrêter le rendu' : ' Rendu photoréaliste'}</span></button>
           </span>

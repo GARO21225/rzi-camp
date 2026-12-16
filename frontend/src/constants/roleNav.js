@@ -117,10 +117,17 @@ export const ROLE_NAV = {
     { to:'/residences', label:'🏠 Résidences' },
   ],
   // Admin Guest House (15/12/2026) : module Guest House + voyages / hébergements de tous les expatriés.
+  // 16/12/2026 (demande d'Edgar) : accueil = tableau de bord Guest House, bar (warehouse) administré,
+  // Paramétrage, maintenance limitée à la Guest House (filtre côté serveur).
   admin_guesthouse: [
+    { to:'/', label:'📊 Tableau de bord', exact:true },
     { to:'/guesthouse', label:'🏨 Guest House' },
+    { to:'/demandes', label:'📝 Demandes' },
+    { to:'/boutique', label:'🛒 Bar & Boutique' },
+    { to:'/maintenance', label:'🛠️ Maintenance' },
     { to:'/carte', label:'🗺️ Carte GIS' },
     { to:'/evenements', label:'📅 Événements' },
+    { to:'/parametrage', label:'⚙️ Paramétrage' },
   ],
   manager: [
     { to:'/carte', label:'🗺️ Carte GIS' },
@@ -194,6 +201,14 @@ function depuisMenuPages(menuPages) {
 // résident pour autant.
 export function buildNav(role, isAdmin, roleMenuOverride, agentMenuOverride) {
   if (isAdmin) return ROLE_NAV.admin
+  // Admin Guest House = un ADMINISTRATEUR (16/12/2026) : son menu d'admin + ses pages personnelles,
+  // pas le menu résident (Mes demandes, Repas, Mon bar…) qui lui donnait un accueil d'agent.
+  if (role === 'admin_guesthouse') {
+    // Le tableau de bord « / » reste toujours en tête (depuisMenuPages l'exclut : réservé aux admins)
+    const pages = depuisMenuPages(roleMenuOverride) || ROLE_NAV.admin_guesthouse.filter(i => i.to !== '/')
+    return [ROLE_NAV.admin_guesthouse[0], ...pages,
+      { to:'/mon-compte', label:'👤 Mon compte' }, { to:'/guides', label:'📘 Aide & tutos' }, { to:'/sos', label:'🆘 SOS' }]
+  }
   const resident = depuisMenuPages(agentMenuOverride) || ROLE_NAV.agent
   // Induction QHSE : HSE et service médical gèrent tous les dossiers ; les autres ne voient QUE la leur.
   const gere = role === 'hse' || role === 'medical'
@@ -221,7 +236,9 @@ export function isPathAllowed(pathname, nav) {
 
 // Page d'accueil d'un non-admin : son espace personnel (/accueil) -
 // chambre, prochain trajet, raccourcis vers les pages de SON menu.
-export function homePathFor() {
+export function homePathFor(nav = []) {
+  // Menu d'administrateur (Admin Guest House) : son accueil est le tableau de bord « / »
+  if (nav.some(i => i.to === '/' && i.exact)) return '/'
   return '/accueil'
 }
 

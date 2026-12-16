@@ -2279,7 +2279,8 @@ class PlainteCategorieViewSet(viewsets.ModelViewSet):
         if self.request.method == 'GET':
             return [IsAuthenticated()]
         u = self.request.user
-        if not (u.is_authenticated and (u.is_staff or u.is_superuser or (hasattr(u,"profile") and getattr(u.profile,"role","")=="admin"))):
+        from accounts.perimetres import est_admin_parametrage
+        if not est_admin_parametrage(u):
             from rest_framework.exceptions import PermissionDenied
             raise PermissionDenied("Admin requis")
         return [IsAuthenticated()]
@@ -4466,7 +4467,8 @@ class _ReferentielAdminViewSet(viewsets.ModelViewSet):
         if self.request.method in ("GET", "HEAD", "OPTIONS"):
             return [IsAuthenticated()]
         u = self.request.user
-        if not (u.is_authenticated and (u.is_staff or u.is_superuser or (hasattr(u, "profile") and getattr(u.profile, "role", "") == "admin"))):
+        from accounts.perimetres import est_admin_parametrage
+        if not est_admin_parametrage(u):
             from rest_framework.exceptions import PermissionDenied
             raise PermissionDenied("Admin requis")
         return [IsAuthenticated()]

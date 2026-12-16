@@ -158,7 +158,9 @@ export default function Parametrage() {
   const navigate = useNavigate()
   const isMobile = useIsMobile()
   const { user } = useStore()
-  const isAdmin = !!(user?.is_staff || user?.is_superuser)
+  // Admin Guest House : modifie aussi le Paramétrage (16/12/2026) ; « Rôles & Accès » reste au Super Admin.
+  const isAdmin = !!(user?.is_staff || user?.is_superuser || user?.profile?.role === 'admin_guesthouse')
+  const superAdmin = !!(user?.is_superuser || ((user?.is_staff || user?.profile?.role === 'admin') && !['admin_camp', 'admin_guesthouse'].includes(user?.profile?.role)))
 
   const [tab, setTab] = useState('general')
   const [mobileOpen, setMobileOpen] = useState(false)
@@ -275,7 +277,7 @@ export default function Parametrage() {
       )}
 
       {tab === 'roles' && (
-        <RolesTab isAdmin={isAdmin} isMobile={isMobile} />
+        <RolesTab isAdmin={superAdmin} isMobile={isMobile} />
       )}
 
       {tab === 'motifs-mobilite' && (

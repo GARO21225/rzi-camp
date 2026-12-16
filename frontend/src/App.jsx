@@ -151,8 +151,20 @@ function PrivateRoute({ children }) {
 // atterrissaient sur le Dashboard admin).
 function RoleHome() {
   const { user } = useStore()
+  // Admin Guest House : son accueil est un tableau de bord d'ADMINISTRATEUR (la supervision Guest House),
+  // jamais l'accueil résident / agent (16/12/2026).
+  if (user?.profile?.role === 'admin_guesthouse' && !isAdminUser(user)) {
+    return <Suspense fallback={<div style={{padding:40,textAlign:'center',color:'#64748b'}}>Chargement...</div>}><GuestHouse /></Suspense>
+  }
   if (user && !isAdminUser(user)) return <Navigate to="/accueil" replace />
   return <Suspense fallback={<div style={{padding:40,textAlign:'center',color:'#94a3b8'}}>Chargement...</div>}><Dashboard /></Suspense>
+}
+
+// /accueil = espace résident ; un Admin Guest House est renvoyé vers son tableau de bord d'admin.
+function AccueilSelonRole() {
+  const { user } = useStore()
+  if (user?.profile?.role === 'admin_guesthouse' && !isAdminUser(user)) return <Navigate to="/" replace />
+  return <Suspense fallback={<div style={{minHeight:"100%",background:"#06142E"}}/>}><Accueil /></Suspense>
 }
 
 // Bar & Boutique : vue de gestion (caisse, stock...) pour l'admin et le
@@ -160,7 +172,7 @@ function RoleHome() {
 // consommations) pour tous les autres résidents.
 function BoutiqueSelonProfil() {
   const { user } = useStore()
-  const gestion = isAdminUser(user) || user?.profile?.role === 'boutique'
+  const gestion = isAdminUser(user) || ['boutique', 'admin_guesthouse'].includes(user?.profile?.role)
   return gestion ? <Boutique /> : <BarClient />
 }
 
@@ -304,7 +316,7 @@ export default function App() {
           <Route path="epi" element={<Suspense fallback={<div style={{padding:40,textAlign:'center',color:'#94a3b8'}}>⏳</div>}><EquipementsEPI /></Suspense>} />
               <Route path="induction" element={<Suspense fallback={<div style={{padding:40,textAlign:'center',color:'#64748b'}}>⏳ Chargement...</div>}><InductionPage /></Suspense>} />
           <Route path="boutique-pos" element={<Suspense fallback={<div style={{padding:40,textAlign:"center",color:"#94a3b8"}}>⏳ Chargement...</div>}><BoutiquePOS /></Suspense>} />
-          <Route path="accueil" element={<Suspense fallback={<div style={{minHeight:"100%",background:"#06142E"}}/>}><Accueil /></Suspense>} />
+          <Route path="accueil" element={<AccueilSelonRole />} />
           <Route path="guides" element={<Suspense fallback={<div style={{padding:40,textAlign:"center",color:"#94a3b8"}}>⏳ Chargement...</div>}><Guides /></Suspense>} />
           <Route path="sos" element={<Suspense fallback={<div style={{padding:40,textAlign:"center",color:"#94a3b8"}}>⏳ Chargement...</div>}><Sos /></Suspense>} />
           <Route path="conduite" element={<Suspense fallback={<div style={{padding:40,textAlign:"center",color:"#94a3b8"}}>⏳ Chargement...</div>}><Conduite /></Suspense>} />

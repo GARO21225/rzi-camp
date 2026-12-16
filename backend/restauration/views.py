@@ -644,7 +644,7 @@ class _IsRestoOuAdmin(BasePermission):
         if not u or not u.is_authenticated: return False
         if u.is_staff or u.is_superuser: return True
         role = getattr(getattr(u, 'profile', None), 'role', None)
-        return role in ('restauration', 'admin', 'camp_boss')   # = isResto de Restauration.jsx
+        return role in ('restauration', 'admin', 'camp_boss', 'admin_guesthouse')   # = isResto de Restauration.jsx (+ Admin GH : Paramétrage → questions d'avis)
 
 
 class AuditLogViewSet(viewsets.ReadOnlyModelViewSet):
@@ -873,7 +873,9 @@ def _profil_bar(u):
     if not (u and u.is_authenticated):
         return "client"
     role = getattr(getattr(u, "profile", None), "role", None)
-    if u.is_staff or u.is_superuser or role == "admin":
+    # Admin Guest House (16/12/2026, demande d'Edgar : « le bar c'est le warehouse, il doit pouvoir
+    # l'administrer ») : même vue que l'administrateur pour le Bar & Boutique.
+    if u.is_staff or u.is_superuser or role in ("admin", "admin_guesthouse"):
         return "admin"
     if role == "boutique":
         return "gerant"
@@ -1008,8 +1010,7 @@ class ConsommationBoutiqueViewSet(viewsets.ModelViewSet):
         # achats, jamais ceux des autres.
         u = self.request.user
         role = getattr(getattr(u, "profile", None), "role", None)
-        is_admin = u.is_staff or u.is_superuser or role == "admin"
-        if not is_admin and role not in ("boutique",):
+        if _profil_bar(u) == "client":
             qs = qs.filter(personnel__user=u)
         return qs
 
@@ -1331,8 +1332,7 @@ class BonCaisseViewSet(viewsets.ModelViewSet):
     def crediter(self, request):
         """Créditer/créer le bon d'un personnel pour l'année courante"""
         u = request.user
-        is_admin = u.is_staff or u.is_superuser or (hasattr(u,"profile") and getattr(u.profile,"role","")=="admin")
-        if not is_admin:
+        if _profil_bar(u) != "admin":
             return Response({'error':"Admin requis pour créditer un bon de caisse"}, status=403)
         from django.utils import timezone
         personnel_id = request.data.get('personnel_id')
@@ -1370,8 +1370,7 @@ class BonCaisseViewSet(viewsets.ModelViewSet):
     def crediter_tous(self, request):
         """Créditer TOUS les personnels actifs — début d'année"""
         u = request.user
-        is_admin = u.is_staff or u.is_superuser or (hasattr(u,"profile") and getattr(u.profile,"role","")=="admin")
-        if not is_admin:
+        if _profil_bar(u) != "admin":
             return Response({'error':"Admin requis pour créditer en masse"}, status=403)
         from django.utils import timezone
         from residences.models import Personnel
@@ -1407,8 +1406,7 @@ class BonCaisseViewSet(viewsets.ModelViewSet):
         via mobile money — typiquement en fin d'année ou à son départ définitif.
         """
         u = request.user
-        is_admin = u.is_staff or u.is_superuser or (hasattr(u,"profile") and getattr(u.profile,"role","")=="admin")
-        if not is_admin:
+        if _profil_bar(u) != "admin":
             return Response({'error':"Admin requis pour effectuer une restitution financière"}, status=403)
         from .models import RemboursementBon
         bon = self.get_object()

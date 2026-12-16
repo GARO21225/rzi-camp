@@ -67,7 +67,8 @@ export default function Maintenance() {
   const navigate = useNavigate()
   const isMobile = useIsMobile()
   const { user } = useStore()
-  const isAdmin = !!(user?.is_staff || user?.is_superuser || user?.profile?.role === 'admin')
+  // Admin Guest House : écran de gestion, limité par le serveur aux incidents de la Guest House (16/12/2026)
+  const isAdmin = !!(user?.is_staff || user?.is_superuser || ['admin', 'admin_guesthouse'].includes(user?.profile?.role))
   // Un simple agent qui vient de declarer un incident n'a aucun usage des
   // tableaux de bord/graphiques (charge par technicien, top residences,
   // import/export CSV en masse...) concus pour qui GERE une file de

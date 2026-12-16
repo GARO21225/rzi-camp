@@ -56,3 +56,58 @@ def comptes_super_admin():
     return (User.objects.filter(is_active=True)
             .filter(Q(is_staff=True) | Q(is_superuser=True) | Q(profile__role=ROLE_SUPER_ADMIN))
             .exclude(Q(profile__role=ROLE_ADMIN_CAMP) & Q(is_superuser=False)).distinct())
+
+
+def est_admin_parametrage(user):
+    """Peut modifier les réglages de Paramétrage (16/12/2026, demande d'Edgar : « les paramètres sont
+    valables également pour l'Admin Guest House ») : administrateurs du camp + Admin Guest House.
+    « Rôles & Accès » reste réservé au Super Admin (RoleCustomViewSet)."""
+    if not user or not user.is_authenticated or not user.is_active:
+        return False
+    return est_admin(user) or role_de(user) == ROLE_ADMIN_GUESTHOUSE
+
+
+from rest_framework.permissions import BasePermission  # noqa: E402
+
+
+class EstAdminParametrage(BasePermission):
+    message = "Réservé aux administrateurs."
+
+    def has_permission(self, request, view):
+        return est_admin_parametrage(request.user)
+
+
+# ── Maintenance par périmètre (16/12/2026, demande d'Edgar : « il ne doit voir que celle de son camp ») ──
+# Un incident Guest House = Incident.residence égal au code d'un appartement ou d'une pièce Guest House
+# (règle déjà posée par le module, docs/GUEST-HOUSE.md). Admin Guest House : SEULEMENT ces incidents
+# (+ ceux qu'il a déclarés / qui lui sont assignés) ; Admin Camp : tout SAUF ceux-là ; Super Admin : tout.
+
+def codes_guesthouse():
+    try:
+        from guesthouse.models import AppartementGH, PieceGH
+    except Exception:   # module absent : aucun code
+        return []
+    return list(AppartementGH.objects.values_list("code", flat=True)) + list(PieceGH.objects.values_list("code", flat=True))
+
+
+def perimetre_maintenance(user):
+    """'tout' (Super Admin), 'camp' (Admin Camp, sans la Guest House), 'guesthouse' (Admin GH) ou None
+    (autre compte : seulement ses propres incidents, règle existante)."""
+    if est_admin(user):
+        return "camp" if (role_de(user) == ROLE_ADMIN_CAMP and not user.is_superuser) else "tout"
+    if user and user.is_authenticated and role_de(user) == ROLE_ADMIN_GUESTHOUSE:
+        return "guesthouse"
+    return None
+
+
+def administre_incident(user, residence):
+    """Peut agir en administrateur sur un incident de cette résidence (assigner, modifier, annuler…)."""
+    p = perimetre_maintenance(user)
+    if p == "tout":
+        return True
+    est_gh = (residence or "") in set(codes_guesthouse())
+    if p == "camp":
+        return not est_gh
+    if p == "guesthouse":
+        return est_gh
+    return False

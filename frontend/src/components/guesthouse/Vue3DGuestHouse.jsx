@@ -58,6 +58,9 @@ export default function Vue3DGuestHouse({ maquette, mode, niveauId, appartementI
     const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: false })
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, mobile ? 1.5 : 2))
     renderer.setSize(el.clientWidth, el.clientHeight)
+    // Pas de lecture synchrone du journal de compilation des shaders : elle bloquait la page plusieurs secondes
+    // au lancement du rendu photoréaliste (shader énorme) au lieu de laisser compiler en parallèle (16/12/2026).
+    renderer.debug.checkShaderErrors = false
     renderer.toneMapping = THREE.ACESFilmicToneMapping
     renderer.toneMappingExposure = 1.05
     renderer.shadowMap.enabled = true
@@ -153,8 +156,14 @@ export default function Vue3DGuestHouse({ maquette, mode, niveauId, appartementI
       if (controls.update()) bouge = true
       const ph = st.current.photo
       if (ph?.pt) {
-        if (bouge) ph.pt.updateCamera()
-        ph.pt.renderSample()
+        try {
+          if (bouge) ph.pt.updateCamera()
+          ph.pt.renderSample()
+        } catch (e) {
+          // Carte graphique dépassée : on arrête le rendu photo au lieu de faire tomber la page (16/12/2026)
+          console.error('[rendu photoréaliste]', e)
+          ph.onProgress?.(-1); st.current.photoArreter?.(); return
+        }
         const n = Math.floor(ph.pt.samples)
         ph.onProgress?.(n)
         if (ph.capturer) {
@@ -210,6 +219,14 @@ export default function Vue3DGuestHouse({ maquette, mode, niveauId, appartementI
       renderer.domElement.style.cursor = o ? 'pointer' : 'grab'
       demander()
     }
+    const contextePerdu = e => {
+      e.preventDefault()   // permet au navigateur de rendre le contexte
+      const ph = st.current.photo
+      if (ph) { ph.onProgress?.(-1); st.current.photoArreter?.() }
+    }
+    const contexteRendu = () => demander()
+    renderer.domElement.addEventListener('webglcontextlost', contextePerdu)
+    renderer.domElement.addEventListener('webglcontextrestored', contexteRendu)
     renderer.domElement.addEventListener('pointerdown', down)
     renderer.domElement.addEventListener('pointerup', up)
     renderer.domElement.addEventListener('pointermove', move)
@@ -217,7 +234,8 @@ export default function Vue3DGuestHouse({ maquette, mode, niveauId, appartementI
     // ── Rendu photoréaliste (lancer de rayons progressif, three-gpu-pathtracer) ──
     const masquer = []
     const photoDemarrer = async (onProgress) => {
-      const { WebGLPathTracer } = await import('three-gpu-pathtracer')
+      const [{ WebGLPathTracer }, { GenerateMeshBVHWorker }] = await Promise.all([
+        import('three-gpu-pathtracer'), import('three-mesh-bvh/worker')])
       if (st.current.photoAnnule) return
       scene.traverse(o => {
         const cache = o.isSprite || o.material === st.current.M.pick || o.material === st.current.surbrillance
@@ -227,18 +245,28 @@ export default function Vue3DGuestHouse({ maquette, mode, niveauId, appartementI
       scene.environment = ciel
       scene.environmentIntensity = 1
       const pt = new WebGLPathTracer(renderer)
-      pt.tiles.set(2, 2)
+      // Charge par image limitée : avant (16/12/2026) 2×2 tuiles, 5 rebonds, pleine résolution → page figée
+      // jusqu'à 7 s au lancement puis carte graphique saturée (perte du contexte WebGL = plantage).
+      pt.tiles.set(mobile ? 4 : 3, mobile ? 4 : 3)
+      pt.renderScale = mobile ? 0.5 : 0.75
       pt.minSamples = 2
-      pt.bounces = 5
+      pt.bounces = mobile ? 3 : 4
       pt.filterGlossyFactor = 0.5
-      pt.setScene(scene, camera)
-      st.current.photo = { pt, onProgress, max: mobile ? 150 : 400, capturer: false }
+      let worker = null
+      try { worker = new GenerateMeshBVHWorker(); pt.setBVHWorker(worker) } catch { worker = null }
+      st.current.photo = { pt: null, worker, onProgress, max: mobile ? 120 : 300, capturer: false }
+      onProgress?.(0)
+      if (worker) await pt.setSceneAsync(scene, camera)
+      else pt.setScene(scene, camera)
+      if (st.current.photoAnnule || !st.current.photo) { pt.dispose(); worker?.dispose(); return }
+      st.current.photo.pt = pt
       demander()
     }
     const photoArreter = () => {
       const ph = st.current.photo
       st.current.photo = null
       ph?.pt?.dispose()
+      ph?.worker?.dispose?.()
       masquer.splice(0).forEach(o => { o.visible = true })
       scene.fog = brumeActive ? brume : null
       scene.environment = envTex
@@ -287,6 +315,8 @@ export default function Vue3DGuestHouse({ maquette, mode, niveauId, appartementI
       cancelAnimationFrame(rafId)
       photoArreter()
       ciel.dispose()
+      renderer.domElement.removeEventListener('webglcontextlost', contextePerdu)
+      renderer.domElement.removeEventListener('webglcontextrestored', contexteRendu)
       renderer.domElement.removeEventListener('pointerdown', down)
       renderer.domElement.removeEventListener('pointerup', up)
       renderer.domElement.removeEventListener('pointermove', move)
