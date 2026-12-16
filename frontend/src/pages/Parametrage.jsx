@@ -120,6 +120,8 @@ const LIENS_RAPIDES = [
   { to: '/mon-compte',      label: 'Mon compte', icon: '👤', desc: 'Mot de passe, informations personnelles' },
 ]
 
+const ONGLETS_ADMIN_GH = ['departements', 'motifs-mobilite', 'groupes-diffusion', 'badges', 'catalogue']
+
 const TABS = [
   ['general',    '⚙️ Général & SLA'],
   ['roles',      '👥 Rôles & Accès'],
@@ -160,11 +162,14 @@ export default function Parametrage() {
   const { user } = useStore()
   // Admin Guest House : modifie aussi le Paramétrage (16/12/2026) ; « Rôles & Accès » reste au Super Admin.
   const isAdmin = !!(user?.is_staff || user?.is_superuser || user?.profile?.role === 'admin_guesthouse')
-  // Admin Guest House : pas d'induction Camp à la Guest House (16/12/2026)
-  const onglets = user?.profile?.role === 'admin_guesthouse' && !user?.is_staff ? TABS.filter(([k]) => k !== 'induction') : TABS
+  // Admin Guest House (16/12/2026, Edgar : « vide ce qui ne vaut pas la peine, il doit se concentrer sur ce
+  // qu'il doit faire ») : seulement les réglages de son travail — sociétés / départements (fiches du personnel),
+  // motifs de déplacement (demandes de voyage), groupes de diffusion (événements), badges QR, catalogue du bar.
+  const onglets = user?.profile?.role === 'admin_guesthouse' && !user?.is_staff && !user?.is_superuser
+    ? TABS.filter(([k]) => ONGLETS_ADMIN_GH.includes(k)) : TABS
   const superAdmin = !!(user?.is_superuser || ((user?.is_staff || user?.profile?.role === 'admin') && !['admin_camp', 'admin_guesthouse'].includes(user?.profile?.role)))
 
-  const [tab, setTab] = useState('general')
+  const [tab, setTab] = useState(() => onglets[0][0])
   const [mobileOpen, setMobileOpen] = useState(false)
   const [valeurs, setValeurs] = useState({})
   const [descriptions, setDescriptions] = useState({})
