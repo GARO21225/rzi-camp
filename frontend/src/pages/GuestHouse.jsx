@@ -481,7 +481,8 @@ function Batiment3D({ maquette, entree, onFiche, onAdmin }) {
   const [masques, setMasques] = useState([])
   const [modeleActif, setModeleActif] = useState(true)
   // Présentation : maquette blanche « en coupe » (par défaut) ou matières ; façade ouverte ; panneaux de données
-  const [rendu, setRendu] = useState('maquette')
+  // « Photo » par défaut (16/12/2026) : vrai ciel HDRI (éclairage + reflets) + tonalité AgX
+  const [rendu, setRendu] = useState('photo')
   const [facadeOuverte, setFacadeOuverte] = useState(true)
   const [panneaux, setPanneaux] = useState(true)
   // Rendu photoréaliste (lancer de rayons) : passes calculées, demande d'image
@@ -557,7 +558,7 @@ function Batiment3D({ maquette, entree, onFiche, onAdmin }) {
         {/* Réglages de présentation */}
         <div className="gh-reglages" style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 12px', background: '#f8fafc', borderBottom: '1px solid #e2e8f0' }}>
           <span role="group" aria-label="Présentation" style={{ display: 'inline-flex', padding: 3, gap: 2, background: '#e2e8f0', borderRadius: 10 }}>
-            {[['maquette', '🏛️ Maquette'], ['realiste', '🎨 Matières']].map(([k, l]) => (
+            {[['photo', '📷 Photo'], ['maquette', '🏛️ Maquette'], ['realiste', '🎨 Matières']].map(([k, l]) => (
               <button key={k} type="button" onClick={() => setRendu(k)} aria-pressed={rendu === k}
                 style={{ border: 'none', borderRadius: 8, padding: '6px 11px', fontSize: 12, fontWeight: 700, background: rendu === k ? '#fff' : 'transparent', color: rendu === k ? '#0f172a' : '#475569',
                   boxShadow: rendu === k ? '0 1px 2px rgba(15,23,42,.15)' : 'none', transition: 'background-color .15s ease-out, color .15s ease-out, box-shadow .15s ease-out' }}>{l}</button>

@@ -4,7 +4,7 @@
 // Coupe horizontale (comme une vue en plan BIM) : murs coupés à 1,30 m pour voir l'intérieur.
 // Rien n'est inventé côté données : le mobilier n'est qu'un symbole du TYPE de pièce saisi.
 import * as THREE from 'three'
-import { COULEURS_ETAT, disposerPieces } from '../../utils/guestHouse3d'
+import { COULEURS_ETAT, LIBELLES_ETAT, disposerPieces } from '../../utils/guestHouse3d'
 import { creerTextures, uvEnMetres } from './texturesBim'
 
 const std = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.85, metalness: 0, ...o })
@@ -266,8 +266,15 @@ export function construireNiveau(opts) {
         const sol = boite(pl - 0.1, 0.04, pp - 0.1, SOLS_CARRELES.some(s => tc.includes(s)) ? M.carrelage : M.bois, false)
         g.add(poser(sol, rx + pl / 2, 0.03, rz + pp / 2))
         if (piece.est_chambre) {
-          const marque = boite(pl - 0.4, 0.015, pp - 0.4, M.etat[piece.etat_affiche] || M.etat.disponible, false)
+          // Chambre = sol entièrement teinté de son état (+ étiquette en vue d'étage) : on lit l'état de
+          // chaque chambre, appartement par appartement, sans ouvrir la fiche.
+          const marque = boite(pl - 0.3, 0.02, pp - 0.3, (mode === 'etage' ? M.etatPlein : M.etat)[piece.etat_affiche] || M.etat.disponible, false)
           g.add(poser(marque, rx + pl / 2, 0.06, rz + pp / 2))
+          if (mode === 'etage') {
+            const lab = etiquette(`${piece.nom || piece.code} · ${LIBELLES_ETAT[piece.etat_affiche] || piece.etat_affiche || ''}`, COULEURS_ETAT[piece.etat_affiche] || COULEURS_ETAT.disponible)
+            lab.scale.multiplyScalar(0.7)
+            g.add(poser(lab, rx + pl / 2, 1.6, rz + pp / 2))
+          }
         }
         if (px + pl < l - 0.05) mur(g, M, rx + pl, rz, rx + pl, rz + pp, hb, 0.1, M.cloison, [{ pos: pp / 2, largeur: 0.85, bas: 0, haut: 2.05, type: 'porte', vantail: false }], coupeBas)
         if (pz + pp < p - 0.05) mur(g, M, rx, rz + pp, rx + pl, rz + pp, hb, 0.1, M.cloison, [{ pos: pl / 2, largeur: 0.85, bas: 0, haut: 2.05, type: 'porte', vantail: false }], coupeBas)
@@ -294,7 +301,8 @@ export function construireNiveau(opts) {
       if (mode === 'etage' || (interieurs && !ouvert)) {
         const lab = etiquette(`${apt.code} · ${apt.chambres_libres ?? 0}/${apt.capacite ?? 0} libre(s)`, COULEURS_ETAT[apt.etat_affiche])
         lab.scale.multiplyScalar(mode === 'etage' ? 1 : 1.3)
-        g.add(poser(lab, ax + l / 2, hm + 1.1, az + p / 2))
+        // en vue d'étage, au-dessus du bord avant de l'appartement : ne cache pas les étiquettes des chambres
+        g.add(poser(lab, ax + l / 2, mode === 'etage' ? hm + 2.4 : hm + 1.1, mode === 'etage' ? az + p + 0.6 : az + p / 2))
       }
     }
   })
@@ -332,7 +340,7 @@ export function panneauDonnees(niveau, h, largeur = 7) {
   const W = 1024, H = Math.round(W * (h * 0.78) / largeur)
   const c = document.createElement('canvas'); c.width = W; c.height = H
   const x = c.getContext('2d')
-  x.fillStyle = 'rgba(96,165,250,0.22)'; x.fillRect(0, 0, W, H)
+  x.fillStyle = 'rgba(15,23,42,0.8)'; x.fillRect(0, 0, W, H)   // verre sombre : lisible de nuit comme sur le ciel de jour (vue Photo)
   x.strokeStyle = 'rgba(191,219,254,0.95)'; x.lineWidth = 4; x.strokeRect(2, 2, W - 4, H - 4)
   // trames décoratives façon plan technique
   x.strokeStyle = 'rgba(191,219,254,0.35)'; x.lineWidth = 2
@@ -352,7 +360,7 @@ export function panneauDonnees(niveau, h, largeur = 7) {
   x.strokeStyle = 'rgba(219,234,254,0.9)'; x.lineWidth = 2; x.strokeRect(bx, by, bw, bh)
   const tex = new THREE.CanvasTexture(c)
   tex.colorSpace = THREE.SRGBColorSpace
-  const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.DoubleSide, depthWrite: false, toneMapped: false })
+  const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.DoubleSide, depthWrite: false, depthTest: false, toneMapped: false })
   const plan = new THREE.Mesh(new THREE.PlaneGeometry(largeur, h * 0.78), mat)
   plan.userData.panneau = true
   return plan
