@@ -4533,7 +4533,9 @@ class InductionCampRecordViewSet(viewsets.ViewSet):
         Une personne exemptée n'est jamais « requise »."""
         from .models import InductionCampRecord, Personnel, OccupationHistory, Batiment, InductionCampExemption
         u = request.user
-        if _is_admin_user(u):
+        # Admin Guest House (16/12/2026, Edgar : « à la Guest House ils n'ont pas besoin d'induction camp »)
+        from accounts.perimetres import role_de, ROLE_ADMIN_GUESTHOUSE
+        if _is_admin_user(u) or role_de(u) == ROLE_ADMIN_GUESTHOUSE:
             return Response({"complete": True, "requise": False})
         complete = InductionCampRecord.objects.filter(user=u).exists()
         pers = Personnel.objects.filter(user=u).first()

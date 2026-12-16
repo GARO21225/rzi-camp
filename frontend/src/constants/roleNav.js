@@ -125,9 +125,11 @@ export const ROLE_NAV = {
     { to:'/demandes', label:'📝 Demandes' },
     { to:'/boutique', label:'🛒 Bar & Boutique' },
     { to:'/maintenance', label:'🛠️ Maintenance' },
-    { to:'/carte', label:'🗺️ Carte GIS' },
+    // Carte SIG et Paramétrage DANS la Guest House (16/12/2026, Edgar : « la carte affichée n'est pas celle
+    // de la Guest House », « ramène les paramètres dans la Guest House »)
+    { to:'/guesthouse?onglet=carte', label:'🗺️ Carte SIG' },
     { to:'/evenements', label:'📅 Événements' },
-    { to:'/parametrage', label:'⚙️ Paramétrage' },
+    { to:'/guesthouse?onglet=parametres', label:'⚙️ Paramétrage' },
   ],
   manager: [
     { to:'/carte', label:'🗺️ Carte GIS' },
@@ -205,7 +207,12 @@ export function buildNav(role, isAdmin, roleMenuOverride, agentMenuOverride) {
   // pas le menu résident (Mes demandes, Repas, Mon bar…) qui lui donnait un accueil d'agent.
   if (role === 'admin_guesthouse') {
     // Le tableau de bord « / » reste toujours en tête (depuisMenuPages l'exclut : réservé aux admins)
-    const pages = depuisMenuPages(roleMenuOverride) || ROLE_NAV.admin_guesthouse.filter(i => i.to !== '/')
+    // Menu enregistré en base : « /carte » et « /parametrage » ouvrent leurs onglets de la Guest House
+    const versGH = { '/carte': ROLE_NAV.admin_guesthouse.find(i => i.to.endsWith('onglet=carte')),
+      '/parametrage': ROLE_NAV.admin_guesthouse.find(i => i.to.endsWith('onglet=parametres')) }
+    const pages = (depuisMenuPages(roleMenuOverride) || ROLE_NAV.admin_guesthouse.filter(i => i.to !== '/'))
+      .map(i => versGH[i.to] || i)
+      .filter(i => !['/induction-camp', '/induction'].includes(i.to))   // pas d'induction Camp à la Guest House
     return [ROLE_NAV.admin_guesthouse[0], ...pages,
       { to:'/mon-compte', label:'👤 Mon compte' }, { to:'/guides', label:'📘 Aide & tutos' }, { to:'/sos', label:'🆘 SOS' }]
   }

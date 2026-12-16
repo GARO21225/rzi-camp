@@ -169,6 +169,15 @@ function itineraireParDefaut(liste) {
     || liste[0] || null
 }
 
+// Entrée de menu active : une entrée avec « ?onglet=… » (ex. Carte SIG de la Guest House) n'est active
+// que sur son onglet, et l'entrée de la même page sans paramètre ne l'est alors plus (16/12/2026).
+function entreeActive(item, actifRR, location, nav) {
+  const [chemin, requete] = (item.to || '').split('?')
+  if (requete) return location.pathname === chemin && location.search.includes(requete)
+  const autre = nav.some(i => (i.to || '').includes('?') && i.to.split('?')[0] === location.pathname && location.search.includes(i.to.split('?')[1]))
+  return actifRR && !autre
+}
+
 function MonDepartBanner({ role, isMobile }) {
   const [monDepart, setMonDepart] = useState(null)
   const [busy, setBusy] = useState(false)
@@ -754,7 +763,7 @@ export default function Layout() {
                   if (isCollapsed) return null
                   return (
                     <NavLink key={item.to} to={item.to} end={item.exact}
-                      style={({ isActive }) => ({
+                      style={({ isActive: actifRR }) => { const isActive = entreeActive(item, actifRR, location, nav); return {
                         display: 'flex',
                         alignItems: 'center',
                         gap: 8,
@@ -768,7 +777,7 @@ export default function Layout() {
                         color: isActive ? '#ffffff' : '#94a3b8',
                         borderLeft: isActive ? '3px solid #f0a500' : '3px solid transparent',
                         transition: 'background-color .15s ease-out, color .15s ease-out, border-color .15s ease-out, box-shadow .15s ease-out, opacity .15s ease-out, transform .15s ease-out',
-                      })}>
+                      } }}>
                       {item.label}
                     </NavLink>
                   )

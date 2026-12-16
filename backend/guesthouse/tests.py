@@ -488,3 +488,9 @@ class AdminGuestHouseDroitsTests(BaseGH):
         self.c.force_authenticate(self.local_user)
         r = self.c.post("/api/parametres/sauver/", {"parametres": [{"cle": "sla_haute_h", "valeur": "1"}]}, format="json")
         self.assertEqual(r.status_code, 403)
+
+    def test_admin_gh_jamais_renvoye_vers_l_induction_camp(self):
+        self.c.force_authenticate(self.gh)
+        r = self.c.get("/api/induction-camp/statut/")
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertFalse(r.data["requise"])
