@@ -14,7 +14,7 @@ const Vue3D = lazy(() => import('../components/guesthouse/Vue3DGuestHouse'))
 const PlanEditeur = lazy(() => import('../components/guesthouse/PlanEditeur'))
 const CarteGuestHouse = lazy(() => import('../components/guesthouse/CarteGuestHouse'))
 
-const attente = <div style={{ padding: 40, textAlign: 'center', color: '#94a3b8' }}>⏳ Chargement…</div>
+const attente = <div role="status" style={{ padding: 40, textAlign: 'center', color: '#64748b' }}>⏳ Chargement…</div>
 const inp = { padding: '8px 10px', border: '1px solid #cbd5e1', borderRadius: 8, fontSize: 13, width: '100%', boxSizing: 'border-box', background: '#fff' }
 const carte = { background: '#fff', border: '1px solid #e2e8f0', borderRadius: 14, padding: 14 }
 const btn = (fond = '#1e3a8a', texte = '#fff') => ({ padding: '8px 13px', borderRadius: 9, border: fond === '#fff' ? '1px solid #cbd5e1' : 'none', background: fond, color: texte, fontWeight: 700, fontSize: 13, cursor: 'pointer', transition: 'background-color .15s ease-out, transform .1s ease-out' })
@@ -27,6 +27,64 @@ const erreur = e => {
   if (d.error || d.detail) return d.error || d.detail
   const k = Object.keys(d)[0]
   return k ? `${k === 'non_field_errors' ? '' : k + ' : '}${[].concat(d[k])[0]}` : 'Action impossible.'
+}
+
+// Styles de la page (ui-ux-pro-max, 16/12/2026) : anneau de focus visible au clavier, survol seulement
+// avec une souris, cibles tactiles ≥ 44 px au doigt, aucune animation si l'utilisateur les réduit.
+const STYLES_PAGE = `
+.gh-page button:not(:disabled), .gh-page select, .gh-page label:has(input) { cursor: pointer; }
+.gh-page button:focus-visible, .gh-page select:focus-visible, .gh-page input:focus-visible, .gh-page textarea:focus-visible,
+.gh-page [role=dialog] :focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
+.gh-page input:focus, .gh-page textarea:focus, .gh-page select:focus { border-color: #2563eb; }
+.gh-page button:disabled { cursor: not-allowed; }
+@media (hover: hover) and (pointer: fine) {
+  .gh-page button:not(:disabled):hover { filter: brightness(.94); }
+  .gh-page .gh-tuile:not(:disabled):hover { border-color: #93c5fd; box-shadow: 0 4px 14px rgba(15,23,42,.08); filter: none; }
+  .gh-page .gh-onglet[aria-selected=false]:hover { background-color: #eef2ff; filter: none; }
+}
+@media (pointer: coarse) {
+  .gh-page button, .gh-page select, .gh-page input:not([type=checkbox]):not([type=radio]):not([type=range]) { min-height: 44px; }
+  .gh-page input, .gh-page select, .gh-page textarea { font-size: 16px !important; }
+  .gh-page .gh-x { width: 44px !important; height: 44px !important; }
+}
+@media (prefers-reduced-motion: reduce) { .gh-page * { transition: none !important; scroll-behavior: auto !important; } }
+`
+// Fenêtre modale : Échap ferme, focus placé dans la fenêtre à l'ouverture
+function Fenetre({ titre, onClose, largeur = 440, children }) {
+  const id = React.useId()
+  const ref = React.useRef(null)
+  useEffect(() => {
+    const k = e => { if (e.key === 'Escape') onClose() }
+    window.addEventListener('keydown', k)
+    ref.current?.querySelector('select, textarea, input, button')?.focus()
+    return () => window.removeEventListener('keydown', k)
+  }, [])   // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <div onClick={onClose} style={{ position: 'fixed', inset: 0, zIndex: 1200, background: 'rgba(15,23,42,.6)', backdropFilter: 'blur(4px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+      <div ref={ref} role="dialog" aria-modal="true" aria-labelledby={id} onClick={e => e.stopPropagation()}
+        style={{ background: '#fff', borderRadius: 16, padding: 18, width: `min(${largeur}px, 100%)`, maxHeight: '90vh', overflowY: 'auto', boxShadow: '0 20px 50px rgba(15,23,42,.25)' }}>
+        <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
+          <h2 id={id} style={{ margin: 0, fontSize: 16, color: '#0f172a', flex: 1 }}>{titre}</h2>
+          <button type="button" className="gh-x" onClick={onClose} aria-label="Fermer" style={{ border: 'none', background: '#f1f5f9', color: '#334155', borderRadius: 10, width: 36, height: 36, flexShrink: 0, fontSize: 16, lineHeight: 1 }}>✕</button>
+        </div>
+        {children}
+      </div>
+    </div>
+  )
+}
+
+// Synthèse des chambres (données réelles de la maquette : une personne par chambre)
+function syntheseChambres(maquette) {
+  const c = { total: 0, occupe: 0, reserve: 0, disponible: 0, indisponible: 0 }
+  ;(maquette?.niveaux || []).forEach(n => n.appartements.forEach(a => (a.pieces || []).forEach(p => {
+    if (!p.est_chambre) return
+    c.total += 1
+    if (p.etat_affiche === 'occupe') c.occupe += 1
+    else if (p.etat_affiche === 'reserve') c.reserve += 1
+    else if (p.etat_affiche === 'disponible') c.disponible += 1
+    else c.indisponible += 1
+  })))
+  return c
 }
 
 const ONGLETS = [
@@ -69,24 +127,27 @@ export default function GuestHouse() {
   const batiment = batiments?.find(b => b.id === bId)
 
   return (
-    <div style={{ padding: '16px 16px 40px', maxWidth: 1400, margin: '0 auto' }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 12 }}>
-        <div style={{ flex: '1 1 260px', minWidth: 0 }}>
-          <h1 style={{ margin: 0, fontSize: 22, color: '#0f172a' }}>🏨 Guest House</h1>
-          <div style={{ fontSize: 13, color: '#64748b' }}>Hébergement des expatriés · jumeau numérique · voyages et logistique</div>
-        </div>
-        {batiments?.length > 1 && (
-          <select value={bId || ''} onChange={e => setBId(Number(e.target.value))} style={{ ...inp, width: 'auto' }} aria-label="Bâtiment">
-            {batiments.map(b => <option key={b.id} value={b.id}>{b.code} — {b.nom}</option>)}
-          </select>
-        )}
-      </div>
-      <div role="tablist" style={{ display: 'flex', gap: 6, overflowX: 'auto', paddingBottom: 6, marginBottom: 12 }}>
+    <div className="gh-page" style={{ padding: '16px 16px 40px', maxWidth: 1400, margin: '0 auto' }}>
+      <style>{STYLES_PAGE}</style>
+      <EnTete batiment={batiment} batiments={batiments} bId={bId} setBId={setBId} maquette={maquette} />
+      <div role="tablist" aria-label="Sections de la Guest House" onKeyDown={e => {
+        // Flèches gauche / droite entre les onglets (motif WAI-ARIA « tabs »)
+        const i = ONGLETS.findIndex(([k]) => k === onglet)
+        const j = e.key === 'ArrowRight' ? (i + 1) % ONGLETS.length : e.key === 'ArrowLeft' ? (i - 1 + ONGLETS.length) % ONGLETS.length : e.key === 'Home' ? 0 : e.key === 'End' ? ONGLETS.length - 1 : -1
+        if (j < 0) return
+        e.preventDefault(); setOnglet(ONGLETS[j][0]); document.getElementById(`gh-onglet-${ONGLETS[j][0]}`)?.focus()
+      }}
+        style={{ display: 'flex', gap: 4, overflowX: 'auto', padding: 4, marginBottom: 14, background: '#f1f5f9', border: '1px solid #e2e8f0', borderRadius: 12, scrollbarWidth: 'none' }}>
         {ONGLETS.map(([k, l]) => (
-          <button key={k} role="tab" aria-selected={onglet === k} type="button" onClick={() => setOnglet(k)}
-            style={{ ...btn(onglet === k ? '#1e3a8a' : '#fff', onglet === k ? '#fff' : '#0f172a'), whiteSpace: 'nowrap', flexShrink: 0 }}>{l}</button>
+          <button key={k} id={`gh-onglet-${k}`} className="gh-onglet" role="tab" aria-selected={onglet === k} aria-controls="gh-panneau" tabIndex={onglet === k ? 0 : -1}
+            type="button" onClick={() => setOnglet(k)}
+            style={{ padding: '9px 14px', borderRadius: 9, border: 'none', whiteSpace: 'nowrap', flex: '1 0 auto', fontWeight: 700, fontSize: 13,
+              background: onglet === k ? '#fff' : 'transparent', color: onglet === k ? '#1e3a8a' : '#475569',
+              boxShadow: onglet === k ? '0 1px 3px rgba(15,23,42,.12), 0 0 0 1px #e2e8f0' : 'none',
+              transition: 'background-color .15s ease-out, color .15s ease-out, box-shadow .15s ease-out' }}>{l}</button>
         ))}
       </div>
+      <div id="gh-panneau" role="tabpanel" aria-labelledby={`gh-onglet-${onglet}`}>
 
       {onglet === 'supervision' && <Supervision batiment={batiment} maquette={maquette} onMaj={chargerMaquette} />}
       {onglet !== 'supervision' && erreurChargement && (
@@ -132,7 +193,53 @@ export default function GuestHouse() {
           onChange={chargerMaquette}
           onEntrer={a => { setFiche(null); setOnglet('3d'); setEntree({ id: a.id, t: Date.now() }) }} />
       )}
+      </div>
     </div>
+  )
+}
+
+// ── En-tête : bâtiment + taux d'occupation des chambres (réel) ─────────────────────────────────
+function EnTete({ batiment, batiments, bId, setBId, maquette }) {
+  const c = syntheseChambres(maquette)
+  const taux = c.total ? Math.round((c.occupe / c.total) * 100) : 0
+  const pastilles = [['occupe', c.occupe], ['reserve', c.reserve], ['disponible', c.disponible], ['indisponible', c.indisponible]]
+  return (
+    <header style={{ background: 'linear-gradient(135deg, #0f172a 0%, #1e3a8a 100%)', color: '#fff', borderRadius: 16, padding: '16px 18px', marginBottom: 12,
+      display: 'flex', gap: 16, flexWrap: 'wrap', alignItems: 'center' }}>
+      <div style={{ flex: '1 1 260px', minWidth: 0 }}>
+        <div style={{ fontSize: 12, fontWeight: 700, letterSpacing: '.06em', textTransform: 'uppercase', color: '#bfdbfe' }}>Hébergement des expatriés</div>
+        <h1 style={{ margin: '2px 0 0', fontSize: 22, lineHeight: 1.25, textWrap: 'balance', color: '#fff' }}>🏨 {batiment ? batiment.nom : 'Guest House'}</h1>
+        <div style={{ fontSize: 13, color: '#cbd5e1', marginTop: 2 }}>
+          {batiment ? `${batiment.code} · ${maquette?.niveaux?.length ?? '…'} niveau(x) · jumeau numérique, voyages et logistique` : 'Jumeau numérique · voyages et logistique'}
+        </div>
+        {batiments?.length > 1 && (
+          <select value={bId || ''} onChange={e => setBId(Number(e.target.value))} aria-label="Bâtiment affiché"
+            style={{ ...inp, width: 'auto', marginTop: 8, background: 'rgba(255,255,255,.12)', color: '#fff', borderColor: 'rgba(255,255,255,.3)' }}>
+            {batiments.map(b => <option key={b.id} value={b.id} style={{ color: '#0f172a' }}>{b.code} — {b.nom}</option>)}
+          </select>
+        )}
+      </div>
+      {c.total > 0 && (
+        <div style={{ flex: '1 1 280px', minWidth: 0, background: 'rgba(255,255,255,.08)', border: '1px solid rgba(255,255,255,.16)', borderRadius: 12, padding: '10px 12px' }}>
+          <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
+            <span style={{ fontSize: 26, fontWeight: 800, fontVariantNumeric: 'tabular-nums' }}>{taux} %</span>
+            <span style={{ fontSize: 13, color: '#cbd5e1' }}>des chambres occupées · {c.occupe}/{c.total}</span>
+          </div>
+          <div role="img" aria-label={`Chambres : ${c.occupe} occupées, ${c.reserve} réservées, ${c.disponible} disponibles, ${c.indisponible} indisponibles`}
+            style={{ display: 'flex', height: 8, borderRadius: 99, overflow: 'hidden', background: 'rgba(255,255,255,.15)', margin: '8px 0' }}>
+            {pastilles.map(([k, n]) => n > 0 && <span key={k} style={{ width: `${(n / c.total) * 100}%`, background: COULEURS_ETAT[k === 'indisponible' ? 'maintenance' : k] || '#94a3b8' }} />)}
+          </div>
+          <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', fontSize: 12, color: '#e2e8f0' }}>
+            {pastilles.map(([k, n]) => (
+              <span key={k} style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                <span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: 2, background: COULEURS_ETAT[k === 'indisponible' ? 'maintenance' : k] || '#94a3b8' }} />
+                {{ occupe: 'Occupées', reserve: 'Réservées', disponible: 'Libres', indisponible: 'Indisponibles' }[k]} <b style={{ fontVariantNumeric: 'tabular-nums' }}>{n}</b>
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+    </header>
   )
 }
 
@@ -159,12 +266,16 @@ function CreationBatiment({ onCree }) {
 }
 
 // ── Supervision ────────────────────────────────────────────────────────────────────────────────
-function Liste({ titre, vide, children, nb }) {
+function Liste({ id, titre, vide, children, nb }) {
+  const plein = React.Children.toArray(children).length > 0
   return (
-    <div style={{ ...carte, minWidth: 0 }}>
-      <div style={{ fontWeight: 800, fontSize: 14, marginBottom: 8, color: '#0f172a' }}>{titre}{nb != null && <span style={{ color: '#64748b', fontWeight: 600 }}> · {nb}</span>}</div>
-      {React.Children.count(children) ? children : <div style={{ fontSize: 13, color: '#94a3b8' }}>{vide}</div>}
-    </div>
+    <section id={id} aria-label={titre} style={{ ...carte, minWidth: 0, scrollMarginTop: 80 }}>
+      <h2 style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 800, fontSize: 14, margin: '0 0 8px', color: '#0f172a' }}>
+        <span style={{ flex: 1, minWidth: 0 }}>{titre}</span>
+        {nb != null && <span style={{ background: nb ? '#eff6ff' : '#f1f5f9', color: nb ? '#1d4ed8' : '#64748b', borderRadius: 99, padding: '2px 9px', fontSize: 12, fontWeight: 800, fontVariantNumeric: 'tabular-nums' }}>{nb}</span>}
+      </h2>
+      {plein ? children : <div style={{ fontSize: 13, color: '#64748b', padding: '10px 0', textAlign: 'center' }}>✓ {vide}</div>}
+    </section>
   )
 }
 const ligne = { padding: '8px 0', borderBottom: '1px solid #f1f5f9', fontSize: 13 }
@@ -201,18 +312,25 @@ function Supervision({ maquette, onMaj }) {
     try { await guesthouseAPI.attribuer(attrib.demande.id, { piece: attrib.piece }); toast.success(attrib.demande.transit ? 'Chambre attribuée — le voyageur est prévenu.' : 'Chambre attribuée — demande validée, le résident est prévenu.'); setAttrib(null); charger(); onMaj() }
     catch (e) { toast.error(erreur(e)) }
   }
-  const tuiles = [['📝', 'Nouvelles demandes', c.nouvelles_demandes, '#1d4ed8'], ['⚠️', 'Modifications (30 j)', c.modifications_30j, '#b45309'],
-    ['🛬', 'Arrivées à venir', c.arrivees, '#047857'], ['🛫', 'Départs à venir', c.departs, '#7c3aed'],
-    ['🛏️', 'Hébergements à attribuer', c.demandes_hebergement, '#0e7490'], ['🧹', 'Logements à préparer', c.a_preparer, '#b91c1c']]
+  const tuiles = [['📝', 'Nouvelles demandes', c.nouvelles_demandes, '#1d4ed8', 'gh-l-demandes'], ['⚠️', 'Modifications (30 j)', c.modifications_30j, '#b45309', 'gh-l-modifs'],
+    ['🛬', 'Arrivées à venir', c.arrivees, '#047857', 'gh-l-voyages'], ['🛫', 'Départs à venir', c.departs, '#7c3aed', 'gh-l-voyages'],
+    ['🛏️', 'Hébergements à attribuer', c.demandes_hebergement, '#0e7490', 'gh-l-hebergement'], ['🧹', 'Logements à préparer', c.a_preparer, '#b91c1c', 'gh-l-preparer']]
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 10 }}>
-        {tuiles.map(([i, l, n, col]) => (
-          <div key={l} style={{ ...carte, padding: 12 }}><div style={{ fontSize: 12, color: '#64748b' }}>{i} {l}</div><div style={{ fontSize: 26, fontWeight: 800, color: col, fontVariantNumeric: 'tabular-nums' }}>{n}</div></div>
+        {tuiles.map(([i, l, n, col, cible]) => (
+          // Tuile = raccourci vers la liste détaillée (motif « chiffres puis détail »)
+          <button key={l} type="button" className="gh-tuile" onClick={() => document.getElementById(cible)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+            aria-label={`${l} : ${n}. Voir la liste`}
+            style={{ ...carte, padding: '12px 12px 12px 14px', textAlign: 'left', borderLeft: `4px solid ${n ? col : '#e2e8f0'}`, font: 'inherit', color: 'inherit',
+              transition: 'border-color .15s ease-out, box-shadow .15s ease-out' }}>
+            <div style={{ fontSize: 12, color: '#475569', fontWeight: 600 }}><span aria-hidden="true">{i}</span> {l}</div>
+            <div style={{ fontSize: 26, fontWeight: 800, color: n ? col : '#64748b', fontVariantNumeric: 'tabular-nums', lineHeight: 1.2 }}>{n}</div>
+          </button>
         ))}
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 380px), 1fr))', gap: 12 }}>
-        <Liste titre="🧹 Préparatifs restant à faire (14 j)" nb={t.a_preparer.length} vide="Rien à préparer.">
+        <Liste id="gh-l-preparer" titre="🧹 Préparatifs restant à faire (14 j)" nb={t.a_preparer.length} vide="Rien à préparer.">
           {t.a_preparer.map(o => (
             <div key={o.id} style={{ ...ligne, display: 'flex', gap: 8, alignItems: 'center' }}>
               <div style={{ flex: 1, minWidth: 0 }}><b>{o.appartement_code}{o.piece_code ? ` · ${o.piece_code}` : ''}</b> — {o.occupant_nom}<div style={{ color: '#64748b', fontSize: 12 }}>arrivée {fmtJ(o.date_arrivee)}</div></div>
@@ -220,15 +338,15 @@ function Supervision({ maquette, onMaj }) {
             </div>
           ))}
         </Liste>
-        <Liste titre="⚠️ Modifications de voyages / hébergements" nb={t.modifications.length} vide="Aucune modification sur 30 jours.">
+        <Liste id="gh-l-modifs" titre="⚠️ Modifications de voyages / hébergements" nb={t.modifications.length} vide="Aucune modification sur 30 jours.">
           {t.modifications.map((m, i) => (
             <div key={i} style={ligne}>
               <b>{m.nom || '—'}</b> <span style={{ color: '#64748b', fontSize: 12 }}>· {m.genre === 'demande' ? 'sa demande' : 'voyage'} · {fmtH(m.date)} par {m.par}</span>
-              {m.changements.map((x, j) => <div key={j} style={{ fontSize: 12, color: '#334155' }}>• {x.champ} : <s style={{ color: '#94a3b8' }}>{String(x.avant ?? '—')}</s> → <b>{String(x.apres ?? '—')}</b></div>)}
+              {m.changements.map((x, j) => <div key={j} style={{ fontSize: 12, color: '#334155' }}>• {x.champ} : <s style={{ color: '#64748b' }}>{String(x.avant ?? '—')}</s> → <b>{String(x.apres ?? '—')}</b></div>)}
             </div>
           ))}
         </Liste>
-        <Liste titre="📝 Nouvelles demandes d'expatriés" nb={t.nouvelles_demandes.length} vide="Aucune demande en attente.">
+        <Liste id="gh-l-demandes" titre="📝 Nouvelles demandes d'expatriés" nb={t.nouvelles_demandes.length} vide="Aucune demande en attente.">
           {t.nouvelles_demandes.map(d => (
             <div key={d.id} style={ligne}>
               <b>{d.nom}</b> <span style={{ color: '#64748b', fontSize: 12 }}>· {d.type_demande === 'voyage' ? '✈️ voyage' : '🛏️ hébergement'} · {d.statut_label}</span>
@@ -240,7 +358,7 @@ function Supervision({ maquette, onMaj }) {
             </div>
           ))}
         </Liste>
-        <Liste titre="🧳 Voyages des expatriés (30 j)" nb={t.voyages.length} vide="Aucun voyage prévu.">
+        <Liste id="gh-l-voyages" titre="🧳 Voyages des expatriés (30 j)" nb={t.voyages.length} vide="Aucun voyage prévu.">
           {t.voyages.map(v => (
             <div key={v.id} style={ligne}>
               <b>{v.sens === 'arrivee' ? '🛬' : '🛫'} {v.nom}</b> <span style={{ color: '#64748b', fontSize: 12 }}>· {v.societe}{v.pays_origine ? ` · ${v.pays_origine}` : ''}</span>
@@ -248,7 +366,7 @@ function Supervision({ maquette, onMaj }) {
             </div>
           ))}
         </Liste>
-        <Liste titre="🛏️ Demandes d'hébergement" nb={t.demandes_hebergement.length} vide="Aucune demande d'hébergement.">
+        <Liste id="gh-l-hebergement" titre="🛏️ Demandes d'hébergement" nb={t.demandes_hebergement.length} vide="Aucune demande d'hébergement.">
           {t.demandes_hebergement.map(d => (
             <div key={d.id} style={{ ...ligne, display: 'flex', gap: 8, alignItems: 'center' }}>
               <div style={{ flex: 1, minWidth: 0 }}><b>{d.nom}</b> <span style={{ color: '#64748b', fontSize: 12 }}>· {d.transit ? '🧳 transit (voyage)' : d.hebergement === 'guesthouse' ? 'Guest House' : 'Camp'} · {d.statut_label}</span>
@@ -267,10 +385,10 @@ function Supervision({ maquette, onMaj }) {
         </Liste>
       </div>
       {refus && (
-        <div onClick={() => setRefus(null)} style={{ position: 'fixed', inset: 0, zIndex: 1200, background: 'rgba(15,23,42,.6)', backdropFilter: 'blur(4px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
-          <div onClick={e => e.stopPropagation()} style={{ background: '#fff', borderRadius: 16, padding: 18, width: 'min(420px, 100%)' }}>
-            <b>Refuser la demande de {refus.demande.nom}</b>
-            <textarea rows={3} value={refus.motif} onChange={e => setRefus({ ...refus, motif: e.target.value })} placeholder="Motif (obligatoire, transmis au demandeur)" style={{ ...inp, marginTop: 10 }} />
+        <Fenetre titre={`Refuser la demande de ${refus.demande.nom}`} onClose={() => setRefus(null)} largeur={420}>
+            <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginTop: 10 }}>Motif du refus (obligatoire, transmis au demandeur)
+              <textarea rows={3} value={refus.motif} onChange={e => setRefus({ ...refus, motif: e.target.value })} placeholder="Ex. dates indisponibles…" style={{ ...inp, marginTop: 4, fontWeight: 400 }} />
+            </label>
             <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
               <button type="button" style={{ ...btn('#b91c1c'), flex: 1 }} onClick={async () => {
                 if (!refus.motif.trim()) { toast.error('Indiquez le motif du refus.'); return }
@@ -278,13 +396,10 @@ function Supervision({ maquette, onMaj }) {
               }}>Refuser</button>
               <button type="button" onClick={() => setRefus(null)} style={btn('#fff', '#0f172a')}>Annuler</button>
             </div>
-          </div>
-        </div>
+        </Fenetre>
       )}
       {attrib && (
-        <div onClick={() => setAttrib(null)} style={{ position: 'fixed', inset: 0, zIndex: 1200, background: 'rgba(15,23,42,.6)', backdropFilter: 'blur(4px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
-          <div onClick={e => e.stopPropagation()} style={{ background: '#fff', borderRadius: 16, padding: 18, width: 'min(440px, 100%)', maxHeight: '90vh', overflowY: 'auto' }}>
-            <b>Loger {attrib.demande.nom}</b>
+        <Fenetre titre={`Loger ${attrib.demande.nom}`} onClose={() => setAttrib(null)}>
             <div style={{ fontSize: 12, color: '#64748b', margin: '2px 0 10px' }}>
               {attrib.demande.transit ? '🧳 Passage par la Guest House pendant son voyage · ' : ''}du {fmtJ(attrib.demande.date_debut)} au {fmtJ(attrib.demande.date_fin)}
             </div>
@@ -329,8 +444,7 @@ function Supervision({ maquette, onMaj }) {
               </div>
             )}
             <button type="button" onClick={() => setAttrib(null)} style={{ ...btn('#fff', '#0f172a'), marginTop: 10, width: '100%' }}>Fermer</button>
-          </div>
-        </div>
+        </Fenetre>
       )}
     </div>
   )
@@ -543,7 +657,7 @@ function Administration({ batiment, maquette, onMaj, onFiche }) {
       <div style={carte}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}><b style={{ flex: 1 }}>🚪 Pièces {aptSel ? `de ${apts.find(a => a.id === aptSel)?.code}` : ''}</b>
           <button type="button" disabled={!aptSel || !types.length} onClick={() => setFormP({ appartement: aptSel, type_piece: types.find(t => t.actif)?.id, code: '', nom: '', surface_m2: '', etat: 'disponible', equipements: '', description: '' })} style={btn()}>＋ Pièce</button></div>
-        {!aptSel && <div style={{ fontSize: 13, color: '#94a3b8', marginTop: 6 }}>Choisissez un appartement dans la liste.</div>}
+        {!aptSel && <div style={{ fontSize: 13, color: '#64748b', marginTop: 6 }}>Choisissez un appartement dans la liste.</div>}
         {aptSel && pieces.map(p => (
           <div key={p.id} style={{ ...ligne, display: 'flex', gap: 6, alignItems: 'center', opacity: p.actif ? 1 : 0.55 }}>
             <span style={{ flex: 1, minWidth: 0 }}>{p.type_icone} <b>{p.code}</b> <span style={{ color: '#64748b' }}>· {p.nom || p.type_label}{p.est_chambre ? ' · 1 résident' : ''}</span>{!p.actif && <span style={{ color: '#b91c1c' }}> · retirée</span>}</span>
@@ -648,7 +762,7 @@ function Sejours({ maj, onMaj }) {
       onMaj()
     } catch (e) { toast.error(erreur(e)) }
   }
-  if (!liste.length) return <div style={{ fontSize: 13, color: '#94a3b8', marginTop: 6 }}>Aucun séjour en cours ou prévu.</div>
+  if (!liste.length) return <div style={{ fontSize: 13, color: '#64748b', marginTop: 6 }}>Aucun séjour en cours ou prévu.</div>
   return liste.map(o => (
     <div key={o.id} style={{ ...ligne, display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
       <span style={{ flex: '1 1 180px', minWidth: 0 }}><b>{o.occupant_nom}</b> <span style={{ color: '#64748b' }}>· {o.appartement_code}{o.piece_code ? `/${o.piece_code}` : ''} · {fmtJ(o.date_arrivee)} → {fmtJ(o.date_depart)}</span></span>
@@ -733,13 +847,13 @@ function Modelisation({ batiment, maquette, onMaj }) {
                 cadre={{ largeur: batiment.largeur_m, profondeur: batiment.profondeur_m }}
                 elements={niveau.appartements.map(a => ({ id: a.id, code: a.code, label: a.nom, geometrie: a.geometrie, ref_modele_3d: a.ref_modele_3d, couleur: COULEURS_ETAT[a.etat_affiche] }))}
                 onEnregistrer={enregistrer(guesthouseAPI.appartements)} />
-            ) : <div style={{ fontSize: 13, color: '#94a3b8' }}>Aucun appartement sur ce niveau.</div>
+            ) : <div style={{ fontSize: 13, color: '#64748b' }}>Aucun appartement sur ce niveau.</div>
           ) : apt.pieces.length ? (
             <PlanEditeur key={`a${apt.id}-${JSON.stringify(apt.pieces.map(p => p.geometrie))}`} titre={`${apt.code} — pièces (repère de l'appartement)`}
               cadre={{ largeur: apt.geometrie?.largeur, profondeur: apt.geometrie?.profondeur }}
               elements={apt.pieces.map(p => ({ id: p.id, code: p.code, label: p.nom || p.type, geometrie: p.geometrie, ref_modele_3d: p.ref_modele_3d, couleur: p.couleur }))}
               onEnregistrer={enregistrer(guesthouseAPI.pieces)} />
-          ) : <div style={{ fontSize: 13, color: '#94a3b8' }}>Aucune pièce saisie dans cet appartement.</div>}
+          ) : <div style={{ fontSize: 13, color: '#64748b' }}>Aucune pièce saisie dans cet appartement.</div>}
         </Suspense>
       </div>
     </div>

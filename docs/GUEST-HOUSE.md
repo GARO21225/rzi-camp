@@ -165,3 +165,12 @@ Frontend : `utils/guestHouse3d.test.js`, `utils/horairesVoyage.test.js`. Suite c
    notification) ; « Refuser » avec motif obligatoire.
 5. ~~Carte SIG générale~~ — fait : emprise + 🏨, clic → module Guest House.
 6. Altitude / terrain : affichage 3D sur fond de carte (Cesium) si un relief ou plusieurs bâtiments le justifient.
+
+## Design de la page (16/12/2026, skill ui-ux-pro-max)
+
+- En-tête sombre : nom du bâtiment + **taux d'occupation des chambres** calculé sur la maquette réelle (`syntheseChambres` : occupées / réservées / libres / indisponibles), barre empilée avec description pour lecteur d'écran.
+- Onglets = contrôle segmenté conforme WAI-ARIA (`tablist` / `tab` / `tabpanel`, flèches ← →, Début / Fin).
+- Tuiles de supervision = boutons qui font défiler jusqu'à la liste détaillée (bordure de couleur, chiffre grisé à 0) ; listes = `section` titrées avec un compteur en pastille.
+- Fenêtres « Loger » / « Refuser » = composant `Fenetre` (`role="dialog"`, Échap ferme, focus placé dans la fenêtre, bouton ✕).
+- Styles de page (`STYLES_PAGE`) : anneau de focus au clavier, survol seulement à la souris, cibles ≥ 44 px et champs en 16 px au doigt (pas de zoom iPhone), animations coupées par `prefers-reduced-motion`. Texte secondaire en `#64748b` minimum (`#94a3b8` = contraste insuffisant).
+- Volontairement NON repris des recommandations du skill : police Fira et palette indigo (le projet garde IBM Plex / Inter et son bleu `#1e3a8a`), remplacement des emojis par des icônes SVG (convention de toute l'appli).
