@@ -851,7 +851,8 @@ class GroupeDiffusionViewSet(viewsets.ModelViewSet):
                          "copie": codes_copie(), "cle_copie": CLE_COPIE})
 
     def _is_admin(self, u):
-        return u.is_staff or u.is_superuser or (hasattr(u,"profile") and getattr(u.profile,"role","")=="admin")
+        from accounts.perimetres import est_admin_parametrage
+        return est_admin_parametrage(u)
 
     def create(self, request, *args, **kwargs):
         if not self._is_admin(request.user):

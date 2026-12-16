@@ -368,6 +368,15 @@ export default function Layout() {
     if (inductionRequise && location.pathname !== '/induction-camp') navigate('/induction-camp', { replace: true })
   }, [inductionRequise, location.pathname])
   const isMobile = useIsMobile()
+  // Tablette (768–1099 px) : en-tête compact, sinon « Déconnexion » sortait de l'écran (16/12/2026)
+  const [compact, setCompact] = useState(() => typeof window !== 'undefined' && window.matchMedia?.('(max-width: 1099px)').matches)
+  useEffect(() => {
+    const mq = window.matchMedia?.('(max-width: 1099px)')
+    if (!mq) return
+    const f = () => setCompact(mq.matches)
+    mq.addEventListener?.('change', f)
+    return () => mq.removeEventListener?.('change', f)
+  }, [])
 
   // Applique toujours le thème clair, quoi qu'il y ait en localStorage
   // (anciens réglages 'dark'/'auto' d'utilisateurs qui avaient basculé).
@@ -443,10 +452,12 @@ export default function Layout() {
   // Pages personnelles toujours présentes pour un résident, même si le menu
   // configuré dans Paramétrage ne les liste pas : son bar, ses inductions.
   const PERSO = [{ to:'/boutique', label:'🍹 Mon bar' }, { to:'/induction-camp', label:'🏕️ Induction Camp' }, { to:'/induction', label:'🎓 Mon induction QHSE' }]
-  const navAvecBar = isAdmin
+  // Admin Guest House (16/12/2026) : menu d'administrateur, sans pages de résident ni « 🏠 Accueil » agent
+  const adminGH = role === 'admin_guesthouse'
+  const navAvecBar = isAdmin || adminGH
     ? navAvecConduite
     : [...navAvecConduite, ...PERSO.filter(x => !navAvecConduite.some(i => i.to === x.to))]
-  const nav = isAdmin || navAvecBar.some(i => i.to === '/accueil')
+  const nav = isAdmin || adminGH || navAvecBar.some(i => i.to === '/accueil')
     ? navAvecBar
     : [{ to:'/accueil', label:'🏠 Accueil', exact:true }, ...navAvecBar]
 
@@ -573,7 +584,7 @@ export default function Layout() {
           <img src={logoUrl || "/roxgold-logo.png"} alt="Logo" style={{ height: 26, objectFit: "contain", display: 'block' }}/>
         </div>
 
-        {!isMobile && (
+        {!isMobile && !compact && (
         <div style={{ fontFamily: 'var(--font-mono)', fontSize: 11, fontWeight: 700, color: '#A3A3A3', letterSpacing: '0.08em', textTransform: 'uppercase', flexShrink: 0 }}>
           RÉSIDENCE <span style={{ color: 'var(--rzc-bright-gold)' }}>ROXGOLD SANGO</span>
         </div>
@@ -636,8 +647,8 @@ export default function Layout() {
           style={{ background: 'transparent', border: '1px solid rgba(255,255,255,.15)', color: '#CBD5E1', padding: isMobile ? '6px 8px' : '6px 10px', borderRadius: 6, cursor: 'pointer', fontSize: 11, fontWeight: 600, flexShrink: 0, transition: 'background-color 150ms ease-out, color 150ms ease-out, border-color 150ms ease-out, box-shadow 150ms ease-out, opacity 150ms ease-out, transform 150ms ease-out' }}
           onMouseEnter={e => { e.currentTarget.style.background = 'rgba(255,255,255,.08)'; e.currentTarget.style.color = '#fff'; e.currentTarget.style.borderColor = 'rgba(255,255,255,.3)' }}
           onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = '#CBD5E1'; e.currentTarget.style.borderColor = 'rgba(255,255,255,.15)' }}
-          title="Déconnexion">
-          {isMobile ? '⎋' : '⎋ Déconnexion'}
+          title="Déconnexion" aria-label="Déconnexion">
+          {isMobile || compact ? '⎋' : '⎋ Déconnexion'}
         </button>
 
       </header>
@@ -783,7 +794,7 @@ export default function Layout() {
           ci-dessus) — sinon elle peut se retrouver clipée/masquée selon le navigateur mobile,
           ce qui masquait la barre (et ce qu'elle devait montrer) chez l'utilisateur. */}
       {isMobile && createPortal(
-        <BottomTabBar isAdmin={isAdmin} nav={nav} menuOpen={sidebarOpen} onOpenMenu={() => setSidebarOpen(true)} />,
+        <BottomTabBar isAdmin={isAdmin} role={role} nav={nav} menuOpen={sidebarOpen} onOpenMenu={() => setSidebarOpen(true)} />,
         document.body
       )}
       <ConfirmDialogContainer />

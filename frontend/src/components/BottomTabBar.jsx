@@ -24,6 +24,14 @@ const TABS = {
     { to:'/personnel', label:'Personnel', icon:'👤' },
     { to:'/demandes', label:'Demandes', icon:'📝' },
   ],
+  // Admin Guest House : barre d'administrateur (bouton central = Demandes à traiter)
+  admin_guesthouse: [
+    { to:'/', label:'Accueil', icon:'📊', exact:true },
+    { to:'/guesthouse', label:'Guest House', icon:'🏨' },
+    { to:'/demandes', label:'Demandes', icon:'📝' },
+    { to:'/boutique', label:'Bar', icon:'🛒' },
+    { to:'/maintenance', label:'Maintenance', icon:'🛠️' },
+  ],
   agent: [
     { to:'/accueil', label:'Accueil', icon:'🏠', exact:true },
     { to:'/voyages', label:'Voyages', icon:'🚌' },
@@ -73,8 +81,8 @@ function IconeOnglet({ tab, size }) {
   return nom ? <Icon name={nom} size={size} /> : <span style={{ fontSize: size - 1, lineHeight: 1 }}>{tab.icon}</span>
 }
 
-export default function BottomTabBar({ isAdmin, nav = [], onOpenMenu, menuOpen = false }) {
-  const tabs = isAdmin ? TABS.admin : tabsUtilisateur(nav)
+export default function BottomTabBar({ isAdmin, role, nav = [], onOpenMenu, menuOpen = false }) {
+  const tabs = isAdmin ? TABS.admin : role === 'admin_guesthouse' ? TABS.admin_guesthouse : tabsUtilisateur(nav)
   // Le bouton central eleve n'a de sens qu'avec un nombre impair d'onglets
   // (sinon il n'est pas au centre visuel de la barre).
   const centre = tabs.length === 5 ? CENTER_INDEX : -1

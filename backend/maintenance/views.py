@@ -70,12 +70,35 @@ def _est_admin(u):
     return bool(u.is_staff or u.is_superuser or getattr(getattr(u, "profile", None), "role", None) == "admin")
 
 
+def _filtrer_perimetre(qs, user):
+    """Même périmètre que IncidentViewSet.get_queryset (accounts/perimetres.py)."""
+    from accounts.perimetres import perimetre_maintenance, codes_guesthouse
+    p = perimetre_maintenance(user)
+    if p == "tout":
+        return qs
+    if p == "camp":
+        return qs.exclude(residence__in=codes_guesthouse())
+    if p == "guesthouse":
+        return qs.filter(Q(residence__in=codes_guesthouse()) | Q(auteur=user) | Q(assigne_a=user))
+    return qs.filter(Q(auteur=user) | Q(assigne_a=user))
+
+
 def _portee_sql(request, alias="i"):
     """Fragment SQL + paramètres limitant un NON-admin à ses incidents (déclarés par lui ou à lui assignés).
     Les endpoints SQL directs contournaient get_queryset() de IncidentViewSet : tout utilisateur
     connecté voyait donc tous les incidents du camp."""
-    if _est_admin(request.user):
+    from accounts.perimetres import perimetre_maintenance, codes_guesthouse
+    p = perimetre_maintenance(request.user)
+    if p == "tout":
         return "", []
+    if p in ("camp", "guesthouse"):
+        codes = codes_guesthouse() or ["\x00"]   # liste jamais vide (IN () invalide en SQL)
+        marques = ", ".join(["%s"] * len(codes))
+        if p == "camp":   # Admin Camp : tout le camp, sauf la Guest House
+            return f" AND ({alias}.residence IS NULL OR {alias}.residence NOT IN ({marques}))", codes
+        # Admin Guest House : la Guest House + ce qu'il a déclaré / ce qui lui est assigné
+        return (f" AND ({alias}.residence IN ({marques}) OR {alias}.auteur_id = %s OR {alias}.assigne_a_id = %s)",
+                codes + [request.user.id, request.user.id])
     return f" AND ({alias}.auteur_id = %s OR {alias}.assigne_a_id = %s)", [request.user.id, request.user.id]
 
 @api_view(['GET'])
@@ -145,8 +168,7 @@ def _sla_depasse_liste(request, limite=5):
     ce que le tableau de bord affiche au lieu d'un simple « 1 SLA dépassé(s) »."""
     from django.utils import timezone
     qs = Incident.objects.filter(sla_depasse=True).exclude(statut__in=['resolu', 'cloture', 'annule'])
-    if not _est_admin(request.user):
-        qs = qs.filter(Q(auteur=request.user) | Q(assigne_a=request.user))
+    qs = _filtrer_perimetre(qs, request.user)
     now = timezone.now()
     res = []
     for i in qs.select_related('assigne_a').order_by('sla_echeance')[:limite]:
@@ -192,9 +214,7 @@ def stats_incidents(request):
             # toute la liste des pannes (≈ 0,8 Ko chacune, 600 Ko pour 800 pannes) pour ces seuls chiffres.
             from django.db.models import Count, Q
             from django.utils import timezone as _tz
-            qs = Incident.objects.all()
-            if not _est_admin(request.user):
-                qs = qs.filter(Q(auteur=request.user) | Q(assigne_a=request.user))
+            qs = _filtrer_perimetre(Incident.objects.all(), request.user)
             for col in ('categorie', 'priorite'):
                 stats[f'par_{col}'] = {x[col]: x['n'] for x in qs.values(col).annotate(n=Count('id')).order_by() if x[col]}
             maintenant = _tz.now()
@@ -375,8 +395,8 @@ class IncidentViewSet(viewsets.ModelViewSet):
         incident specifique. Retourne None si autorise, sinon une Response
         403 prete a renvoyer telle quelle."""
         u = request.user
-        is_admin = u.is_staff or u.is_superuser or (hasattr(u,"profile") and getattr(u.profile,"role","")=="admin")
-        if is_admin:
+        from accounts.perimetres import administre_incident
+        if administre_incident(u, Incident.objects.filter(pk=pk).values_list("residence", flat=True).first()):
             return None
         from django.db import connection
         with connection.cursor() as c:
@@ -417,9 +437,14 @@ class IncidentViewSet(viewsets.ModelViewSet):
         # avec lui - "il ne voit plus qu'il ne doit voir" (demande
         # explicite). S'applique a TOUT role non-admin (technicien, hse,
         # etc.), pas seulement 'technicien'.
-        role = getattr(getattr(req.user, 'profile', None), 'role', None)
-        is_admin = req.user.is_staff or req.user.is_superuser or role == 'admin'
-        if not is_admin:
+        # Périmètres (16/12/2026) : Admin Camp sans la Guest House, Admin Guest House seulement la Guest House.
+        from accounts.perimetres import perimetre_maintenance, codes_guesthouse
+        p = perimetre_maintenance(req.user)
+        if p == "camp":
+            qs = qs.exclude(residence__in=codes_guesthouse())
+        elif p == "guesthouse":
+            qs = qs.filter(Q(residence__in=codes_guesthouse()) | Q(assigne_a=req.user) | Q(auteur=req.user))
+        elif p is None:
             qs = qs.filter(Q(assigne_a=req.user) | Q(auteur=req.user))
 
         return qs
@@ -427,7 +452,8 @@ class IncidentViewSet(viewsets.ModelViewSet):
     def destroy(self, request, *args, **kwargs):
         """Suppression complète via SQL - tous les DELETE en séquence"""
         u = request.user
-        is_admin = u.is_staff or u.is_superuser or (hasattr(u,"profile") and getattr(u.profile,"role","")=="admin")
+        from accounts.perimetres import administre_incident
+        is_admin = administre_incident(u, Incident.objects.filter(pk=kwargs.get("pk")).values_list("residence", flat=True).first())
         if not is_admin:
             return Response({"error":"Admin requis"}, status=403)
         from django.db import connection
@@ -477,7 +503,8 @@ class IncidentViewSet(viewsets.ModelViewSet):
         from rest_framework.response import Response
         pk = kwargs.get('pk')
         u = request.user
-        is_admin = u.is_staff or u.is_superuser or (hasattr(u,"profile") and getattr(u.profile,"role","")=="admin")
+        from accounts.perimetres import administre_incident
+        is_admin = administre_incident(u, Incident.objects.filter(pk=kwargs.get("pk")).values_list("residence", flat=True).first())
         if not is_admin:
             # Un non-admin ne peut modifier que l'incident qui lui est
             # assigne (workflow normal d'un technicien) - pas n'importe
@@ -578,7 +605,12 @@ class IncidentViewSet(viewsets.ModelViewSet):
         """Assigner / RÉASSIGNER à un technicien (ou admin). Le nouveau responsable ET l'ancien sont prévenus."""
         from django.db import connection
         u = request.user
-        is_admin = u.is_staff or u.is_superuser or (hasattr(u,"profile") and getattr(u.profile,"role","")=="admin")
+        from accounts.perimetres import administre_incident
+        is_admin = administre_incident(u, Incident.objects.filter(pk=pk).values_list("residence", flat=True).first())
+        from accounts.perimetres import perimetre_maintenance
+        if not is_admin and perimetre_maintenance(u) in ("camp", "guesthouse"):
+            # Un admin de périmètre n'agit pas hors de son périmètre (16/12/2026)
+            return Response({'error': "Cet incident n'est pas dans votre périmètre."}, status=403)
         tech_id = request.data.get('technicien_id')
         if not tech_id:
             return Response({'error': 'technicien_id requis'}, status=400)
@@ -608,9 +640,10 @@ class IncidentViewSet(viewsets.ModelViewSet):
         """Retire l'assignation (admin) : l'incident redevient « déclaré » et le technicien est prévenu."""
         from django.db import connection
         u = request.user
-        if not _est_admin(u):
-            return Response({'error': 'Admin requis'}, status=403)
+        from accounts.perimetres import administre_incident
         inc = Incident.objects.filter(pk=pk).first()
+        if not administre_incident(u, inc.residence if inc else None):
+            return Response({'error': 'Admin requis'}, status=403)
         if not inc:
             return Response({'error': 'Incident introuvable'}, status=404)
         if not inc.assigne_a_id:
@@ -734,7 +767,8 @@ class IncidentViewSet(viewsets.ModelViewSet):
     def annuler(self, request, pk=None):
         incident = self.get_object()
         u = request.user
-        is_admin = u.is_staff or u.is_superuser or (hasattr(u,"profile") and getattr(u.profile,"role","")=="admin")
+        from accounts.perimetres import administre_incident
+        is_admin = administre_incident(u, incident.residence)
         # Cas particulier: contrairement aux autres actions de workflow, on
         # laisse aussi l'auteur (declarant) annuler SON PROPRE signalement
         # tant que personne ne l'a encore pris en charge (ex: doublon,
@@ -768,7 +802,8 @@ class IncidentViewSet(viewsets.ModelViewSet):
         les autres. Réponse : {ok:n, echecs:[{id,titre,raison}]}."""
         from django.db import transaction
         u = request.user
-        if not _est_admin(u):
+        from accounts.perimetres import perimetre_maintenance
+        if perimetre_maintenance(u) is None:
             return Response({'error': 'Admin requis'}, status=403)
         act = request.data.get('action')
         ids = request.data.get('ids') or []
@@ -780,6 +815,10 @@ class IncidentViewSet(viewsets.ModelViewSet):
             ids = [int(i) for i in ids][:500]
         except (TypeError, ValueError):
             return Response({'error': 'ids invalides'}, status=400)
+        # Seulement les incidents de SON périmètre (Admin Camp sans Guest House, Admin GH = Guest House)
+        ids = list(_filtrer_perimetre(Incident.objects.filter(id__in=ids), u).values_list('id', flat=True))
+        if not ids:
+            return Response({'error': 'Aucun incident de votre périmètre dans la sélection'}, status=403)
         p = request.data
 
         cible = None

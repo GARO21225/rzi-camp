@@ -1,6 +1,7 @@
 import logging
 from rest_framework.decorators import api_view, permission_classes, action
 from rest_framework.permissions import IsAuthenticated, IsAdminUser, AllowAny
+from accounts.perimetres import EstAdminParametrage, est_admin_parametrage
 from rest_framework.response import Response
 from rest_framework import status, viewsets
 from django.contrib.auth.models import User
@@ -138,7 +139,7 @@ def liste_parametres(request):
         if cle not in defauts:
             out.append({'cle': p.cle, 'valeur': p.valeur, 'description': p.description})
     u = request.user
-    if not (u.is_staff or u.is_superuser or getattr(getattr(u, "profile", None), "role", "") == "admin"):
+    if not est_admin_parametrage(u):
         # SÉCURITÉ (04/12/2026) : la liste était lisible par TOUT compte connecté, secrets compris —
         # jeton SMS Pro (envoi de SMS à nos frais), jeton WhatsApp Meta, clé Resend, et les mots de passe /
         # secrets d'anciens fournisseurs restés en base. Un non-admin ne reçoit plus que les réglages
@@ -156,7 +157,7 @@ def est_parametre_reserve(cle):
     return bool(_RESERVE.search(cle or ""))
 
 @api_view(["POST"])
-@permission_classes([IsAdminUser])
+@permission_classes([EstAdminParametrage])
 def sauver_parametres(request):
     """Sauvegarde en masse : {"parametres": [{"cle":..., "valeur":..., "description":...}, ...]}"""
     items = request.data.get('parametres', [])
@@ -515,7 +516,7 @@ class RapportPlanifieViewSet(viewsets.ModelViewSet):
     serializer_class = RapportPlanifieSerializer
 
     def _is_admin(self, u):
-        return u.is_staff or u.is_superuser or (hasattr(u,"profile") and getattr(u.profile,"role","")=="admin")
+        return est_admin_parametrage(u)
 
     def _check(self, request):
         if not self._is_admin(request.user):

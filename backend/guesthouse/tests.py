@@ -434,3 +434,57 @@ class TransitEtGuestHouseCompleteTests(BaseGH):
         self.c.post(f"/api/demandes/{t.id}/annuler/")
         from .models import HebergementExterneGH
         self.assertTrue(HebergementExterneGH.objects.get(demande=t).annule)
+
+
+class AdminGuestHouseDroitsTests(BaseGH):
+    """16/12/2026 (demande d'Edgar) : l'Admin Guest House administre le bar (warehouse), le Paramétrage,
+    et ne voit en maintenance QUE la Guest House ; l'Admin Camp ne voit pas la Guest House."""
+
+    def setUp(self):
+        super().setUp()
+        from maintenance.models import Incident
+        self.c.force_authenticate(self.super)
+        b = self.c.post("/api/guesthouse/batiments/", {"code": "GH", "nom": "Guest House"}, format="json").data
+        n = self.c.post("/api/guesthouse/niveaux/", {"batiment": b["id"], "numero": 0}, format="json").data
+        apt = AppartementGH.objects.create(niveau_id=n["id"], code="A001")
+        PieceGH.objects.create(appartement=apt, type_piece=TypePieceGH.objects.get(code="chambre"), code="A001-C1")
+        base = {"description": "x", "categorie": "plomberie", "auteur": self.local_user}
+        self.inc_gh = Incident.objects.create(titre="Fuite GH", residence="A001-C1", **base)
+        self.inc_camp = Incident.objects.create(titre="Fuite camp", residence="B12", **base)
+
+    def ids(self, user):
+        self.c.force_authenticate(user)
+        r = self.c.get("/api/incidents/?page_size=1000")
+        self.assertEqual(r.status_code, 200, r.content)
+        return {x["id"] for x in (r.data.get("results", r.data) if isinstance(r.data, dict) else r.data)}
+
+    def test_maintenance_par_perimetre(self):
+        self.assertEqual(self.ids(self.gh), {self.inc_gh.id})
+        self.assertEqual(self.ids(self.camp), {self.inc_camp.id})
+        self.assertEqual(self.ids(self.super), {self.inc_gh.id, self.inc_camp.id})
+
+    def test_admin_gh_assigne_un_incident_guest_house_mais_pas_un_incident_du_camp(self):
+        tech = _compte("tech", "technicien")
+        self.c.force_authenticate(self.gh)
+        ok = self.c.post(f"/api/incidents/{self.inc_gh.id}/assigner/", {"technicien_id": tech.id}, format="json")
+        self.assertEqual(ok.status_code, 200, ok.content)
+        refus = self.c.post(f"/api/incidents/{self.inc_camp.id}/assigner/", {"technicien_id": tech.id}, format="json")
+        self.assertIn(refus.status_code, (403, 404))
+
+    def test_admin_gh_administre_le_bar(self):
+        self.c.force_authenticate(self.gh)
+        r = self.c.post("/api/boutique/articles/", {"nom": "Eau 50 cl", "prix": 300, "stock": 10, "categorie": "boisson"}, format="json")
+        self.assertIn(r.status_code, (200, 201), r.content)
+        self.c.force_authenticate(self.local_user)
+        r = self.c.post("/api/boutique/articles/", {"nom": "Soda", "prix": 500, "stock": 10, "categorie": "boisson"}, format="json")
+        self.assertEqual(r.status_code, 403)
+
+    def test_admin_gh_modifie_le_parametrage_mais_pas_les_roles(self):
+        self.c.force_authenticate(self.gh)
+        r = self.c.post("/api/parametres/sauver/", {"parametres": [{"cle": "sla_haute_h", "valeur": "6"}]}, format="json")
+        self.assertEqual(r.status_code, 200, r.content)
+        r = self.c.post("/api/roles/", {"code": "x_test", "label": "X"}, format="json")
+        self.assertEqual(r.status_code, 403)
+        self.c.force_authenticate(self.local_user)
+        r = self.c.post("/api/parametres/sauver/", {"parametres": [{"cle": "sla_haute_h", "valeur": "1"}]}, format="json")
+        self.assertEqual(r.status_code, 403)

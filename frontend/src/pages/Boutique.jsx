@@ -983,6 +983,7 @@ export default function Boutique({ embedded = false } = {}) {
   }, [stockModal])
   const isAdmin = !!(user?.is_staff || user?.is_superuser ||
     user?.profile?.role === 'admin' || user?.role === 'admin' ||
+    user?.profile?.role === 'admin_guesthouse' ||   // Admin Guest House : administre le bar (warehouse), 16/12/2026
     user?.username === 'admin')
   // Gérant du bar (Profile.role 'boutique') : caisse, historique, stock ;
   // pas les prix/catalogue, ni les analyses, ni les bons (admin).
