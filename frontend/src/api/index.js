@@ -445,11 +445,14 @@ export const guesthouseAPI = {
   residences: () => api.get('/api/guesthouse/residences/'),          // chambres du BIM + état réel (16/12/2026)
   rapport: (p) => api.get('/api/guesthouse/rapport/', { params: p }),  // rapport Guest House à la demande
   historique: (p) => api.get('/api/guesthouse/historique/', { params: p }),   // historique Guest House
+  residents: (p) => api.get('/api/guesthouse/residents/', { params: p }),     // tous les résidents + date de départ (17/12/2026)
   batiments: { ...ghCrud('batiments'),
     maquette: (id) => api.get(`/api/guesthouse/batiments/${id}/maquette/`),
     geometrie: (id, d) => api.patch(`/api/guesthouse/batiments/${id}/geometrie/`, d),
     envoyerModele: (id, fichier) => { const f = new FormData(); f.append('fichier', fichier); return api.post(`/api/guesthouse/batiments/${id}/modele/`, f) },
     retirerModele: (id) => api.delete(`/api/guesthouse/batiments/${id}/modele/`),
+    // Liste des chambres fournie par la Guest House (CSV / Excel) : confirmer=false → aperçu
+    importChambres: (id, fichier, confirmer) => { const f = new FormData(); f.append('fichier', fichier); f.append('confirmer', confirmer ? '1' : '0'); return api.post(`/api/guesthouse/batiments/${id}/import-chambres/`, f) },
     modeleUrl: (id) => `/api/guesthouse/batiments/${id}/modele/`,
   },
   niveaux: ghCrud('niveaux'),
@@ -580,6 +583,8 @@ export const boutique = {
   updateStock:     (id,d)     => api.post(`/api/boutique/articles/${id}/ajuster_stock/`, d),
   alertesStock:    (p)        => api.get('/api/boutique/articles/alertes_stock/', {params:p}),
   mouvements:      (p)        => api.get('/api/boutique/articles/mouvements/', {params:p}),   // suivi du Warehouse
+  // Liste des achats (CSV / Excel) → entrées de stock ; confirmer=false → aperçu (17/12/2026)
+  importAchats:    (fichier, confirmer) => { const f = new FormData(); f.append('fichier', fichier); f.append('confirmer', confirmer ? '1' : '0'); return api.post('/api/boutique/articles/import-achats/', f) },
   // Analyses
   analyses:        (p)        => api.get('/api/boutique/consommations/analyses/', {params:p}),
 }

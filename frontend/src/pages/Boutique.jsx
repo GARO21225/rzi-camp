@@ -1974,7 +1974,7 @@ export default function Boutique({ embedded = false } = {}) {
         </div>
       )}
 
-      {tab==='mouvements' && (isAdmin || estGerant) && <MouvementsStock articles={articles} />}
+      {tab==='mouvements' && (isAdmin || estGerant) && <MouvementsStock articles={articles} onStockModifie={load} />}
 
       {tab==='stock' && (
         <div style={{padding:'0 4px'}}>

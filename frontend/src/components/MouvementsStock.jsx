@@ -4,13 +4,14 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { boutique as boutiqueAPI } from '../api'
 import { toast } from '../toast'
+import ImportTableau from './ImportTableau'
 
 const TYPES = [['', 'Tous les mouvements'], ['entree', 'Entrées'], ['sortie', 'Sorties'], ['vente', 'Ventes'], ['correction', "Corrections d'inventaire"]]
 const COULEUR = { entree: '#047857', sortie: '#b45309', vente: '#1d4ed8', correction: '#7c3aed' }
 const jour = d => d.toISOString().slice(0, 10)
 const inp = { padding: '8px 10px', border: '1px solid #cbd5e1', borderRadius: 8, fontSize: 13, background: '#fff', minHeight: 38 }
 
-export default function MouvementsStock({ articles = [] }) {
+export default function MouvementsStock({ articles = [], onStockModifie }) {
   const [debut, setDebut] = useState(() => jour(new Date(Date.now() - 30 * 86400000)))
   const [fin, setFin] = useState(() => jour(new Date()))
   const [type, setType] = useState('')
@@ -36,6 +37,19 @@ export default function MouvementsStock({ articles = [] }) {
   }
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+      {/* Liste des achats fournie par la Guest House (17/12/2026) → entrées de stock */}
+      <ImportTableau titre="📥 Importer une liste d'achats"
+        aide={<>Une ligne par achat : <b>Article</b> et <b>Quantité</b>, et si vous les avez : Prix d'achat, Fournisseur, Date,
+          Référence, Catégorie, Unité. Chaque ligne devient une entrée de stock (visible ci-dessous). Le prix d'achat est noté
+          dans le mouvement : il ne change pas le prix de vente. Un article inconnu du catalogue est créé <b>hors vente</b> —
+          activez-le dans le catalogue une fois son prix de vente fixé.</>}
+        modele={{ nom: 'modele_achats_warehouse.csv', lignes: [['Article', 'Quantité', "Prix d'achat", 'Fournisseur', 'Date', 'Référence'], ['Eau minérale 1,5 L', '24', '300', '', '', '']] }}
+        colonnes={[{ cle: 'article', label: 'Article', rendu: l => <>{l.article}{l.nouveau ? <b style={{ color: '#b45309' }}> · nouveau (hors vente)</b> : null}</> },
+          { cle: 'quantite', label: 'Quantité' }, { cle: 'prix_achat', label: "Prix d'achat", rendu: l => (l.prix_achat != null ? `${l.prix_achat.toLocaleString('fr-FR')} FCFA` : '—') },
+          { cle: 'fournisseur', label: 'Fournisseur' }, { cle: 'date', label: 'Date' }, { cle: 'reference', label: 'Référence' }]}
+        envoyer={(f, confirmer) => boutiqueAPI.importAchats(f, confirmer)}
+        resume={r => `${r.resume.achats} achat(s), ${r.resume.unites} unité(s)${r.resume.articles_crees ? `, ${r.resume.articles_crees} article(s) ${r.importe ? 'créé(s)' : 'à créer'}` : ''}${r.resume.valeur ? ` · valeur d'achat ${r.resume.valeur.toLocaleString('fr-FR')} FCFA` : ''}`}
+        onImporte={() => { charger(); onStockModifie?.() }} />
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'flex-end' }}>
         <label style={{ fontSize: 12, fontWeight: 700, color: '#475569' }}>Du<br /><input type="date" value={debut} max={fin} onChange={e => setDebut(e.target.value)} style={inp} /></label>
         <label style={{ fontSize: 12, fontWeight: 700, color: '#475569' }}>Au<br /><input type="date" value={fin} min={debut} onChange={e => setFin(e.target.value)} style={inp} /></label>

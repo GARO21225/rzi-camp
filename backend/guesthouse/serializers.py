@@ -121,11 +121,13 @@ class OccupationGHSerializer(serializers.ModelSerializer):
     appartement_code = serializers.CharField(source="appartement.code", read_only=True)
     piece_code = serializers.CharField(source="piece.code", read_only=True, default="")
     personnel_societe = serializers.CharField(source="personnel.societe", read_only=True, default="")
+    type_resident_label = serializers.CharField(source="get_type_resident_display", read_only=True)
 
     class Meta:
         model = OccupationGH
         fields = ["id", "appartement", "appartement_code", "piece", "piece_code", "personnel", "occupant_nom",
-                  "personnel_societe", "demande", "date_arrivee", "date_depart", "statut", "preparee", "preparee_le",
+                  "personnel_societe", "demande", "type_resident", "type_resident_label",
+                  "date_arrivee", "date_depart", "statut", "preparee", "preparee_le",
                   "notes", "date_creation"]
         read_only_fields = ["preparee", "preparee_le", "date_creation"]
         extra_kwargs = {"appartement": {"required": False}}
