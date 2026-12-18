@@ -214,3 +214,66 @@ class HebergementExterneGH(models.Model):
 
     def __str__(self):
         return f"{self.occupant_nom} — {self.get_solution_display()}"
+
+
+# ── Warehouse de la Guest House (18/12/2026, Edgar : « le warehouse n'a pas la même configuration que le bar du
+# camp » → entrepôt de stock SÉPARÉ : son catalogue, ses catégories, ses unités, ses seuils ; entrées / sorties /
+# inventaire ; ni caisse, ni bons de caisse). Le stock ne se modifie QUE par un mouvement (warehouse.py), en
+# mise à jour atomique côté base (F()), jamais par un save() de l'article.
+class ArticleStockGH(models.Model):
+    nom = models.CharField(max_length=150)
+    categorie = models.CharField(max_length=60, blank=True, default="")
+    unite = models.CharField(max_length=30, blank=True, default="unité")
+    reference = models.CharField(max_length=60, blank=True, default="", help_text="Code / référence interne (facultatif)")
+    seuil_alerte = models.PositiveIntegerField(default=0, help_text="Alerte « stock bas » à ce niveau ou en dessous (0 = aucune)")
+    stock = models.IntegerField(default=0)
+    description = models.TextField(blank=True, default="")
+    actif = models.BooleanField(default=True, db_index=True)
+    date_creation = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["categorie", "nom"]
+        verbose_name = "Article du warehouse Guest House"
+
+    @property
+    def stock_bas(self):
+        return self.seuil_alerte > 0 and self.stock <= self.seuil_alerte
+
+    def __str__(self):
+        return self.nom
+
+
+class MouvementStockGH(models.Model):
+    TYPES = [
+        ("entree", "Entrée"),
+        ("sortie", "Sortie"),
+        ("correction", "Correction d'inventaire"),
+    ]
+    # Motif précis (choisi à la saisie) ; « achat » pour les entrées importées
+    MOTIFS = [
+        ("achat", "Achat"),
+        ("retour", "Retour en stock"),
+        ("consommation", "Consommation / utilisation"),
+        ("perte", "Perte / casse / péremption"),
+        ("transfert", "Transfert"),
+        ("inventaire", "Inventaire"),
+        ("autre", "Autre"),
+    ]
+    article = models.ForeignKey(ArticleStockGH, on_delete=models.PROTECT, related_name="mouvements")
+    type_mouvement = models.CharField(max_length=12, choices=TYPES, db_index=True)
+    motif = models.CharField(max_length=15, choices=MOTIFS, default="autre")
+    quantite = models.IntegerField(help_text="Variation du stock (+ entrée, − sortie)")
+    stock_avant = models.IntegerField()
+    stock_apres = models.IntegerField()
+    prix_unitaire = models.DecimalField(max_digits=12, decimal_places=0, null=True, blank=True, help_text="Prix d'achat unitaire (FCFA)")
+    fournisseur = models.CharField(max_length=150, blank=True, default="")
+    reference = models.CharField(max_length=80, blank=True, default="", help_text="Facture, bon de livraison…")
+    destination = models.CharField(max_length=80, blank=True, default="", help_text="Appartement / chambre / service (sorties)")
+    commentaire = models.TextField(blank=True, default="")
+    date = models.DateTimeField(auto_now_add=True, db_index=True)
+    par = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    par_nom = models.CharField(max_length=150, blank=True, default="")
+
+    class Meta:
+        ordering = ["-date", "-id"]
+        verbose_name = "Mouvement du warehouse Guest House"

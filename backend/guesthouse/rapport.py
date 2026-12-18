@@ -29,7 +29,6 @@ def section_guesthouse(o, today):
     from accounts.rapports_email import _barres, _jauge, _kpis, _liste, _titre
     from maintenance.models import Incident
     from residences.models import Demande
-    from restauration.models import ArticleBoutique, ConsommationBoutique, MouvementStock
     from voyages.models import Voyage
     from accounts.perimetres import codes_guesthouse
     from .etats import chambres_avec_etat
@@ -99,20 +98,22 @@ def section_guesthouse(o, today):
     if o.get("details"):
         out.append(_liste([f"{i.residence} · {i.titre} · {i.get_statut_display()}" for i in ouverts.order_by("-date_creation")]))
 
-    # ── Warehouse (bar & boutique) ──
-    seuil = int(o.get("seuil_stock") or 5)
-    arts = ArticleBoutique.objects.filter(actif=True)
-    ventes = ConsommationBoutique.objects.filter(date_conso__date__gte=debut, date_conso__date__lte=fin)
-    mv = MouvementStock.objects.filter(date__date__gte=debut, date__date__lte=fin)
-    tot = {k: v or 0 for k, v in ((t, mv.filter(type_mouvement=t).aggregate(q=Sum("quantite"))["q"]) for t in ("entree", "sortie", "vente", "correction"))}
-    ca = int(ventes.aggregate(m=Sum("montant"))["m"] or 0)
-    out.append(_titre("🏬 Warehouse (bar & boutique)"))
-    out.append(_kpis([("Ventes", ventes.count(), "#1D4ED8"), ("Chiffre d'affaires", f"{ca:,} FCFA".replace(",", " "), "#0F2A5C"),
-                      ("Entrées en stock", f"+{tot['entree']}", "#047857"), ("Sorties (hors ventes)", tot["sortie"], "#B45309"),
-                      ("Ruptures", arts.filter(stock__lte=0).count(), "#DC2626")]))
-    top = list(ventes.values_list("article__nom").annotate(n=Sum("quantite")).order_by("-n")[:8])
-    out.append(_barres("Articles les plus vendus (quantité)", top, "#1D4ED8", pct_total=False))
-    bas = list(arts.filter(stock__lte=seuil).order_by("stock").values_list("nom", "stock")[:10])
-    if bas:
-        out.append(_liste([f"{n} — {'épuisé' if s <= 0 else f'{s} en stock'}" for n, s in bas]))
+    # ── Warehouse de la Guest House (entrepôt séparé du bar du camp, 18/12/2026) ──
+    from django.db.models import F
+    from .models import ArticleStockGH, MouvementStockGH
+    arts = ArticleStockGH.objects.filter(actif=True)
+    mv = MouvementStockGH.objects.filter(date__date__gte=debut, date__date__lte=fin)
+    entrees = int(mv.filter(type_mouvement="entree").aggregate(q=Sum("quantite"))["q"] or 0)
+    sorties = -int(mv.filter(type_mouvement="sortie").aggregate(q=Sum("quantite"))["q"] or 0)
+    valeur = sum(int(m.prix_unitaire) * m.quantite for m in mv.filter(type_mouvement="entree", prix_unitaire__isnull=False))
+    bas = arts.filter(seuil_alerte__gt=0, stock__lte=F("seuil_alerte"))
+    out.append(_titre("🏬 Warehouse Guest House"))
+    out.append(_kpis([("Articles", arts.count(), "#0F2A5C"), ("Entrées (unités)", f"+{entrees}", "#047857"),
+                      ("Sorties (unités)", sorties, "#B45309"), ("Valeur des achats", f"{valeur:,} FCFA".replace(",", " "), "#1D4ED8"),
+                      ("Stock bas / épuisé", bas.count() + arts.filter(stock__lte=0, seuil_alerte=0).count(), "#DC2626")]))
+    top = list(mv.filter(type_mouvement="sortie").values_list("article__nom").annotate(n=-Sum("quantite")).order_by("-n")[:8])
+    out.append(_barres("Articles les plus sortis (quantité)", top, "#B45309", pct_total=False))
+    liste_bas = list(bas.order_by("stock").values_list("nom", "stock", "unite")[:12])
+    if liste_bas:
+        out.append(_liste([f"{n} — {'épuisé' if s <= 0 else f'{s} {u}'}" for n, s, u in liste_bas]))
     return "".join(out)

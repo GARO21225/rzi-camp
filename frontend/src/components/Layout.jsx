@@ -452,7 +452,7 @@ export default function Layout() {
   }, [userCharge, isAdmin])
 
   const navRole = buildNav(role, isAdmin, roleMenuOverride, agentMenuOverride)
-    .filter(i => i.to !== '/guesthouse' || accesGuestHouse(user))
+    .filter(i => !['/guesthouse', '/warehouse'].includes(i.to) || accesGuestHouse(user))
   const navAvecConduite = estConducteur && !navRole.some(i => i.to === '/conduite')
     ? [{ to:'/conduite', label:'🚐 Ma conduite' }, ...navRole]
     : navRole

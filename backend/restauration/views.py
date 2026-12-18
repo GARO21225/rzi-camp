@@ -873,9 +873,9 @@ def _profil_bar(u):
     if not (u and u.is_authenticated):
         return "client"
     role = getattr(getattr(u, "profile", None), "role", None)
-    # Admin Guest House (16/12/2026, demande d'Edgar : « le bar c'est le warehouse, il doit pouvoir
-    # l'administrer ») : même vue que l'administrateur pour le Bar & Boutique.
-    if u.is_staff or u.is_superuser or role in ("admin", "admin_guesthouse"):
+    # Admin Guest House : PAS administrateur du bar du camp (18/12/2026, Edgar : « le warehouse n'a pas la même
+    # configuration que le camp ») — il a son propre warehouse (guesthouse/warehouse.py) ; ici, simple client.
+    if u.is_staff or u.is_superuser or role == "admin":
         return "admin"
     if role == "boutique":
         return "gerant"

@@ -123,7 +123,7 @@ const LIENS_RAPIDES = [
   { to: '/mon-compte',      label: 'Mon compte', icon: '👤', desc: 'Mot de passe, informations personnelles' },
 ]
 
-const ONGLETS_ADMIN_GH = ['gh-admin', 'gh-modelisation', 'departements', 'motifs-mobilite', 'groupes-diffusion', 'badges', 'catalogue']
+const ONGLETS_ADMIN_GH = ['gh-admin', 'gh-modelisation', 'departements', 'motifs-mobilite', 'groupes-diffusion', 'badges']   // catalogue du bar = camp ; son warehouse : /warehouse
 const ONGLETS_GUESTHOUSE = [['gh-admin', '🏨 Guest House · Administration'], ['gh-modelisation', '📐 Guest House · Modélisation']]
 
 const TABS = [
