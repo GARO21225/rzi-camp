@@ -905,12 +905,22 @@ function Sejours({ maj, onMaj }) {
 function Modele3D({ batiment, onMaj }) {
   const [envoi, setEnvoi] = useState(false)
   const envoyer = async e => {
-    const f = e.target.files?.[0]; e.target.value = ''
+    const fichiers = Array.from(e.target.files || []); e.target.value = ''
+    // SketchUp (.dae / .obj, avec ses textures et .mtl) ou un seul fichier .glb / .gltf / .ifc
+    const f = fichiers.find(x => /\.(dae|obj)$/i.test(x.name)) || fichiers[0]
     if (!f) return
     setEnvoi('Envoi…')
     try {
       let aEnvoyer = f
-      if (/\.ifc$/i.test(f.name)) {
+      if (/\.(dae|obj)$/i.test(f.name)) {
+        setEnvoi('Conversion SketchUp…')
+        const { sketchupVersGlb } = await import('../components/guesthouse/convertirSketchup')
+        const r = await sketchupVersGlb(fichiers)
+        aEnvoyer = r.fichier
+        toast.success(`Modèle SketchUp converti : ${r.nbObjets} groupe(s) / composant(s), ${r.nbMaillages} maillage(s) — unité : ${r.unite}.`)
+        if (r.texturesManquantes.length) toast.error(`Textures non jointes (couleur unie à la place) : ${r.texturesManquantes.slice(0, 5).join(', ')}${r.texturesManquantes.length > 5 ? '…' : ''}`)
+        setEnvoi('Envoi…')
+      } else if (/\.ifc$/i.test(f.name)) {
         // IFC converti ICI, dans le navigateur (web-ifc) : objets nommés par leur GlobalId
         setEnvoi('Conversion IFC…')
         const { ifcVersGlb } = await import('../components/guesthouse/convertirIfc')
@@ -929,9 +939,10 @@ function Modele3D({ batiment, onMaj }) {
       <div style={{ fontSize: 12, color: '#64748b', margin: '4px 0 8px' }}>
         {batiment.a_modele_3d ? `Modèle importé : ${batiment.modele_3d_format.toUpperCase()}. Reliez ses objets aux espaces dans « Modélisation » (nom de l'objet ou GlobalId IFC).`
           : 'Aucun modèle transmis par le client : la vue 3D est générée à partir des données saisies.'}
+        {' '}SketchUp : exportez en COLLADA (.dae) et sélectionnez le .dae avec ses textures ; nommez chaque groupe / composant avec le code de l'espace (ex. A101, A101-2) pour le relier.
       </div>
-      <label style={{ ...btn('#fff', '#0f172a'), display: 'inline-block' }}>{envoi || '⬆️ Importer .ifc / .glb / .gltf'}
-        <input type="file" accept=".glb,.gltf,.ifc" onChange={envoyer} style={{ display: 'none' }} disabled={envoi} />
+      <label style={{ ...btn('#fff', '#0f172a'), display: 'inline-block' }}>{envoi || '⬆️ Importer SketchUp (.dae / .obj) · .ifc · .glb / .gltf'}
+        <input type="file" multiple accept=".glb,.gltf,.ifc,.dae,.obj,.mtl,.png,.jpg,.jpeg" onChange={envoyer} style={{ display: 'none' }} disabled={envoi} />
       </label>
       {batiment.a_modele_3d && <button type="button" style={{ ...btn('#fff', '#b91c1c'), marginLeft: 6 }} onClick={async () => {
         if (await confirmDialog('Retirer le modèle 3D importé ?')) { try { await guesthouseAPI.batiments.retirerModele(batiment.id); onMaj() } catch (e) { toast.error(erreur(e)) } }
