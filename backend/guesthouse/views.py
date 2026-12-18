@@ -898,3 +898,123 @@ def historique(request):
                            "statut": i.get_statut_display()})
     lignes.sort(key=lambda x: x["date"], reverse=True)
     return Response({"debut": debut, "fin": fin, "lignes": lignes[:3000], "tronque": len(lignes) > 3000})
+
+
+# ── Warehouse de la Guest House (18/12/2026) : entrepôt séparé du bar du camp ────────────────────────────────
+class ArticleStockGHViewSet(viewsets.ModelViewSet):
+    """Catalogue du warehouse. ?q= (nom / référence), ?categorie=, ?bas=1 (stock ≤ seuil), ?actifs=1.
+    Le stock n'est jamais écrit directement : « stock_initial » à la création = une entrée « inventaire »,
+    puis action `mouvement`. Un article qui a des mouvements n'est pas effacé : il est retiré (actif = non)."""
+    from .serializers import ArticleStockGHSerializer as serializer_class
+    permission_classes = [AccesGuestHouse]
+    pagination_class = None
+
+    def get_queryset(self):
+        from django.db.models import Count, F
+        from .models import ArticleStockGH
+        qs = ArticleStockGH.objects.annotate(nb_mouvements=Count("mouvements"))
+        p = self.request.query_params
+        if p.get("q"):
+            qs = qs.filter(Q(nom__icontains=p["q"]) | Q(reference__icontains=p["q"]))
+        if p.get("categorie"):
+            qs = qs.filter(categorie=p["categorie"])
+        if p.get("actifs") == "1":
+            qs = qs.filter(actif=True)
+        if p.get("bas") == "1":
+            qs = qs.filter(seuil_alerte__gt=0, stock__lte=F("seuil_alerte"), actif=True)
+        return qs
+
+    def perform_create(self, serializer):
+        from .warehouse import MouvementRefuse, enregistrer
+        initial = self.request.data.get("stock_initial")
+        with transaction.atomic():
+            art = serializer.save()
+            if initial not in (None, "", 0, "0"):
+                try:
+                    enregistrer(art.pk, "correction", initial, self.request.user, "inventaire", commentaire="Stock initial")
+                except MouvementRefuse as e:
+                    raise serializers.ValidationError({"stock_initial": str(e)})
+
+    def destroy(self, request, *args, **kwargs):
+        art = self.get_object()
+        if art.mouvements.exists():
+            art.actif = False
+            art.save(update_fields=["actif"])
+            return Response({"archive": True, "message": "Article retiré du catalogue (son historique est conservé)."})
+        art.delete()
+        return Response(status=204)
+
+    @action(detail=True, methods=["post"])
+    def mouvement(self, request, pk=None):
+        """{type: entree|sortie|correction, quantite, motif?, prix_unitaire?, fournisseur?, reference?, destination?, commentaire?}"""
+        from .serializers import MouvementStockGHSerializer
+        from .warehouse import MouvementRefuse, enregistrer
+        art = self.get_object()
+        d = request.data
+        prix = d.get("prix_unitaire")
+        if prix not in (None, ""):
+            try:
+                prix = int(prix)
+                if prix < 0:
+                    raise ValueError
+            except (TypeError, ValueError):
+                return Response({"error": "Prix d'achat invalide (montant en FCFA, sans décimale)."}, status=400)
+        try:
+            m = enregistrer(art.pk, d.get("type"), d.get("quantite"), request.user, d.get("motif") or None,
+                            prix_unitaire=prix or None, fournisseur=d.get("fournisseur"), reference=d.get("reference"),
+                            destination=d.get("destination"), commentaire=d.get("commentaire"))
+        except MouvementRefuse as e:
+            return Response({"error": str(e)}, status=400)
+        return Response(MouvementStockGHSerializer(m).data, status=201)
+
+    @action(detail=False, methods=["get"])
+    def categories(self, request):
+        from .models import ArticleStockGH
+        from .warehouse import CATEGORIES_PAR_DEFAUT
+        utilisees = [c for c in ArticleStockGH.objects.exclude(categorie="").values_list("categorie", flat=True).distinct()]
+        return Response(sorted(set(CATEGORIES_PAR_DEFAUT) | set(utilisees), key=str.lower))
+
+    @action(detail=False, methods=["post"], url_path="import-achats")
+    def import_achats(self, request):
+        from .import_achats import importer
+        f = request.FILES.get("fichier")
+        if not f:
+            return Response({"error": "Choisissez un fichier (.xlsx ou .csv)."}, status=400)
+        try:
+            res = importer(f, request.user, confirmer=str(request.data.get("confirmer")) in ("1", "true", "oui"))
+        except ValueError as e:
+            return Response({"error": str(e)}, status=400)
+        return Response(res, status=201 if res["importe"] else 200)
+
+
+class MouvementStockGHViewSet(viewsets.ReadOnlyModelViewSet):
+    """Journal du warehouse : ?debut=&fin= (AAAA-MM-JJ, défaut 30 jours), ?type=, ?motif=, ?article=.
+    Réponse : {lignes, totaux: {entree|sortie|correction: {quantite, lignes}}, valeur_achats}."""
+    from .serializers import MouvementStockGHSerializer as serializer_class
+    permission_classes = [AccesGuestHouse]
+    pagination_class = None
+
+    def get_queryset(self):
+        from .models import MouvementStockGH
+        p = self.request.query_params
+        j = timezone.localdate()
+        debut = _date(p.get("debut")) or (j - datetime.timedelta(days=30))
+        fin = _date(p.get("fin")) or j
+        qs = MouvementStockGH.objects.select_related("article").filter(date__date__gte=debut, date__date__lte=fin)
+        for cle, champ in (("type", "type_mouvement"), ("motif", "motif"), ("article", "article_id")):
+            if p.get(cle):
+                qs = qs.filter(**{champ: p[cle]})
+        return qs
+
+    def list(self, request, *args, **kwargs):
+        qs = self.get_queryset()
+        totaux = {}
+        valeur = 0
+        for m in qs:
+            t = totaux.setdefault(m.type_mouvement, {"quantite": 0, "lignes": 0})
+            t["quantite"] += abs(m.quantite)
+            t["lignes"] += 1
+            if m.type_mouvement == "entree" and m.prix_unitaire:
+                valeur += int(m.prix_unitaire) * m.quantite
+        return Response({"lignes": self.get_serializer(qs[:2000], many=True).data, "totaux": totaux,
+                         "valeur_achats": valeur, "nb": qs.count()})

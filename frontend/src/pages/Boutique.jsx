@@ -984,7 +984,6 @@ export default function Boutique({ embedded = false } = {}) {
   }, [stockModal])
   const isAdmin = !!(user?.is_staff || user?.is_superuser ||
     user?.profile?.role === 'admin' || user?.role === 'admin' ||
-    user?.profile?.role === 'admin_guesthouse' ||   // Admin Guest House : administre le bar (warehouse), 16/12/2026
     user?.username === 'admin')
   // Gérant du bar (Profile.role 'boutique') : caisse, historique, stock ;
   // pas les prix/catalogue, ni les analyses, ni les bons (admin).
@@ -1237,7 +1236,7 @@ export default function Boutique({ embedded = false } = {}) {
       {!embedded && (
       <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:14,flexWrap:'wrap',gap:10}}>
         <div>
-          <h2 style={{fontSize:22,fontWeight:800,color:'var(--rzc-navy)',margin:0}}>{user?.profile?.role === 'admin_guesthouse' ? '🏬 Warehouse · Bar & Boutique' : '🛒 Bar & Boutique'}</h2>
+          <h2 style={{fontSize:22,fontWeight:800,color:'var(--rzc-navy)',margin:0}}>🛒 Bar & Boutique</h2>
           <p style={{fontSize:12,color:'var(--rzc-text-3)',margin:'3px 0 0'}}>
             {loading?'...':`${articles.length} articles · ${allCatsPresent.length} catégories · ${statsJour?.total||0} ventes aujourd'hui`}
             {horairesBoutique && ` · 🕐 ${horairesBoutique.debut} - ${horairesBoutique.fin}`}

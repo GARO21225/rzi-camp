@@ -467,6 +467,15 @@ export const guesthouseAPI = {
     reactiver: (id) => api.post(`/api/guesthouse/pieces/${id}/reactiver/`),
   },
   typesPieces: ghCrud('types-pieces'),
+  // Warehouse de la Guest House (entrepôt séparé du bar du camp, 18/12/2026)
+  warehouse: {
+    articles: { ...ghCrud('warehouse/articles'),
+      mouvement: (id, d) => api.post(`/api/guesthouse/warehouse/articles/${id}/mouvement/`, d),
+      categories: () => api.get('/api/guesthouse/warehouse/articles/categories/'),
+      importAchats: (fichier, confirmer) => { const f = new FormData(); f.append('fichier', fichier); f.append('confirmer', confirmer ? '1' : '0'); return api.post('/api/guesthouse/warehouse/articles/import-achats/', f) },
+    },
+    mouvements: (p) => api.get('/api/guesthouse/warehouse/mouvements/', { params: p }),
+  },
   occupations: { ...ghCrud('occupations'),
     preparee: (id, fait) => api.post(`/api/guesthouse/occupations/${id}/preparee/`, { preparee: fait }),
   },

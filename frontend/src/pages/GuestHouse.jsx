@@ -5,7 +5,7 @@
 import React, { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import { useStore } from '../store'
 import { accesGuestHouse } from '../constants/roleNav'
-import { guesthouseAPI, incidents as incidentsAPI, boutique as boutiqueAPI } from '../api'
+import { guesthouseAPI, incidents as incidentsAPI } from '../api'
 import { useNavigate } from 'react-router-dom'
 import { toast, confirmDialog } from '../toast'
 import { COULEURS_ETAT, LIBELLES_ETAT } from '../utils/guestHouse3d'
@@ -1123,19 +1123,18 @@ export function TableauBordGuestHouse() {
   useEffect(() => {
     guesthouseAPI.batiments.list().then(r => setBatiments(r.data.results || r.data)).catch(() => setBatiments([]))
     incidentsAPI.stats().then(r => setMaint(r.data)).catch(() => setMaint(false))
-    boutiqueAPI.articles().then(r => {
-      const l = (r.data.results || r.data || []).filter(a => a.actif !== false)
-      // Même règle que l'écran Gestion Stock : rupture = 0 ; faible = ≤ seuil (5 par défaut)
-      setStock({ rupture: l.filter(a => Number(a.stock) <= 0).length,
-        faible: l.filter(a => Number(a.stock) > 0 && Number(a.stock) <= (a.stock_min || 5)).length, total: l.length })
+    // Warehouse de la Guest House (séparé du bar du camp, 18/12/2026) : seuils propres à chaque article
+    guesthouseAPI.warehouse.articles.list({ actifs: 1 }).then(r => {
+      const l = r.data.results || r.data || []
+      setStock({ rupture: l.filter(a => Number(a.stock) <= 0).length, faible: l.filter(a => a.stock_bas && Number(a.stock) > 0).length, total: l.length })
     }).catch(() => setStock(false))
   }, [])
   useEffect(() => { chargerMaquette() }, [chargerMaquette])
   const modules = [
     { titre: '🛠️ Maintenance Guest House', lien: '/maintenance', vide: maint === false ? 'Indisponible' : null,
       chiffres: maint ? [['Ouvertes', maint.ouverts ?? 0, '#1d4ed8'], ['SLA dépassé', maint.sla_depasse ?? 0, '#b91c1c'], ['Critiques', maint.critique ?? 0, '#b45309']] : null },
-    { titre: '🏬 Warehouse (Bar & Boutique)', lien: '/boutique', vide: stock === false ? 'Indisponible' : null,
-      chiffres: stock ? [['Articles', stock.total, '#0f172a'], ['Rupture', stock.rupture, '#b91c1c'], ['Stock faible', stock.faible, '#b45309']] : null },
+    { titre: '🏬 Warehouse', lien: '/warehouse', vide: stock === false ? 'Indisponible' : null,
+      chiffres: stock ? [['Articles', stock.total, '#0f172a'], ['Épuisés', stock.rupture, '#b91c1c'], ['Stock bas', stock.faible, '#b45309']] : null },
   ]
   return (
     <div className="gh-page" style={{ padding: '16px 16px 40px', maxWidth: 1400, margin: '0 auto' }}>

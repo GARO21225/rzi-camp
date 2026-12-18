@@ -175,3 +175,36 @@ class OccupationGHSerializer(serializers.ModelSerializer):
         if autre:
             raise serializers.ValidationError(
                 f"La chambre {piece.code} est déjà attribuée à {autre.occupant_nom} sur ces dates.")
+
+
+class ArticleStockGHSerializer(serializers.ModelSerializer):
+    stock_bas = serializers.BooleanField(read_only=True)
+    nb_mouvements = serializers.IntegerField(read_only=True, default=0)
+
+    class Meta:
+        from .models import ArticleStockGH
+        model = ArticleStockGH
+        fields = ["id", "nom", "categorie", "unite", "reference", "seuil_alerte", "stock", "stock_bas", "description",
+                  "actif", "date_creation", "nb_mouvements"]
+        # le stock ne change QUE par un mouvement (guesthouse/warehouse.py) ; stock initial : voir la vue
+        read_only_fields = ["stock", "date_creation"]
+
+    def validate_nom(self, v):
+        v = (v or "").strip()
+        if not v:
+            raise serializers.ValidationError("Nom obligatoire.")
+        return v
+
+
+class MouvementStockGHSerializer(serializers.ModelSerializer):
+    article_nom = serializers.CharField(source="article.nom", read_only=True)
+    article_unite = serializers.CharField(source="article.unite", read_only=True)
+    type_label = serializers.CharField(source="get_type_mouvement_display", read_only=True)
+    motif_label = serializers.CharField(source="get_motif_display", read_only=True)
+
+    class Meta:
+        from .models import MouvementStockGH
+        model = MouvementStockGH
+        fields = ["id", "article", "article_nom", "article_unite", "type_mouvement", "type_label", "motif", "motif_label",
+                  "quantite", "stock_avant", "stock_apres", "prix_unitaire", "fournisseur", "reference", "destination",
+                  "commentaire", "date", "par_nom"]

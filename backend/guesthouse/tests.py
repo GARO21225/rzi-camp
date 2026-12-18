@@ -471,13 +471,14 @@ class AdminGuestHouseDroitsTests(BaseGH):
         refus = self.c.post(f"/api/incidents/{self.inc_camp.id}/assigner/", {"technicien_id": tech.id}, format="json")
         self.assertIn(refus.status_code, (403, 404))
 
-    def test_admin_gh_administre_le_bar(self):
+    def test_admin_gh_n_administre_plus_le_bar_du_camp(self):
+        """18/12/2026 : le warehouse de la Guest House est séparé ; le bar du camp reste au camp."""
         self.c.force_authenticate(self.gh)
         r = self.c.post("/api/boutique/articles/", {"nom": "Eau 50 cl", "prix": 300, "stock": 10, "categorie": "boisson"}, format="json")
-        self.assertIn(r.status_code, (200, 201), r.content)
-        self.c.force_authenticate(self.local_user)
-        r = self.c.post("/api/boutique/articles/", {"nom": "Soda", "prix": 500, "stock": 10, "categorie": "boisson"}, format="json")
         self.assertEqual(r.status_code, 403)
+        self.c.force_authenticate(self.super)
+        r = self.c.post("/api/boutique/articles/", {"nom": "Eau 50 cl", "prix": 300, "stock": 10, "categorie": "boisson"}, format="json")
+        self.assertIn(r.status_code, (200, 201), r.content)
 
     def test_parametrage_admin_gh_modifie_ses_onglets_seulement(self):
         """16/12/2026 : l'Admin GH modifie les onglets qu'il voit (départements, motifs, groupes de diffusion),
@@ -744,11 +745,11 @@ class ReunionGuestHouseTests(BaseGH):
         self.c.force_authenticate(self.local_user)
         self.assertEqual(self.c.get("/api/guesthouse/residents/").status_code, 403)
 
-    def test_import_des_achats_dans_le_stock(self):
+    def test_import_des_achats_dans_le_stock_du_bar_du_camp(self):
         from restauration.models import ArticleBoutique, MouvementStock
         eau = ArticleBoutique.objects.create(nom="Eau minérale 1,5 L", prix=500, stock=4, categorie="eau")
         csv_ = "Désignation;Qté;Prix d'achat;Fournisseur\nEAU MINERALE 1,5 L;24;300;Prosuma\nSavon;10;;\n"
-        self.c.force_authenticate(self.gh)
+        self.c.force_authenticate(self.super)
         url = "/api/boutique/articles/import-achats/"
         r = self.c.post(url, {"fichier": self.fichier(csv_), "confirmer": "0"}, format="multipart")
         self.assertEqual(r.status_code, 200, r.content)
@@ -768,3 +769,76 @@ class ReunionGuestHouseTests(BaseGH):
         self.assertFalse(r.data["importe"]); eau.refresh_from_db(); self.assertEqual(eau.stock, 28)
         self.c.force_authenticate(self.local_user)
         self.assertEqual(self.c.post(url, {"fichier": self.fichier(csv_), "confirmer": "1"}, format="multipart").status_code, 403)
+
+
+class WarehouseGuestHouseTests(BaseGH):
+    """18/12/2026 : warehouse de la Guest House SÉPARÉ du bar du camp (catalogue, stock, mouvements, import)."""
+    URL = "/api/guesthouse/warehouse/articles/"
+
+    def creer(self, **d):
+        self.c.force_authenticate(self.gh)
+        r = self.c.post(self.URL, {"nom": "Draps 2 places", "categorie": "Linge", "unite": "pièce", "seuil_alerte": 5, **d}, format="json")
+        self.assertEqual(r.status_code, 201, r.content)
+        return r.data
+
+    def mvt(self, art, **d):
+        return self.c.post(f"{self.URL}{art['id']}/mouvement/", d, format="json")
+
+    def test_stock_entrees_sorties_inventaire_et_alerte(self):
+        from .models import ArticleStockGH, MouvementStockGH
+        art = self.creer(stock_initial=10)
+        a = ArticleStockGH.objects.get(pk=art["id"])
+        self.assertEqual(a.stock, 10)
+        self.assertEqual(self.mvt(art, type="entree", quantite=6, motif="achat", prix_unitaire=4500, fournisseur="CDCI").status_code, 201)
+        self.assertEqual(self.mvt(art, type="sortie", quantite=12, motif="consommation", destination="A101").status_code, 201)
+        r = self.mvt(art, type="sortie", quantite=5)
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("Stock insuffisant", r.data["error"])
+        self.assertEqual(self.mvt(art, type="entree", quantite=3, motif="perte").status_code, 400)   # motif incompatible
+        self.assertEqual(self.mvt(art, type="sortie", quantite="deux").status_code, 400)
+        a.refresh_from_db()
+        self.assertEqual(a.stock, 4)
+        self.assertTrue(a.stock_bas)
+        self.assertEqual([x["id"] for x in self.c.get(self.URL + "?bas=1").data], [art["id"]])
+        self.assertEqual(self.mvt(art, type="correction", quantite=7).status_code, 201)
+        a.refresh_from_db()
+        self.assertEqual(a.stock, 7)
+        self.assertEqual(list(MouvementStockGH.objects.order_by("id").values_list("quantite", flat=True)), [10, 6, -12, 3])
+        # le stock ne s'écrit jamais directement
+        self.c.patch(f"{self.URL}{art['id']}/", {"stock": 999, "seuil_alerte": 2}, format="json")
+        a.refresh_from_db()
+        self.assertEqual((a.stock, a.seuil_alerte), (7, 2))
+        j = self.c.get("/api/guesthouse/warehouse/mouvements/")
+        self.assertEqual(j.status_code, 200, j.content)
+        self.assertEqual(j.data["valeur_achats"], 27000)
+        self.assertEqual(j.data["totaux"]["sortie"], {"quantite": 12, "lignes": 1})
+        # supprimer un article qui a un historique = le retirer
+        r = self.c.delete(f"{self.URL}{art['id']}/")
+        self.assertTrue(r.data["archive"])
+        self.assertTrue(ArticleStockGH.objects.filter(pk=art["id"], actif=False).exists())
+
+    def test_separe_du_bar_du_camp_et_reserve_guest_house(self):
+        from restauration.models import ArticleBoutique
+        self.creer()
+        self.assertFalse(ArticleBoutique.objects.exists())
+        self.c.force_authenticate(self.camp)
+        self.assertEqual(self.c.get(self.URL).status_code, 403)
+        self.c.force_authenticate(self.local_user)
+        self.assertEqual(self.c.get(self.URL).status_code, 403)
+        self.c.force_authenticate(self.super)
+        self.assertEqual(len(self.c.get(self.URL).data), 1)
+
+    def test_import_des_achats_dans_le_warehouse(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from .models import ArticleStockGH
+        art = self.creer(nom="Savon liquide", stock_initial=2)
+        csv_ = "Désignation;Qté;Prix d'achat;Fournisseur;Catégorie\nSAVON LIQUIDE;10;1500;Prosuma;Hygiène\nServiettes;20;;;Linge\n"
+        f = lambda: SimpleUploadedFile("achats.csv", csv_.encode(), content_type="text/csv")
+        r = self.c.post(self.URL + "import-achats/", {"fichier": f(), "confirmer": "0"}, format="multipart")
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(r.data["resume"], {"achats": 2, "unites": 30, "articles_crees": 1, "valeur": 15000})
+        r = self.c.post(self.URL + "import-achats/", {"fichier": f(), "confirmer": "1"}, format="multipart")
+        self.assertEqual(r.status_code, 201, r.content)
+        self.assertEqual(ArticleStockGH.objects.get(pk=art["id"]).stock, 12)
+        s = ArticleStockGH.objects.get(nom="Serviettes")
+        self.assertEqual((s.stock, s.categorie, s.actif), (20, "Linge", True))

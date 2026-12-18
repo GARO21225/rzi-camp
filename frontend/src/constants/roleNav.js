@@ -24,6 +24,7 @@ export const ROLE_NAV = {
     { to:'/rotations', label:'🧭 Centre de Mobilité' },
     { to:'/conduite', label:'🚐 Ma conduite' },
     { to:'/guesthouse', label:'🏨 Guest House' },
+    { to:'/warehouse', label:'🏬 Warehouse Guest House' },
     // ── Services
     { group:'Services aux Résidents' },
     { to:'/restauration', label:'🍽️ Restauration' },
@@ -188,7 +189,10 @@ function depuisMenuPages(menuPages) {
 // situation sur la même page) ; l'entrée « Guest House » d'Hébergement serait un doublon, elle disparaît. Un menu enregistré en base (Paramétrage → Rôles & Accès) filtre les pages ;
 // tableau de bord, SOS et Guides restent toujours.
 const PAGES_ADMIN_GH = {
-  '/': '/', '/carte': '/guesthouse', '/personnel': '/personnel', '/residences': '/residences', '/boutique': '/boutique',
+  '/': '/', '/carte': '/guesthouse', '/personnel': '/personnel', '/residences': '/residences',
+  // Son « Warehouse » = l'entrepôt de la Guest House, SÉPARÉ du bar du camp (18/12/2026) ; clé '/boutique' gardée
+  // pour les menus déjà enregistrés en base (accounts 0023…0027)
+  '/boutique': '/warehouse',
   '/rapports': '/rapports', '/historique': '/historique', '/annuaire': '/annuaire',
   // Centre de Mobilité (voyages des expatriés) et Plaintes (expatriés / logés GH) — 16/12/2026
   '/rotations': '/rotations', '/plaintes': '/plaintes',
@@ -202,7 +206,7 @@ export function menuAdminGuestHouse(menuPages) {
     .filter(i => i.group || (PAGES_ADMIN_GH[i.to] && (!choisies || choisies.has(i.to))))
     .map(i => (i.group ? i : { ...i, to: PAGES_ADMIN_GH[i.to],
       // Le bar est son entrepôt (Edgar, 16/12/2026)
-      ...(i.to === '/boutique' ? { label: '🏬 Warehouse (Bar & Boutique)' } : {}),
+      ...(i.to === '/boutique' ? { label: '🏬 Warehouse' } : {}),
       ...(i.to === '/carte' ? { label: '🏙️ Jumeau numérique' } : {}) }))
   // retirer les groupes vides
   return items.filter((i, n) => !i.group || (items[n + 1] && !items[n + 1].group))
@@ -268,7 +272,7 @@ const LIBELLES_COURTS = {
   '/historique':'Historique', '/voyages':'Voyages', '/plaintes':'Plaintes',
   '/personnel':'Personnel', '/presences':'Présences', '/rotations':'Mobilité',
   '/reservations':'Réservations', '/operations':'Centre Op.', '/workflows':'Workflows', '/boutique-pos':'POS', '/induction-admin':'QHSE', '/induction-camp':'Induction', '/conduite':'Conduite',
-  '/mon-compte':'Mon compte', '/sos':'SOS', '/guides':'Guides', '/guesthouse':'Guest House',
+  '/mon-compte':'Mon compte', '/sos':'SOS', '/guides':'Guides', '/guesthouse':'Guest House', '/warehouse':'Warehouse',
 }
 
 export function iconeEtLibelle(item) {

@@ -10,6 +10,8 @@ router.register("appartements", views.AppartementGHViewSet, basename="gh-apparte
 router.register("pieces", views.PieceGHViewSet, basename="gh-piece")
 router.register("types-pieces", views.TypePieceGHViewSet, basename="gh-type-piece")
 router.register("occupations", views.OccupationGHViewSet, basename="gh-occupation")
+router.register("warehouse/articles", views.ArticleStockGHViewSet, basename="gh-stock-article")
+router.register("warehouse/mouvements", views.MouvementStockGHViewSet, basename="gh-stock-mouvement")
 
 urlpatterns = [
     path("tableau/", views.tableau, name="gh-tableau"),
