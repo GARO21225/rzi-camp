@@ -13,11 +13,12 @@ const lireTexte = f => (typeof f.text === 'function' ? f.text() : new Promise((o
 }))
 const nomSeul = u => decodeURIComponent(String(u).split(/[\\/]/).pop().split('?')[0]).toLowerCase()
 
-/** @param fichiers FileList / tableau : UN modèle (.dae ou .obj) + éventuellement .mtl et textures. */
+/** @param fichiers FileList / tableau : UN modèle (.dae, .obj ou .stl) + éventuellement .mtl et textures.
+ * .stl = export de SketchUp pour le Web gratuit : forme seule (ni couleurs, ni textures, ni noms d'objets). */
 export async function sketchupVersGlb(fichiers) {
   const liste = Array.from(fichiers)
-  const modele = liste.find(f => /\.(dae|obj)$/i.test(f.name))
-  if (!modele) throw new Error('Choisissez le fichier du modèle (.dae ou .obj), avec ses textures si besoin.')
+  const modele = liste.find(f => /\.(dae|obj|stl)$/i.test(f.name))
+  if (!modele) throw new Error('Choisissez le fichier du modèle (.dae, .obj ou .stl), avec ses textures si besoin.')
   // Les autres fichiers (textures, .mtl) sont servis par leur nom, quel que soit le chemin écrit dans le modèle
   const urls = new Map(liste.filter(f => f !== modele).map(f => [f.name.toLowerCase(), URL.createObjectURL(f)]))
   const manquants = new Set()
@@ -37,7 +38,8 @@ export async function sketchupVersGlb(fichiers) {
     signaler = ok
     setTimeout(ok, 10000)   // filet : une texture qui ne répond pas ne bloque pas l'import
   })
-  const texte = await lireTexte(modele)
+  const estStl = /\.stl$/i.test(modele.name)
+  const texte = estStl ? null : await lireTexte(modele)
   let racine, unite = 'indiquée dans le fichier'
   try {
     if (/\.dae$/i.test(modele.name)) {
@@ -45,6 +47,21 @@ export async function sketchupVersGlb(fichiers) {
       const res = new ColladaLoader(gestionnaire).parse(texte, '')
       if (!res?.scene) throw new Error('Fichier COLLADA (.dae) illisible.')
       racine = res.scene   // unités et axe vertical (Z de SketchUp) déjà convertis par le chargeur
+    } else if (estStl) {
+      // STL (binaire ou texte) : une seule forme, sans matière → enduit clair uniforme
+      const { STLLoader } = await import('three/examples/jsm/loaders/STLLoader.js')
+      const tampon = await (typeof modele.arrayBuffer === 'function' ? modele.arrayBuffer() : new Promise((ok, ko) => {
+        const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => ko(r.error); r.readAsArrayBuffer(modele)
+      }))
+      const geo = new STLLoader().parse(tampon)
+      if (!geo.attributes.normal) geo.computeVertexNormals()
+      const couleur = geo.hasColors ? { vertexColors: true } : { color: 0xe9e6e1 }
+      racine = new THREE.Group()
+      racine.add(new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ roughness: 0.85, side: THREE.DoubleSide, ...couleur })))
+      racine.rotation.x = -Math.PI / 2   // Z vertical (SketchUp) → Y vertical
+      const taille = new THREE.Box3().setFromObject(racine).getSize(new THREE.Vector3())
+      unite = Math.max(taille.x, taille.y, taille.z) > 150 ? 'pouces' : 'mètres'
+      if (unite === 'pouces') racine.scale.setScalar(0.0254)
     } else {
       const { OBJLoader } = await import('three/examples/jsm/loaders/OBJLoader.js')
       const chargeur = new OBJLoader(gestionnaire)
@@ -72,7 +89,7 @@ export async function sketchupVersGlb(fichiers) {
     if (!maillages) throw new Error('Aucune géométrie trouvée dans ce modèle.')
     const objets = new Set()
     racine.traverse(o => { if (o.name && !o.isMesh) objets.add(o.name) })
-    racine.name = modele.name.replace(/\.(dae|obj)$/i, '')
+    racine.name = modele.name.replace(/\.(dae|obj|stl)$/i, '')
     const glb = await new GLTFExporter().parseAsync(racine, { binary: true, onlyVisible: true })
     return {
       fichier: new File([glb], `${racine.name || 'modele'}.glb`, { type: 'model/gltf-binary' }),

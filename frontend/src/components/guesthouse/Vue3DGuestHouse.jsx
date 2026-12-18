@@ -18,6 +18,7 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js'
 import { construireNiveau, construireToiture, creerMateriaux, libererObjet, panneauDonnees } from './construireBim'
 import { texturesCiel } from './texturesBim'
+import { CHUTE_MAX, MARCHE_MAX, OEIL, RAYON, ROTATION, departAppartement, deplacementVoulu, lireEntrees, regarder, solAcceptable } from './visite'
 
 const reduit = () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 const COUPE_PLAN = 1.3   // hauteur de coupe des murs en vue d'étage / éclatée (m)
@@ -49,10 +50,18 @@ function etiquette(texte, couleur = '#0f172a') {
 
 export default function Vue3DGuestHouse({ maquette, mode, niveauId, appartementId, eclate = 0, masques = [],
   modeleActif = false, onSelection, hauteur = 520, photo = false, onPhoto, capture = 0,
-  rendu = 'maquette', facadeOuverte = true, panneaux = true }) {
+  rendu = 'maquette', facadeOuverte = true, panneaux = true, visite = false, onQuitterVisite, onEtageVisite }) {
   const hote = useRef(null)
+  const cadre = useRef(null)
+  const tactile = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches
   const st = useRef({})
   const [infoModele, setInfoModele] = useState('')
+  const [pleinEcran, setPleinEcran] = useState(false)
+  useEffect(() => {
+    const f = () => setPleinEcran(document.fullscreenElement === cadre.current)
+    document.addEventListener('fullscreenchange', f)
+    return () => document.removeEventListener('fullscreenchange', f)
+  }, [])
 
   // ── Scène, rendu, lumières, contrôles (une fois) ──
   useEffect(() => {
@@ -142,10 +151,50 @@ export default function Vue3DGuestHouse({ maquette, mode, niveauId, appartementI
     }
 
     let rafId = 0, cible = null
+    // ── Visite à hauteur d'homme (18/12/2026) : caméra « à la première personne », sol suivi par un rayon
+    // vertical, murs / meubles / garde-corps arrêtent le déplacement (rayon horizontal à hauteur de poitrine).
+    const vis = { actif: false, x: 0, z: 0, sol: 0, lacet: 0, tangage: 0, cles: new Set(), joy: { x: 0, y: 0 }, t: 0 }
+    // Éclairage intérieur de la visite (sinon pièces grises : le soleil ne passe pas les dalles) : ambiance douce
+    // + lampe qui accompagne le visiteur ; éteints hors visite. Séparés des réglages des styles de rendu.
+    const ambianceVisite = new THREE.HemisphereLight(0xfff7ec, 0xd9cbb6, 0)
+    const lampeVisite = new THREE.PointLight(0xfff1dd, 0, 14, 1.4)
+    scene.add(ambianceVisite, lampeVisite)
+    const rayVis = new THREE.Raycaster(), origine = new THREE.Vector3(), direction = new THREE.Vector3(), BAS = new THREE.Vector3(0, -1, 0)
+    const essayer = (dx, dz) => {
+      const long = Math.hypot(dx, dz)
+      if (!long) return
+      const obst = st.current.obstacles || []
+      origine.set(vis.x, vis.sol + 1.1, vis.z); direction.set(dx, 0, dz).normalize()
+      rayVis.set(origine, direction); rayVis.far = long + RAYON
+      if (rayVis.intersectObjects(obst, false).length) return
+      const nx = vis.x + dx, nz = vis.z + dz
+      origine.set(nx, vis.sol + MARCHE_MAX + 0.3, nz)
+      rayVis.set(origine, BAS); rayVis.far = MARCHE_MAX + 0.3 + CHUTE_MAX + 0.05
+      const h = rayVis.intersectObjects(obst, false)[0]
+      const sol = h ? h.point.y : null
+      if (!solAcceptable(vis.sol, sol)) return
+      vis.x = nx; vis.z = nz; vis.sol = sol
+    }
+    const placerCamera = () => {
+      camera.position.set(vis.x, vis.sol + OEIL, vis.z)
+      camera.rotation.set(vis.tangage, vis.lacet, 0, 'YXZ')
+      lampeVisite.position.set(vis.x, vis.sol + OEIL + 0.5, vis.z)
+    }
+    const pasVisite = () => {
+      const maintenant = performance.now()
+      const dt = vis.t ? Math.min(0.1, (maintenant - vis.t) / 1000) : 0.016
+      const e = lireEntrees(vis.cles, vis.joy)
+      const bouge = !!(e.avant || e.cote || e.tourne)
+      vis.t = bouge ? maintenant : 0
+      if (e.tourne) vis.lacet += e.tourne * ROTATION * dt
+      if (e.avant || e.cote) { const d = deplacementVoulu(e, vis.lacet, dt); essayer(d.x, 0); essayer(0, d.z) }
+      placerCamera()
+      return bouge
+    }
     const rendre = () => {
       rafId = 0
       let bouge = false
-      if (cible) {
+      if (cible && !vis.actif) {
         controls.target.lerp(cible.t, 0.14)
         camera.position.lerp(cible.p, 0.14)
         if (controls.target.distanceTo(cible.t) < 0.03 && camera.position.distanceTo(cible.p) < 0.03) cible = null
@@ -158,7 +207,7 @@ export default function Vue3DGuestHouse({ maquette, mode, niveauId, appartementI
         const d = y - o.position.y
         if (Math.abs(d) > 0.005) { o.position.y += reduit() ? d : d * 0.16; bouge = true } else o.position.y = y
       })
-      if (controls.update()) bouge = true
+      if (vis.actif) { if (pasVisite()) bouge = true } else if (controls.update()) bouge = true
       const ph = st.current.photo
       if (ph?.pt) {
         try {
@@ -217,15 +266,23 @@ export default function Vue3DGuestHouse({ maquette, mode, niveauId, appartementI
       ray.setFromCamera(pt, camera)
       return ray.intersectObjects(st.current.cliquables || [], false).find(t => t.object.visible && t.object.parent?.visible !== false)
     }
-    let appui = null
-    const down = e => { appui = { x: e.clientX, y: e.clientY } }
+    let appui = null, dernier = null
+    const down = e => { appui = { x: e.clientX, y: e.clientY }; dernier = { x: e.clientX, y: e.clientY } }
     const up = e => {
+      dernier = null
+      if (vis.actif) return   // en visite, glisser = regarder ; pas de sélection
       if (!appui || Math.hypot(e.clientX - appui.x, e.clientY - appui.y) > 6) return
       const hit = viser(e)
       if (hit) st.current.onSelection?.(hit.object.userData.selection)
     }
     let survol = null
     const move = e => {
+      if (vis.actif) {
+        if (!dernier) return
+        const r = regarder(vis.lacet, vis.tangage, e.clientX - dernier.x, e.clientY - dernier.y)
+        vis.lacet = r.lacet; vis.tangage = r.tangage; dernier = { x: e.clientX, y: e.clientY }
+        placerCamera(); demander(); return
+      }
       if (e.pointerType !== 'mouse' || e.buttons) return
       const hit = viser(e)
       const o = hit?.object || null
@@ -247,6 +304,38 @@ export default function Vue3DGuestHouse({ maquette, mode, niveauId, appartementI
     renderer.domElement.addEventListener('pointerdown', down)
     renderer.domElement.addEventListener('pointerup', up)
     renderer.domElement.addEventListener('pointermove', move)
+    const lache = () => { dernier = null }
+    renderer.domElement.addEventListener('pointercancel', lache)
+    renderer.domElement.addEventListener('pointerleave', lache)
+    const saisie = cible => /^(input|textarea|select)$/i.test(cible?.tagName || '') || cible?.isContentEditable
+    const cleBas = e => {
+      if (!vis.actif || saisie(e.target)) return
+      const k = e.key.toLowerCase()
+      if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k)) e.preventDefault()
+      vis.cles.add(k); demander()
+    }
+    const cleHaut = e => { vis.cles.delete(e.key.toLowerCase()) }
+    const viderCles = () => { vis.cles.clear(); vis.joy = { x: 0, y: 0 } }
+    window.addEventListener('keydown', cleBas)
+    window.addEventListener('keyup', cleHaut)
+    window.addEventListener('blur', viderCles)
+    const visiteDemarrer = (depart) => {
+      Object.assign(vis, depart, { actif: true, tangage: 0, t: 0 })
+      cible = null
+      controls.enabled = false
+      camera.fov = 72; camera.near = 0.05; camera.updateProjectionMatrix()
+      ambianceVisite.intensity = 1.15; lampeVisite.intensity = 9
+      renderer.domElement.style.cursor = 'grab'
+      placerCamera(); demander()
+    }
+    const visiteArreter = () => {
+      if (!vis.actif) return
+      vis.actif = false; viderCles()
+      controls.enabled = true
+      ambianceVisite.intensity = 0; lampeVisite.intensity = 0
+      camera.fov = 40; camera.near = 0.1; camera.rotation.order = 'XYZ'; camera.updateProjectionMatrix()
+      demander()
+    }
 
     // ── Rendu photoréaliste (lancer de rayons progressif, three-gpu-pathtracer) ──
     const masquer = []
@@ -353,6 +442,7 @@ export default function Vue3DGuestHouse({ maquette, mode, niveauId, appartementI
 
     st.current = {
       ...st.current, renderer, scene, camera, controls, contenu, demander, soleil, parvis, M, photoDemarrer, photoArreter, appliquerStyle,
+      visiteDemarrer, visiteArreter, joystick: (x, y) => { vis.joy = { x, y }; demander() }, visiteActive: () => vis.actif,
       surbrillance: new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.18, depthWrite: false }),
       aller: (t, p0) => {
         // Écran étroit (téléphone) : on recule pour que tout le bâtiment tienne dans le cadre
@@ -373,6 +463,11 @@ export default function Vue3DGuestHouse({ maquette, mode, niveauId, appartementI
       renderer.domElement.removeEventListener('pointerdown', down)
       renderer.domElement.removeEventListener('pointerup', up)
       renderer.domElement.removeEventListener('pointermove', move)
+      renderer.domElement.removeEventListener('pointercancel', lache)
+      renderer.domElement.removeEventListener('pointerleave', lache)
+      window.removeEventListener('keydown', cleBas)
+      window.removeEventListener('keyup', cleHaut)
+      window.removeEventListener('blur', viderCles)
       controls.dispose()
       libererObjet(scene)
       scene.traverse(o => o.geometry?.dispose?.())
@@ -434,7 +529,11 @@ export default function Vue3DGuestHouse({ maquette, mode, niveauId, appartementI
       if (!contenu || !maquette) return
       contenu.children.slice().forEach(c => { contenu.remove(c); if (c !== s.modele) { libererObjet(c); c.traverse(o => o.geometry?.dispose?.()) } })
       s.cliquables = []
+      s.obstacles = []
       const niveaux = maquette.niveaux || []
+      if (!visite) s.visiteArreter?.()
+      // Obstacles de la visite : tout maillage visible du contenu, sauf les volumes de sélection invisibles
+      const obstacles = racine => { const l = []; racine.traverse(o => { if (o.isMesh && o.visible && o.material?.opacity !== 0) l.push(o) }); return l }
 
       if (s.modele && modeleActif) {
         const refs = {}
@@ -454,6 +553,16 @@ export default function Vue3DGuestHouse({ maquette, mode, niveauId, appartementI
         })
         const bb = new THREE.Box3().setFromObject(s.modele)
         const c = bb.getCenter(new THREE.Vector3()), t = bb.getSize(new THREE.Vector3()).length()
+        if (visite) {
+          // Modèle importé (SketchUp, IFC, glTF) : départ au centre, sur le premier plancher trouvé sous 2 m
+          s.obstacles = obstacles(s.modele)
+          s.cliquables = []
+          const r = new THREE.Raycaster(new THREE.Vector3(c.x, bb.min.y + 2, c.z), new THREE.Vector3(0, -1, 0))
+          const h = r.intersectObjects(s.obstacles, false)[0]
+          s.visiteDemarrer?.({ x: c.x, z: c.z, sol: h ? h.point.y : bb.min.y, lacet: 0 })
+          demander()
+          return
+        }
         aller(c, c.clone().add(new THREE.Vector3(t * 0.7, t * 0.55, t * 0.8)))
         return
       }
@@ -469,6 +578,36 @@ export default function Vue3DGuestHouse({ maquette, mode, niveauId, appartementI
       const sc = soleil.shadow.camera
       sc.left = -taille; sc.right = taille; sc.top = taille; sc.bottom = -taille; sc.far = 260
       sc.updateProjectionMatrix()
+
+      if (visite && niveaux.length) {
+        // Visite : l'étage visité, meublé, murs pleine hauteur ; les autres niveaux en volume (façades, dalles)
+        // pour voir le bâtiment par les fenêtres ; toiture au-dessus du dernier niveau.
+        const iV = Math.max(0, niveaux.findIndex(n => n.id === niveauId))
+        let cumulV = 0, baseV = 0
+        const sansEtiquette = () => new THREE.Object3D()
+        niveaux.forEach((n, i) => {
+          const h = n.hauteur_m || 3
+          const base = n.altitude_m ?? cumulV
+          cumulV = base + h
+          const g = construireNiveau({ niveau: n, dispo: dispo[i], L, P, h, coupe: h, M, cliquables: [], etiquette: sansEtiquette,
+            mode: 'visite', aptActif: appartementId, interieurs: i === iV, seulementDalle: false, ouvert: false })
+          g.position.y = base
+          contenu.add(g)
+          if (i === iV) baseV = base
+        })
+        const toit = construireToiture(M, L, P)
+        toit.position.y = cumulV
+        contenu.add(toit)
+        contenu.updateMatrixWorld(true)
+        s.obstacles = obstacles(contenu)
+        const pl = dispo[iV].appartements.find(a => a.apt.id === appartementId) || dispo[iV].appartements[0]
+        const depart = pl ? departAppartement(L, P, pl) : { x: 0, z: 0, lacet: 0 }
+        s.visiteDemarrer?.({ ...depart, sol: baseV })
+        soleil.position.set(taille * 1.4, cumulV + taille * 2, taille * 0.9)
+        soleil.target.position.set(0, cumulV / 2, 0)
+        demander()
+        return
+      }
 
       let cumul = 0, focus = null, hTot = 0
       niveaux.forEach((n, i) => {
@@ -541,7 +680,7 @@ export default function Vue3DGuestHouse({ maquette, mode, niveauId, appartementI
     }
     s.reconstruire = construire
     construire()
-  }, [maquette, mode, niveauId, appartementId, masques, modeleActif, ouvert, enCoupe, panneaux])   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [maquette, mode, niveauId, appartementId, masques, modeleActif, ouvert, enCoupe, panneaux, visite])   // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Vue éclatée : seules les hauteurs cibles changent (animation fluide, pas de reconstruction) ──
   const eclatePrec = useRef(eclate)
@@ -573,18 +712,67 @@ export default function Vue3DGuestHouse({ maquette, mode, niveauId, appartementI
     s.demander()
   }, [eclate, mode])
 
+  const pleinEcranPossible = typeof document !== 'undefined' && !!document.fullscreenEnabled
+  const basculerPleinEcran = () => {
+    if (document.fullscreenElement) document.exitFullscreen?.()
+    else cadre.current?.requestFullscreen?.().catch(() => {})
+  }
+  const boutonVisite = { minWidth: 44, minHeight: 44, padding: '0 12px', borderRadius: 10, border: 'none', background: 'rgba(15,23,42,.78)',
+    color: '#fff', fontWeight: 700, fontSize: 13, cursor: 'pointer', backdropFilter: 'blur(6px)', display: 'inline-flex', alignItems: 'center',
+    justifyContent: 'center', gap: 6, transition: 'background-color .15s ease-out' }
   return (
-    <div style={{ position: 'relative', width: '100%' }}>
-      <div ref={hote} role="img" aria-label="Maquette 3D du bâtiment Guest House"
-        style={{ width: '100%', height: hauteur, borderRadius: 14, overflow: 'hidden', touchAction: 'none', background: '#dde7f0', cursor: 'grab' }} />
+    <div ref={cadre} style={{ position: 'relative', width: '100%', background: '#0f172a', borderRadius: 14 }}>
+      <div ref={hote} role="img" aria-label={visite ? 'Visite 3D de la Guest House à hauteur d\'homme' : 'Maquette 3D du bâtiment Guest House'}
+        style={{ width: '100%', height: pleinEcran ? '100vh' : hauteur, borderRadius: 14, overflow: 'hidden', touchAction: 'none', background: '#dde7f0', cursor: 'grab' }} />
       {infoModele && (
         <div style={{ position: 'absolute', top: 10, left: 10, right: 10, background: 'rgba(15,23,42,.8)', color: '#fff', fontSize: 12, padding: '6px 10px', borderRadius: 8 }}>{infoModele}</div>
       )}
-      {mode !== 'batiment' || ouvert ? (
+      {!visite && (mode !== 'batiment' || ouvert) ? (
         <div style={{ position: 'absolute', left: 10, bottom: 10, background: 'rgba(255,255,255,.9)', color: '#334155', fontSize: 11, padding: '4px 9px', borderRadius: 8 }}>
           ✂️ Coupe horizontale à {String(COUPE_PLAN).replace('.', ',')} m
         </div>
       ) : null}
+      {visite && (
+        <>
+          <div style={{ position: 'absolute', top: 10, right: 10, display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+            {onEtageVisite && <button type="button" onClick={() => onEtageVisite(1)} style={boutonVisite} aria-label="Étage au-dessus">⬆️ Étage</button>}
+            {onEtageVisite && <button type="button" onClick={() => onEtageVisite(-1)} style={boutonVisite} aria-label="Étage en dessous">⬇️ Étage</button>}
+            {pleinEcranPossible && <button type="button" onClick={basculerPleinEcran} style={boutonVisite} aria-label="Plein écran">⛶</button>}
+            <button type="button" onClick={() => { if (document.fullscreenElement) document.exitFullscreen?.(); onQuitterVisite?.() }} style={{ ...boutonVisite, background: 'rgba(185,28,28,.88)' }}>✕ Quitter la visite</button>
+          </div>
+          <div style={{ position: 'absolute', left: 10, top: 10, maxWidth: 'calc(100% - 20px)', background: 'rgba(15,23,42,.72)', color: '#fff', fontSize: 12, padding: '6px 10px', borderRadius: 8, pointerEvents: 'none' }}>
+            {tactile ? '🕹️ Joystick pour marcher · glissez pour regarder' : '⌨️ Z Q S D ou flèches pour marcher · Maj = plus vite · glissez pour regarder'}
+          </div>
+          {tactile && <Joystick onChange={(x, y) => st.current.joystick?.(x, y)} />}
+        </>
+      )}
     </div>
   )
 }
+
+// Joystick tactile de la visite (téléphone / tablette) : renvoie x, y entre -1 et 1 tant que le doigt est posé.
+function Joystick({ onChange }) {
+  const zone = useRef(null)
+  const [pos, setPos] = useState({ x: 0, y: 0 })
+  const R = 46
+  const suivre = e => {
+    const r = zone.current.getBoundingClientRect()
+    let x = e.clientX - (r.left + r.width / 2), y = e.clientY - (r.top + r.height / 2)
+    const d = Math.hypot(x, y)
+    if (d > R) { x = x / d * R; y = y / d * R }
+    setPos({ x, y }); onChange(x / R, y / R)
+  }
+  const relacher = () => { setPos({ x: 0, y: 0 }); onChange(0, 0) }
+  return (
+    <div ref={zone} role="application" aria-label="Joystick de déplacement"
+      onPointerDown={e => { e.currentTarget.setPointerCapture(e.pointerId); suivre(e) }}
+      onPointerMove={e => { if (e.buttons || e.pointerType === 'touch') suivre(e) }}
+      onPointerUp={relacher} onPointerCancel={relacher}
+      style={{ position: 'absolute', left: 16, bottom: 16, width: R * 2 + 28, height: R * 2 + 28, borderRadius: '50%', background: 'rgba(15,23,42,.35)',
+        border: '2px solid rgba(255,255,255,.55)', touchAction: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+      <div style={{ width: 48, height: 48, borderRadius: '50%', background: 'rgba(255,255,255,.88)', boxShadow: '0 2px 8px rgba(0,0,0,.3)',
+        transform: `translate(${pos.x}px, ${pos.y}px)`, pointerEvents: 'none' }} />
+    </div>
+  )
+}
+

@@ -52,7 +52,16 @@ describe('Conversion SketchUp → GLB', () => {
     expect(taille.y).toBeCloseTo(3.048, 1)
   })
 
+  it('STL (SketchUp pour le Web gratuit) : pouces → mètres, redressé', async () => {
+    const facettes = T.map(t => `facet normal 0 0 0\n outer loop\n${t.map(i => `  vertex ${P[i].join(' ')}`).join('\n')}\n endloop\nendfacet`).join('\n')
+    const r = await sketchupVersGlb([new File([`solid gh\n${facettes}\nendsolid gh\n`], 'guest-house.stl')])
+    expect(r.unite).toBe('pouces')
+    const { taille } = await relire(r.fichier)
+    expect(taille.x).toBeCloseTo(10.16, 1)
+    expect(taille.y).toBeCloseTo(3.048, 1)
+  })
+
   it('refuse un envoi sans modèle', async () => {
-    await expect(sketchupVersGlb([new File(['x'], 'texture.png')])).rejects.toThrow(/\.dae ou \.obj/)
+    await expect(sketchupVersGlb([new File(['x'], 'texture.png')])).rejects.toThrow(/\.dae, \.obj ou \.stl/)
   })
 })
