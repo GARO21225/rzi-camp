@@ -549,6 +549,8 @@ function Batiment3D({ maquette, entree, onFiche, onAdmin }) {
   const [photo, setPhoto] = useState(false)
   const [passes, setPasses] = useState(0)
   const [capture, setCapture] = useState(0)
+  // Visite à hauteur d'homme (18/12/2026) : l'étage courant (ou le 1er), départ dans l'appartement choisi
+  const [visite, setVisite] = useState(false)
   useEffect(() => { setPhoto(false) }, [mode, niveauId, aptId, eclate, masques, modeleActif, rendu, facadeOuverte, panneaux])
   const niveaux = maquette?.niveaux || []
   useEffect(() => {
@@ -575,7 +577,17 @@ function Batiment3D({ maquette, entree, onFiche, onAdmin }) {
   const photoPossible = typeof window === 'undefined' || !(
     (window.matchMedia?.('(pointer: coarse)').matches && window.innerWidth < 1024) || (navigator.deviceMemory && navigator.deviceMemory < 4))
   const fil = [['batiment', '🏢 Bâtiment', true], ['etage', niveauCourant ? niveauCourant.nom : 'Étage', !!niveauId], ['interieur', aptCourant ? aptCourant.code : 'Intérieur', !!aptId]]
-  const consigne = photo ? "Rendu en cours : ne bougez pas la vue, l'image s'affine à chaque passe (bouger relance le calcul)."
+  const demarrerVisite = () => {
+    if (!niveauId && niveaux[0]) setNiveauId(niveaux[0].id)
+    setPhoto(false); setVisite(true)
+  }
+  const etageVisite = d => {
+    const i = Math.max(0, niveaux.findIndex(n => n.id === niveauId))
+    const n = niveaux[Math.min(niveaux.length - 1, Math.max(0, i + d))]
+    if (n && n.id !== niveauId) { setNiveauId(n.id); if (!n.appartements.some(a => a.id === aptId)) setAptId(null) }
+  }
+  const consigne = visite ? `Visite de ${niveauCourant?.nom || 'l\'étage'}${aptCourant ? ` · départ dans ${aptCourant.code}` : ''} — marchez librement d'une pièce à l'autre ; « ✕ Quitter la visite » pour revenir à la maquette.`
+    : photo ? "Rendu en cours : ne bougez pas la vue, l'image s'affine à chaque passe (bouger relance le calcul)."
     : mode === 'batiment' ? 'Touchez un plancher pour ouvrir l\'étage · glisser pour tourner, pincer pour zoomer'
       : mode === 'etage' ? 'Touchez un appartement pour ouvrir sa fiche' : 'Touchez une pièce pour ouvrir sa fiche'
   const bascule = (actif, onClick, libelle, titre) => (
@@ -609,7 +621,10 @@ function Batiment3D({ maquette, entree, onFiche, onAdmin }) {
             )}
             {photo && <button type="button" disabled={passes < 20} onClick={() => setCapture(c => c + 1)} title={passes < 20 ? "Disponible après 20 passes" : "Enregistrer l'image"}
               style={{ ...btn('#047857'), opacity: passes < 20 ? 0.5 : 1 }}>💾 Image</button>}
-            <button type="button" aria-pressed={photo} disabled={!photoPossible} onClick={() => { setPasses(0); setPhoto(p => !p) }}
+            <button type="button" aria-pressed={visite} onClick={() => (visite ? setVisite(false) : demarrerVisite())}
+              title={aptCourant ? `Visiter l'appartement ${aptCourant.code} à hauteur d'homme` : "Visiter l'étage à hauteur d'homme"}
+              style={btn(visite ? '#0f172a' : '#1e3a8a')}>🚶<span className="gh-long">{visite ? ' Quitter la visite' : aptCourant ? ` Visiter ${aptCourant.code}` : ' Visite 3D'}</span></button>
+            <button type="button" aria-pressed={photo} disabled={!photoPossible || visite} onClick={() => { setPasses(0); setPhoto(p => !p) }}
               title={photoPossible ? undefined : "Le rendu photoréaliste demande la carte graphique d'un ordinateur : il n'est pas proposé sur téléphone (il faisait planter la page)."}
               aria-label={photo ? 'Arrêter le rendu photoréaliste' : 'Rendu photoréaliste'}
               style={btn(photo ? '#b45309' : '#fff', photo ? '#fff' : '#0f172a')}>{photo ? '⏹' : '📸'}<span className="gh-long">{photo ? ' Arrêter le rendu' : ' Rendu photoréaliste'}</span></button>
@@ -640,7 +655,8 @@ function Batiment3D({ maquette, entree, onFiche, onAdmin }) {
           <Suspense fallback={<div role="status" style={{ height: typeof window !== 'undefined' && window.innerWidth < 700 ? 380 : 540, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#cbd5e1', fontSize: 13 }}>⏳ Préparation de la maquette 3D…</div>}>
             <Vue3D maquette={maquette} mode={mode} niveauId={niveauId} appartementId={aptId} eclate={eclate} masques={masques}
               modeleActif={modeleActif && modeleDispo} onSelection={selection} hauteur={typeof window !== 'undefined' && window.innerWidth < 700 ? 380 : 540}
-              photo={photo} onPhoto={setPasses} capture={capture} rendu={rendu} facadeOuverte={facadeOuverte} panneaux={panneaux} />
+              photo={photo} onPhoto={setPasses} capture={capture} rendu={rendu} facadeOuverte={facadeOuverte} panneaux={panneaux}
+              visite={visite} onQuitterVisite={() => setVisite(false)} onEtageVisite={niveaux.length > 1 ? etageVisite : undefined} />
           </Suspense>
         </div>
         <div aria-live="polite" style={{ padding: '8px 12px', fontSize: 12, color: '#475569', borderTop: '1px solid #e2e8f0' }}>👆 {consigne}</div>
@@ -907,12 +923,12 @@ function Modele3D({ batiment, onMaj }) {
   const envoyer = async e => {
     const fichiers = Array.from(e.target.files || []); e.target.value = ''
     // SketchUp (.dae / .obj, avec ses textures et .mtl) ou un seul fichier .glb / .gltf / .ifc
-    const f = fichiers.find(x => /\.(dae|obj)$/i.test(x.name)) || fichiers[0]
+    const f = fichiers.find(x => /\.(dae|obj|stl)$/i.test(x.name)) || fichiers[0]
     if (!f) return
     setEnvoi('Envoi…')
     try {
       let aEnvoyer = f
-      if (/\.(dae|obj)$/i.test(f.name)) {
+      if (/\.(dae|obj|stl)$/i.test(f.name)) {
         setEnvoi('Conversion SketchUp…')
         const { sketchupVersGlb } = await import('../components/guesthouse/convertirSketchup')
         const r = await sketchupVersGlb(fichiers)
@@ -941,8 +957,8 @@ function Modele3D({ batiment, onMaj }) {
           : 'Aucun modèle transmis par le client : la vue 3D est générée à partir des données saisies.'}
         {' '}SketchUp : exportez en COLLADA (.dae) et sélectionnez le .dae avec ses textures ; nommez chaque groupe / composant avec le code de l'espace (ex. A101, A101-2) pour le relier.
       </div>
-      <label style={{ ...btn('#fff', '#0f172a'), display: 'inline-block' }}>{envoi || '⬆️ Importer SketchUp (.dae / .obj) · .ifc · .glb / .gltf'}
-        <input type="file" multiple accept=".glb,.gltf,.ifc,.dae,.obj,.mtl,.png,.jpg,.jpeg" onChange={envoyer} style={{ display: 'none' }} disabled={envoi} />
+      <label style={{ ...btn('#fff', '#0f172a'), display: 'inline-block' }}>{envoi || '⬆️ Importer SketchUp (.dae / .obj / .stl) · .ifc · .glb / .gltf'}
+        <input type="file" multiple accept=".glb,.gltf,.ifc,.dae,.obj,.stl,.mtl,.png,.jpg,.jpeg" onChange={envoyer} style={{ display: 'none' }} disabled={envoi} />
       </label>
       {batiment.a_modele_3d && <button type="button" style={{ ...btn('#fff', '#b91c1c'), marginLeft: 6 }} onClick={async () => {
         if (await confirmDialog('Retirer le modèle 3D importé ?')) { try { await guesthouseAPI.batiments.retirerModele(batiment.id); onMaj() } catch (e) { toast.error(erreur(e)) } }
