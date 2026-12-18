@@ -173,6 +173,20 @@ class BatimentGHViewSet(viewsets.ModelViewSet):
         b.save(update_fields=["modele_3d", "modele_3d_format"])
         return Response(BatimentGHSerializer(b).data)
 
+    @action(detail=True, methods=["post"], url_path="import-chambres")
+    def import_chambres(self, request, pk=None):
+        """Liste des chambres de la Guest House (CSV / Excel : Résidence, Étage, Chambre [, Nom]).
+        confirmer=0 → aperçu ; confirmer=1 → import (tout ou rien). Voir import_chambres.py."""
+        from .import_chambres import importer
+        f = request.FILES.get("fichier")
+        if not f:
+            return Response({"error": "Choisissez un fichier (.xlsx ou .csv)."}, status=400)
+        try:
+            res = importer(self.get_object(), f, confirmer=str(request.data.get("confirmer")) in ("1", "true", "oui"))
+        except ValueError as e:
+            return Response({"error": str(e)}, status=400)
+        return Response(res, status=201 if res["importe"] else 200)
+
     @action(detail=True, methods=["get"])
     def maquette(self, request, pk=None):
         """Toute la structure du bâtiment + états RÉELS (occupation, maintenance) pour la vue 3D."""
@@ -660,6 +674,7 @@ def attribuer_demande(request, demande_id):
         "occupant_nom": d.demandeur.get_full_name() or d.demandeur.username,
         "demande": d.id, "date_arrivee": request.data.get("date_arrivee") or arr,
         "date_depart": request.data.get("date_depart") or dep, "notes": request.data.get("notes", ""),
+        "type_resident": request.data.get("type_resident") or "",
     }
     ser = OccupationGHSerializer(data=data)
     ser.is_valid(raise_exception=True)
@@ -777,6 +792,40 @@ def residences(request):
             "incidents": [{"id": i.id, "titre": i.titre, "statut": i.statut} for i in c["incidents"]],
         })
     return Response({"date": j, "chambres": lignes})
+
+
+@api_view(["GET"])
+@permission_classes([AccesGuestHouse])
+def residents(request):
+    """Tous les résidents logés ou attendus à la Guest House avec leur DATE DE DÉPART (réunion du 17/12/2026 :
+    « connaître les dates de départ de tous les résidents »). Séjours en cours puis prévus ; date de départ
+    croissante, séjours sans date de départ à la fin (à renseigner). ?type=transitoire|semi_resident|permanent|aucun."""
+    j = timezone.localdate()
+    qs = (OccupationGH.objects.filter(statut__in=("prevue", "en_cours"))
+          .select_related("appartement", "appartement__niveau", "piece", "personnel"))
+    t = request.query_params.get("type")
+    if t == "aucun":
+        qs = qs.filter(type_resident="")
+    elif t:
+        qs = qs.filter(type_resident=t)
+    lignes = []
+    for o in qs:
+        niv = o.appartement.niveau
+        lignes.append({
+            "id": o.id, "occupant": o.occupant_nom or (f"{o.personnel.nom} {o.personnel.prenom}".strip() if o.personnel else ""),
+            "societe": getattr(o.personnel, "societe", "") or "", "type_resident": o.type_resident,
+            "type_resident_label": o.get_type_resident_display() if o.type_resident else "",
+            "chambre": o.piece.code if o.piece else "", "appartement": o.appartement.code,
+            "niveau": niv.nom or f"Niveau {niv.numero}", "niveau_numero": niv.numero,
+            "statut": o.statut, "date_arrivee": o.date_arrivee, "date_depart": o.date_depart,
+            "jours_restants": (o.date_depart - j).days if o.date_depart else None,
+        })
+    lignes.sort(key=lambda x: (x["date_depart"] is None, x["date_depart"] or j, x["occupant"]))
+    compte = {k: sum(1 for x in lignes if x["type_resident"] == k) for k, _ in OccupationGH.TYPES_RESIDENT}
+    compte["aucun"] = sum(1 for x in lignes if not x["type_resident"])
+    return Response({"date": j, "residents": lignes, "par_type": compte,
+                     "sans_date_depart": sum(1 for x in lignes if not x["date_depart"]),
+                     "types": [{"code": k, "label": v} for k, v in OccupationGH.TYPES_RESIDENT]})
 
 
 @api_view(["GET"])

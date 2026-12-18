@@ -158,6 +158,14 @@ class OccupationGH(models.Model):
     occupant_nom = models.CharField(max_length=200, blank=True, default="")
     demande = models.ForeignKey("residences.Demande", on_delete=models.SET_NULL, null=True, blank=True,
                                 related_name="occupations_guesthouse")
+    # Les 3 types de résidents de la Guest House (réunion Roxgold Site Life, 17/12/2026). Simple classement saisi
+    # par l'Admin GH : aucune durée ni règle n'y est attachée (rien n'a été défini). Vide = non précisé.
+    TYPES_RESIDENT = [
+        ("transitoire", "Résident transitoire"),
+        ("semi_resident", "Semi-résident"),
+        ("permanent", "Résident permanent"),
+    ]
+    type_resident = models.CharField(max_length=15, choices=TYPES_RESIDENT, blank=True, default="", db_index=True)
     date_arrivee = models.DateField()
     date_depart = models.DateField(null=True, blank=True)
     statut = models.CharField(max_length=10, choices=STATUTS, default="prevue", db_index=True)

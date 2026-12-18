@@ -661,3 +661,110 @@ class MobilitePlaintesAdminGHTests(BaseGH):
         self.c.force_authenticate(self.super)
         r = self.c.get("/api/plaintes/?page_size=1000")
         self.assertEqual(len(r.data.get("results", r.data) if isinstance(r.data, dict) else r.data), 2)
+
+
+class ReunionGuestHouseTests(BaseGH):
+    """Réunion Roxgold Site Life du 17/12/2026 : 3 types de résidents, dates de départ de tous les résidents,
+    import de la liste des chambres, import de la liste des achats (stock)."""
+
+    def setUp(self):
+        super().setUp()
+        self.c.force_authenticate(self.super)
+        self.b = self.c.post("/api/guesthouse/batiments/", {"code": "GH", "nom": "Guest House"}, format="json").data
+
+    def fichier(self, texte, nom="liste.csv"):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        return SimpleUploadedFile(nom, texte.encode("utf-8"), content_type="text/csv")
+
+    def importer_chambres(self, texte, confirmer, nom="liste.csv", user=None):
+        self.c.force_authenticate(user or self.gh)
+        return self.c.post(f"/api/guesthouse/batiments/{self.b['id']}/import-chambres/",
+                           {"fichier": self.fichier(texte, nom), "confirmer": "1" if confirmer else "0"}, format="multipart")
+
+    def test_import_chambres_apercu_puis_import(self):
+        csv_ = "Résidence;Étage;Chambre\nA1;RDC;1\nA1;RDC;2\nB2;1er;B2-1\n"
+        r = self.importer_chambres(csv_, False)
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(r.data["a_creer"], {"niveaux": 2, "appartements": 2, "chambres": 3})
+        self.assertFalse(PieceGH.objects.exists())
+        r = self.importer_chambres(csv_, True)
+        self.assertEqual(r.status_code, 201, r.content)
+        self.assertEqual(sorted(PieceGH.objects.values_list("code", flat=True)), ["A1-1", "A1-2", "B2-1"])
+        self.assertEqual(AppartementGH.objects.get(code="B2").niveau.numero, 1)
+        self.assertTrue(all(p.type_piece.est_chambre for p in PieceGH.objects.all()))
+        # 2e import du même fichier : rien de nouveau, rien de cassé
+        r = self.importer_chambres(csv_, True)
+        self.assertEqual(r.data["a_creer"], {"niveaux": 0, "appartements": 0, "chambres": 0})
+        self.assertEqual(PieceGH.objects.count(), 3)
+
+    def test_import_chambres_tout_ou_rien_et_colonnes(self):
+        r = self.importer_chambres("Résidence;Étage;Chambre\nA1;RDC;1\nA1;2;3\nC1;toit;1\n", True)
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertFalse(r.data["importe"])
+        self.assertEqual({e["ligne"] for e in r.data["erreurs"]}, {3, 4})
+        self.assertFalse(PieceGH.objects.exists())
+        r = self.importer_chambres("Bloc;Lit\nA;1\n", False)
+        self.assertEqual(set(r.data["manquantes"]), {"etage", "chambre"})
+        self.assertEqual(self.importer_chambres("Résidence;Étage;Chambre\nA1;0;1\n", False, user=self.local_user).status_code, 403)
+
+    def test_import_chambres_excel(self):
+        import io
+        from openpyxl import Workbook
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        wb = Workbook(); ws = wb.active
+        ws.append(["Residence", "Niveau", "N° chambre", "Nom"]); ws.append(["V1", 2, 1, "Chambre parentale"])
+        buf = io.BytesIO(); wb.save(buf)
+        self.c.force_authenticate(self.gh)
+        r = self.c.post(f"/api/guesthouse/batiments/{self.b['id']}/import-chambres/",
+                        {"fichier": SimpleUploadedFile("chambres.xlsx", buf.getvalue()), "confirmer": "1"}, format="multipart")
+        self.assertEqual(r.status_code, 201, r.content)
+        p = PieceGH.objects.get(code="V1-1")
+        self.assertEqual((p.nom, p.appartement.niveau.numero), ("Chambre parentale", 2))
+
+    def test_type_de_resident_et_dates_de_depart(self):
+        self.importer_chambres("Résidence;Étage;Chambre\nA1;0;1\nA1;0;2\nA1;0;3\n", True)
+        j = datetime.date.today()
+        ch = {p.code: p for p in PieceGH.objects.all()}
+        self.c.force_authenticate(self.gh)
+        for code, typ, dep in (("A1-1", "permanent", None), ("A1-2", "transitoire", j + datetime.timedelta(days=3)),
+                               ("A1-3", "", j + datetime.timedelta(days=10))):
+            r = self.c.post("/api/guesthouse/occupations/", {"piece": ch[code].id, "occupant_nom": code, "type_resident": typ,
+                                                             "date_arrivee": j.isoformat(), "statut": "en_cours",
+                                                             "date_depart": dep.isoformat() if dep else None}, format="json")
+            self.assertEqual(r.status_code, 201, r.content)
+        r = self.c.get("/api/guesthouse/residents/")
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual([x["occupant"] for x in r.data["residents"]], ["A1-2", "A1-3", "A1-1"])   # sans date à la fin
+        self.assertEqual(r.data["residents"][0]["jours_restants"], 3)
+        self.assertEqual(r.data["par_type"], {"transitoire": 1, "semi_resident": 0, "permanent": 1, "aucun": 1})
+        self.assertEqual(r.data["sans_date_depart"], 1)
+        self.assertEqual([x["occupant"] for x in self.c.get("/api/guesthouse/residents/?type=permanent").data["residents"]], ["A1-1"])
+        self.assertEqual(self.c.post("/api/guesthouse/occupations/", {"piece": ch["A1-1"].id, "type_resident": "vip",
+                                                                       "date_arrivee": j.isoformat()}, format="json").status_code, 400)
+        self.c.force_authenticate(self.local_user)
+        self.assertEqual(self.c.get("/api/guesthouse/residents/").status_code, 403)
+
+    def test_import_des_achats_dans_le_stock(self):
+        from restauration.models import ArticleBoutique, MouvementStock
+        eau = ArticleBoutique.objects.create(nom="Eau minérale 1,5 L", prix=500, stock=4, categorie="eau")
+        csv_ = "Désignation;Qté;Prix d'achat;Fournisseur\nEAU MINERALE 1,5 L;24;300;Prosuma\nSavon;10;;\n"
+        self.c.force_authenticate(self.gh)
+        url = "/api/boutique/articles/import-achats/"
+        r = self.c.post(url, {"fichier": self.fichier(csv_), "confirmer": "0"}, format="multipart")
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(r.data["resume"], {"achats": 2, "unites": 34, "articles_crees": 1, "valeur": 7200})
+        eau.refresh_from_db(); self.assertEqual(eau.stock, 4)
+        r = self.c.post(url, {"fichier": self.fichier(csv_), "confirmer": "1"}, format="multipart")
+        self.assertEqual(r.status_code, 201, r.content)
+        eau.refresh_from_db()
+        self.assertEqual((eau.stock, eau.prix), (28, 500))   # prix de VENTE inchangé
+        savon = ArticleBoutique.objects.get(nom="Savon")
+        self.assertEqual((savon.stock, savon.actif, savon.prix), (10, False, 0))   # créé hors vente
+        m = MouvementStock.objects.get(article=eau)
+        self.assertEqual((m.type_mouvement, m.quantite, m.stock_avant, m.stock_apres), ("entree", 24, 4, 28))
+        self.assertIn("PU achat 300 FCFA", m.motif)
+        # une ligne invalide bloque tout
+        r = self.c.post(url, {"fichier": self.fichier("Article;Quantité\nEau minérale 1,5 L;2\nSoda;deux\n"), "confirmer": "1"}, format="multipart")
+        self.assertFalse(r.data["importe"]); eau.refresh_from_db(); self.assertEqual(eau.stock, 28)
+        self.c.force_authenticate(self.local_user)
+        self.assertEqual(self.c.post(url, {"fichier": self.fichier(csv_), "confirmer": "1"}, format="multipart").status_code, 403)

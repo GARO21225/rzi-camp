@@ -10,6 +10,8 @@ import { useNavigate } from 'react-router-dom'
 import { toast, confirmDialog } from '../toast'
 import { COULEURS_ETAT, LIBELLES_ETAT } from '../utils/guestHouse3d'
 import FicheEspace from '../components/guesthouse/FicheEspace'
+import ImportTableau from '../components/ImportTableau'
+import { useIsMobile } from '../hooks/useIsMobile'
 
 const Vue3D = lazy(() => import('../components/guesthouse/Vue3DGuestHouse'))
 const PlanEditeur = lazy(() => import('../components/guesthouse/PlanEditeur'))
@@ -139,6 +141,20 @@ function ErreurChargement({ texte, onReessayer }) {
   )
 }
 
+// Les 3 types de résidents de la Guest House (réunion du 17/12/2026) — simple classement, aucune règle de durée
+export const TYPES_RESIDENT = [['transitoire', 'Résident transitoire'], ['semi_resident', 'Semi-résident'], ['permanent', 'Résident permanent']]
+const libelleType = c => (TYPES_RESIDENT.find(([k]) => k === c) || [])[1] || ''
+function ChoixTypeResident({ valeur, onChange, style }) {
+  return (
+    <label style={{ fontSize: 12, display: 'grid', gap: 3, ...style }}>Type de résident
+      <select value={valeur || ''} onChange={e => onChange(e.target.value)} style={inp}>
+        <option value="">— Non précisé —</option>
+        {TYPES_RESIDENT.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+      </select>
+    </label>
+  )
+}
+
 const titreSection = { fontSize: 15, fontWeight: 800, color: '#0f172a', margin: '22px 0 10px', display: 'flex', alignItems: 'center', gap: 8 }
 
 // Page Guest House (16/12/2026, Edgar : « Carte SIG et Bâtiment 3D sur la même page, je ne veux pas de
@@ -198,6 +214,7 @@ export default function GuestHouse() {
       {!estAdminGHSeul(user) && (
         <section aria-labelledby="gh-titre-sup">
           <h2 id="gh-titre-sup" style={titreSection}>📊 Supervision</h2>
+          <ResidentsDeparts />
           <Supervision batiment={batiment} maquette={maquette} onMaj={chargerMaquette} />
         </section>
       )}
@@ -236,7 +253,22 @@ export function ParametrageGuestHouse({ section = 'admin' }) {
         <div style={{ ...carte, maxWidth: 560 }}>Aucun bâtiment enregistré : créez-le d'abord dans « Guest House · Administration ».</div>
       )}
       {section === 'admin' && batiment && (
-        <Administration batiment={batiment} maquette={maquette} onMaj={() => { chargerMaquette(); chargerBatiments() }} onFiche={(type, id) => setFiche({ type, id })} />
+        <>
+          <div style={{ marginBottom: 14 }}>
+            <ImportTableau titre="📥 Importer la liste des chambres"
+              aide={<>Une ligne par chambre : <b>Résidence</b> (appartement / villa), <b>Étage</b> (RDC, 1, 2…), <b>Chambre</b>, et
+                facultativement <b>Nom</b>. Ce qui manque est créé dans « {batiment.nom} », ce qui existe déjà est conservé ; rien n'est
+                modifié ni supprimé. Code créé : Résidence-Chambre (ex. A1-2).</>}
+              modele={{ nom: 'modele_chambres_guest_house.csv', lignes: [['Résidence', 'Étage', 'Chambre', 'Nom'], ['A1', 'RDC', '1', ''], ['A1', 'RDC', '2', '']] }}
+              colonnes={[{ cle: 'residence', label: 'Résidence' }, { cle: 'etage', label: 'Étage', rendu: l => (l.etage === 0 ? 'RDC' : l.etage) },
+                { cle: 'chambre', label: 'Code chambre' }, { cle: 'nom', label: 'Nom' },
+                { cle: 'action', label: '', rendu: l => (l.action === 'creer' ? '➕ à créer' : '✔️ existe déjà') }]}
+              envoyer={(f, confirmer) => guesthouseAPI.batiments.importChambres(batiment.id, f, confirmer)}
+              resume={r => `${r.a_creer.niveaux} étage(s), ${r.a_creer.appartements} résidence(s), ${r.a_creer.chambres} chambre(s) ${r.importe ? 'créé(s)' : 'à créer'} — ${r.lignes.length} ligne(s) lue(s)`}
+              onImporte={() => { chargerMaquette(); chargerBatiments() }} />
+          </div>
+          <Administration batiment={batiment} maquette={maquette} onMaj={() => { chargerMaquette(); chargerBatiments() }} onFiche={(type, id) => setFiche({ type, id })} />
+        </>
       )}
       {section === 'modelisation' && batiment && <Modelisation batiment={batiment} maquette={maquette} onMaj={chargerMaquette} />}
       {fiche && (
@@ -358,7 +390,7 @@ function Supervision({ maquette, onMaj }) {
   const prete = async (o, fait) => { try { await guesthouseAPI.occupations.preparee(o.id, fait); charger(); onMaj() } catch (e) { toast.error(erreur(e)) } }
   const attribuer = async () => {
     if (!attrib.piece) { toast.error('Choisissez la chambre.'); return }
-    try { await guesthouseAPI.attribuer(attrib.demande.id, { piece: attrib.piece }); toast.success(attrib.demande.transit ? 'Chambre attribuée — le voyageur est prévenu.' : 'Chambre attribuée — demande validée, le résident est prévenu.'); setAttrib(null); charger(); onMaj() }
+    try { await guesthouseAPI.attribuer(attrib.demande.id, { piece: attrib.piece, type_resident: attrib.type_resident || '' }); toast.success(attrib.demande.transit ? 'Chambre attribuée — le voyageur est prévenu.' : 'Chambre attribuée — demande validée, le résident est prévenu.'); setAttrib(null); charger(); onMaj() }
     catch (e) { toast.error(erreur(e)) }
   }
   const tuiles = [['📝', 'Nouvelles demandes', c.nouvelles_demandes, '#1d4ed8', 'gh-l-demandes'], ['⚠️', 'Modifications (30 j)', c.modifications_30j, '#b45309', 'gh-l-modifs'],
@@ -459,6 +491,7 @@ function Supervision({ maquette, onMaj }) {
                   <option value="">— Choisir une chambre libre ({attrib.libres.length}) —</option>
                   {attrib.libres.map(c => <option key={c.id} value={c.id}>{c.code} · appartement {c.appartement_code} · {c.niveau}</option>)}
                 </select>
+                <ChoixTypeResident valeur={attrib.type_resident} onChange={v => setAttrib({ ...attrib, type_resident: v })} style={{ marginTop: 8 }} />
                 <div style={{ fontSize: 12, color: '#047857', marginTop: 6 }}>
                   {attrib.demande.transit ? 'Le voyageur est prévenu de sa chambre ; son voyage garde sa propre validation.' : 'La demande est validée en même temps et le résident est prévenu.'}
                 </div>
@@ -806,7 +839,7 @@ function Administration({ batiment, maquette, onMaj, onFiche }) {
       {/* Séjours */}
       <div style={carte}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}><b style={{ flex: 1 }}>🛏️ Séjours (occupation)</b>
-          <button type="button" disabled={!apts.some(a => a.actif)} onClick={() => setFormO({ appartement: aptSel || apts.find(a => a.actif && a.capacite > 0)?.id || apts.find(a => a.actif)?.id, piece: '', personnel: null, occupant_nom: '', date_arrivee: new Date().toISOString().slice(0, 10), date_depart: '', statut: 'prevue', notes: '' })} style={btn()}>＋ Séjour</button></div>
+          <button type="button" disabled={!apts.some(a => a.actif)} onClick={() => setFormO({ appartement: aptSel || apts.find(a => a.actif && a.capacite > 0)?.id || apts.find(a => a.actif)?.id, piece: '', personnel: null, occupant_nom: '', date_arrivee: new Date().toISOString().slice(0, 10), date_depart: '', statut: 'prevue', notes: '', type_resident: '' })} style={btn()}>＋ Séjour</button></div>
         <Sejours maj={maquette} onMaj={apres} />
         {formO && (
           <div style={{ marginTop: 10, background: '#f8fafc', borderRadius: 10, padding: 10, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 6 }}>
@@ -829,6 +862,7 @@ function Administration({ batiment, maquette, onMaj, onFiche }) {
             </div>
             <label style={{ fontSize: 12 }}>Arrivée<input type="date" value={formO.date_arrivee} onChange={e => setFormO({ ...formO, date_arrivee: e.target.value })} style={inp} /></label>
             <label style={{ fontSize: 12 }}>Départ<input type="date" value={formO.date_depart} onChange={e => setFormO({ ...formO, date_depart: e.target.value })} style={inp} /></label>
+            <ChoixTypeResident valeur={formO.type_resident} onChange={v => setFormO({ ...formO, type_resident: v })} />
             <label style={{ fontSize: 12 }}>Statut<select value={formO.statut} onChange={e => setFormO({ ...formO, statut: e.target.value })} style={inp}><option value="prevue">Prévu</option><option value="en_cours">En cours</option></select></label>
             <div style={{ display: 'flex', gap: 6 }}>
               <button type="button" style={{ ...btn(), flex: 1 }} onClick={async () => {
@@ -860,7 +894,7 @@ function Sejours({ maj, onMaj }) {
   if (!liste.length) return <div style={{ fontSize: 13, color: '#64748b', marginTop: 6 }}>Aucun séjour en cours ou prévu.</div>
   return liste.map(o => (
     <div key={o.id} style={{ ...ligne, display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
-      <span style={{ flex: '1 1 180px', minWidth: 0 }}><b>{o.occupant_nom}</b> <span style={{ color: '#64748b' }}>· {o.appartement_code}{o.piece_code ? `/${o.piece_code}` : ''} · {fmtJ(o.date_arrivee)} → {fmtJ(o.date_depart)}</span></span>
+      <span style={{ flex: '1 1 180px', minWidth: 0 }}><b>{o.occupant_nom}</b>{o.type_resident ? <span style={{ color: '#1e3a8a', fontWeight: 600 }}> · {libelleType(o.type_resident)}</span> : null} <span style={{ color: '#64748b' }}>· {o.appartement_code}{o.piece_code ? `/${o.piece_code}` : ''} · {fmtJ(o.date_arrivee)} → {fmtJ(o.date_depart)}</span></span>
       {o.statut === 'prevue' && <button type="button" onClick={() => changer(o, 'en_cours')} style={btn('#fff', '#1d4ed8')}>Arrivé</button>}
       {o.statut === 'en_cours' && <button type="button" onClick={() => changer(o, 'terminee')} style={btn('#fff', '#7c3aed')}>Parti</button>}
       <button type="button" onClick={() => changer(o, 'annulee')} style={btn('#fff', '#b91c1c')} aria-label="Annuler le séjour">✕</button>
@@ -960,6 +994,111 @@ function Modelisation({ batiment, maquette, onMaj }) {
 // Synthèse de SON périmètre, données réelles uniquement : occupation des chambres, maintenance de la Guest
 // House (filtrée par le serveur), stock du bar (son entrepôt), puis la supervision (demandes, préparatifs,
 // voyages) avec ses actions. Le bâtiment (3D, administration, modélisation, carte) reste dans « Guest House ».
+// ── Résidents et dates de départ (réunion du 17/12/2026 : « connaître les dates de départ de tous les
+// résidents ») : tous les séjours en cours / prévus, départ le plus proche d'abord, sans date à la fin.
+// Type de résident et date de départ modifiables sur place (PATCH du séjour). Export CSV.
+export function ResidentsDeparts() {
+  const [data, setData] = useState(null)
+  const [filtre, setFiltre] = useState('')
+  const [enCours, setEnCours] = useState(null)
+  const mobile = useIsMobile()
+  const charger = useCallback(() => guesthouseAPI.residents().then(r => setData(r.data)).catch(e => { setData(false); toast.error(erreur(e)) }), [])
+  useEffect(() => { charger() }, [charger])
+  const modifier = async (r, champ, valeur) => {
+    setEnCours(r.id)
+    try { await guesthouseAPI.occupations.update(r.id, { [champ]: valeur || (champ === 'date_depart' ? null : '') }); await charger() }
+    catch (e) { toast.error(erreur(e)) } finally { setEnCours(null) }
+  }
+  if (data === null) return <section style={carte}>{attente}</section>
+  if (data === false) return <section style={carte}>Liste des résidents indisponible.</section>
+  const liste = data.residents.filter(r => !filtre || (filtre === 'aucun' ? !r.type_resident : r.type_resident === filtre))
+  const puces = [['', 'Tous', data.residents.length], ...TYPES_RESIDENT.map(([k, l]) => [k, l, data.par_type[k] || 0]), ['aucun', 'Non précisé', data.par_type.aucun || 0]]
+  const exporter = () => {
+    const lignes = [['Résident', 'Société', 'Type', 'Chambre', 'Résidence', 'Étage', 'Arrivée', 'Départ', 'Jours restants']]
+    liste.forEach(r => lignes.push([r.occupant, r.societe, r.type_resident_label, r.chambre, r.appartement, r.niveau, r.date_arrivee, r.date_depart || '', r.jours_restants ?? '']))
+    const csv = '\ufeff' + lignes.map(l => l.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(';')).join('\r\n')
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
+    a.download = `residents_guest_house_${data.date}.csv`; document.body.appendChild(a); a.click(); a.remove()
+  }
+  const echeance = r => {
+    if (r.jours_restants === null) return <span style={{ color: '#b45309', fontWeight: 700 }}>À renseigner</span>
+    if (r.jours_restants < 0) return <span style={{ color: '#b91c1c', fontWeight: 700 }}>Dépassé ({-r.jours_restants} j)</span>
+    if (r.jours_restants === 0) return <span style={{ color: '#b91c1c', fontWeight: 700 }}>Aujourd'hui</span>
+    return <span style={{ color: r.jours_restants <= 3 ? '#b45309' : '#334155', fontWeight: r.jours_restants <= 3 ? 700 : 500 }}>Dans {r.jours_restants} j</span>
+  }
+  return (
+    <section style={{ ...carte, marginBottom: 12 }} aria-labelledby="gh-residents-titre">
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
+        <h2 id="gh-residents-titre" style={{ margin: 0, fontSize: 15, fontWeight: 800, color: '#0f172a', flex: 1 }}>
+          🛏️ Résidents et dates de départ <span style={{ color: '#475569', fontWeight: 600 }}>({data.residents.length})</span>
+        </h2>
+        {data.sans_date_depart > 0 && <span style={{ fontSize: 12.5, color: '#b45309', fontWeight: 700 }}>⚠️ {data.sans_date_depart} sans date de départ</span>}
+        <button type="button" onClick={exporter} style={btn('#fff', '#1e3a8a')} disabled={!liste.length}>⬇️ CSV</button>
+      </div>
+      <div role="group" aria-label="Filtrer par type de résident" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
+        {puces.map(([k, l, n]) => (
+          <button key={k || 'tous'} type="button" aria-pressed={filtre === k} onClick={() => setFiltre(k)}
+            style={{ minHeight: 36, padding: '0 12px', borderRadius: 999, border: '1px solid ' + (filtre === k ? '#1e3a8a' : '#cbd5e1'),
+              background: filtre === k ? '#1e3a8a' : '#fff', color: filtre === k ? '#fff' : '#334155', fontWeight: 700, fontSize: 12.5, cursor: 'pointer',
+              transition: 'background-color .15s ease-out, color .15s ease-out' }}>{l} · {n}</button>
+        ))}
+      </div>
+      {!liste.length ? <div style={{ fontSize: 13, color: '#475569' }}>Aucun résident {filtre ? 'de ce type ' : ''}en cours ou prévu.</div> : mobile ? (
+        <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 8 }}>
+          {liste.map(r => (
+            <li key={r.id} style={{ border: '1px solid #e2e8f0', borderRadius: 12, padding: 12, opacity: enCours === r.id ? 0.6 : 1 }}>
+              <div style={{ display: 'flex', gap: 8, alignItems: 'baseline' }}>
+                <b style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>{r.occupant || '—'}</b>
+                <span style={{ fontSize: 12.5, whiteSpace: 'nowrap' }}>{echeance(r)}</span>
+              </div>
+              <div style={{ fontSize: 12.5, color: '#475569', margin: '2px 0 8px' }}>
+                {r.chambre || '—'} · {r.appartement} · {r.niveau}{r.societe ? ` · ${r.societe}` : ''} · arrivée {fmtJ(r.date_arrivee)}
+                {r.statut === 'prevue' ? <b style={{ color: '#1d4ed8' }}> · prévue</b> : null}
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 8 }}>
+                <label style={{ fontSize: 12, display: 'grid', gap: 3 }}>Type
+                  <select value={r.type_resident} onChange={e => modifier(r, 'type_resident', e.target.value)} style={{ ...inp, minHeight: 44, fontSize: 16 }}>
+                    <option value="">Non précisé</option>
+                    {TYPES_RESIDENT.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+                  </select></label>
+                <label style={{ fontSize: 12, display: 'grid', gap: 3 }}>Départ
+                  <input type="date" value={r.date_depart || ''} min={r.date_arrivee} onChange={e => modifier(r, 'date_depart', e.target.value)}
+                    style={{ ...inp, minHeight: 44, fontSize: 16 }} /></label>
+              </div>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <div style={{ overflowX: 'auto' }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13, minWidth: 720 }}>
+            <thead><tr>{['Résident', 'Type', 'Chambre', 'Arrivée', 'Départ', 'Échéance'].map(h => (
+              <th key={h} scope="col" style={{ textAlign: 'left', padding: '8px 8px', color: '#334155', borderBottom: '1px solid #e2e8f0', whiteSpace: 'nowrap' }}>{h}</th>))}</tr></thead>
+            <tbody>
+              {liste.map(r => (
+                <tr key={r.id} style={{ opacity: enCours === r.id ? 0.6 : 1 }}>
+                  <td style={{ padding: '7px 8px', borderBottom: '1px solid #f1f5f9' }}><b>{r.occupant || '—'}</b>{r.societe ? <div style={{ fontSize: 12, color: '#475569' }}>{r.societe}</div> : null}
+                    {r.statut === 'prevue' ? <div style={{ fontSize: 11.5, color: '#1d4ed8', fontWeight: 700 }}>Arrivée prévue</div> : null}</td>
+                  <td style={{ padding: '7px 8px', borderBottom: '1px solid #f1f5f9' }}>
+                    <select value={r.type_resident} aria-label={`Type de résident de ${r.occupant}`} onChange={e => modifier(r, 'type_resident', e.target.value)} style={{ ...inp, minWidth: 150 }}>
+                      <option value="">— Non précisé —</option>
+                      {TYPES_RESIDENT.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+                    </select></td>
+                  <td style={{ padding: '7px 8px', borderBottom: '1px solid #f1f5f9', whiteSpace: 'nowrap' }}>{r.chambre || '—'}<div style={{ fontSize: 12, color: '#475569' }}>{r.appartement} · {r.niveau}</div></td>
+                  <td style={{ padding: '7px 8px', borderBottom: '1px solid #f1f5f9', whiteSpace: 'nowrap' }}>{fmtJ(r.date_arrivee)}</td>
+                  <td style={{ padding: '7px 8px', borderBottom: '1px solid #f1f5f9' }}>
+                    <input type="date" value={r.date_depart || ''} min={r.date_arrivee} aria-label={`Date de départ de ${r.occupant}`}
+                      onChange={e => modifier(r, 'date_depart', e.target.value)} style={{ ...inp, width: 150 }} /></td>
+                  <td style={{ padding: '7px 8px', borderBottom: '1px solid #f1f5f9', whiteSpace: 'nowrap' }}>{echeance(r)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  )
+}
+
 export function TableauBordGuestHouse() {
   const navigate = useNavigate()
   const [batiments, setBatiments] = useState(null)
@@ -1009,6 +1148,7 @@ export function TableauBordGuestHouse() {
           </button>
         ))}
       </div>
+      <ResidentsDeparts />
       <Supervision maquette={maquette} onMaj={chargerMaquette} />
     </div>
   )

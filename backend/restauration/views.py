@@ -936,6 +936,22 @@ class ArticleBoutiqueViewSet(viewsets.ModelViewSet):
             .annotate(total_vendu_annot=Sum('consommationboutique__quantite'))
             .order_by('categorie','nom'))
 
+    @action(detail=False, methods=['post'], url_path='import-achats')
+    def import_achats(self, request):
+        """Liste des achats (CSV / Excel : Article, Quantité [, Prix d'achat, Fournisseur, Date, Référence…]) →
+        entrées de stock. confirmer=0 → aperçu ; confirmer=1 → import (tout ou rien). Voir import_achats.py."""
+        if _profil_bar(request.user) not in ("admin", "gerant"):
+            return Response({'detail': "Réservé à l'administrateur et au gérant du bar"}, status=403)
+        from .import_achats import importer
+        f = request.FILES.get('fichier')
+        if not f:
+            return Response({'detail': 'Choisissez un fichier (.xlsx ou .csv).'}, status=400)
+        try:
+            res = importer(f, request.user, confirmer=str(request.data.get('confirmer')) in ('1', 'true', 'oui'))
+        except ValueError as e:
+            return Response({'detail': str(e)}, status=400)
+        return Response(res, status=201 if res['importe'] else 200)
+
     @action(detail=True, methods=['post'])
     def ajuster_stock(self, request, pk=None):
         # Contrairement a l'enregistrement d'une vente (ouvert au personnel
