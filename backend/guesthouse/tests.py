@@ -34,8 +34,12 @@ class BaseGH(TestCase):
                                               pays_origine="Canada", user=self.expat_user)
         self.local_user = _compte("local")
         Personnel.objects.create(nom="Kone", prenom="Awa", societe="ROXGOLD", user=self.local_user)
-        self.dans5 = (datetime.date.today() + datetime.timedelta(days=5)).isoformat()
-        self.dans8 = (datetime.date.today() + datetime.timedelta(days=8)).isoformat()
+        # Toujours un lundi (≥ J+5) puis le mercredi suivant : certains trajets ne circulent que
+        # lundi / mercredi / vendredi — sans ça le test échouait les jours où J+5 tombait un samedi.
+        j5 = datetime.date.today() + datetime.timedelta(days=5)
+        lundi = j5 + datetime.timedelta(days=(7 - j5.weekday()) % 7)
+        self.dans5 = lundi.isoformat()
+        self.dans8 = (lundi + datetime.timedelta(days=2)).isoformat()
 
     def notifs(self, user):
         return list(SimpleNotification.objects.filter(user=user, titre__startswith=GH).order_by("id"))
@@ -72,7 +76,7 @@ class NotificationsGuestHouseTests(BaseGH):
     def test_modification_des_dates_et_de_l_heure_previent_et_reste_tracee(self):
         d = self.creer_demande_voyage(self.expat_user)
         r = self.c.patch(f"/api/demandes/{d.id}/", {
-            "date_debut_souhaitee": (datetime.date.today() + datetime.timedelta(days=6)).isoformat(),
+            "date_debut_souhaitee": (datetime.date.fromisoformat(self.dans5) + datetime.timedelta(days=1)).isoformat(),
             "donnees": dict(d.donnees, heure_embarquement="21:15")}, format="json")
         self.assertEqual(r.status_code, 200, r.content)
         n = self.notifs(self.gh)[-1]
@@ -375,7 +379,7 @@ class TransitEtGuestHouseCompleteTests(BaseGH):
 
     def demande_transit(self):
         d = self.creer_demande_voyage(self.expat_user, transit_guesthouse=True, gh_arrivee=self.dans5,
-                                      gh_depart=(datetime.date.today() + datetime.timedelta(days=6)).isoformat())
+                                      gh_depart=(datetime.date.fromisoformat(self.dans5) + datetime.timedelta(days=1)).isoformat())
         self.c.force_authenticate(self.gh)
         return d
 
