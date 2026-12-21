@@ -37,7 +37,7 @@ def rapport_evenement(evt):
 
     # ── Participation : QR personnels / tickets papier scannés au moins une fois ─────────
     qrs = list(QREvenement.objects.filter(evenement=evt).select_related("personnel")
-               .only("id", "personnel_id", "numero", "nb_scans", "utilise_le", "preference_boisson",
+               .only("id", "personnel_id", "numero", "nb_scans", "utilise_le", "preference_boisson", "boissons_max",
                      "personnel__nom", "personnel__prenom", "personnel__societe", "personnel__departement"))
     perso = [q for q in qrs if q.personnel_id]
     tickets = [q for q in qrs if not q.personnel_id]
@@ -88,6 +88,45 @@ def rapport_evenement(evt):
     avec_qr_ids = {q.personnel_id for q in perso}
     notifies_sans_qr = len(notifies_ids - avec_qr_ids)
 
+    # ── Tickets papier (personnes NON inscrites, « occasionnels ») ──────────────────────
+    labels_boisson = dict(QREvenement.BOISSON_CHOICES)
+    def prevues(q):   # nombre imprimé sur le ticket, sinon réglage de l'événement (sans requête de plus)
+        return max(1, q.boissons_max or evt.boissons_pour(q.preference_boisson))
+    cats_t = OrderedDict()
+    for q in sorted(tickets, key=lambda x: x.preference_boisson or ""):
+        c = cats_t.setdefault(q.preference_boisson or "", {"categorie": q.preference_boisson or "",
+                              "label": labels_boisson.get(q.preference_boisson, "Sans préférence"),
+                              "imprimes": 0, "utilises": 0, "boissons_prevues": 0, "boissons_servies": 0})
+        c["imprimes"] += 1
+        c["utilises"] += 1 if q.nb_scans else 0
+        c["boissons_prevues"] += prevues(q)
+        c["boissons_servies"] += q.nb_scans
+    for c in cats_t.values():
+        c["taux"] = _pct(c["utilises"], c["imprimes"])
+        c["taux_boissons"] = min(100, _pct(c["boissons_servies"], c["boissons_prevues"]))
+    t_prevues = sum(prevues(q) for q in tickets)
+    t_servies = sum(q.nb_scans for q in tickets)
+    arr_t = Counter(_quart_heure(q.utilise_le) for q in tickets if q.utilise_le)
+    # Numéros jamais présentés, regroupés en plages (« 12–18, 25 ») pour rester lisibles.
+    libres, plages = sorted(q.numero for q in tickets if not q.nb_scans and q.numero), []
+    for n in libres:
+        if plages and n == plages[-1][1] + 1:
+            plages[-1][1] = n
+        else:
+            plages.append([n, n])
+    bloc_tickets = {
+        "imprimes": len(tickets), "utilises": len(tickets_utilises), "jamais_utilises": len(tickets) - len(tickets_utilises),
+        "taux": _pct(len(tickets_utilises), len(tickets)),
+        "epuises": sum(1 for q in tickets if q.nb_scans >= prevues(q)),
+        "boissons_prevues": t_prevues, "boissons_servies": t_servies,
+        "taux_boissons": min(100, _pct(t_servies, t_prevues)),
+        "moyenne_boissons": round(t_servies / len(tickets_utilises), 1) if tickets_utilises else 0,
+        "par_categorie": list(cats_t.values()),
+        "arrivees": [{"heure": t.strftime("%H:%M"), "tickets": arr_t[t]} for t in sorted(arr_t)],
+        "numeros_inutilises": [f"{a}" if a == b else f"{a}–{b}" for a, b in plages],
+        "part_participants": _pct(len(tickets_utilises), len(presents_perso) + len(tickets_utilises)),
+    }
+
     duree_min = None
     if evt.date_fin and evt.date_debut and evt.date_fin > evt.date_debut:
         duree_min = int((evt.date_fin - evt.date_debut).total_seconds() // 60)
@@ -111,6 +150,7 @@ def rapport_evenement(evt):
             "taux_tickets": _pct(len(tickets_utilises), len(tickets)),
             "participants": len(presents_perso) + len(tickets_utilises),
         },
+        "tickets": bloc_tickets,
         "par_societe": par_societe,
         "par_departement": par_departement,
         "arrivees": courbe,
@@ -186,6 +226,8 @@ def analyse_evenements(qs):
         "notifies": sum(l["notifies"] for l in lignes),
         "participants": sum(l["participants"] for l in lignes),
         "boissons": sum(l["boissons"] for l in lignes),
+        "tickets_imprimes": sum(l["tickets_papier"] for l in lignes),
+        "tickets_utilises": sum(l["tickets_utilises"] for l in lignes),
         "taux_lecture_moyen": _pct(sum(l["lus"] for l in lignes), sum(l["notifies"] for l in lignes)),
         "taux_presence_moyen": _pct(sum(l["presents"] for l in mesures), sum(l["qr_personnels"] for l in mesures)),
     }
