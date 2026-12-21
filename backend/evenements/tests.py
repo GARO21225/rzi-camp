@@ -553,6 +553,9 @@ class RapportEvenementClotureTests(TestCase):
         self.assertEqual(d["arrivees"][-1]["cumul"], 2)
         self.assertEqual(sum(x["boissons"] for x in d["boissons_quart_heure"]), 2)
         self.assertEqual(d["evenement"]["duree_min"], 180)
+        t = d["tickets"]
+        self.assertEqual((t["imprimes"], t["utilises"], t["boissons_servies"], t["numeros_inutilises"]), (1, 1, 1, []))
+        self.assertEqual(t["part_participants"], 50)
         # Les statistiques boissons restent aussi disponibles après clôture
         self.assertEqual(self.client.get(f"/api/evenements/{self.evt.id}/stats-boissons/").status_code, 200)
 

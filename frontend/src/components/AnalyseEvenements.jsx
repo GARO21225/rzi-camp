@@ -16,7 +16,7 @@ const fmtD = (d) => d ? new Date(d).toLocaleDateString('fr-FR', { day: '2-digit'
 const STATUTS = [['passes', 'Terminés + annulés'], ['termine', 'Terminés'], ['annule', 'Annulés'], ['', 'Tous']]
 const COLONNES = [
   ['date', 'Date'], ['titre', 'Événement'], ['type_label', 'Type'], ['notifies', 'Notifiés'], ['taux_lecture', 'Lu %'],
-  ['presents', 'Présents'], ['taux_presence', 'Présence %'], ['participants', 'Participants'], ['boissons', 'Boissons'],
+  ['presents', 'Présents'], ['taux_presence', 'Présence %'], ['tickets_utilises', 'Tickets'], ['participants', 'Participants'], ['boissons', 'Boissons'],
 ]
 const AXE = { fontSize: 11, fill: '#475569' }
 const court = (v, n = 20) => v.length > n ? v.slice(0, n - 1) + '…' : v
@@ -68,7 +68,7 @@ export default function AnalyseEvenements({ onFermer, onOuvrir }) {
     <h2>Par mois</h2><table><tr><th>Mois</th><th>Événements</th><th>Participants</th><th>Présence</th><th>Boissons</th></tr>
     ${a.par_mois.map(p => `<tr><td>${esc(p.libelle)}</td><td>${p.evenements}</td><td>${p.participants}</td><td>${p.taux_presence} %</td><td>${p.boissons}</td></tr>`).join('')}</table>
     <h2>Détail</h2><table><tr>${COLONNES.map(([, l]) => `<th>${l}</th>`).join('')}<th>Statut</th></tr>
-    ${lignes.map(l => `<tr><td>${fmtD(l.date)}</td><td>${esc(l.titre)}</td><td>${esc(l.type_label)}</td><td>${l.notifies}</td><td>${l.taux_lecture} %</td><td>${l.qr_personnels ? `${l.presents}/${l.qr_personnels}` : '—'}</td><td>${l.qr_personnels ? l.taux_presence + ' %' : '—'}</td><td>${l.participants}</td><td>${l.boissons}</td><td>${l.statut === 'annule' ? 'Annulé' : l.statut === 'termine' ? 'Terminé' : 'En cours / planifié'}</td></tr>`).join('')}</table>
+    ${lignes.map(l => `<tr><td>${fmtD(l.date)}</td><td>${esc(l.titre)}</td><td>${esc(l.type_label)}</td><td>${l.notifies}</td><td>${l.taux_lecture} %</td><td>${l.qr_personnels ? `${l.presents}/${l.qr_personnels}` : '—'}</td><td>${l.qr_personnels ? l.taux_presence + ' %' : '—'}</td><td>${l.tickets_papier ? `${l.tickets_utilises}/${l.tickets_papier}` : '—'}</td><td>${l.participants}</td><td>${l.boissons}</td><td>${l.statut === 'annule' ? 'Annulé' : l.statut === 'termine' ? 'Terminé' : 'En cours / planifié'}</td></tr>`).join('')}</table>
     </body></html>`, 'Analyse des événements')
   }
 
@@ -112,7 +112,7 @@ export default function AnalyseEvenements({ onFermer, onOuvrir }) {
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0,1fr))', gap: '14px 18px' }}>
                 <ChiffreNuit titre="Événements" valeur={t.evenements} sous={`${t.termines} terminé(s) · ${t.annules} annulé(s)`} delai={100} />
-                <ChiffreNuit titre="Participants" valeur={t.participants} sous={`${tenus ? Math.round(t.participants / tenus) : 0} en moyenne par événement tenu`} delai={140} />
+                <ChiffreNuit titre="Participants" valeur={t.participants} sous={`${tenus ? Math.round(t.participants / tenus) : 0} par événement${t.tickets_utilises ? ` · ${t.tickets_utilises} tickets` : ''}`} delai={140} />
                 <ChiffreNuit titre="Notifiés" valeur={t.notifies} sous={`${t.taux_lecture_moyen} % ont lu`} delai={180} />
                 <ChiffreNuit titre="Boissons" valeur={t.boissons} sous="servies au total" delai={220} />
               </div>
@@ -200,7 +200,7 @@ export default function AnalyseEvenements({ onFermer, onOuvrir }) {
                         <div style={{ fontWeight: 700 }}>{l.titre}</div>
                         <div style={{ color: '#475569', fontSize: 11.5 }}>{fmtD(l.date)} · {l.type_label}{l.statut === 'annule' ? ' · annulé' : ''}</div>
                         <div style={{ display: 'flex', gap: 12, marginTop: 6, fontFamily: MONO, fontSize: 12 }}>
-                          <span>{l.qr_personnels ? `${l.taux_presence}% présents` : 'présence —'}</span><span>{l.participants} part.</span><span>{l.boissons} boiss.</span>
+                          <span>{l.qr_personnels ? `${l.taux_presence}% présents` : 'présence —'}</span>{l.tickets_papier > 0 && <span>{l.tickets_utilises}/{l.tickets_papier} tickets</span>}<span>{l.participants} part.</span><span>{l.boissons} boiss.</span>
                         </div>
                       </button>
                     ))}
@@ -223,6 +223,7 @@ export default function AnalyseEvenements({ onFermer, onOuvrir }) {
                           <td style={{ padding: '9px 6px' }}>{l.type_label}</td>
                           {[l.notifies, `${l.taux_lecture} %`, l.qr_personnels ? `${l.presents}/${l.qr_personnels}` : '—'].map((v, i) => <td key={i} style={{ padding: '9px 6px', textAlign: 'right', fontFamily: MONO, fontSize: 12 }}>{v}</td>)}
                           <td style={{ padding: '9px 6px', textAlign: 'right', fontFamily: MONO, fontSize: 12, fontWeight: 700 }}>{l.qr_personnels ? `${l.taux_presence} %` : '—'}</td>
+                          <td style={{ padding: '9px 6px', textAlign: 'right', fontFamily: MONO, fontSize: 12 }}>{l.tickets_papier ? `${l.tickets_utilises}/${l.tickets_papier}` : '—'}</td>
                           <td style={{ padding: '9px 6px', textAlign: 'right', fontFamily: MONO, fontSize: 12 }}>{l.participants}</td>
                           <td style={{ padding: '9px 6px', textAlign: 'right', fontFamily: MONO, fontSize: 12 }}>{l.boissons}</td>
                         </tr>))}</tbody>

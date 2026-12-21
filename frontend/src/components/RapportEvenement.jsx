@@ -56,6 +56,76 @@ function Groupes({ lignes, libelle }) {
   )
 }
 
+/** Tickets papier = personnes NON inscrites (« occasionnels ») : présentés / imprimés, boissons,
+ *  catégories, heure d'arrivée, numéros jamais présentés. */
+function TicketsOccasionnels({ t, isMobile }) {
+  const maxArr = Math.max(1, ...t.arrivees.map(a => a.tickets))
+  return (
+    <section className="rz-carte rz-rev" style={{ gridColumn: '1 / -1', background: '#fff', border: '1px solid #e2e8f0', borderRadius: 16, padding: 16, minWidth: 0, animationDelay: '80ms' }}>
+      <div style={{ fontSize: 10.5, color: '#b45309', textTransform: 'uppercase', letterSpacing: '.1em', fontWeight: 800 }}>Tickets occasionnels</div>
+      <h3 style={{ fontSize: 15, margin: '2px 0 14px', color: '#0f172a', fontWeight: 700 }}>Les personnes venues sans inscription</h3>
+      <div style={{ display: 'grid', gridTemplateColumns: isMobile ? 'minmax(0,1fr)' : 'minmax(0,280px) minmax(0,1fr) minmax(0,1fr)', gap: isMobile ? 16 : 22, alignItems: 'start' }}>
+
+        {/* Le ticket : talon doré + chiffres */}
+        <div style={{ position: 'relative', display: 'grid', gridTemplateColumns: '64px minmax(0,1fr)', borderRadius: 14, overflow: 'hidden', background: `linear-gradient(135deg, #1a1408, ${NUIT})`, color: '#fff', border: `1px solid ${OR}66` }}>
+          <div style={{ background: OR, color: '#1a1206', display: 'grid', placeItems: 'center', borderRight: '2px dashed #1a120655' }}>
+            <span style={{ writingMode: 'vertical-rl', transform: 'rotate(180deg)', fontSize: 11, fontWeight: 800, letterSpacing: '.18em', textTransform: 'uppercase' }}>Ticket</span>
+          </div>
+          <div style={{ padding: '12px 14px' }}>
+            <div style={{ fontSize: 10.5, color: '#cbd5e1', textTransform: 'uppercase', letterSpacing: '.1em', fontWeight: 700 }}>Présentés</div>
+            <div style={{ fontFamily: MONO, fontSize: 30, fontWeight: 700, lineHeight: 1.15 }}><Compteur valeur={t.utilises} /><span style={{ fontSize: 15, color: '#94a3b8' }}> / {t.imprimes}</span></div>
+            <div style={{ margin: '8px 0 6px' }}><Piste pct={t.taux} couleur={OR} hauteur={6} /></div>
+            <div style={{ fontSize: 11.5, color: '#cbd5e1' }}>{t.taux} % des tickets imprimés · {t.part_participants} % des participants</div>
+            <div style={{ display: 'flex', gap: 16, marginTop: 10 }}>
+              <div><div style={{ fontFamily: MONO, fontSize: 17, fontWeight: 700 }}>{t.boissons_servies}<span style={{ fontSize: 12, color: '#94a3b8' }}> / {t.boissons_prevues}</span></div><div style={{ fontSize: 10.5, color: '#cbd5e1' }}>boissons servies</div></div>
+              <div><div style={{ fontFamily: MONO, fontSize: 17, fontWeight: 700 }}>{String(t.moyenne_boissons).replace('.', ',')}</div><div style={{ fontSize: 10.5, color: '#cbd5e1' }}>par ticket présenté</div></div>
+            </div>
+          </div>
+        </div>
+
+        {/* Par catégorie de boisson */}
+        <div style={{ minWidth: 0 }}>
+          <div style={{ fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 8 }}>Par catégorie</div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            {t.par_categorie.map(c => (
+              <div key={c.categorie || 'aucune'}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: 12.5, marginBottom: 5 }}>
+                  <b>{c.label}</b>
+                  <span style={{ fontFamily: MONO, fontSize: 12 }}><b>{c.utilises}</b><span style={{ color: '#475569' }}> / {c.imprimes} tickets</span></span>
+                </div>
+                <Piste pct={c.taux} couleur={SERIE[1]} hauteur={8} />
+                <div style={{ fontSize: 11.5, color: '#475569', marginTop: 4 }}>{c.boissons_servies} / {c.boissons_prevues} boissons servies ({c.taux_boissons} %)</div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Heure d'arrivée + numéros jamais présentés */}
+        <div style={{ minWidth: 0 }}>
+          <div style={{ fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 8 }}>Heure de présentation</div>
+          {t.arrivees.length ? (
+            <div style={{ display: 'flex', alignItems: 'flex-end', gap: 4, height: 90 }} role="img" aria-label={`Tickets présentés par quart d'heure : ${t.arrivees.map(a => `${a.heure} ${a.tickets}`).join(', ')}`}>
+              {t.arrivees.map(a => (
+                <div key={a.heure} title={`${a.heure} · ${a.tickets} ticket(s)`} style={{ flex: '1 1 0', minWidth: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 3 }}>
+                  <span style={{ fontFamily: MONO, fontSize: 10.5, color: '#334155' }}>{a.tickets}</span>
+                  <div style={{ width: '100%', maxWidth: 26, height: Math.max(4, 56 * a.tickets / maxArr), background: OR, borderRadius: '4px 4px 0 0' }} />
+                  <span style={{ fontSize: 10, color: '#475569' }}>{a.heure}</span>
+                </div>
+              ))}
+            </div>
+          ) : <Vide texte="Aucun ticket présenté." />}
+          <div style={{ fontSize: 12, fontWeight: 700, color: '#334155', margin: '14px 0 6px' }}>Jamais présentés ({t.jamais_utilises})</div>
+          {t.numeros_inutilises.length ? (
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, maxHeight: 96, overflowY: 'auto' }}>
+              {t.numeros_inutilises.map(n => <span key={n} style={{ fontFamily: MONO, fontSize: 11.5, padding: '3px 8px', borderRadius: 99, background: '#f1f5f9', color: '#334155', border: '1px dashed #cbd5e1' }}>n° {n}</span>)}
+            </div>
+          ) : <div style={{ fontSize: 12, color: '#475569' }}>Tous les tickets ont été présentés.</div>}
+        </div>
+      </div>
+    </section>
+  )
+}
+
 /** Podium des 3 sociétés les plus présentes (2e · 1re · 3e). */
 function Podium({ lignes }) {
   const top = lignes.filter(l => l.presents > 0).slice(0, 3)
@@ -108,6 +178,7 @@ function rapportHtml(r) {
   <div>Participants<b>${p.participants}</b></div>
   <div>Boissons servies<b>${b.boissons_servies} / ${b.boissons_prevues}</b>${b.taux} %</div>
   <div>Pic d'arrivées<b>${r.pic_arrivees ? esc(r.pic_arrivees.heure) : '—'}</b>${r.pic_arrivees ? r.pic_arrivees.arrivees + ' arrivée(s)' : ''}</div></div>
+  ${r.tickets.imprimes ? `<h2>Tickets occasionnels</h2><div>${r.tickets.utilises} présentés sur ${r.tickets.imprimes} imprimés (${r.tickets.taux} %) · ${r.tickets.boissons_servies} boisson(s) servie(s) sur ${r.tickets.boissons_prevues} · ${r.tickets.part_participants} % des participants${r.tickets.numeros_inutilises.length ? ' · jamais présentés : n° ' + esc(r.tickets.numeros_inutilises.join(', ')) : ''}</div>${table(['Catégorie', 'Imprimés', 'Présentés', 'Taux', 'Boissons servies', 'Prévues'], r.tickets.par_categorie.map(c => [c.label, c.imprimes, c.utilises, c.taux + ' %', c.boissons_servies, c.boissons_prevues]))}` : ''}
   <h2>Par société</h2>${table(['Société', 'Invités', 'Présents', 'Taux', 'Boissons'], r.par_societe.map(l => [l.nom, l.invites, l.presents, l.taux + ' %', l.boissons]))}
   <h2>Par département</h2>${table(['Département', 'Invités', 'Présents', 'Taux', 'Boissons'], r.par_departement.map(l => [l.nom, l.invites, l.presents, l.taux + ' %', l.boissons]))}
   <h2>Arrivées par quart d'heure</h2>${table(['Heure', 'Arrivées', 'Cumul'], r.arrivees.map(a => [`${a.jour} ${a.heure}`, a.arrivees, a.cumul]))}
@@ -190,7 +261,7 @@ export default function RapportEvenement({ evt, onFermer }) {
                 {isMobile && <Jauge pct={d.taux_lecture} libelle="ont lu" taille={96} />}
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0,1fr))', gap: '14px 18px' }}>
-                <ChiffreNuit titre="Participants" valeur={p.participants} sous="QR + tickets scannés" delai={100} />
+                <ChiffreNuit titre="Participants" valeur={p.participants} sous={r.tickets.utilises ? `dont ${r.tickets.utilises} avec ticket` : 'QR scannés'} delai={100} />
                 <ChiffreNuit titre="Présents" valeur={mesure ? p.presents : null} total={mesure ? p.qr_personnels : null} sous={mesure ? 'sur les QR personnels' : 'non mesurée (pas de QR)'} delai={160} />
                 <ChiffreNuit titre="Notifiés" valeur={d.notifies} sous={`${d.taux_lecture} % ont lu`} delai={220} />
                 <ChiffreNuit titre="Boissons" valeur={b.boissons_servies} total={b.boissons_prevues} sous={`${b.taux} % servies`} delai={280} />
@@ -225,6 +296,8 @@ export default function RapportEvenement({ evt, onFermer }) {
 
         {r && (
           <div style={{ padding: isMobile ? 10 : 20, display: 'grid', gridTemplateColumns: isMobile ? 'minmax(0,1fr)' : 'repeat(2, minmax(0,1fr))', gap: isMobile ? 10 : 14 }}>
+
+            {r.tickets.imprimes > 0 && <TicketsOccasionnels t={r.tickets} isMobile={isMobile} />}
 
             {r.par_societe.filter(l => l.presents).length >= 2 && (
               <Carte sur="Classement" titre="Les sociétés les plus présentes" delai={60}>
