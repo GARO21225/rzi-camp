@@ -4,8 +4,7 @@ Demande d'Edgar : « lorsqu'un événement est clôturé on n'a plus accès aux 
 statistiques, graphes, toute analyse possible) ». Ces calculs ne dépendent PAS du statut : ils
 fonctionnent aussi bien pour un événement en cours que terminé ou annulé.
 
-Uniquement des chiffres réels lus en base (notifications, QR / tickets, journal des scans,
-tombola) — rien n'est estimé ni inventé. Quand une mesure n'existe pas (ex. événement sans QR :
+Uniquement des chiffres réels lus en base (notifications, QR / tickets, journal des scans) — rien n'est estimé ni inventé. Quand une mesure n'existe pas (ex. événement sans QR :
 la présence n'est pas mesurée), on le dit (`presence_mesuree = False`) au lieu d'afficher 0 %.
 """
 from collections import Counter, OrderedDict
@@ -27,7 +26,7 @@ def _quart_heure(dt):
 
 
 def rapport_evenement(evt):
-    from .models import Notification, QREvenement, ScanBoisson, TirageTombola
+    from .models import Notification, QREvenement, ScanBoisson
     from .views import _stats_boissons
 
     # ── Diffusion : qui a été prévenu, qui a lu ──────────────────────────────────────────
@@ -93,8 +92,6 @@ def rapport_evenement(evt):
     if evt.date_fin and evt.date_debut and evt.date_fin > evt.date_debut:
         duree_min = int((evt.date_fin - evt.date_debut).total_seconds() // 60)
 
-    tirages = TirageTombola.objects.filter(evenement=evt).order_by("tire_le")
-
     return {
         "evenement": {
             "id": evt.id, "titre": evt.titre, "type": evt.type_event, "type_label": evt.get_type_event_display(),
@@ -121,8 +118,6 @@ def rapport_evenement(evt):
         "boissons_quart_heure": boissons_qh,
         "repartition_boissons": repartition_boissons,
         "boissons": _stats_boissons(evt),
-        "tombola": [{"lot": t.lot, "gagnant": t.gagnant, "societe": t.societe, "annule": t.annule,
-                     "nb_participants": t.nb_participants, "tire_le": t.tire_le} for t in tirages],
         "presents_liste": [nom(q) for q in presents[:LIMITE_NOMS]],
         "absents_liste": [nom(q) for q in absents[:LIMITE_NOMS]],
         "listes_tronquees": len(presents) > LIMITE_NOMS or len(absents) > LIMITE_NOMS,
