@@ -490,6 +490,38 @@ class EvenementViewSet(viewsets.ModelViewSet):
             return Response({"error": "Non habilité."}, status=403)
         return Response(_stats_boissons(self.get_object()))
 
+    @action(detail=True, methods=["get"])
+    def rapport(self, request, pk=None):
+        """Rapport complet (21/12/2026) : diffusion, présence, sociétés, arrivées, boissons, tombola,
+        présents / absents — disponible QUEL QUE SOIT le statut (en cours, terminé, annulé)."""
+        if not self._is_admin(request.user):
+            return Response({"error": "Non habilité."}, status=403)
+        from .rapport import rapport_evenement
+        return Response(rapport_evenement(self.get_object()))
+
+    @action(detail=False, methods=["get"])
+    def analyse(self, request):
+        """Analyse comparée de tous les événements (21/12/2026). Filtres : ?debut=&fin= (AAAA-MM-JJ),
+        ?type=, ?statut=termine|annule|passes (passes = terminés + annulés)."""
+        if not self._is_admin(request.user):
+            return Response({"error": "Non habilité."}, status=403)
+        from .rapport import analyse_evenements
+        self._cloturer_evenements_perimes()
+        qs = Evenement.objects.all()
+        p = request.query_params
+        if p.get("debut"):
+            qs = qs.filter(date_debut__date__gte=p["debut"])
+        if p.get("fin"):
+            qs = qs.filter(date_debut__date__lte=p["fin"])
+        if p.get("type"):
+            qs = qs.filter(type_event=p["type"])
+        statut = p.get("statut")
+        if statut == "passes":
+            qs = qs.filter(statut__in=("termine", "annule"))
+        elif statut:
+            qs = qs.filter(statut=statut)
+        return Response(analyse_evenements(qs))
+
     # ── Tombola (10/12/2026, « un truc de ouf ») ─────────────────────────────────────────────
     @action(detail=True, methods=["get", "post"])
     def tombola(self, request, pk=None):

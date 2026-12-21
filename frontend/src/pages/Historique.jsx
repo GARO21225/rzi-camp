@@ -22,6 +22,9 @@ const TABS_PAR_ROLE = {
 
 // Carte + exports des trajets « Ma conduite » : chargé à la demande (Leaflet)
 const HistoriqueTrajets = lazy(() => import('../components/HistoriqueTrajets'))
+// Rapport complet d'un événement clôturé + analyse comparée (graphiques recharts) : chargés à l'ouverture
+const RapportEvenement = lazy(() => import('../components/RapportEvenement'))
+const AnalyseEvenements = lazy(() => import('../components/AnalyseEvenements'))
 
 const todayStr = new Date().toISOString().slice(0,10)
 const yearAgoStr = new Date(Date.now()-365*86400000).toISOString().slice(0,10)
@@ -82,6 +85,8 @@ export default function Historique() {
   const [evtSearch, setEvtSearch] = useState('')
   const [evtDebut, setEvtDebut] = useState('')
   const [evtFin, setEvtFin] = useState('')
+  const [rapportEvt, setRapportEvt] = useState(null)
+  const [analyseOuverte, setAnalyseOuverte] = useState(false)
   const loadEvenements = () => {
     setEvtLoading(true)
     evtAPI.list({ page_size: 2000 })
@@ -579,6 +584,14 @@ export default function Historique() {
               <Fld label="Au"><input type="date" value={evtFin} onChange={e=>setEvtFin(e.target.value)} style={inp}/></Fld>
             </div>
           </SearchCard>
+          {isAdmin && (
+            <div style={{display:'flex',justifyContent:'flex-end',marginBottom:10}}>
+              <button onClick={()=>setAnalyseOuverte(true)}
+                style={{background:'#1e3a8a',color:'#fff',border:'none',borderRadius:8,minHeight:40,padding:'0 16px',fontSize:13,fontWeight:700,cursor:'pointer'}}>
+                📈 Analyse comparée des événements
+              </button>
+            </div>
+          )}
           {evtLoading ? <EmptyState icon="⏳" text="Chargement…"/> : evtFiltres.length===0 ? <EmptyState icon="📅" text="Aucun événement passé"/> : (
             <div style={{display:'flex',flexDirection:'column',gap:8}}>
               {evtFiltres.map(e => (
@@ -587,6 +600,12 @@ export default function Historique() {
                     <div style={{fontWeight:700,fontSize:13.5}}>{e.titre}</div>
                     <span style={{display:'flex',alignItems:'center',gap:8}}>
                       <span style={{fontSize:11,fontWeight:700,color:e.statut==='annule'?'#64748b':'#16a34a'}}>{e.statut==='annule'?'Annulé':'Terminé'}</span>
+                      {isAdmin && (
+                        <button onClick={()=>setRapportEvt(e)}
+                          style={{background:'#eff6ff',color:'#1e3a8a',border:'1px solid #bfdbfe',borderRadius:7,minHeight:32,padding:'3px 10px',fontSize:11.5,fontWeight:700,cursor:'pointer'}}>
+                          📊 Rapport & statistiques
+                        </button>
+                      )}
                       {isAdmin && (
                         <button onClick={async()=>{
                             if (!(await confirmDialog(`Supprimer définitivement « ${e.titre} » (et ses QR / tickets) ?`))) return
@@ -608,6 +627,13 @@ export default function Historique() {
             </div>
           )}
         </div>
+      )}
+
+      {(rapportEvt || analyseOuverte) && (
+        <Suspense fallback={null}>
+          {analyseOuverte && <AnalyseEvenements onFermer={()=>!rapportEvt && setAnalyseOuverte(false)} onOuvrir={l=>setRapportEvt({id:l.id,titre:l.titre})}/>}
+          {rapportEvt && <RapportEvenement evt={rapportEvt} onFermer={()=>setRapportEvt(null)}/>}
+        </Suspense>
       )}
 
       {/* ── PERSONNE ── */}

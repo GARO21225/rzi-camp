@@ -7,6 +7,7 @@ import { useIsMobile } from '../hooks/useIsMobile'
 import { useNavigate } from 'react-router-dom'
 import TicketsPapier from '../components/TicketsPapier'
 const StatsBoissons = lazy(() => import('../components/StatsBoissons'))
+const RapportEvenement = lazy(() => import('../components/RapportEvenement'))
 const Tombola = lazy(() => import('../components/Tombola'))
 import { imprimerHtml } from '../utils/impression'
 import { planchesTickets } from '../utils/ticketsPapier'
@@ -165,6 +166,7 @@ export default function Evenements() {
   const [scanResult, setScanResult] = useState(null)
   const [ticketsCreation, setTicketsCreation] = useState({ alcool:'', sucrerie:'', alcool_sucrerie:'' })  // tickets papier saisis dans « Créer un événement »
   const [ticketsModal, setTicketsModal] = useState(null)  // évènement dont on imprime les tickets papier
+  const [rapportModal, setRapportModal] = useState(null)   // rapport complet (graphiques) d'un évènement
   const [statsModal, setStatsModal] = useState(null)      // évènement dont on affiche les statistiques des boissons
   const [tombola, setTombola] = useState(null)            // 🎰 tombola en direct (plein écran)
   const [form, setForm] = useState({
@@ -505,6 +507,10 @@ export default function Evenements() {
                       <button onClick={()=>setStatsModal(evt)}
                         style={{ background:'rgba(22,163,74,.1)', color:'#15803d', border:'1px solid rgba(22,163,74,.25)', padding:'5px 10px', borderRadius:7, cursor:'pointer', fontSize:11, fontWeight:700 }}>
                         📊 Stats boissons
+                      </button>
+                      <button onClick={()=>setRapportModal(evt)}
+                        style={{ background:'rgba(30,58,138,.08)', color:'#1e3a8a', border:'1px solid rgba(30,58,138,.25)', padding:'5px 10px', borderRadius:7, cursor:'pointer', fontSize:11, fontWeight:700 }}>
+                        📈 Rapport complet
                       </button>
                       {/* Tickets anonymes pour des personnes NON inscrites : sur tout évènement, sans « QR requis » */}
                       {!estTermine && (
@@ -865,6 +871,7 @@ export default function Evenements() {
       )}
 
       {ticketsModal && <TicketsPapier evt={ticketsModal} onFermer={()=>setTicketsModal(null)} onChange={load} />}
+      {rapportModal && <Suspense fallback={null}><RapportEvenement evt={rapportModal} onFermer={()=>setRapportModal(null)} /></Suspense>}
       {statsModal && <Suspense fallback={null}><StatsBoissons evt={statsModal} onFermer={()=>setStatsModal(null)} /></Suspense>}
       {tombola && <Suspense fallback={null}><Tombola evt={tombola} onFermer={()=>setTombola(null)} /></Suspense>}
 

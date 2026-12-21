@@ -510,3 +510,68 @@ class SMSEvenementTests(TestCase):
         r2 = EvenementViewSet.as_view({"post": "notifier"})(req, pk=r.data["id"])
         self.assertEqual(r2.data["sms_prevus"], 0)                                  # relance : pas de 2e SMS
         self.assertEqual(SMSMessage.objects.count(), 1)
+
+
+class RapportEvenementClotureTests(TestCase):
+    """21/12/2026 : rapport, statistiques et analyse comparée accessibles après clôture."""
+
+    def setUp(self):
+        from rest_framework.test import APIClient
+        self.client = APIClient()
+        from datetime import timedelta
+        from django.utils import timezone
+        from .models import Evenement, QREvenement, ScanBoisson, Notification
+        self.admin = User.objects.create_user("adm_rap", password="x", is_staff=True)
+        self.agent = User.objects.create_user("agt_rap", password="x")
+        debut = timezone.now() - timedelta(days=3)
+        self.evt = Evenement.objects.create(titre="Barbecue", type_event="social", statut="termine",
+                                            date_debut=debut, date_fin=debut + timedelta(hours=3), qr_requis=True)
+        self.annule = Evenement.objects.create(titre="Réunion annulée", type_event="reunion", statut="annule", date_debut=debut)
+        a = Personnel.objects.create(nom="KONE", prenom="AWA", societe="ROXGOLD", numero="R1", telephone="1")
+        b = Personnel.objects.create(nom="BAMBA", prenom="ISSA", societe="SOTRA", numero="R2", telephone="2")
+        Notification.objects.create(evenement=self.evt, personnel=a, lu=True)
+        Notification.objects.create(evenement=self.evt, personnel=b)
+        qa = QREvenement.objects.create(evenement=self.evt, personnel=a, token="ta", nb_scans=2, utilise=True,
+                                        utilise_le=debut + timedelta(minutes=20))
+        QREvenement.objects.create(evenement=self.evt, personnel=b, token="tb")
+        QREvenement.objects.create(evenement=self.evt, numero=1, token="tc", nb_scans=1, utilise=True, utilise_le=debut)
+        for m in (20, 40):
+            ScanBoisson.objects.create(qr=qa, scanne_le=debut + timedelta(minutes=m), valide_par=self.admin)
+
+    def test_rapport_d_un_evenement_termine(self):
+        self.client.force_authenticate(self.admin)
+        r = self.client.get(f"/api/evenements/{self.evt.id}/rapport/")
+        self.assertEqual(r.status_code, 200, r.content)
+        d = r.json()
+        self.assertEqual(d["diffusion"]["notifies"], 2)
+        self.assertEqual(d["diffusion"]["taux_lecture"], 50)
+        p = d["participation"]
+        self.assertEqual((p["qr_personnels"], p["presents"], p["taux_presence"]), (2, 1, 50))
+        self.assertEqual((p["tickets_papier"], p["tickets_utilises"], p["participants"]), (1, 1, 2))
+        self.assertEqual([s["nom"] for s in d["par_societe"]], ["ROXGOLD", "SOTRA"])
+        self.assertEqual([x["nom"] for x in d["absents_liste"]], ["BAMBA ISSA"])
+        self.assertEqual(d["arrivees"][-1]["cumul"], 2)
+        self.assertEqual(sum(x["boissons"] for x in d["boissons_quart_heure"]), 2)
+        self.assertEqual(d["evenement"]["duree_min"], 180)
+        # Les statistiques boissons restent aussi disponibles après clôture
+        self.assertEqual(self.client.get(f"/api/evenements/{self.evt.id}/stats-boissons/").status_code, 200)
+
+    def test_rapport_d_un_evenement_annule_sans_qr(self):
+        self.client.force_authenticate(self.admin)
+        d = self.client.get(f"/api/evenements/{self.annule.id}/rapport/").json()
+        self.assertFalse(d["participation"]["presence_mesuree"])
+
+    def test_analyse_comparee(self):
+        self.client.force_authenticate(self.admin)
+        d = self.client.get("/api/evenements/analyse/?statut=passes").json()
+        self.assertEqual(d["total"]["evenements"], 2)
+        self.assertEqual(d["total"]["participants"], 2)
+        self.assertEqual(d["total"]["boissons"], 3)
+        ligne = next(l for l in d["evenements"] if l["id"] == self.evt.id)
+        self.assertEqual((ligne["presents"], ligne["taux_presence"]), (1, 50))
+        self.assertEqual({t["cle"] for t in d["par_type"]}, {"social", "reunion"})
+
+    def test_reserve_aux_admins(self):
+        self.client.force_authenticate(self.agent)
+        self.assertEqual(self.client.get(f"/api/evenements/{self.evt.id}/rapport/").status_code, 403)
+        self.assertEqual(self.client.get("/api/evenements/analyse/").status_code, 403)
