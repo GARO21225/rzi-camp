@@ -14,6 +14,7 @@ on:
 jobs:
   backend:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     # PostgreSQL comme en PRODUCTION : sur SQLite seul, de vrais bugs passaient (toute vente au bar en
     # erreur 500, installation neuve bloquée — voir CLAUDE.md « Tester sur PostgreSQL »).
     services:
@@ -40,9 +41,13 @@ jobs:
       # LibreOffice : l'export PDF du JMP (voyages/jmp_docx.py, docx_vers_pdf) appelle `soffice`.
       # Sans lui, /api/voyages/jmp/?type=pdf répond 400 et test_jmp_avec_vehicule_de_la_flotte échoue.
       - name: Installer LibreOffice (conversion PDF du JMP)
+        # Le miroir Ubuntu se bloque parfois sans fin (22/12/2026) : 3 essais de 3 min au lieu d'attendre 6 h.
+        # Les mises à jour automatiques du serveur attendent ce contrôle.
         run: |
-          sudo apt-get update -q
-          sudo apt-get install -y -q --no-install-recommends libreoffice-writer fonts-dejavu-core
+          for i in 1 2 3; do
+            sudo timeout -k 10 180 sh -c 'apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=3 update -q && apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=3 -o DPkg::Lock::Timeout=60 install -y -q --no-install-recommends libreoffice-writer fonts-dejavu-core' && break
+            echo "Essai $i interrompu"; sudo dpkg --configure -a || true
+          done
           soffice --version
       # Installation neuve : toutes les migrations doivent passer sur une base vide (serveur de secours)
       - run: python manage.py migrate --noinput
@@ -59,6 +64,7 @@ jobs:
 
   frontend:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: frontend
