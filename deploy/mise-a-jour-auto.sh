@@ -1,10 +1,13 @@
-#!/bin/bash
+#!/bin/sh
 # Mise à jour AUTOMATIQUE du serveur (22/12/2026, demande d'Edgar : ne plus avoir de commande à taper).
 #
-#   bash deploy/mise-a-jour-auto.sh --installer    déploie la version présente, puis vérifie GitHub toutes les 5 min
-#   bash deploy/mise-a-jour-auto.sh --etat         version en service, dernières lignes du journal
-#   bash deploy/mise-a-jour-auto.sh --maintenant   vérifie tout de suite (et retente une version refusée)
-#   bash deploy/mise-a-jour-auto.sh --arreter      coupe l'automatisme (rien d'autre ne change)
+#   sh deploy/mise-a-jour-auto.sh --installer    déploie la version présente, puis vérifie GitHub toutes les 5 min
+#   sh deploy/mise-a-jour-auto.sh --etat         version en service, dernières lignes du journal
+#   sh deploy/mise-a-jour-auto.sh --maintenant   vérifie tout de suite (et retente une version refusée)
+#   sh deploy/mise-a-jour-auto.sh --arreter      coupe l'automatisme (rien d'autre ne change)
+#
+# SANS SSH : deploy/portainer-mises-a-jour.yml, à coller dans Portainer (Stacks → Add stack). Un petit
+# conteneur lance ce script toutes les 5 min ; suivi dans ses journaux. L'un OU l'autre, pas les deux.
 #
 # C'est le SERVEUR qui interroge GitHub (dépôt public) : aucun mot de passe, aucune clé à confier à
 # GitHub, aucun port à ouvrir. Une version n'est installée que si ses tests (CI backend + frontend)
@@ -12,37 +15,52 @@
 # → contrôle ; si l'appli ne répond pas, retour aux images précédentes et la version est écartée.
 # Pourquoi pas une « Stack Git » Portainer : elle recréerait la pile ailleurs, avec d'AUTRES volumes
 # (base vide) et sans ./backups ni .env. Portainer reste l'écran de suivi. Voir deploy/ACCES-ET-MISES-A-JOUR.md
+# Écrit en « sh » simple, sans python ni curl obligatoires : l'image docker:cli n'a que busybox et git.
 set -u
 export PATH="$PATH:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 
-DOSSIER="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+DOSSIER="$(cd "$(dirname "$0")/.." && pwd)"
 ETAT="${RZI_MAJ_ETAT:-$HOME/.rzi-camp-maj}"
 DEPOT="GARO21225/rzi-camp"
+DEPOT_URL="${RZI_MAJ_DEPOT_URL:-https://github.com/$DEPOT.git}"   # public : marche même si « origin » est en SSH
+API="${RZI_MAJ_API:-https://api.github.com}"
 CONTROLE="${RZI_MAJ_CONTROLE:-https://localhost:5173/api/version/}"
 ESSAIS="${RZI_MAJ_ESSAIS:-60}"      # × 5 s = 5 min (migrations comprises)
 MARQUE="# rzi-camp-mise-a-jour-auto"
 
 log() { echo "[$(date '+%d/%m/%Y %H:%M:%S')] $*" | tee -a "$ETAT/journal.log"; }
+court() { printf %.7s "$1"; }
 lire() { cat "$ETAT/$1" 2>/dev/null || true; }
+
+obtenir() { if command -v curl > /dev/null; then curl -kfsS -m 20 "$1"; else wget --no-check-certificate -T 20 -qO- "$1"; fi 2> /dev/null; }
+
+# Dans le conteneur on est root : les fichiers touchés par git sont rendus au propriétaire du dossier,
+# sinon un « git pull » fait plus tard en SSH serait refusé.
+rendre_fichiers() {
+  local p; p="$(stat -c %u:%g "$DOSSIER")"
+  [ "$(id -u)" = 0 ] && [ "$p" != 0:0 ] || return 0
+  chown -R "$p" .git
+  { git ls-files -z; git ls-tree -rdz --name-only HEAD; } | xargs -0 chown -h "$p"
+}
 
 # vert | attente | rouge — uniquement les deux contrôles qui comptent (pas la construction Android).
 etat_ci() {
-  curl -fsS -m 20 -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/$DEPOT/commits/$1/check-runs?per_page=100" 2>/dev/null | python3 -c '
-import json, sys
-try: runs = json.load(sys.stdin)["check_runs"]
-except Exception: print("attente"); sys.exit()
-dernier = {}
-for r in sorted(runs, key=lambda r: r["id"]): dernier[r["name"]] = r
-vus = [dernier.get(n) for n in ("backend", "frontend")]
-if any(r and r["status"] == "completed" and r["conclusion"] != "success" for r in vus): print("rouge")
-elif all(r and r["conclusion"] == "success" for r in vus): print("vert")
-else: print("attente")'
+  local n r total finis verts
+  for n in backend frontend; do
+    r="$(obtenir "$API/repos/$DEPOT/commits/$1/check-runs?check_name=$n&filter=latest" | tr -d ' \n')"
+    total="$(printf %s "$r" | grep -o '"conclusion":' | wc -l)"
+    verts="$(printf %s "$r" | grep -o '"conclusion":"success"' | wc -l)"
+    finis="$(printf %s "$r" | grep -o '"status":"completed"' | wc -l)"
+    if [ "$total" -eq 0 ] || [ "$finis" -lt "$total" ]; then echo attente; return; fi
+    if [ "$verts" -lt "$total" ]; then echo rouge; return; fi
+  done
+  echo vert
 }
 
 repond() {
   local i
   for i in $(seq 1 "$ESSAIS"); do
-    curl -kfsS -m 5 -o /dev/null "$CONTROLE" 2>/dev/null && return 0
+    obtenir "$CONTROLE" > /dev/null && return 0
     sleep "${RZI_MAJ_PAUSE:-5}"
   done
   return 1
@@ -50,7 +68,7 @@ repond() {
 
 deployer() {   # $1 = version
   local sha="$1" s c images=""
-  log "Déploiement de la version ${sha:0:7}"
+  log "Déploiement de la version $(court "$sha")"
 
   # Sauvegarde de la base juste avant (un seul fichier, remplacé à chaque mise à jour).
   if [ -n "$(docker compose ps -q db)" ]; then
@@ -74,11 +92,11 @@ deployer() {   # $1 = version
     echo "$sha" > "$ETAT/deploye"; rm -f "$ETAT/refuse"
     # Anciennes images de CETTE pile seulement (Portainer / 2IG ne sont pas touchés).
     docker image prune -f --filter "label=com.docker.compose.project=$(basename "$DOSSIER")" > /dev/null 2>&1 || true
-    log "OK : version ${sha:0:7} en service"
+    log "OK : version $(court "$sha") en service"
     return 0
   fi
 
-  log "ÉCHEC : l'appli ne répond pas avec ${sha:0:7}, retour à la version précédente"
+  log "ÉCHEC : l'appli ne répond pas avec $(court "$sha"), retour à la version précédente"
   docker compose logs --tail 60 backend >> "$ETAT/journal.log" 2>&1 || true
   for s in $images; do docker tag "$s:precedente" "$s"; done
   docker compose up -d --no-build --force-recreate backend frontend >> "$ETAT/journal.log" 2>&1
@@ -88,19 +106,21 @@ deployer() {   # $1 = version
 
 verifier() {
   local cible ci
-  git fetch -q origin main 2>/dev/null || { log "GitHub injoignable"; return 1; }
+  git fetch -q "$DEPOT_URL" +main:refs/remotes/origin/main 2>> "$ETAT/journal.log" || { log "GitHub injoignable (ou dossier .git inaccessible)"; return 1; }
+  rendre_fichiers
   cible="$(git rev-parse origin/main)"
   [ "$cible" = "$(lire deploye)" ] && return 0
   [ "$cible" = "$(lire refuse)" ] && return 0
   ci="$(etat_ci "$cible")"
   case "$ci" in
     vert) ;;
-    rouge) log "Version ${cible:0:7} écartée : ses tests ont échoué"; echo "$cible" > "$ETAT/refuse"; return 1 ;;
+    rouge) log "Version $(court "$cible") écartée : ses tests ont échoué"; echo "$cible" > "$ETAT/refuse"; return 1 ;;
     *) return 0 ;;   # tests en cours : on reverra dans 5 min
   esac
   if ! git merge -q --ff-only origin/main >> "$ETAT/journal.log" 2>&1; then
     log "ARRÊT : des fichiers ont été modifiés à la main dans $DOSSIER (voir « git status »)"; echo "$cible" > "$ETAT/refuse"; return 1
   fi
+  rendre_fichiers
   deployer "$cible" || { echo "$cible" > "$ETAT/refuse"; return 1; }
 }
 
@@ -131,17 +151,17 @@ principal() {
 
   case "${1:-}" in
     --installer)
-      command -v crontab > /dev/null && command -v python3 > /dev/null || { echo "Il manque cron ou python3 : sudo apt install -y cron python3"; return 1; }
+      command -v crontab > /dev/null || { echo "Il manque cron : sudo apt install -y cron"; return 1; }
       docker ps > /dev/null || { echo "Ce compte n'a pas le droit d'utiliser Docker."; return 1; }
       deployer "$(git rev-parse HEAD)" || return 1
       autres="$(crontab -l 2>/dev/null | grep -v "$MARQUE")"   # lu AVANT d'écrire : les autres tâches sont gardées
-      { [ -n "$autres" ] && printf '%s\n' "$autres"; echo "*/5 * * * * bash $DOSSIER/deploy/mise-a-jour-auto.sh > /dev/null 2>&1 $MARQUE"; } | crontab - || return 1
+      { [ -n "$autres" ] && printf '%s\n' "$autres"; echo "*/5 * * * * sh $DOSSIER/deploy/mise-a-jour-auto.sh > /dev/null 2>&1 $MARQUE"; } | crontab - || return 1
       log "Automatisme installé : GitHub vérifié toutes les 5 minutes" ;;
     --maintenant) rm -f "$ETAT/refuse"; verifier; echo "Terminé. En service : $(lire deploye | cut -c1-7)" ;;
     "") verifier ;;
-    *) sed -n '4,7p' "${BASH_SOURCE[0]}"; return 1 ;;
+    *) sed -n '4,7p' "$0"; return 1 ;;
   esac
 }
 
-# Tout est dans une fonction : bash l'a lue en entier avant que « git merge » ne remplace ce fichier.
+# Tout est dans une fonction : le shell l'a lue en entier avant que « git merge » ne remplace ce fichier.
 principal "$@"; exit

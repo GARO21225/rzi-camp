@@ -1,0 +1,33 @@
+# Mises à jour automatiques de Roxgold SiteLife SANS SSH (22/12/2026, demande d'Edgar).
+# Portainer → Stacks → Add stack → nom « rzi-camp-mises-a-jour » → coller ce texte → Deploy.
+# Suivi : Containers → rzi-camp-maj → Logs. Arrêt : Stop sur ce conteneur (l'appli n'est pas touchée).
+# Le dossier garde le MÊME chemin dans le conteneur : docker compose y retrouve ./backups, .env et ses volumes.
+services:
+  maj:
+    image: docker:29-cli
+    container_name: rzi-camp-maj
+    restart: unless-stopped
+    network_mode: host
+    working_dir: /opt/stacks/rzi-camp
+    environment:
+      RZI_MAJ_ETAT: /etat
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /opt/stacks/rzi-camp:/opt/stacks/rzi-camp
+      - etat:/etat
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        git config --global --add safe.directory "$$PWD"
+        echo "Surveillance de GitHub : toutes les 5 minutes"
+        while true; do
+          [ -f deploy/mise-a-jour-auto.sh ] || git pull -q --ff-only https://github.com/GARO21225/rzi-camp.git main
+          sh deploy/mise-a-jour-auto.sh
+          sleep 300
+        done
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+volumes:
+  etat:

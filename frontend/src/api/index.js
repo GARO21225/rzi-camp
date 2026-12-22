@@ -385,6 +385,7 @@ export const evenements = {
   tirerTombola: (id, d) => api.post(`/api/evenements/${id}/tombola/`, d),
   annulerTirage: (id, tid) => api.post(`/api/evenements/${id}/tombola/${tid}/annuler/`),
   statsBoissons: (id) => api.get(`/api/evenements/${id}/stats-boissons/`),
+  image: (url) => api.get(url, { responseType: 'blob' }),   // affiche de l'évènement (image_url)
   rapport: (id) => api.get(`/api/evenements/${id}/rapport/`),
   analyse: (params) => api.get('/api/evenements/analyse/', { params }),
   // Tickets papier : nombre par catégorie de boisson, impression en planche A4 (QR à usage unique)

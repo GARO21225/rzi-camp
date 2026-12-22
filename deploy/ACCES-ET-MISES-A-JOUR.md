@@ -17,24 +17,26 @@ Une fois les clés vérifiées sur DEUX appareils, on peut couper les mots de pa
 
 ## 2. Mises à jour automatiques
 
-Une seule fois, sur le serveur :
+### Sans SSH, depuis Portainer (téléphone ou PC)
+1. Portainer → **Stacks** → **Add stack**, nom `rzi-camp-mises-a-jour`.
+2. Dans « Web editor », coller le contenu de `deploy/portainer-mises-a-jour.yml` → **Deploy the stack**.
+3. Suivi : **Containers** → `rzi-camp-maj` → **Logs**. Vérifier tout de suite / réessayer une version écartée :
+   dans sa **Console** (`sh`), `sh deploy/mise-a-jour-auto.sh --maintenant`. Arrêt : **Stop** sur ce conteneur.
+
+### Ou en SSH (l'un OU l'autre)
 ```bash
-cd /opt/stacks/rzi-camp && git pull && bash deploy/mise-a-jour-auto.sh --installer
+cd /opt/stacks/rzi-camp && git pull && sh deploy/mise-a-jour-auto.sh --installer
 ```
-Ensuite, toutes les 5 minutes, le serveur regarde si `main` a changé et installe la version **seulement si
-ses tests sont verts** : sauvegarde de la base (`backups/avant_mise_a_jour.dump`), construction pendant que
-l'appli tourne, bascule, contrôle. Si l'appli ne répond pas, il revient aux images précédentes.
+`--etat` : version et journal ; `--maintenant` : mettre à jour tout de suite ; `--arreter` : couper.
 
-| Besoin | Commande |
-|---|---|
-| Voir la version et le journal | `bash deploy/mise-a-jour-auto.sh --etat` |
-| Mettre à jour tout de suite / réessayer | `bash deploy/mise-a-jour-auto.sh --maintenant` |
-| Couper l'automatisme | `bash deploy/mise-a-jour-auto.sh --arreter` |
-
+### Ce que ça fait
+Toutes les 5 minutes, le serveur regarde si `main` a changé et installe la version **seulement si ses tests
+sont verts** : sauvegarde de la base (`backups/avant_mise_a_jour.dump`), construction pendant que l'appli
+tourne, bascule, contrôle. Si l'appli ne répond pas, il revient aux images précédentes.
 Le retour en arrière remet le CODE précédent, pas la base : une migration déjà passée reste en place.
 
 ## 3. Et Portainer ?
 
-Portainer reste l'écran de suivi (conteneurs, journaux, redémarrage) depuis le téléphone. **Ne pas recréer
+En dehors de la petite pile ci-dessus, Portainer reste l'écran de suivi (conteneurs, journaux, redémarrage) depuis le téléphone. **Ne pas recréer
 rzi-camp comme « Stack Git » dans Portainer** : la pile démarrerait avec d'autres volumes (base vide) et sans
 `./backups` ni `.env`. Ne pas non plus supprimer ses volumes (`pgdata`, `media_data`) depuis Portainer.

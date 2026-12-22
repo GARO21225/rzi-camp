@@ -546,7 +546,8 @@ class RapportEvenementClotureTests(TestCase):
         self.assertEqual(d["diffusion"]["notifies"], 2)
         self.assertEqual(d["diffusion"]["taux_lecture"], 50)
         p = d["participation"]
-        self.assertEqual((p["qr_personnels"], p["presents"], p["taux_presence"]), (2, 1, 50))
+        self.assertEqual((p["qr_personnels"], p["presents"]), (2, 1))
+        self.assertEqual((p["attendus"], p["taux_presence"]), (3, 67))   # tickets compris
         self.assertEqual((p["tickets_papier"], p["tickets_utilises"], p["participants"]), (1, 1, 2))
         self.assertEqual([s["nom"] for s in d["par_societe"]], ["ROXGOLD", "SOTRA"])
         self.assertEqual([x["nom"] for x in d["absents_liste"]], ["BAMBA ISSA"])
@@ -558,6 +559,14 @@ class RapportEvenementClotureTests(TestCase):
         self.assertEqual(t["part_participants"], 50)
         # Les statistiques boissons restent aussi disponibles après clôture
         self.assertEqual(self.client.get(f"/api/evenements/{self.evt.id}/stats-boissons/").status_code, 200)
+
+    def test_evenement_avec_des_tickets_seulement(self):
+        from .models import QREvenement
+        QREvenement.objects.filter(evenement=self.evt, personnel__isnull=False).delete()
+        QREvenement.objects.create(evenement=self.evt, numero=2, token="td")
+        self.client.force_authenticate(self.admin)
+        p = self.client.get(f"/api/evenements/{self.evt.id}/rapport/").json()["participation"]
+        self.assertEqual((p["presence_mesuree"], p["participants"], p["attendus"], p["taux_presence"]), (True, 1, 2, 50))
 
     def test_rapport_d_un_evenement_annule_sans_qr(self):
         self.client.force_authenticate(self.admin)
@@ -571,7 +580,8 @@ class RapportEvenementClotureTests(TestCase):
         self.assertEqual(d["total"]["participants"], 2)
         self.assertEqual(d["total"]["boissons"], 3)
         ligne = next(l for l in d["evenements"] if l["id"] == self.evt.id)
-        self.assertEqual((ligne["presents"], ligne["taux_presence"]), (1, 50))
+        self.assertEqual((ligne["participants"], ligne["attendus"], ligne["taux_presence"]), (2, 3, 67))
+        self.assertEqual({t["cle"]: t["taux_presence"] for t in d["par_type"]}, {"social": 67, "reunion": None})
         self.assertEqual({t["cle"] for t in d["par_type"]}, {"social", "reunion"})
 
     def test_reserve_aux_admins(self):

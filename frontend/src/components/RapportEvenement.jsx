@@ -177,9 +177,8 @@ function rapportHtml(r) {
   <div>${esc(e.type_label)} · ${esc(e.statut_label)} · ${esc(fmtDT(e.date_debut))}${e.date_fin ? ' → ' + esc(fmtDT(e.date_fin)) : ''}${e.lieu ? ' · 📍 ' + esc(e.lieu) : ''}${e.groupe ? ' · Groupe : ' + esc(e.groupe) : ''}</div>
   <h2>Indicateurs</h2><div class="kpi">
   <div>Notifiés<b>${d.notifies}</b>${d.taux_lecture} % ont lu</div>
-  <div>Présents (QR perso)<b>${p.presence_mesuree ? `${p.presents} / ${p.qr_personnels}` : '—'}</b>${p.presence_mesuree ? p.taux_presence + ' %' : 'non mesurée'}</div>
+  <div>Personnes présentes<b>${p.presence_mesuree ? `${p.participants} / ${p.attendus}` : '—'}</b>${p.presence_mesuree ? p.taux_presence + ' %' : 'non mesurée'}</div>
   <div>Tickets papier utilisés<b>${p.tickets_utilises} / ${p.tickets_papier}</b></div>
-  <div>Participants<b>${p.participants}</b></div>
   <div>Boissons servies<b>${b.boissons_servies} / ${b.boissons_prevues}</b>${b.taux} %</div>
   <div>Pic d'arrivées<b>${r.pic_arrivees ? esc(r.pic_arrivees.heure) : '—'}</b>${r.pic_arrivees ? r.pic_arrivees.arrivees + ' arrivée(s)' : ''}</div></div>
   ${r.tickets.imprimes ? `<h2>Tickets occasionnels</h2><div>${r.tickets.utilises} présentés sur ${r.tickets.imprimes} imprimés (${r.tickets.taux} %) · ${r.tickets.boissons_servies} boisson(s) servie(s) sur ${r.tickets.boissons_prevues} · ${r.tickets.part_participants} % des participants</div><div>${r.tickets.epuises} ont reçu toutes leurs boissons + ${r.tickets.utilises - r.tickets.epuises} une partie seulement + ${r.tickets.jamais_utilises} jamais présentés = ${r.tickets.imprimes} tickets${r.tickets.numeros_inutilises.length ? ' · jamais présentés : n° ' + esc(r.tickets.numeros_inutilises.join(', ')) : ''}</div>${table(['Catégorie', 'Imprimés', 'Présentés', 'Taux', 'Boissons servies', 'Prévues'], r.tickets.par_categorie.map(c => [c.label, c.imprimes, c.utilises, c.taux + ' %', c.boissons_servies, c.boissons_prevues]))}` : ''}
@@ -232,7 +231,7 @@ export default function RapportEvenement({ evt, onFermer }) {
   }, [r, liste, cherche])
 
   const p = r?.participation, d = r?.diffusion, b = r?.boissons?.total, e = r?.evenement
-  const mesure = !!(p?.presence_mesuree && p?.qr_personnels)
+  const mesure = !!(p?.presence_mesuree && p?.attendus)
   const maxAgent = Math.max(1, ...(r?.boissons?.par_agent || []).map(a => a.boissons))
   const btn = { background: 'rgba(255,255,255,.1)', border: '1px solid rgba(255,255,255,.18)', color: '#fff', borderRadius: 10, cursor: 'pointer', minHeight: 40, minWidth: 40, padding: '0 12px', fontSize: 12.5, fontWeight: 700, textDecoration: 'none', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }
 
@@ -287,8 +286,10 @@ export default function RapportEvenement({ evt, onFermer }) {
                 {isMobile && <Jauge pct={d.taux_lecture} libelle="ont lu" taille={96} />}
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0,1fr))', gap: '14px 18px' }}>
-                <ChiffreNuit titre="Participants" valeur={p.participants} sous={r.tickets.utilises ? `dont ${r.tickets.utilises} avec ticket` : 'QR scannés'} delai={100} />
-                <ChiffreNuit titre="Présents" valeur={mesure ? p.presents : null} total={mesure ? p.qr_personnels : null} sous={mesure ? 'sur les QR personnels' : 'non mesurée (pas de QR)'} delai={160} />
+                <ChiffreNuit titre="Personnes présentes" valeur={mesure ? p.participants : null} total={mesure ? p.attendus : null} sous={mesure ? 'sur les QR et tickets prévus' : 'non mesurée (aucun code)'} delai={100} />
+                {p.qr_personnels > 0
+                  ? <ChiffreNuit titre="Invités présents" valeur={p.presents} total={p.qr_personnels} sous={r.tickets.utilises ? `+ ${r.tickets.utilises} avec ticket` : 'QR personnels'} delai={160} />
+                  : <ChiffreNuit titre="Venus avec ticket" valeur={r.tickets.utilises} total={r.tickets.imprimes} sous="aucun QR personnel" delai={160} />}
                 <ChiffreNuit titre="Notifiés" valeur={d.notifies} sous={`${d.taux_lecture} % ont lu`} delai={220} />
                 <ChiffreNuit titre="Boissons" valeur={b.boissons_servies} total={b.boissons_prevues} sous={`${b.taux} % servies`} delai={280} />
               </div>

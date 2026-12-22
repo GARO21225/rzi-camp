@@ -5,7 +5,7 @@ set -u
 SCRIPT="$(cd "$(dirname "$0")/.." && pwd)/mise-a-jour-auto.sh"
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 mkdir -p "$T/bin" "$T/home"
-export HOME="$T/home" PATH="$T/bin:$PATH" T RZI_MAJ_ESSAIS=2 RZI_MAJ_PAUSE=0
+export HOME="$T/home" PATH="$T/bin:$PATH" T RZI_MAJ_ESSAIS=2 RZI_MAJ_PAUSE=0 RZI_MAJ_DEPOT_URL="$T/origine"
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 cat > "$T/bin/docker" <<'E'
 #!/bin/bash
@@ -22,7 +22,8 @@ E
 cat > "$T/bin/curl" <<'E'
 #!/bin/bash
 case "$*" in
-  *api.github.com*) cat "$T/ci.json" ;;
+  *check_name=backend*) sed -n 1p "$T/ci.json" ;;
+  *check_name=frontend*) sed -n 2p "$T/ci.json" ;;
   *) [ ! -f "$T/appli_ko" ] ;;
 esac
 E
@@ -32,7 +33,7 @@ cat > "$T/bin/crontab" <<'E'
 cat > "$T/cron"
 E
 chmod +x "$T/bin/"*
-ci() { echo "{\"check_runs\":[{\"id\":1,\"name\":\"backend\",\"status\":\"$1\",\"conclusion\":$2},{\"id\":2,\"name\":\"frontend\",\"status\":\"completed\",\"conclusion\":\"success\"},{\"id\":3,\"name\":\"android\",\"status\":\"completed\",\"conclusion\":\"failure\"}]}" > "$T/ci.json"; }
+ci() { printf '{"total_count": 1, "check_runs": [{"status": "%s", "conclusion": %s}]}\n{"check_runs": [{"status": "completed", "conclusion": "success"}]}\n' "$1" "$2" > "$T/ci.json"; }
 KO=0; ok() { if eval "$2"; then echo "  ok   $1"; else echo "  ÉCHEC $1"; KO=1; fi; }
 E() { cat "$HOME/.rzi-camp-maj/$1" 2>/dev/null; }
 
@@ -40,7 +41,7 @@ git init -q --bare -b main "$T/origine"; git clone -q "$T/origine" "$T/dev" 2>/d
 mkdir -p "$T/dev/deploy"; cp "$SCRIPT" "$T/dev/deploy/"; (cd "$T/dev" && git checkout -q -B main && git add -A && git commit -qm v1 && git push -q origin main)
 git clone -q "$T/origine" "$T/rzi-camp"; S="$T/rzi-camp/deploy/mise-a-jour-auto.sh"
 publier() { (cd "$T/dev" && echo "# $1" >> deploy/mise-a-jour-auto.sh && git commit -qam "$1" && git push -q origin main && git rev-parse HEAD); }
-auto() { : > "$T/appels"; bash "$S" "$@" > /dev/null 2>&1; }
+auto() { : > "$T/appels"; ${SH_ESSAI:-sh} "$S" "$@" > /dev/null 2>&1; }
 
 echo "30 1 * * * autre-tache" > "$T/cron"
 auto --installer; auto --installer
@@ -49,7 +50,7 @@ ok "une seule ligne cron, les autres tâches gardées" '[ "$(grep -c mise-a-jour
 auto; ok "rien de nouveau : Docker pas appelé" '[ ! -s "$T/appels" ]'
 V=$(publier v2); ci in_progress null; auto; ok "tests en cours : on attend" '[ "$(E deploye)" != "$V" ] && [ ! -s "$T/appels" ] && [ -z "$(E refuse)" ]'
 ci completed '"success"'; auto
-ok "tests verts : déployée (la construction Android en échec ne compte pas)" '[ "$(E deploye)" = "$V" ]'
+ok "tests verts : déployée" '[ "$(E deploye)" = "$V" ]'
 ok "ordre : sauvegarde, construction, bascule" '[ "$(grep -oE "pg_dump|compose build|compose up" "$T/appels" | sed "s/compose //" | tr "\n" " ")" = "pg_dump build up " ]'
 R=$(publier v3); ci completed '"failure"'; auto; ok "tests rouges : version écartée, code du serveur inchangé" '[ "$(E deploye)" = "$V" ] && [ "$(E refuse)" = "$R" ] && [ "$(git -C "$T/rzi-camp" rev-parse HEAD)" = "$V" ]'
 B=$(publier v4); ci completed '"success"'; touch "$T/build_ko"; auto; ok "construction ratée : pas de bascule" '[ "$(E deploye)" = "$V" ] && ! grep -q "compose up" "$T/appels"'
