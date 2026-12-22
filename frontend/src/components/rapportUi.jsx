@@ -151,3 +151,25 @@ export function Piste({ pct, couleur = SERIE[0], hauteur = 8 }) {
     </div>
   )
 }
+
+/** Les 3 états possibles d'un QR / ticket, dont la somme fait TOUJOURS le total (22/12/2026 : « 286
+ *  présentés / 500, 273 épuisés, 214 jamais scannés » semblait incohérent, les 13 entamés manquaient). */
+export function EtatCodes({ total, termines, jamais, mot = 'codes' }) {
+  if (!total) return null
+  const etats = [
+    ['Toutes les boissons reçues', termines, SERIE[2]],
+    ['Une partie seulement', Math.max(0, total - termines - jamais), OR],
+    ['Jamais présentés', jamais, NEUTRE],
+  ]
+  return (
+    <div>
+      <div aria-hidden="true" style={{ display: 'flex', gap: 2, height: 10, borderRadius: 99, overflow: 'hidden' }}>
+        {etats.map(([l, n, c]) => n > 0 && <span key={l} style={{ flex: `${n} 1 0`, background: c }} />)}
+      </div>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 16px', marginTop: 7, fontSize: 12, color: '#334155' }}>
+        {etats.map(([l, n, c]) => <span key={l} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><span style={{ width: 9, height: 9, borderRadius: 3, background: c, flexShrink: 0 }} />{l} : <b style={{ fontFamily: MONO }}>{n}</b></span>)}
+        <span style={{ color: '#475569' }}>= {total} {mot}</span>
+      </div>
+    </div>
+  )
+}
