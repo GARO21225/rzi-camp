@@ -135,7 +135,7 @@ def rapport_evenement(evt):
         "evenement": {
             "id": evt.id, "titre": evt.titre, "type": evt.type_event, "type_label": evt.get_type_event_display(),
             "statut": evt.statut, "statut_label": evt.get_statut_display(), "date_debut": evt.date_debut,
-            "date_fin": evt.date_fin, "duree_min": duree_min, "lieu": evt.lieu, "description": evt.description,
+            "date_fin": evt.date_fin, "duree_min": duree_min, "lieu": evt.lieu, "image_url": evt.chemin_image(), "description": evt.description,
             "obligatoire": evt.obligatoire, "qr_requis": evt.qr_requis,
             "groupe": evt.groupe_diffusion.nom if evt.groupe_diffusion_id else "",
             "cree_par": (evt.cree_par.get_full_name() or evt.cree_par.username) if evt.cree_par_id else "",
@@ -145,7 +145,10 @@ def rapport_evenement(evt):
         "participation": {
             "presence_mesuree": presence_mesuree,
             "qr_personnels": len(perso), "presents": len(presents_perso), "absents": len(perso) - len(presents_perso),
-            "taux_presence": _pct(len(presents_perso), len(perso)),
+            # Présence = TOUTES les personnes venues, QR personnels ET tickets papier (22/12/2026, demande
+            # d'Edgar : un événement fait uniquement avec des tickets affichait « — »).
+            "attendus": len(qrs),
+            "taux_presence": _pct(len(presents_perso) + len(tickets_utilises), len(qrs)),
             "tickets_papier": len(tickets), "tickets_utilises": len(tickets_utilises),
             "taux_tickets": _pct(len(tickets_utilises), len(tickets)),
             "participants": len(presents_perso) + len(tickets_utilises),
@@ -189,7 +192,9 @@ def analyse_evenements(qs):
             "id": e.id, "titre": e.titre, "type": e.type_event, "type_label": labels_type.get(e.type_event, e.type_event),
             "statut": e.statut, "date": e.date_debut, "lieu": e.lieu,
             "notifies": n.get("n", 0), "lus": n.get("lus", 0), "taux_lecture": _pct(n.get("lus", 0), n.get("n", 0)),
-            "qr_personnels": perso, "presents": presents, "taux_presence": _pct(presents, perso),
+            "qr_personnels": perso, "presents": presents,
+            "attendus": perso + q.get("tickets", 0),
+            "taux_presence": _pct(presents + q.get("tickets_utilises", 0), perso + q.get("tickets", 0)),
             "presence_mesuree": bool(perso or q.get("tickets")),
             "tickets_papier": q.get("tickets", 0), "tickets_utilises": q.get("tickets_utilises", 0),
             "participants": presents + q.get("tickets_utilises", 0), "boissons": q.get("boissons", 0),
@@ -200,25 +205,23 @@ def analyse_evenements(qs):
         for l in lignes:
             k = cle_fn(l)
             b = g.setdefault(k, {"cle": k, "libelle": libelle_fn(l), "evenements": 0, "termines": 0, "annules": 0,
-                                 "notifies": 0, "participants": 0, "boissons": 0, "_perso": 0, "_presents": 0})
+                                 "notifies": 0, "participants": 0, "boissons": 0, "attendus": 0})
             b["evenements"] += 1
             b["termines"] += l["statut"] == "termine"
             b["annules"] += l["statut"] == "annule"
             b["notifies"] += l["notifies"]
             b["participants"] += l["participants"]
             b["boissons"] += l["boissons"]
-            b["_perso"] += l["qr_personnels"]
-            b["_presents"] += l["presents"]
+            b["attendus"] += l["attendus"]
         out = []
         for b in g.values():
-            b["taux_presence"] = _pct(b.pop("_presents"), b.pop("_perso"))
+            b["taux_presence"] = _pct(b["participants"], b["attendus"]) if b["attendus"] else None   # None = non mesurée
             out.append(b)
         return out
 
     par_type = sorted(cumuler(lambda l: l["type"], lambda l: l["type_label"]), key=lambda b: -b["evenements"])
     par_mois = sorted(cumuler(lambda l: timezone.localtime(l["date"]).strftime("%Y-%m"),
                               lambda l: timezone.localtime(l["date"]).strftime("%m/%Y")), key=lambda b: b["cle"])
-    mesures = [l for l in lignes if l["presence_mesuree"] and l["qr_personnels"]]
     total = {
         "evenements": len(lignes),
         "termines": sum(l["statut"] == "termine" for l in lignes),
@@ -229,6 +232,6 @@ def analyse_evenements(qs):
         "tickets_imprimes": sum(l["tickets_papier"] for l in lignes),
         "tickets_utilises": sum(l["tickets_utilises"] for l in lignes),
         "taux_lecture_moyen": _pct(sum(l["lus"] for l in lignes), sum(l["notifies"] for l in lignes)),
-        "taux_presence_moyen": _pct(sum(l["presents"] for l in mesures), sum(l["qr_personnels"] for l in mesures)),
+        "taux_presence_moyen": _pct(sum(l["participants"] for l in lignes), sum(l["attendus"] for l in lignes)),
     }
     return {"total": total, "evenements": lignes, "par_type": par_type, "par_mois": par_mois}

@@ -25,6 +25,7 @@ function pageNotif(n) {
   const t = (n.evenement_titre || '').toLowerCase()
   // Départ résidence (tâche quotidienne) : l'admin décide depuis le Tableau de bord (fenêtre
   // « Il part / Il reste » ouverte directement) ; le résident répond depuis son accueil.
+  if (t.startsWith('📷 vous scannez')) return '/evenements'   // en premier : le titre contient le nom libre de l'évènement
   if (t.includes('sos')) return '/sos'   // carte SOS en direct dans l'appli
   if (t.includes('guest house')) return '/guesthouse'
   if (t.includes('départ résidence') || t.includes('départ prévu')) return '/?departs=1'

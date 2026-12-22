@@ -16,7 +16,7 @@ const fmtD = (d) => d ? new Date(d).toLocaleDateString('fr-FR', { day: '2-digit'
 const STATUTS = [['passes', 'Terminés + annulés'], ['termine', 'Terminés'], ['annule', 'Annulés'], ['', 'Tous']]
 const COLONNES = [
   ['date', 'Date'], ['titre', 'Événement'], ['type_label', 'Type'], ['notifies', 'Notifiés'], ['taux_lecture', 'Lu %'],
-  ['presents', 'Présents'], ['taux_presence', 'Présence %'], ['tickets_utilises', 'Tickets'], ['participants', 'Participants'], ['boissons', 'Boissons'],
+  ['participants', 'Présents'], ['taux_presence', 'Présence %'], ['tickets_utilises', 'Dont tickets'], ['boissons', 'Boissons'],
 ]
 const AXE = { fontSize: 11, fill: '#475569' }
 const court = (v, n = 20) => v.length > n ? v.slice(0, n - 1) + '…' : v
@@ -49,7 +49,7 @@ export default function AnalyseEvenements({ onFermer, onOuvrir }) {
       return (typeof u === 'number' ? u - v : String(u || '').localeCompare(String(v || ''), 'fr')) * tri.sens
     })
   }, [a, tri])
-  const classement = useMemo(() => (a?.evenements || []).filter(l => l.qr_personnels > 0)
+  const classement = useMemo(() => (a?.evenements || []).filter(l => l.attendus > 0)
     .sort((x, y) => y.taux_presence - x.taux_presence).slice(0, 10)
     .map(l => ({ ...l, court: court(l.titre, 22) })), [a])
   const mois = useMemo(() => (a?.par_mois || []).map(m => ({ ...m, libelle: m.libelle })), [a])
@@ -64,11 +64,11 @@ export default function AnalyseEvenements({ onFermer, onOuvrir }) {
     <h1>Analyse des événements</h1>
     <div>${t.evenements} événement(s) · ${t.termines} terminé(s) · ${t.annules} annulé(s) · ${t.participants} participant(s) · ${t.boissons} boisson(s) · lecture moyenne ${t.taux_lecture_moyen} % · présence moyenne ${t.taux_presence_moyen} %${debut || fin ? ` · période ${esc(debut || '…')} → ${esc(fin || '…')}` : ''}</div>
     <h2>Par type</h2><table><tr><th>Type</th><th>Événements</th><th>Notifiés</th><th>Participants</th><th>Présence</th><th>Boissons</th></tr>
-    ${a.par_type.map(p => `<tr><td>${esc(p.libelle)}</td><td>${p.evenements}</td><td>${p.notifies}</td><td>${p.participants}</td><td>${p.taux_presence} %</td><td>${p.boissons}</td></tr>`).join('')}</table>
+    ${a.par_type.map(p => `<tr><td>${esc(p.libelle)}</td><td>${p.evenements}</td><td>${p.notifies}</td><td>${p.participants}</td><td>${p.taux_presence == null ? '—' : p.taux_presence + ' %'}</td><td>${p.boissons}</td></tr>`).join('')}</table>
     <h2>Par mois</h2><table><tr><th>Mois</th><th>Événements</th><th>Participants</th><th>Présence</th><th>Boissons</th></tr>
-    ${a.par_mois.map(p => `<tr><td>${esc(p.libelle)}</td><td>${p.evenements}</td><td>${p.participants}</td><td>${p.taux_presence} %</td><td>${p.boissons}</td></tr>`).join('')}</table>
+    ${a.par_mois.map(p => `<tr><td>${esc(p.libelle)}</td><td>${p.evenements}</td><td>${p.participants}</td><td>${p.taux_presence == null ? '—' : p.taux_presence + ' %'}</td><td>${p.boissons}</td></tr>`).join('')}</table>
     <h2>Détail</h2><table><tr>${COLONNES.map(([, l]) => `<th>${l}</th>`).join('')}<th>Statut</th></tr>
-    ${lignes.map(l => `<tr><td>${fmtD(l.date)}</td><td>${esc(l.titre)}</td><td>${esc(l.type_label)}</td><td>${l.notifies}</td><td>${l.taux_lecture} %</td><td>${l.qr_personnels ? `${l.presents}/${l.qr_personnels}` : '—'}</td><td>${l.qr_personnels ? l.taux_presence + ' %' : '—'}</td><td>${l.tickets_papier ? `${l.tickets_utilises}/${l.tickets_papier}` : '—'}</td><td>${l.participants}</td><td>${l.boissons}</td><td>${l.statut === 'annule' ? 'Annulé' : l.statut === 'termine' ? 'Terminé' : 'En cours / planifié'}</td></tr>`).join('')}</table>
+    ${lignes.map(l => `<tr><td>${fmtD(l.date)}</td><td>${esc(l.titre)}</td><td>${esc(l.type_label)}</td><td>${l.notifies}</td><td>${l.taux_lecture} %</td><td>${l.attendus ? `${l.participants}/${l.attendus}` : '—'}</td><td>${l.attendus ? l.taux_presence + ' %' : '—'}</td><td>${l.tickets_papier ? `${l.tickets_utilises}/${l.tickets_papier}` : '—'}</td><td>${l.boissons}</td><td>${l.statut === 'annule' ? 'Annulé' : l.statut === 'termine' ? 'Terminé' : 'En cours / planifié'}</td></tr>`).join('')}</table>
     </body></html>`, 'Analyse des événements')
   }
 
@@ -150,7 +150,7 @@ export default function AnalyseEvenements({ onFermer, onOuvrir }) {
                       <XAxis dataKey="libelle" tick={AXE} axisLine={false} tickLine={false} />
                       <YAxis domain={[0, 100]} unit=" %" tick={AXE} axisLine={false} tickLine={false} />
                       <Tooltip content={<Bulle unite=" %" />} />
-                      <Line dataKey="taux_presence" name="Présence" stroke={SERIE[2]} strokeWidth={2} dot={{ r: 4, fill: SERIE[2], stroke: '#fff', strokeWidth: 2 }} isAnimationActive={false} />
+                      <Line connectNulls dataKey="taux_presence" name="Présence" stroke={SERIE[2]} strokeWidth={2} dot={{ r: 4, fill: SERIE[2], stroke: '#fff', strokeWidth: 2 }} isAnimationActive={false} />
                     </LineChart>
                   </ResponsiveContainer>
                 </div>
@@ -184,12 +184,12 @@ export default function AnalyseEvenements({ onFermer, onOuvrir }) {
                               <span style={{ display: 'block', height: '100%', background: i ? SERIE[2] : OR, clipPath: `inset(0 ${100 - l.taux_presence}% 0 0 round 99px)` }} />
                             </span>
                           </span>
-                          <span style={{ fontFamily: MONO, fontSize: 13, fontWeight: 700, color: '#0f172a' }}>{l.taux_presence}%<span style={{ display: 'block', fontSize: 10.5, color: '#475569', fontWeight: 500, textAlign: 'right' }}>{l.presents}/{l.qr_personnels}</span></span>
+                          <span style={{ fontFamily: MONO, fontSize: 13, fontWeight: 700, color: '#0f172a' }}>{l.taux_presence}%<span style={{ display: 'block', fontSize: 10.5, color: '#475569', fontWeight: 500, textAlign: 'right' }}>{l.participants}/{l.attendus}</span></span>
                         </button>
                       </li>
                     ))}
                   </ol>
-                ) : <Vide texte="Aucun événement avec QR personnels." />}
+                ) : <Vide texte="Aucun événement avec QR ou tickets." />}
               </Carte>
 
               <Carte sur="Détail" titre={`${lignes.length} événement${lignes.length > 1 ? 's' : ''} — toucher une ligne pour son rapport`} plein delai={180}>
@@ -200,7 +200,7 @@ export default function AnalyseEvenements({ onFermer, onOuvrir }) {
                         <div style={{ fontWeight: 700 }}>{l.titre}</div>
                         <div style={{ color: '#475569', fontSize: 11.5 }}>{fmtD(l.date)} · {l.type_label}{l.statut === 'annule' ? ' · annulé' : ''}</div>
                         <div style={{ display: 'flex', gap: 12, marginTop: 6, fontFamily: MONO, fontSize: 12 }}>
-                          <span>{l.qr_personnels ? `${l.taux_presence}% présents` : 'présence —'}</span>{l.tickets_papier > 0 && <span>{l.tickets_utilises}/{l.tickets_papier} tickets</span>}<span>{l.participants} part.</span><span>{l.boissons} boiss.</span>
+                          <span>{l.attendus ? `${l.taux_presence}% présents` : 'présence —'}</span>{l.tickets_papier > 0 && <span>{l.tickets_utilises}/{l.tickets_papier} tickets</span>}<span>{l.boissons} boiss.</span>
                         </div>
                       </button>
                     ))}
@@ -221,10 +221,9 @@ export default function AnalyseEvenements({ onFermer, onOuvrir }) {
                           <td style={{ padding: '9px 6px', whiteSpace: 'nowrap', fontFamily: MONO, fontSize: 12 }}>{fmtD(l.date)}</td>
                           <td style={{ padding: '9px 6px', fontWeight: 700 }}>{l.titre}{l.statut === 'annule' ? ' (annulé)' : ''}</td>
                           <td style={{ padding: '9px 6px' }}>{l.type_label}</td>
-                          {[l.notifies, `${l.taux_lecture} %`, l.qr_personnels ? `${l.presents}/${l.qr_personnels}` : '—'].map((v, i) => <td key={i} style={{ padding: '9px 6px', textAlign: 'right', fontFamily: MONO, fontSize: 12 }}>{v}</td>)}
-                          <td style={{ padding: '9px 6px', textAlign: 'right', fontFamily: MONO, fontSize: 12, fontWeight: 700 }}>{l.qr_personnels ? `${l.taux_presence} %` : '—'}</td>
+                          {[l.notifies, `${l.taux_lecture} %`, l.attendus ? `${l.participants}/${l.attendus}` : '—'].map((v, i) => <td key={i} style={{ padding: '9px 6px', textAlign: 'right', fontFamily: MONO, fontSize: 12 }}>{v}</td>)}
+                          <td style={{ padding: '9px 6px', textAlign: 'right', fontFamily: MONO, fontSize: 12, fontWeight: 700 }}>{l.attendus ? `${l.taux_presence} %` : '—'}</td>
                           <td style={{ padding: '9px 6px', textAlign: 'right', fontFamily: MONO, fontSize: 12 }}>{l.tickets_papier ? `${l.tickets_utilises}/${l.tickets_papier}` : '—'}</td>
-                          <td style={{ padding: '9px 6px', textAlign: 'right', fontFamily: MONO, fontSize: 12 }}>{l.participants}</td>
                           <td style={{ padding: '9px 6px', textAlign: 'right', fontFamily: MONO, fontSize: 12 }}>{l.boissons}</td>
                         </tr>))}</tbody>
                     </table>

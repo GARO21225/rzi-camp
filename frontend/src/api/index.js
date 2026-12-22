@@ -377,12 +377,15 @@ export const evenements = {
   agenda: () => api.get('/api/evenements/agenda/'),
   changerStatut: (id,statut) => api.patch(`/api/evenements/${id}/changer_statut/`, {statut}),
   genererQr: (id, preference_boisson, personnel_id) => api.post(`/api/evenements/${id}/generer_qr/`, {preference_boisson, personnel_id}),
+  scanneurs: (id) => api.get(`/api/evenements/${id}/scanneurs/`),
+  definirScanneurs: (id, user_ids) => api.post(`/api/evenements/${id}/scanneurs/`, { user_ids }),
   scannerQr: (id, token) => api.post(`/api/evenements/${id}/scanner_qr/`, {token}),
   personnesScannees: (id) => api.get(`/api/evenements/${id}/personnes_scannees/`),
   tombola: (id, p) => api.get(`/api/evenements/${id}/tombola/`, { params: p }),
   tirerTombola: (id, d) => api.post(`/api/evenements/${id}/tombola/`, d),
   annulerTirage: (id, tid) => api.post(`/api/evenements/${id}/tombola/${tid}/annuler/`),
   statsBoissons: (id) => api.get(`/api/evenements/${id}/stats-boissons/`),
+  image: (url) => api.get(url, { responseType: 'blob' }),   // affiche de l'évènement (image_url)
   rapport: (id) => api.get(`/api/evenements/${id}/rapport/`),
   analyse: (params) => api.get('/api/evenements/analyse/', { params }),
   // Tickets papier : nombre par catégorie de boisson, impression en planche A4 (QR à usage unique)

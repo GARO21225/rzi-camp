@@ -9,23 +9,21 @@ const vide = {
 }
 
 describe('messages du PowerPoint', () => {
-  it('sans donnée : aucune diapo inventée, jamais « 0 % de présence »', () => {
+  it('sans donnée : aucun bloc inventé, jamais « 0 % de présence »', () => {
     const m = messagesRapport(vide)
-    expect(m.couverture).toContain('non mesurée')
-    expect(m.retenir).toEqual([])
-    for (const k of ['affluence', 'societes', 'departements', 'boissons', 'service', 'tickets']) expect(m[k]).toBeNull()
+    expect(m.participation).toContain('non mesurée')
+    for (const k of ['affluence', 'boissons', 'service', 'tickets']) expect(m[k]).toBeNull()
   })
   it('événement annulé', () => {
-    expect(messagesRapport({ ...vide, evenement: { statut: 'annule' }, diffusion: { notifies: 1, lus: 0, taux_lecture: 0 } }).couverture).toBe('Événement annulé : 1 personne notifiée')
+    expect(messagesRapport({ ...vide, evenement: { statut: 'annule' }, diffusion: { notifies: 1, lus: 0, taux_lecture: 0 } }).participation).toBe('Événement annulé : 1 personne notifiée')
   })
   it('affluence : créneau où la moitié est atteinte, avec le jour si plusieurs jours', () => {
     const arrivees = [{ jour: '18/12', heure: '18:00', arrivees: 2, cumul: 2 }, { jour: '18/12', heure: '18:15', arrivees: 6, cumul: 8 }, { jour: '19/12', heure: '09:00', arrivees: 2, cumul: 10 }]
-    expect(messagesRapport({ ...vide, arrivees, pic_arrivees: arrivees[1] }).affluence).toMatch(/créneau de 18\/12 18:15$/)
+    expect(messagesRapport({ ...vide, arrivees, pic_arrivees: arrivees[1] }).affluence).toBe('À 18/12 18:30, la moitié des participants était là')
   })
-  it('sociétés : égalité signalée, personnes sans société jamais citées', () => {
-    const l = (nom, presents) => ({ nom, presents, invites: 10, taux: presents * 10 })
-    expect(messagesRapport({ ...vide, par_societe: [l('—', 9), l('A', 5), l('B', 5)] }).societes).toBe('A et B : le plus de présents, 5 chacun')
-    expect(messagesRapport({ ...vide, par_societe: [l('A', 5), l('B', 2)] }).societes).toContain('5 sur 10 invités (50 %)')
+  it('participation : invités et tickets', () => {
+    const p = { presence_mesuree: true, participants: 286, attendus: 500, taux_presence: 57 }
+    expect(messagesRapport({ ...vide, participation: p }).participation).toBe('286 personnes présentes sur 500 attendues, soit 57 %')
   })
   it('accords et emojis', () => {
     const m = messagesRapport({ ...vide, tickets: { imprimes: 2, utilises: 1, jamais_utilises: 1, part_participants: 100 } })
