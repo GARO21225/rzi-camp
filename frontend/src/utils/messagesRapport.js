@@ -4,7 +4,7 @@
 
 export const pl = (n, un, plusieurs = `${un}s`) => `${Number(n).toLocaleString('fr-FR')} ${Math.abs(n) > 1 ? plusieurs : un}`
 /** Les libellés de l'appli portent un emoji (« 🍺 Alcool ») : retiré dans les diapos. */
-export const sansEmoji = (t) => String(t ?? '').replace(/[\p{Extended_Pictographic}\u200d\ufe0f]/gu, '').replace(/\s+/g, ' ').trim()
+export const sansEmoji = (t) => String(t ?? '').replace(/\p{Extended_Pictographic}|\u200d|\ufe0f/gu, '').replace(/\s+/g, ' ').trim()
 const pct = (n, d) => d ? Math.round(100 * n / d) : 0
 
 /** Événement sur plusieurs jours : « 18/12 18:30 », sinon « 18:30 ». */
