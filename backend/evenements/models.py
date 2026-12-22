@@ -91,6 +91,9 @@ class Evenement(models.Model):
                  help_text="Proposer un choix alcool/sucrerie a la generation du QR de chaque personne, pour la logistique de l'evenement")
     groupe_diffusion = models.ForeignKey(GroupeDiffusion, on_delete=models.SET_NULL, null=True, blank=True,
                  related_name="evenements", help_text="Qui recoit la notification - configure dans Parametrage. Vide = comportement historique (residents actifs uniquement)")
+    # Personnes désignées pour scanner les QR / tickets de CET événement (22/12/2026, demande d'Edgar).
+    # Rien d'autre : ni rapport, ni liste des personnes, ni réglages. Les admins scannent toujours.
+    scanneurs = models.ManyToManyField(User, blank=True, related_name="evenements_a_scanner")
     cree_par = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, related_name="evenements_crees")
     date_creation = models.DateTimeField(auto_now_add=True)
     history = HistoricalRecords()

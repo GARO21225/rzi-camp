@@ -203,6 +203,7 @@ class EvenementViewSet(viewsets.ModelViewSet):
         # (était 2 requêtes par événement avant ce fix, voir ERROR_LOG.md #7 pour le pattern jumeau)
         return (Evenement.objects
             .select_related('cree_par')
+            .prefetch_related('scanneurs')
             .annotate(nb_notifies_annot=Count('notifications'), nb_boissons_annot=_boissons_servies_sq())
             .order_by("-date_debut"))
 
@@ -306,8 +307,8 @@ class EvenementViewSet(viewsets.ModelViewSet):
     def scanner_qr(self, request, pk=None):
         """
         Valide un QR d'evenement a l'entree - reserve au personnel
-        autorise a controler l'acces (admin, ou role avec permission
-        d'ecriture sur /evenements). Usage unique strict, verrouillage
+        autorise a controler l'acces (admin, ou personne designee pour cet
+        evenement : evenements/scanneurs.py). Usage unique strict, verrouillage
         transactionnel identique au scan repas (empeche un double-scan
         simultane de compter deux fois la meme personne).
         """
@@ -315,8 +316,13 @@ class EvenementViewSet(viewsets.ModelViewSet):
         from django.utils import timezone
         from .models import QREvenement
 
-        if not self._is_admin(request.user):
-            return Response({"error":"Seul le personnel autorisé peut scanner les accès."}, status=403)
+        from .scanneurs import peut_scanner
+        evt = Evenement.objects.prefetch_related("scanneurs").filter(pk=pk).first()
+        if not evt:
+            return Response({"valid": False, "erreur": "Événement introuvable."}, status=404)
+        if not peut_scanner(request.user, evt):
+            message = "Vous n'êtes pas désigné(e) pour scanner cet événement."
+            return Response({"valid": False, "error": message, "erreur": message}, status=403)
 
         token = (request.data.get("token") or "").strip()
         if not token:
@@ -374,6 +380,25 @@ class EvenementViewSet(viewsets.ModelViewSet):
             "ticket_papier": qr.est_ticket_papier,
             "preference_boisson": qr.get_preference_boisson_display() if qr.preference_boisson else None,
         })
+
+    @action(detail=True, methods=["get", "post"])
+    def scanneurs(self, request, pk=None):
+        """GET : personnes désignées + comptes possibles. POST {user_ids: [...]} : remplace la liste."""
+        if not self._is_admin(request.user):
+            return Response({"error": "Réservé aux administrateurs."}, status=403)
+        from . import scanneurs as sc
+        evt = self.get_object()
+        if request.method == "GET":
+            return Response({"scanneurs": sc.liste(evt), "candidats": sc.candidats()})
+        ids = request.data.get("user_ids")
+        if not isinstance(ids, list):
+            return Response({"error": "user_ids : liste attendue."}, status=400)
+        try:
+            ids = {int(i) for i in ids}
+        except (TypeError, ValueError):
+            return Response({"error": "user_ids invalide."}, status=400)
+        nouveaux = sc.affecter(evt, ids, request.user)
+        return Response({"scanneurs": sc.liste(evt), "prevenus": nouveaux})
 
     @action(detail=True, methods=["get"])
     def personnes_scannees(self, request, pk=None):

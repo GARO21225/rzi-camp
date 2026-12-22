@@ -28,9 +28,18 @@ class EvenementSerializer(serializers.ModelSerializer):
     image_url = serializers.SerializerMethodField()
     def get_image_url(self, obj):
         return obj.chemin_image()
+    # « scanneurs » (noms) : admins seulement ; chacun sait seulement s'il peut scanner lui-même.
+    peut_scanner = serializers.SerializerMethodField()
+    nb_scanneurs = serializers.SerializerMethodField()
+    def get_peut_scanner(self, obj):
+        from .scanneurs import peut_scanner
+        requete = self.context.get("request")
+        return bool(requete and peut_scanner(requete.user, obj))
+    def get_nb_scanneurs(self, obj):
+        return len(obj.scanneurs.all())   # préchargés dans la liste (prefetch_related)
     class Meta:
         model = Evenement
-        fields = ["id","titre","description","type_event","type_label","statut","statut_label","date_debut","date_fin","lieu","image_base64","image_url","obligatoire","qr_requis","boissons_par_qr","boissons_categories","delai_entre_scans","propose_boisson","envoyer_sms","groupe_diffusion","groupe_diffusion_nom","cree_par","cree_par_nom","date_creation","nb_notifies","nb_qr_generes","nb_qr_scannes","nb_boissons_servies"]
+        fields = ["id","titre","description","type_event","type_label","statut","statut_label","date_debut","date_fin","lieu","image_base64","image_url","obligatoire","qr_requis","boissons_par_qr","boissons_categories","delai_entre_scans","propose_boisson","envoyer_sms","groupe_diffusion","groupe_diffusion_nom","cree_par","cree_par_nom","date_creation","nb_notifies","nb_qr_generes","nb_qr_scannes","nb_boissons_servies","peut_scanner","nb_scanneurs"]
         read_only_fields = ["cree_par","date_creation"]
         extra_kwargs = {"image_base64": {"write_only": True, "required": False}}
     def validate_image_base64(self, v):

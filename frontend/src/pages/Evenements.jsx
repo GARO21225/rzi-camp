@@ -7,6 +7,7 @@ import { useIsMobile } from '../hooks/useIsMobile'
 import { useNavigate } from 'react-router-dom'
 import TicketsPapier from '../components/TicketsPapier'
 const StatsBoissons = lazy(() => import('../components/StatsBoissons'))
+const ScanneursEvenement = lazy(() => import('../components/ScanneursEvenement'))
 const RapportEvenement = lazy(() => import('../components/RapportEvenement'))
 const Tombola = lazy(() => import('../components/Tombola'))
 import { imprimerHtml } from '../utils/impression'
@@ -161,6 +162,7 @@ export default function Evenements() {
   const [personnelListe, setPersonnelListe] = useState([])
   const [qrResult, setQrResult] = useState(null)       // reponse du serveur (image + token)
   const [boissonChoix, setBoissonChoix] = useState('')
+  const [scanneursModal, setScanneursModal] = useState(null)   // évènement dont on choisit les scanneurs
   const [scanModal, setScanModal] = useState(null)     // evenement en cours de scan
   const [scanToken, setScanToken] = useState('')
   const [scanResult, setScanResult] = useState(null)
@@ -407,6 +409,20 @@ export default function Evenements() {
         </a>
       </div>
 
+      {/* Personne désignée pour scanner : accès direct, quel que soit l'onglet ouvert */}
+      {!isAdmin && actifs.filter(e => e.peut_scanner).map(e => (
+        <div key={e.id} style={{ background:'#0f2a5c', color:'#fff', borderRadius:14, padding:14, marginBottom:12, display:'flex', alignItems:'center', gap:12, flexWrap:'wrap' }}>
+          <div style={{ flex:'1 1 160px', minWidth:0 }}>
+            <div style={{ fontSize:12, color:'#cbd5e1' }}>Vous êtes désigné(e) pour scanner</div>
+            <div style={{ fontSize:15, fontWeight:700 }}>{e.titre}</div>
+          </div>
+          <button onClick={()=>{setScanModal(e); setScanToken(''); setScanResult(null)}}
+            style={{ background:'#f2a600', color:'#1a1206', border:'none', borderRadius:10, minHeight:48, padding:'0 22px', fontSize:15, fontWeight:800, cursor:'pointer', flex: isMobile ? '1 1 100%' : '0 0 auto' }}>
+            📷 Scanner
+          </button>
+        </div>
+      ))}
+
       {/* Events list */}
       {loading ? <div style={{ padding:32, textAlign:'center', color:'var(--text-dim)' }}>Chargement...</div> : (
         <div>
@@ -492,12 +508,18 @@ export default function Evenements() {
                       🎫 Mon QR
                     </button>
                   )}
+                  {isAdmin && !estTermine && (
+                    <button onClick={()=>{setScanModal(evt); setScanToken(''); setScanResult(null)}}
+                      style={{ background:'rgba(124,58,237,.1)', color:'#7c3aed', border:'1px solid rgba(124,58,237,.2)', padding:'5px 10px', fontSize:11, borderRadius:7, cursor:'pointer', fontWeight:700 }}>
+                      📷 Scanner
+                    </button>
+                  )}
                   {isAdmin && (
                     <>
                       {!estTermine && (
-                        <button onClick={()=>{setScanModal(evt); setScanToken(''); setScanResult(null)}}
-                          style={{ background:'rgba(124,58,237,.1)', color:'#7c3aed', border:'1px solid rgba(124,58,237,.2)', padding:'5px 10px', borderRadius:7, cursor:'pointer', fontSize:11, fontWeight:700 }}>
-                          📷 Scanner
+                        <button onClick={()=>setScanneursModal(evt)}
+                          style={{ background:'rgba(124,58,237,.06)', color:'#6d28d9', border:'1px solid rgba(124,58,237,.2)', padding:'5px 10px', borderRadius:7, cursor:'pointer', fontSize:11, fontWeight:700 }}>
+                          👥 Qui scanne ?{evt.nb_scanneurs ? ` (${evt.nb_scanneurs})` : ''}
                         </button>
                       )}
                       <button onClick={()=>setTombola(evt)}
@@ -871,6 +893,7 @@ export default function Evenements() {
       )}
 
       {ticketsModal && <TicketsPapier evt={ticketsModal} onFermer={()=>setTicketsModal(null)} onChange={load} />}
+      {scanneursModal && <Suspense fallback={null}><ScanneursEvenement evt={scanneursModal} onFermer={()=>setScanneursModal(null)} onChange={load} /></Suspense>}
       {rapportModal && <Suspense fallback={null}><RapportEvenement evt={rapportModal} onFermer={()=>setRapportModal(null)} /></Suspense>}
       {statsModal && <Suspense fallback={null}><StatsBoissons evt={statsModal} onFermer={()=>setStatsModal(null)} /></Suspense>}
       {tombola && <Suspense fallback={null}><Tombola evt={tombola} onFermer={()=>setTombola(null)} /></Suspense>}

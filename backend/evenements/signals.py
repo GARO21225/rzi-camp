@@ -8,6 +8,8 @@ def page_notification(titre):
     """Page de l'appli ouverte en touchant la notification sur le téléphone (miroir de pageNotif dans
     frontend/src/components/Layout.jsx, utilisé par la cloche). Avant le 02/12/2026 : toujours « / »."""
     t = (titre or "").lower()
+    if t.startswith("📷 vous scannez"):   # en premier : le titre contient le nom libre de l'événement
+        return "/evenements"
     if "sos" in t:
         return "/sos"
     if "guest house" in t:
