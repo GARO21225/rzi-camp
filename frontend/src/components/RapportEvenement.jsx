@@ -11,7 +11,7 @@ import { imprimerHtml } from '../utils/impression'
 import { esc } from '../utils/html'
 import { useIsMobile } from '../hooks/useIsMobile'
 import { Icone } from './rapportIcones'
-import { OR, NUIT, SERIE, NEUTRE, MONO, STYLE_RAPPORT, Compteur, CourbesNiveau, Jauge, ChiffreNuit, Carte, Vide, Legende, Bulle, Piste } from './rapportUi'
+import { OR, NUIT, SERIE, NEUTRE, MONO, STYLE_RAPPORT, Compteur, CourbesNiveau, Jauge, ChiffreNuit, Carte, Vide, Legende, Bulle, Piste, EtatCodes } from './rapportUi'
 
 const fmtDT = (d) => d ? new Date(d).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—'
 const fmtH = (d) => d ? new Date(d).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : '—'
@@ -122,6 +122,10 @@ function TicketsOccasionnels({ t, isMobile }) {
           ) : <div style={{ fontSize: 12, color: '#475569' }}>Tous les tickets ont été présentés.</div>}
         </div>
       </div>
+      <div style={{ marginTop: 16, paddingTop: 14, borderTop: '1px solid #e2e8f0' }}>
+        <div style={{ fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 8 }}>Où en sont les {t.imprimes} tickets</div>
+        <EtatCodes total={t.imprimes} termines={t.epuises} jamais={t.jamais_utilises} mot="tickets imprimés" />
+      </div>
     </section>
   )
 }
@@ -178,7 +182,7 @@ function rapportHtml(r) {
   <div>Participants<b>${p.participants}</b></div>
   <div>Boissons servies<b>${b.boissons_servies} / ${b.boissons_prevues}</b>${b.taux} %</div>
   <div>Pic d'arrivées<b>${r.pic_arrivees ? esc(r.pic_arrivees.heure) : '—'}</b>${r.pic_arrivees ? r.pic_arrivees.arrivees + ' arrivée(s)' : ''}</div></div>
-  ${r.tickets.imprimes ? `<h2>Tickets occasionnels</h2><div>${r.tickets.utilises} présentés sur ${r.tickets.imprimes} imprimés (${r.tickets.taux} %) · ${r.tickets.boissons_servies} boisson(s) servie(s) sur ${r.tickets.boissons_prevues} · ${r.tickets.part_participants} % des participants${r.tickets.numeros_inutilises.length ? ' · jamais présentés : n° ' + esc(r.tickets.numeros_inutilises.join(', ')) : ''}</div>${table(['Catégorie', 'Imprimés', 'Présentés', 'Taux', 'Boissons servies', 'Prévues'], r.tickets.par_categorie.map(c => [c.label, c.imprimes, c.utilises, c.taux + ' %', c.boissons_servies, c.boissons_prevues]))}` : ''}
+  ${r.tickets.imprimes ? `<h2>Tickets occasionnels</h2><div>${r.tickets.utilises} présentés sur ${r.tickets.imprimes} imprimés (${r.tickets.taux} %) · ${r.tickets.boissons_servies} boisson(s) servie(s) sur ${r.tickets.boissons_prevues} · ${r.tickets.part_participants} % des participants</div><div>${r.tickets.epuises} ont reçu toutes leurs boissons + ${r.tickets.utilises - r.tickets.epuises} une partie seulement + ${r.tickets.jamais_utilises} jamais présentés = ${r.tickets.imprimes} tickets${r.tickets.numeros_inutilises.length ? ' · jamais présentés : n° ' + esc(r.tickets.numeros_inutilises.join(', ')) : ''}</div>${table(['Catégorie', 'Imprimés', 'Présentés', 'Taux', 'Boissons servies', 'Prévues'], r.tickets.par_categorie.map(c => [c.label, c.imprimes, c.utilises, c.taux + ' %', c.boissons_servies, c.boissons_prevues]))}` : ''}
   <h2>Par société</h2>${table(['Société', 'Invités', 'Présents', 'Taux', 'Boissons'], r.par_societe.map(l => [l.nom, l.invites, l.presents, l.taux + ' %', l.boissons]))}
   <h2>Par département</h2>${table(['Département', 'Invités', 'Présents', 'Taux', 'Boissons'], r.par_departement.map(l => [l.nom, l.invites, l.presents, l.taux + ' %', l.boissons]))}
   <h2>Arrivées par quart d'heure</h2>${table(['Heure', 'Arrivées', 'Cumul'], r.arrivees.map(a => [`${a.jour} ${a.heure}`, a.arrivees, a.cumul]))}
@@ -196,6 +200,18 @@ export default function RapportEvenement({ evt, onFermer }) {
   const [erreur, setErreur] = useState('')
   const [liste, setListe] = useState('absents')
   const [cherche, setCherche] = useState('')
+  const [pptEnCours, setPptEnCours] = useState(false)
+  const powerPoint = async () => {
+    setPptEnCours(true)
+    try {
+      const { telechargerRapportPptx } = await import('../utils/rapportPptx')
+      await telechargerRapportPptx(r)
+      toast.success('PowerPoint prêt')
+    } catch (x) {
+      console.error('PowerPoint du rapport', x)
+      toast.error('PowerPoint non créé : vérifiez la connexion puis réessayez')
+    } finally { setPptEnCours(false) }
+  }
 
   useEffect(() => {
     evtAPI.rapport(evt.id).then(x => setR(x.data)).catch(e => {
@@ -220,6 +236,13 @@ export default function RapportEvenement({ evt, onFermer }) {
   const maxAgent = Math.max(1, ...(r?.boissons?.par_agent || []).map(a => a.boissons))
   const btn = { background: 'rgba(255,255,255,.1)', border: '1px solid rgba(255,255,255,.18)', color: '#fff', borderRadius: 10, cursor: 'pointer', minHeight: 40, minWidth: 40, padding: '0 12px', fontSize: 12.5, fontWeight: 700, textDecoration: 'none', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }
 
+  const boutonPpt = (
+    <button className="rz-btn" onClick={powerPoint} disabled={!r || pptEnCours} aria-busy={pptEnCours}
+      style={{ ...btn, background: OR, border: `1px solid ${OR}`, color: '#1a1206', width: isMobile ? '100%' : undefined, minHeight: isMobile ? 44 : 40, opacity: r ? 1 : .5 }}>
+      <Icone nom="diapo" />{pptEnCours ? 'Création…' : isMobile ? 'Télécharger en PowerPoint' : 'PowerPoint'}
+    </button>
+  )
+
   return (
     <div role="dialog" aria-modal="true" aria-label={`Rapport — ${evt.titre}`}
       style={{ position: 'fixed', inset: 0, background: 'rgba(2,6,23,.72)', backdropFilter: 'blur(6px)', zIndex: 1100, display: 'flex', justifyContent: 'center', padding: isMobile ? 0 : 16 }}
@@ -234,6 +257,7 @@ export default function RapportEvenement({ evt, onFermer }) {
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 10.5, letterSpacing: '.14em', textTransform: 'uppercase', fontWeight: 800, color: OR, border: `1px solid ${OR}55`, borderRadius: 99, padding: '3px 10px', whiteSpace: 'nowrap' }}><Icone nom="rapport" taille={13} />{isMobile ? 'Rapport' : "Rapport d'événement"}</span>
             {e && <span style={{ fontSize: 11, fontWeight: 700, borderRadius: 99, padding: '3px 10px', background: e.statut === 'annule' ? 'rgba(236,70,71,.18)' : 'rgba(0,184,148,.18)', color: e.statut === 'annule' ? '#fca5a5' : '#6ee7b7' }}>{e.statut_label}</span>}
             <div style={{ marginLeft: 'auto', display: 'flex', gap: 6 }}>
+              {!isMobile && boutonPpt}
               <a className="rz-btn" href={evtAPI.exportScannesCsvUrl(evt.id)} target="_blank" rel="noreferrer" style={btn} aria-label="Exporter en Excel"><Icone nom="telecharger" />{isMobile ? '' : 'Excel'}</a>
               <button className="rz-btn" style={btn} disabled={!r} onClick={() => r && imprimerHtml(rapportHtml(r), `Rapport — ${evt.titre}`)} aria-label="Imprimer le rapport"><Icone nom="imprimer" />{isMobile ? '' : 'Imprimer'}</button>
               <button className="rz-btn" style={{ ...btn, padding: 0 }} onClick={onFermer} aria-label="Fermer"><Icone nom="fermer" /></button>
@@ -251,6 +275,8 @@ export default function RapportEvenement({ evt, onFermer }) {
               {e.obligatoire && <span style={{ color: '#fca5a5', fontWeight: 700 }}>Obligatoire</span>}
             </div>
           )}
+
+          {isMobile && r && <div style={{ position: 'relative', marginTop: 12 }}>{boutonPpt}</div>}
 
           {!r ? (
             <div style={{ position: 'relative', padding: '40px 0 20px', color: '#cbd5e1' }}>{erreur || 'Chargement du rapport…'}</div>
@@ -335,7 +361,8 @@ export default function RapportEvenement({ evt, onFermer }) {
                         <span style={{ fontFamily: MONO, fontSize: 12.5 }}><b>{c.boissons_servies}</b><span style={{ color: '#475569' }}> / {c.boissons_prevues} · {c.taux} %</span></span>
                       </div>
                       <Piste pct={c.taux} couleur={SERIE[1]} hauteur={10} />
-                      <div style={{ fontSize: 11.5, color: '#475569', marginTop: 4 }}>{c.boissons_restantes} restante(s) · {c.epuises} code(s) épuisé(s) · {c.jamais_scannes} jamais scanné(s)</div>
+                      <div style={{ fontSize: 11.5, color: '#475569', marginTop: 4 }}>{c.boissons_restantes} boisson(s) non servie(s)</div>
+                      <div style={{ marginTop: 10 }}><EtatCodes total={c.codes} termines={c.epuises} jamais={c.jamais_scannes} mot="QR et tickets" /></div>
                     </div>
                   ))}
                 </div>

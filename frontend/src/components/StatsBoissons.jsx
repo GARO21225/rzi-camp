@@ -29,7 +29,7 @@ function Barre({ part, couleur = '#16a34a' }) {
 
 function rapportHtml(st) {
   const t = st.total
-  const ligne = (c) => `<tr><td>${esc(c.label)}</td><td>${c.codes}</td><td>${c.qr_personnels}</td><td>${c.tickets_papier}</td><td>${c.boissons_prevues}</td><td>${c.boissons_servies}</td><td>${c.boissons_restantes}</td><td>${c.taux} %</td><td>${c.epuises}</td><td>${c.jamais_scannes}</td></tr>`
+  const ligne = (c) => `<tr><td>${esc(c.label)}</td><td>${c.codes}</td><td>${c.qr_personnels}</td><td>${c.tickets_papier}</td><td>${c.boissons_prevues}</td><td>${c.boissons_servies}</td><td>${c.boissons_restantes}</td><td>${c.taux} %</td><td>${c.epuises}</td><td>${c.servis - c.epuises}</td><td>${c.jamais_scannes}</td></tr>`
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Boissons — ${esc(st.evenement)}</title><style>
   body{font-family:Arial,sans-serif;color:#0f172a;margin:16mm}h1{font-size:18pt;margin:0 0 4mm}h2{font-size:12pt;margin:6mm 0 2mm}
   table{border-collapse:collapse;width:100%;font-size:9.5pt}th,td{border:1px solid #cbd5e1;padding:4px 6px;text-align:right}
@@ -37,7 +37,7 @@ function rapportHtml(st) {
   tr.tot td{font-weight:800;background:#f1f5f9}</style></head><body>
   <h1>🍹 Distribution des boissons — ${esc(st.evenement)}</h1>
   <div>${t.boissons_servies} servies sur ${t.boissons_prevues} prévues (${t.taux} %) · ${t.boissons_restantes} restantes · premier passage ${esc(fmtDate(st.premier_scan))} · dernier ${esc(fmtDate(st.dernier_scan))}</div>
-  <h2>Par catégorie</h2><table><tr><th>Catégorie</th><th>Codes</th><th>QR perso</th><th>Tickets</th><th>Prévues</th><th>Servies</th><th>Restantes</th><th>Taux</th><th>Épuisés</th><th>Jamais scannés</th></tr>
+  <h2>Par catégorie</h2><table><tr><th>Catégorie</th><th>Codes</th><th>QR perso</th><th>Tickets</th><th>Prévues</th><th>Servies</th><th>Restantes</th><th>Taux</th><th>Tout reçu</th><th>Une partie</th><th>Jamais venus</th></tr>
   ${st.par_categorie.map(ligne).join('')}${ligne({ label: 'TOTAL', ...t }).replace('<tr>', '<tr class="tot">')}</table>
   <h2>Par heure</h2><table><tr><th>Heure</th><th>Boissons</th></tr>${st.par_heure.map(h => `<tr><td>${esc(h.heure)}</td><td>${h.boissons}</td></tr>`).join('') || '<tr><td colspan="2">—</td></tr>'}</table>
   <h2>Par agent</h2><table><tr><th>Agent</th><th>Boissons</th></tr>${st.par_agent.map(a => `<tr><td>${esc(a.agent)}</td><td>${a.boissons}</td></tr>`).join('') || '<tr><td colspan="2">—</td></tr>'}</table>
@@ -78,7 +78,7 @@ export default function StatsBoissons({ evt, onFermer }) {
               <Tuile titre="🍹 Servies" valeur={`${t.boissons_servies} / ${t.boissons_prevues}`} sous={`${t.taux} % distribuées`} couleur="#16a34a" />
               <Tuile titre="⏳ Restantes" valeur={t.boissons_restantes} sous="encore à servir" couleur="#b45309" />
               <Tuile titre="🎫 Codes" valeur={t.codes} sous={`${t.qr_personnels} QR perso · ${t.tickets_papier} tickets`} />
-              <Tuile titre="👥 Servis" valeur={t.servis} sous={`${t.epuises} épuisé(s) · ${t.jamais_scannes} jamais scanné(s)`} />
+              <Tuile titre="👥 Servis" valeur={t.servis} sous={`${t.epuises} ont tout reçu · ${t.servis - t.epuises} une partie · ${t.jamais_scannes} jamais venus`} />
             </div>
             <div style={{ marginTop: 10 }}><Barre part={t.taux} /></div>
             <div style={{ fontSize: 11.5, color: '#64748b', marginTop: 6 }}>
@@ -96,7 +96,7 @@ export default function StatsBoissons({ evt, onFermer }) {
                     </div>
                     <div style={{ margin: '6px 0' }}><Barre part={c.taux} /></div>
                     <div style={{ fontSize: 11.5, color: '#64748b' }}>
-                      {c.boissons_restantes} restante(s) · {c.codes} code(s) ({c.qr_personnels} QR perso, {c.tickets_papier} tickets) · {c.epuises} épuisé(s) · {c.jamais_scannes} jamais scanné(s)
+                      {c.boissons_restantes} restante(s) · {c.codes} code(s) ({c.qr_personnels} QR perso, {c.tickets_papier} tickets) · {c.epuises} ont tout reçu · {c.servis - c.epuises} une partie · {c.jamais_scannes} jamais venus
                       {c.categorie && st.reglage?.par_categorie?.[c.categorie] ? ` · ${st.reglage.par_categorie[c.categorie]} boisson(s) par code` : ''}
                     </div>
                   </div>
