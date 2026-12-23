@@ -38,7 +38,7 @@ export function FenetreSejour({ sejour: s, genre, onClose, onFait }) {
           <legend className="ghx-champ" style={{ marginBottom: 2 }}>Cette personne</legend>
           {options.map(([k, l]) => (
             <label key={k} style={{ display: 'flex', alignItems: 'center', gap: 10, minHeight: 42, cursor: 'pointer' }}>
-              <input type="radio" name={`sejour-${s.id}`} checked={choix === k} onChange={() => setChoix(k)} style={{ width: 18, height: 18, accentColor: C.vert }} />{l}</label>))}
+              <input type="radio" name={`sejour-${s.id}`} checked={choix === k} onChange={() => setChoix(k)} style={{ width: 18, height: 18, accentColor: C.marque }} />{l}</label>))}
         </fieldset>
         {(choix === 'arriver' || choix === 'partir') && <Champ label={choix === 'arriver' ? "Date réelle d'arrivée" : 'Date réelle de départ'}>
           <input type="date" className="ghx-in" value={date} max={aujourdhui} min={choix === 'partir' ? s.date_arrivee : undefined} onChange={e => setDate(e.target.value)} /></Champ>}

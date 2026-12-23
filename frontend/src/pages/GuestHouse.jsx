@@ -861,13 +861,13 @@ export function ResidentsDeparts() {
           Résidents et dates de départ <span style={{ color: '#475569', fontWeight: 600 }}>({data.residents.length})</span>
         </h2>
         {data.sans_date_depart > 0 && <span style={{ fontSize: 12.5, color: '#b45309', fontWeight: 700 }}>{data.sans_date_depart} sans date de départ</span>}
-        <button type="button" onClick={exporter} style={{ ...btn('#fff', '#13211f'), fontFamily: 'inherit', fontWeight: 600 }} disabled={!liste.length}>Exporter (CSV)</button>
+        <button type="button" onClick={exporter} style={{ ...btn('#fff', '#141b33'), fontFamily: 'inherit', fontWeight: 600 }} disabled={!liste.length}>Exporter (CSV)</button>
       </div>
       <div role="group" aria-label="Filtrer par type de résident" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
         {puces.map(([k, l, n]) => (
           <button key={k || 'tous'} type="button" aria-pressed={filtre === k} onClick={() => setFiltre(k)}
-            style={{ minHeight: 36, padding: '0 12px', borderRadius: 999, border: '1px solid ' + (filtre === k ? '#0f5c52' : '#cbd5e1'),
-              background: filtre === k ? '#0f5c52' : '#fff', color: filtre === k ? '#fff' : '#334155', fontFamily: 'inherit', fontWeight: 600, fontSize: 13, cursor: 'pointer',
+            style={{ minHeight: 36, padding: '0 12px', borderRadius: 999, border: '1px solid ' + (filtre === k ? '#33408b' : '#cbd5e1'),
+              background: filtre === k ? '#33408b' : '#fff', color: filtre === k ? '#fff' : '#334155', fontFamily: 'inherit', fontWeight: 600, fontSize: 13, cursor: 'pointer',
               transition: 'background-color .15s ease-out, color .15s ease-out' }}>{l} · {n}</button>
         ))}
       </div>
@@ -923,7 +923,7 @@ export function ResidentsDeparts() {
           </table>
         </div>
       )}
-      {liste.length > LIMITE && <button type="button" onClick={() => setTout(v => !v)} style={{ ...btn('#fff', '#0f5c52'), border: 'none', marginTop: 8, fontFamily: 'inherit' }}>{tout ? 'Réduire' : `Tout afficher (${liste.length})`}</button>}
+      {liste.length > LIMITE && <button type="button" onClick={() => setTout(v => !v)} style={{ ...btn('#fff', '#33408b'), border: 'none', marginTop: 8, fontFamily: 'inherit' }}>{tout ? 'Réduire' : `Tout afficher (${liste.length})`}</button>}
     </section>
   )
 }

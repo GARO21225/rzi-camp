@@ -19,13 +19,13 @@ const jourCourt = d => (d ? new Date(`${d}T12:00:00`).toLocaleDateString('fr-FR'
 const pluriel = (n, un, des) => `${n} ${n > 1 ? des : un}`
 
 // Type de résident (rattaché au séjour de la personne, pas à la chambre) : seconde lecture du plan
-const TYPES = { permanent: [C.vert, '#fff', C.vert], semi_resident: [C.bleuClair, C.bleu, '#a9c6ec'], transitoire: [C.ambreClair, C.ambre, '#e3c48b'], '': ['#eceff1', '#55606b', '#cfd6da'] }
+const TYPES = { permanent: [C.marque, '#fff', C.marque], semi_resident: [C.bleuClair, C.bleu, '#a9c6ec'], transitoire: [C.ambreClair, C.ambre, '#e3c48b'], '': ['#eceff1', '#55606b', '#cfd6da'] }
 
 // États d'une chambre : couleur + mot (jamais la couleur seule)
 const ETATS = {
-  occupe: ['Occupée', C.vert, '#fff', C.vert], reserve: ['Réservée', C.ambreClair, C.ambre, '#e3c48b'],
+  occupe: ['Occupée', C.marque, '#fff', C.marque], reserve: ['Réservée', C.ambreClair, C.ambre, '#e3c48b'],
   verifier: ['Départ dépassé', C.rougeClair, C.rouge, '#e2a49e'],
-  disponible: ['Libre', '#fff', C.texte, '#c3d0cc'], indisponible: ['Indisponible', '#eceff1', '#55606b', '#cfd6da'],
+  disponible: ['Libre', C.vertClair, C.vert, '#a3d2b4'], indisponible: ['Indisponible', '#eceff1', '#55606b', '#cfd6da'],
 }
 // Quelqu'un y dort = occupée, même en panne ; départ dépassé = à confirmer (la chambre reste bloquée)
 const cleEtat = (p, depasses) => (depasses[p.code] ? 'verifier' : p.occupants?.some(o => o.statut === 'en_cours' || o.date_arrivee <= local()) ? 'occupe' : ETATS[p.etat_affiche] ? p.etat_affiche : 'indisponible')
@@ -33,7 +33,7 @@ const cleEtat = (p, depasses) => (depasses[p.code] ? 'verifier' : p.occupants?.s
 const STYLE = `
 .tb-haut { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; margin-bottom: 16px; }
 @media (min-width: 1100px) { .tb-haut { grid-template-columns: minmax(0, 1.55fr) minmax(360px, 1fr); } }
-.tb-etage { display: grid; grid-template-columns: 74px minmax(0, 1fr); gap: 10px; padding: 9px 0; border-top: 1px solid #edf2f0; align-items: start; }
+.tb-etage { display: grid; grid-template-columns: 74px minmax(0, 1fr); gap: 10px; padding: 9px 0; border-top: 1px solid #eceff6; align-items: start; }
 .tb-chambres { display: grid; grid-template-columns: repeat(auto-fill, minmax(98px, 1fr)); gap: 6px; }
 .tb-ch { text-align: left; border-radius: 8px; border: 1px solid; padding: 7px 9px; min-height: 48px; font: inherit; cursor: pointer; min-width: 0; transition: transform .12s ease-out, box-shadow .15s ease-out; }
 .tb-ch b, .tb-ch span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -43,8 +43,8 @@ const STYLE = `
 @media (max-width: 767px) { .tb-etage { grid-template-columns: minmax(0, 1fr); gap: 5px; } .tb-chambres { grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); } }
 .tb-jours { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 3px; }
 .tb-jour { display: flex; flex-direction: column; align-items: stretch; border: 0; background: transparent; padding: 4px 1px 6px; border-radius: 8px; font: inherit; color: inherit; cursor: pointer; min-width: 0; }
-.tb-jour[aria-pressed=true] { background: ${C.vertClair}; }
-@media (hover: hover) and (pointer: fine) { .tb-jour:hover { background: ${C.fond}; } .tb-jour[aria-pressed=true]:hover { background: ${C.vertClair}; } }
+.tb-jour[aria-pressed=true] { background: ${C.marqueClair}; }
+@media (hover: hover) and (pointer: fine) { .tb-jour:hover { background: ${C.fond}; } .tb-jour[aria-pressed=true]:hover { background: ${C.marqueClair}; } }
 .tb-chiffres { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 0 !important; margin-bottom: 16px; overflow: hidden; gap: 1px; background: ${C.filet} !important; }
 .tb-chiffres button { display: flex; flex-direction: column; align-items: flex-start; text-align: left; border: 0; background: #fff; padding: 13px 16px; font: inherit; color: inherit; cursor: pointer; min-width: 0; transition: background-color .15s ease-out; }
 .tb-chiffres button:focus-visible { outline-offset: -2px; }
@@ -181,7 +181,7 @@ function Voyages({ t, onOuvrir }) {
         <Btn genre="lien" petit onClick={onOuvrir}>Centre de Mobilité<Ico n="chevron" t={14} /></Btn></div>
       {etatCharge(t, () => (!l.length ? <div className="ghx-doux">Aucun voyage prévu.</div> : etroit ? (
         <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>{vus.map(v => (
-          <li key={v.id} style={{ padding: '11px 0', borderTop: '1px solid #edf2f0' }}>
+          <li key={v.id} style={{ padding: '11px 0', borderTop: '1px solid #eceff6' }}>
             <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}><b style={{ flex: 1, minWidth: 0, fontWeight: 600, overflowWrap: 'anywhere' }}>{v.nom}</b>{sens(v)}</div>
             <div style={{ color: C.texte, fontSize: 13.5, overflowWrap: 'anywhere' }}>{trajet(v)}{v.numero_vol ? ` · vol ${v.numero_vol}` : ''}</div>
             <div className="ghx-doux">{embarquement(v)}{v.arrivee_estimee ? ` · arrivée vers ${heureCamp(v.arrivee_estimee)}` : ''}</div>
@@ -251,9 +251,9 @@ function PlanChambres({ maquettes, residents, aujourdhui, onOuvrir, onAdmin }) {
 const GENRES = {
   depart: ['rouge', 'depart', x => `${x.retard ? 'Départ dépassé' : 'Départ prévu'} · ${x.lieu || 'chambre ?'}`],
   arrivee: ['vert', 'arrivee', x => `${x.retard ? 'Arrivée à confirmer' : 'Arrivée prévue'} · ${x.lieu || 'chambre ?'}`], preparer: ['ambre', 'lit', x => `Préparer ${x.lieu}`],
-  loger: ['bleu', 'lit', x => (x.ref.transit ? 'À loger pendant son voyage' : 'À loger')], voyage: ['vert', 'valise', x => `Demande de voyage${x.lieu ? ` · ${x.lieu}` : ''}`],
+  loger: ['bleu', 'lit', x => (x.ref.transit ? 'À loger pendant son voyage' : 'À loger')], voyage: ['marque', 'valise', x => `Demande de voyage${x.lieu ? ` · ${x.lieu}` : ''}`],
 }
-const COULEUR_TON = { rouge: [C.rouge, C.rougeClair], ambre: [C.ambre, C.ambreClair], bleu: [C.bleu, C.bleuClair], vert: [C.vert, C.vertClair] }
+const COULEUR_TON = { marque: [C.marque, C.marqueClair], rouge: [C.rouge, C.rougeClair], ambre: [C.ambre, C.ambreClair], bleu: [C.bleu, C.bleuClair], vert: [C.vert, C.vertClair] }
 
 function AFaire({ file, pret, indisponible, onLoger, onRefuser, onPrete, onVoyage, onSejour }) {
   const [tout, setTout] = useState(false)
@@ -268,7 +268,7 @@ function AFaire({ file, pret, indisponible, onLoger, onRefuser, onPrete, onVoyag
           {l.map(x => {
             const [ton, ico, texte] = GENRES[x.genre], [coul, fond] = COULEUR_TON[ton]
             return (
-              <li key={x.cle} style={{ display: 'flex', alignItems: 'center', gap: '8px 11px', padding: '10px 0', borderTop: '1px solid #edf2f0', flexWrap: 'wrap' }}>
+              <li key={x.cle} style={{ display: 'flex', alignItems: 'center', gap: '8px 11px', padding: '10px 0', borderTop: '1px solid #eceff6', flexWrap: 'wrap' }}>
                 <span style={{ width: 34, height: 34, borderRadius: 9, background: fond, color: coul, display: 'grid', placeItems: 'center', flexShrink: 0 }}><Ico n={ico} /></span>
                 <div style={{ flex: '1 1 150px', minWidth: 0 }}>
                   <div style={{ fontWeight: 600, overflowWrap: 'anywhere' }}>{x.nom || 'Sans nom'}</div>
@@ -314,12 +314,12 @@ function ProchainsJours({ residents, pret, aujourdhui, capacite }) {
                 <button key={x.jour} type="button" className="tb-jour" aria-pressed={i === choix} onClick={() => setChoix(i)} onFocus={() => setChoix(i)}
                   aria-label={`${jourLong(x.jour)} : ${pluriel(x.loges, 'personne logée', 'personnes logées')}, ${pluriel(x.arrivees.length, 'arrivée', 'arrivées')}, ${pluriel(x.departs.length, 'départ', 'départs')}`}>
                   <span className="ghx-num" style={{ fontSize: 12, fontWeight: 600, textAlign: 'center', color: C.texte }}>{x.loges}</span>
-                  <span aria-hidden="true" style={{ height: 96, display: 'flex', alignItems: 'flex-end', background: '#f0f5f3', borderRadius: 5, overflow: 'hidden', margin: '3px 0 5px' }}>
-                    <span style={{ width: '100%', height: '100%', transformOrigin: 'bottom', transform: `scaleY(${x.loges / max})`, background: capacite && x.loges >= capacite ? C.ambre : C.vert, transition: 'transform .3s cubic-bezier(.23,1,.32,1)' }} />
+                  <span aria-hidden="true" style={{ height: 96, display: 'flex', alignItems: 'flex-end', background: '#eef1f8', borderRadius: 5, overflow: 'hidden', margin: '3px 0 5px' }}>
+                    <span style={{ width: '100%', height: '100%', transformOrigin: 'bottom', transform: `scaleY(${x.loges / max})`, background: capacite && x.loges >= capacite ? C.ambre : C.marque, transition: 'transform .3s cubic-bezier(.23,1,.32,1)' }} />
                   </span>
                   <span className="ghx-num" style={{ fontSize: 11.5, textAlign: 'center', fontWeight: 600, color: C.vert, minHeight: 16, lineHeight: '16px' }}>{x.arrivees.length ? `+${x.arrivees.length}` : ''}</span>
                   <span className="ghx-num" style={{ fontSize: 11.5, textAlign: 'center', fontWeight: 600, color: C.ambre, minHeight: 16, lineHeight: '16px' }}>{x.departs.length ? `−${x.departs.length}` : ''}</span>
-                  <span style={{ fontSize: 12, textAlign: 'center', fontWeight: i === 0 ? 700 : 500, color: we ? '#7b8a86' : C.encre }}>{dt.getDate()}</span>
+                  <span style={{ fontSize: 12, textAlign: 'center', fontWeight: i === 0 ? 700 : 500, color: we ? '#6b7490' : C.encre }}>{dt.getDate()}</span>
                 </button>)
             })}
           </div>
@@ -350,7 +350,7 @@ function Resume({ titre, id, onOuvrir, lien, children }) {
 }
 const Lignes = ({ lignes }) => (
   <dl style={{ margin: 0 }}>{lignes.map(([l, n, ton]) => (
-    <div key={l} style={{ display: 'flex', alignItems: 'baseline', padding: '8px 0', borderTop: '1px solid #edf2f0' }}>
+    <div key={l} style={{ display: 'flex', alignItems: 'baseline', padding: '8px 0', borderTop: '1px solid #eceff6' }}>
       <dt style={{ flex: 1, color: C.texte }}>{l}</dt><dd className="ghx-num" style={{ margin: 0, fontWeight: 700, fontSize: 17, color: n && ton ? ton : C.encre }}>{n}</dd></div>))}</dl>
 )
 const etatCharge = (v, f) => (v === undefined ? <div role="status" className="ghx-doux">Chargement…</div> : v === false ? <div className="ghx-doux">Indisponible pour le moment.</div> : f(v))
@@ -366,7 +366,7 @@ function Entrepot({ articles, onOuvrir }) {
       const epuises = manque.filter(a => a.stock <= 0).length
       return <><Lignes lignes={[['Articles au catalogue', l.length], ['Épuisés', epuises, C.rouge], ['Stock bas', manque.length - epuises, C.ambre]]} />
         {manque.slice(0, 3).map(a => (
-          <div key={a.id} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 0', borderTop: '1px solid #edf2f0' }}><span style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>{a.nom}</span>
+          <div key={a.id} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 0', borderTop: '1px solid #eceff6' }}><span style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>{a.nom}</span>
             <Badge ton={a.stock <= 0 ? 'rouge' : 'ambre'}>{a.stock <= 0 ? 'Épuisé' : `${a.stock} ${unite(a.stock, a.unite)}`}</Badge></div>))}</>
     })}</Resume>
   )
@@ -376,7 +376,7 @@ const Solutions = ({ t }) => (
   <Resume titre="Hébergements attribués">{etatCharge(t, x => {
     const l = x.demandes_hebergement.filter(d => d.attribuee)
     return !l.length ? <div className="ghx-doux">Aucune demande en cours n'a encore de logement.</div> : <Repliable l={l} rendu={d => (
-      <li key={d.id} style={{ padding: '8px 0', borderTop: '1px solid #edf2f0', display: 'flex', gap: 8, alignItems: 'center' }}>
+      <li key={d.id} style={{ padding: '8px 0', borderTop: '1px solid #eceff6', display: 'flex', gap: 8, alignItems: 'center' }}>
         <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontWeight: 600, overflowWrap: 'anywhere' }}>{d.nom}</div><div className="ghx-doux">{jourCourt(d.date_debut)}{d.date_fin ? ` au ${jourCourt(d.date_fin)}` : ''}</div></div>
         <Badge ton={d.solution?.type === 'chambre' ? 'vert' : 'ambre'}>{d.solution?.libelle || 'Attribué'}</Badge></li>)} />
   })}</Resume>
@@ -389,7 +389,7 @@ function Repliable({ l, rendu, n = 5 }) {
 const Modifications = ({ t }) => (
   <Resume titre="Changements récents" id="tb-changements">{etatCharge(t, x => (!x.modifications.length ? <div className="ghx-doux">Aucun changement de voyage ou d'hébergement en 30 jours.</div> : (
     <Repliable l={x.modifications} rendu={(m, i) => (
-      <li key={i} style={{ padding: '8px 0', borderTop: '1px solid #edf2f0' }}>
+      <li key={i} style={{ padding: '8px 0', borderTop: '1px solid #eceff6' }}>
         <div style={{ fontWeight: 600 }}>{m.nom || '—'} <span className="ghx-doux" style={{ fontWeight: 400 }}>{new Date(m.date).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })}, par {m.par}</span></div>
         {m.changements.map((c, k) => <div key={k} style={{ fontSize: 13, color: C.texte, overflowWrap: 'anywhere' }}>{c.champ} : {String(c.avant ?? '—')} → <b>{String(c.apres ?? '—')}</b></div>)}
       </li>)} />)))}</Resume>
