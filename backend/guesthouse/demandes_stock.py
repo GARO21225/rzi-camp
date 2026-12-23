@@ -4,6 +4,7 @@ Sortie : brouillon → en attente → validée (ou rejetée) → en préparation
 Correction d'inventaire : brouillon → en attente → délivrée (appliquée dès la validation) ou rejetée.
 
 - Le demandeur ne valide jamais sa propre demande.
+- Celui qui remet les articles n'est ni le demandeur, ni celui qui a validé (`empechement`, étape 5 du plan validé, 23/12/2026).
 - Le stock ne bouge qu'à la délivrance, par warehouse.enregistrer().
 - Disponible = stock − quantités validées pas encore remises : deux demandes ne se promettent pas le même article.
 - Modifier une demande validée annule sa validation.
@@ -16,7 +17,7 @@ from django.db import IntegrityError, transaction
 from django.db.models import F, Q, Sum
 from django.utils import timezone
 
-from .droits_warehouse import comptes_ayant, droits_de
+from .droits_warehouse import comptes_ayant, droits_de, personnes_sortie
 from .models import ArticleStockGH, DemandeStockGH, EmplacementStockGH, EtapeDemandeStockGH, LigneDemandeStockGH, StockEmplacementGH
 from .lots import dans_lot, inutilisables, repartir, trouver_lot
 from .warehouse import MOTIFS_PAR_TYPE, MouvementRefuse, _nom, _quantite, corrige_depuis, emplacement_principal, enregistrer, texte, trouver_emplacement
@@ -58,7 +59,20 @@ def _resume(d):
     return "\n".join([*([f"Pour : {d.destination}"] if d.destination else []), *l, *([d.justification] if d.justification else [])])
 
 
-def actions_possibles(d, user, droits=None):
+def empechement(d, user, personnes=None):
+    """Pourquoi ce compte ne peut pas remettre CETTE demande, ou ''. Le contrôle de la remise est la seconde validation."""
+    if d.demandeur_id == user.pk:
+        return "Vous avez fait cette demande : une autre personne doit vous remettre les articles."
+    if d.valide_par_id == user.pk and (personnes or personnes_sortie()) == 3:
+        return "Vous avez validé cette demande : une autre personne doit remettre les articles."
+    return ""
+
+
+def peuvent_remettre(d):
+    return comptes_ayant("delivrer", exclus={d.demandeur_id, *([d.valide_par_id] if personnes_sortie() == 3 else [])} - {None})
+
+
+def actions_possibles(d, user, droits=None, personnes=None):
     droits = droits_de(user) if droits is None else droits
     sien, s, sortie = d.demandeur_id == user.pk, d.statut, d.genre == "sortie"
     rien_remis = s in ("brouillon", "en_attente", "validee", "en_preparation")
@@ -69,7 +83,7 @@ def actions_possibles(d, user, droits=None):
         out += ["valider", "rejeter"]
     if sortie and "delivrer" in droits:
         out += ["preparer"] if s == "validee" else []
-        out += ["delivrer"] if s in RESERVENT else []
+        out += ["delivrer"] if s in RESERVENT and not empechement(d, user, personnes) else []
         out += ["solder"] if s == "partielle" else []
     if rien_remis and (sien or "valider" in droits):
         out.append("annuler")
@@ -83,6 +97,8 @@ def _ouvrir(pk, user, action):
     if action not in actions_possibles(d, user):
         if action in ("valider", "rejeter") and d.demandeur_id == user.pk and d.statut == "en_attente":
             raise PasLeDroit("Vous ne pouvez pas valider votre propre demande : une autre personne doit le faire.")
+        if action == "delivrer" and d.statut in RESERVENT and "delivrer" in droits_de(user) and empechement(d, user):
+            raise PasLeDroit(empechement(d, user))
         if action in ("valider", "rejeter", "preparer", "delivrer", "solder") and not droits_de(user) & {"valider", "delivrer"}:
             raise PasLeDroit("Votre compte n'a pas cette fonction dans le warehouse.")
         raise MouvementRefuse(f"Action impossible : la demande {d.numero} est « {d.get_statut_display().lower()} ».")
@@ -180,6 +196,7 @@ def modifier(pk, donnees, user):
         _etape(d, "modifiee", user)
     else:
         d.lignes.update(validee=None)
+        d.valide_par = None
         _envoyer(d, user, {"validee": "Modifiée après validation : nouvelle validation nécessaire", "en_attente": "Modifiée"}.get(avant, ""))
     return d
 
@@ -235,13 +252,13 @@ def valider(pk, donnees, user):
         if not any(l.validee for l in lignes):
             raise MouvementRefuse("Aucune quantité validée : rejetez plutôt la demande.")
         LigneDemandeStockGH.objects.bulk_update(lignes, ["validee"])
-        d.statut = "validee"
+        d.statut, d.valide_par = "validee", user
         detail = "Quantités réduites. " + " ; ".join(reduites) if reduites else ""
     d.save()
     _etape(d, "validee", user, detail)
     _prevenir([d.demandeur], d, "Validée :", f"Par {_nom(user)}.\n{detail or _resume(d)}")
     if d.genre == "sortie":
-        _prevenir([u for u in comptes_ayant("delivrer") if u.pk not in (d.demandeur_id, user.pk)], d, "À préparer :", _resume(d))
+        _prevenir([u for u in peuvent_remettre(d) if u.pk != user.pk], d, "À préparer :", _resume(d))
     return d
 
 

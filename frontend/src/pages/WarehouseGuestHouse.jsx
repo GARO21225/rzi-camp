@@ -6,6 +6,7 @@
 import React, { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import { useStore } from '../store'
 import { useNavigate, useSearchParams } from 'react-router-dom'
+import { groupeDe, groupesWarehouse } from '../utils/ongletsWarehouse'
 import { droitsWarehouse } from '../constants/roleNav'
 import { guesthouseAPI } from '../api'
 import { toast, confirmDialog } from '../toast'
@@ -77,7 +78,7 @@ let memoire = {}
 export default function WarehouseGuestHouse() {
   const { user } = useStore()
   const mobile = useEtroit(999), naviguer = useNavigate()
-  const [params, setParams] = useSearchParams()
+  const [params, setParams] = useSearchParams(), [commandes, setCommandes] = useState([])
   const [vue, setVue] = useState(() => (params.get('demande') ? 'demandes' : params.get('achat') || params.get('commande') ? 'achats' : params.get('reforme') || params.get('objet') ? 'objets' : params.get('vue') === 'lots' ? 'lots' : params.get('vue') === 'chambres' || params.get('preparation') ? 'chambres' : params.get('vue') === 'inventaires' || params.get('inventaire') ? 'inventaires' : params.get('vue') === 'synthese' ? 'synthese' : 'stock'))
   const [scan, setScan] = useState(false)
   const [demandes, setDemandes] = useState(null)  // demandes en cours
@@ -100,6 +101,7 @@ export default function WarehouseGuestHouse() {
     W.emplacements.list().then(r => setLieux(r.data.filter(l => l.actif))).catch(() => {})
     W.demandes.list({ ouvertes: 1 }).then(r => setDemandes(r.data)).catch(() => setDemandes(d => d || []))
     W.achats.list({ ouvertes: 1 }).then(r => setAchats(r.data)).catch(() => setAchats(d => d || []))
+    if ([...droitsWarehouse(user)].some(d => d !== 'demander')) W.commandes.list({ ouvertes: 1 }).then(r => setCommandes(r.data)).catch(() => {})
     setVersion(v => v + 1)
   }, [user?.id])
   const droits = droitsWarehouse(user), autorise = droits.size > 0, voitTout = [...droits].some(d => d !== 'demander')
@@ -117,7 +119,9 @@ export default function WarehouseGuestHouse() {
 
   const tous = articles || [], actifs = tous.filter(a => a.actif), manque = aCommander(actifs), valeur = valeurStock(tous)
   const ouvert = tous.find(a => a.id === fiche)
-  const onglets = [['stock', 'Stock'], ...(voitTout ? [['synthese', 'Tableau de bord']] : []), ['demandes', 'Demandes', (demandes || []).filter(aFaire).length], ['achats', 'Achats', (achats || []).filter(d => d.actions.includes('valider') || d.actions.includes('commander')).length], ['inventaires', 'Inventaires'], ...(voitTout ? [['chambres', 'Chambres'], ['objets', 'Objets suivis'], ['lots', 'Péremptions'], ['commander', 'À commander', manque.length], ['mouvements', 'Mouvements']] : []), ...(droits.has('gerer') ? [['import', 'Importer des achats']] : [])]
+  const groupes = groupesWarehouse(droits, { commander: manque.length, demandes: (demandes || []).filter(aFaire).length,
+    achats: (achats || []).filter(d => d.actions.includes('valider') || d.actions.includes('commander')).length + commandes.filter(c => c.actions.length).length })
+  const groupe = groupeDe(groupes, vue)
   const demander = droits.has('demander') ? (genre, article) => setDemande({ genre, lignes: article ? [{ article }] : [] }) : null
   const acheter = droits.has('demander') ? lignes => setAchat({ lignes }) : null
   const entrer = droits.has('gerer') ? article => setMvt({ article }) : null, nouveau = droits.has('gerer') ? () => setForm(NOUVEAU) : null
@@ -154,15 +158,16 @@ export default function WarehouseGuestHouse() {
 
       <div role="tablist" aria-label="Sections du warehouse" className="wh-onglets" onKeyDown={e => {
         const pas = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (!pas) return
-        const i = (onglets.findIndex(o => o[0] === vue) + pas + onglets.length) % onglets.length
-        setVue(onglets[i][0]); e.currentTarget.children[i].focus()
+        const i = (groupes.indexOf(groupe) + pas + groupes.length) % groupes.length
+        setVue(groupes[i].vues[0][0]); e.currentTarget.children[i].focus()
       }}>
-        {onglets.map(([k, l, n]) => <button key={k} type="button" role="tab" aria-selected={vue === k} tabIndex={vue === k ? 0 : -1} onClick={() => setVue(k)}>{l}{n > 0 && <Badge ton={k === 'commander' ? 'rouge' : 'marque'}>{n}</Badge>}</button>)}
+        {groupes.map(g => { const n = g.vues.reduce((t, v) => t + (v[2] || 0), 0); return <button key={g.code} type="button" role="tab" aria-selected={g === groupe} tabIndex={g === groupe ? 0 : -1} onClick={() => g !== groupe && setVue(g.vues[0][0])}>{g.libelle}{n > 0 && <Badge ton={g.code === 'stock' ? 'rouge' : 'marque'}>{n}</Badge>}</button> })}
       </div>
+      {groupe.vues.length > 1 && <div role="group" aria-label={groupe.libelle} style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 14 }}>{groupe.vues.map(([k, l, n]) => <Btn key={k} petit aria-pressed={vue === k} onClick={() => setVue(k)}>{l}{n > 0 && <span className="ghx-num" style={{ color: C.rouge }}>{n}</span>}</Btn>)}</div>}
 
       {vue === 'stock' && <Stock {...{ articles, categories, lieux, filtre, setFiltre, mobile, manque, onFiche: setFiche, entrer, demander, onNouveau: nouveau, onImporter: () => setVue('import') }} />}
       {vue === 'demandes' && <Demandes ouvertes={demandes} version={version} onOuvrir={ouvrirDemande} onNouvelle={demander && actifs.length ? () => demander('sortie') : null} />}
-      {vue === 'achats' && <Suspense fallback={<div role="status" className="ghx-doux">Chargement…</div>}><Achats droits={droits} articles={actifs} demandes={achats} version={version} onChange={charger} onNouvelle={acheter && actifs.length ? () => acheter([]) : null} onAchat={id => ouvrir('achat', id)} onCommande={id => ouvrir('commande', id)} /></Suspense>}
+      {vue === 'achats' && <Suspense fallback={<div role="status" className="ghx-doux">Chargement…</div>}><Achats commandesAFaire={commandes.some(c => c.actions.length)} droits={droits} articles={actifs} demandes={achats} version={version} onChange={charger} onNouvelle={acheter && actifs.length ? () => acheter([]) : null} onAchat={id => ouvrir('achat', id)} onCommande={id => ouvrir('commande', id)} /></Suspense>}
       {vue === 'objets' && <Suspense fallback={<div role="status" className="ghx-doux">Chargement…</div>}><Biens droits={droits} articles={actifs} lieux={lieux} reforme={Number(params.get('reforme')) || null} objet={Number(params.get('objet')) || null} onOuvrir={id => ouvrir('objet', id)} onChange={charger} /></Suspense>}
       {vue === 'synthese' && voitTout && <Suspense fallback={<div role="status" className="ghx-doux">Chargement…</div>}><Synthese version={version} onVue={setVue} onInventaire={id => ouvrir('inventaire', id)} /></Suspense>}
       {vue === 'inventaires' && <Suspense fallback={<div role="status" className="ghx-doux">Chargement…</div>}><Inventaires droits={droits} articles={actifs} lieux={lieux} version={version} inventaire={inventaire} onOuvrir={id => ouvrir('inventaire', id)} onChange={charger} /></Suspense>}

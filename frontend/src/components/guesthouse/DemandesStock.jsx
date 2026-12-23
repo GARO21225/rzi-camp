@@ -165,6 +165,7 @@ export function FicheDemande({ id, onClose, onModifier, onChange }) {
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}><Statut d={d} />{sortie && <span className="ghx-doux">{d.motif_label}</span>}</div>
       {d.justification && <p style={{ margin: '10px 0 0', color: C.texte, overflowWrap: 'anywhere' }}>{d.justification}</p>}
       {d.a_moi && d.statut === 'en_attente' && <p style={{ margin: '12px 0 0', padding: '10px 12px', borderRadius: 9, background: C.fond, color: C.texte }}>En attente d'une autre personne : vous ne pouvez pas valider votre propre demande.</p>}
+      {d.remise_bloquee && <p style={{ margin: '12px 0 0', padding: '10px 12px', borderRadius: 9, background: C.fond, color: C.texte }}>{d.remise_bloquee.raison} {d.remise_bloquee.par.length ? `Peut le faire : ${d.remise_bloquee.par.join(', ')}.` : 'Personne d\'autre n\'a la fonction « Préparer et délivrer » : le Super Admin peut la donner dans Paramétrage.'}</p>}
       {m?.raison && <div style={{ marginTop: 16 }}><Champ label={m.raison}><textarea className="ghx-in" rows={2} autoFocus value={raison} onChange={e => setRaison(e.target.value)} /></Champ></div>}
       <h2 style={{ fontSize: 14, margin: '20px 0 2px' }}>{(saisie && m.titre) || (sortie ? 'Articles' : 'Quantités comptées')}</h2>
       {d.lignes.map(l => (

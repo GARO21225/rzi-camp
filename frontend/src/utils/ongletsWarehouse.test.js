@@ -1,0 +1,13 @@
+import { describe, expect, it } from 'vitest'
+import { groupeDe, groupesWarehouse } from './ongletsWarehouse'
+describe('sections du warehouse', () => {
+  const tous = groupesWarehouse(new Set(['consulter', 'demander', 'gerer']), { commander: 3 })
+  it('garde les 12 écrans dans 6 sections', () => {
+    expect(tous.map(g => g.libelle)).toEqual(['Stock', 'Demandes', 'Achats', 'Chambres', 'Objets et lots', 'Contrôle'])
+    expect(tous.flatMap(g => g.vues.map(v => v[0])).sort()).toEqual(['achats', 'chambres', 'commander', 'demandes', 'import', 'inventaires', 'lots', 'mouvements', 'objets', 'stock', 'synthese'])
+  })
+  it("ne montre à l'assistant que ses écrans", () => {
+    expect(groupesWarehouse(new Set(['demander'])).flatMap(g => g.vues.map(v => v[0]))).toEqual(['stock', 'demandes', 'achats', 'inventaires'])
+  })
+  it('retrouve la section d’un écran', () => { expect(groupeDe(tous, 'lots').code).toBe('objets'); expect(groupeDe(tous, 'inconnu').code).toBe('stock') })
+})

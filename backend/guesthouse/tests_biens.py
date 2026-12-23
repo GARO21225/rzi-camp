@@ -24,8 +24,6 @@ class BiensTests(_Base):
         self.c1, self.c2 = (PieceGH.objects.create(appartement=self.a, type_piece=t, code=f"Z7-{i}") for i in (1, 2))
         self.drap = ArticleStockGH.objects.create(nom="Drap", unite="pièce", seuil_alerte=3)
         enregistrer(self.drap.pk, "entree", 10, self.super, prix_unitaire=5000)
-        self.mag = _compte("magasinier")
-        FonctionWarehouseGH.objects.create(user=self.mag, fonctions=["consulter", "delivrer"])
 
     def suivre(self, n=4, attendu=201, **k):
         return self.en(self.gh).post("biens/identifier/", {"article": self.drap.pk, "quantite": n, "genre": "linge", **k}, attendu)

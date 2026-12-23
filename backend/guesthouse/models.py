@@ -605,6 +605,8 @@ class DemandeStockGH(models.Model):
     cle = models.CharField(max_length=64, unique=True, null=True, blank=True)
     date_creation = models.DateTimeField(auto_now_add=True, db_index=True)
     recue_le = models.DateTimeField(null=True, blank=True)
+    # Qui a validé : une AUTRE personne remet les articles (étape 5, guesthouse/demandes_stock.empechement)
+    valide_par = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
 
     class Meta:
         ordering = ["-id"]
@@ -694,7 +696,7 @@ class PieceAchatGH(models.Model):
 
 
 class CommandeAchatGH(models.Model):
-    STATUTS = [("brouillon", "Brouillon"), ("passee", "Commandée"), ("partielle", "Reçue en partie"), ("recue", "Reçue"),
+    STATUTS = [("brouillon", "Brouillon"), ("attente", "En attente d'autorisation"), ("autorisee", "Achat autorisé"), ("passee", "Commandée"), ("partielle", "Reçue en partie"), ("recue", "Reçue"),
                ("cloturee", "Clôturée"), ("annulee", "Annulée")]
     statut = models.CharField(max_length=10, choices=STATUTS, default="brouillon", db_index=True)
     fournisseur = models.ForeignKey(FournisseurGH, on_delete=models.PROTECT, related_name="commandes")
@@ -702,6 +704,7 @@ class CommandeAchatGH(models.Model):
     date_livraison_prevue = models.DateField(null=True, blank=True)
     conditions = models.TextField(blank=True, default="", help_text="Copie des conditions du fournisseur au moment de la commande")
     notes = models.CharField(max_length=250, blank=True, default="")
+    autorisee_par = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
     rapprochee = models.BooleanField(default=False, db_index=True, help_text="Tout ce qui a été gardé est facturé, sans écart non justifié (calculé)")
     par = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, related_name="+")
     par_nom = models.CharField(max_length=150, blank=True, default="")

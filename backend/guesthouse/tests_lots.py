@@ -55,7 +55,7 @@ class LotsTests(_Base):
         i = self.sortie(12)
         x = self.c.get(f"{W}demandes/{i}/").json()["lignes"][0]["lots"]
         self.assertEqual([(c["code"], c["quantite"], c["propose"]) for c in x], [("A", 10, 10), ("B", 10, 2)])
-        self.post(f"demandes/{i}/delivrer/")
+        self.remise(i)
         self.assertEqual(self.reste(), {"B": 8})
         m = MouvementStockGH.objects.filter(type_mouvement="sortie").order_by("id")
         self.assertEqual([(y.lot.reference, y.quantite, y.destination) for y in m], [("A", -10, "A11"), ("B", -2, "A11")])
@@ -68,9 +68,9 @@ class LotsTests(_Base):
         i = self.sortie(3)
         l = str(self.c.get(f"{W}demandes/{i}/").json()["lignes"][0]["id"])
         c = {"lot": self.lot("B").pk, "emplacement": self.principal.pk}
-        self.post(f"demandes/{i}/delivrer/", {"quantites": {l: 3}, "lots": {l: [{**c, "quantite": 2}]}}, 400)          # somme différente
-        self.post(f"demandes/{i}/delivrer/", {"quantites": {l: 3}, "lots": {l: "x"}}, 400)
-        self.post(f"demandes/{i}/delivrer/", {"quantites": {l: 3}, "lots": {l: [{**c, "quantite": 3}]}})
+        self.remise(i, {"quantites": {l: 3}, "lots": {l: [{**c, "quantite": 2}]}}, 400)          # somme différente
+        self.remise(i, {"quantites": {l: 3}, "lots": {l: "x"}}, 400)
+        self.remise(i, {"quantites": {l: 3}, "lots": {l: [{**c, "quantite": 3}]}})
         self.assertEqual(self.reste(), {"A": 5, "B": 2})
 
     def test_perime_ou_isole_ne_se_consomme_pas(self):
@@ -86,11 +86,11 @@ class LotsTests(_Base):
         self.assertIn("5 brique disponible", self.sortie(6, valide=400)["error"])
         self.assertRaisesMessage(MouvementRefuse, "périmé", enregistrer, self.lait.pk, "sortie", 1, self.gh, lot=self.lot("A").pk)
         i = self.sortie(5)
-        self.post(f"demandes/{i}/delivrer/")
+        self.remise(i)
         self.assertEqual(self.reste(), {"A": 5, "B": 5})
         # Destruction : validée par une autre personne, rattachée au lot
         i = self.sortie(5, "perte", self.lot("A").pk)
-        self.post(f"demandes/{i}/delivrer/")
+        self.remise(i)
         self.assertEqual((self.reste(), ArticleStockGH.objects.get(pk=self.lait.pk).stock), ({"B": 5}, 5))
         self.en(self.gh)
         self.assertEqual(self.c.patch(f"{W}lots/{b}/", {"isole": False}, format="json").json()["etat"], "bon")
@@ -177,7 +177,7 @@ del _Base
 class LotsSimultanesTests(TransactionTestCase):
     @skipUnlessDBFeature("has_select_for_update")
     def test_deux_remises_du_meme_lot(self):
-        a, b = User.objects.create_superuser("a"), User.objects.create_superuser("b")
+        a, b, c = (User.objects.create_superuser(x) for x in "abc")
         art = ArticleStockGH.objects.create(nom="Lait", par_lot=True)
         j = timezone.localdate()
         enregistrer(art.pk, "entree", 6, a, peremption=j + datetime.timedelta(days=5), reference_lot="A")
@@ -193,7 +193,7 @@ class LotsSimultanesTests(TransactionTestCase):
         def faire(pk):
             try:
                 barriere.wait()
-                delivrer(pk, {}, b)
+                delivrer(pk, {}, c)
                 res.append("ok")
             except Exception as e:
                 res.append(repr(e))

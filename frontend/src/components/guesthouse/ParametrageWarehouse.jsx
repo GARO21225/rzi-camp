@@ -84,8 +84,13 @@ export default function ParametrageWarehouse() {
     try { const r = await F.poser(c.id, fonctions); setD(r.data); toast.success(message || 'Fonctions enregistrées.') } catch (e) { toast.error(messageErreur(e)) }
     setOccupe(false)
   }
+  const poserPersonnes = async n => {
+    setOccupe(true)
+    try { const r = await F.personnes(n); setD(r.data); toast.success('Règle enregistrée.') } catch (e) { toast.error(messageErreur(e)) }
+    setOccupe(false)
+  }
   const basculer = (c, code) => poser(c, c.fonctions.includes(code) ? c.fonctions.filter(x => x !== code) : [...c.fonctions, code])
-  const bloque = (c, code) => occupe || (!d.super_admin && (c.admin_gh || c.id === user?.id || code === 'valider')) || (code === 'consulter' && c.fonctions.some(x => !['consulter', 'demander'].includes(x)))
+  const bloque = (c, code) => occupe || (!d.super_admin && (c.admin_gh || c.id === user?.id || d.sensibles.includes(code))) || (code === 'consulter' && c.fonctions.some(x => !['consulter', 'demander'].includes(x)))
   const presents = new Set(d.comptes.map(c => c.id))
   return (
     <div className="ghx" style={{ padding: 0, margin: 0, maxWidth: 900 }}>
@@ -93,18 +98,25 @@ export default function ParametrageWarehouse() {
       <section className="ghx-carte">
         <h2>Qui fait quoi dans le warehouse</h2>
         <p style={{ margin: '6px 0 14px', color: C.texte, lineHeight: 1.5, maxWidth: 640 }}>L'Admin Guest House a toutes les fonctions par défaut. Son assistant peut demander. Personne ne valide sa propre demande : celle de l'Admin Guest House va à une autre personne qui valide, sinon au Super Admin.</p>
+        {d.blocages.map(b => <div key={b} role="alert" style={{ background: C.rougeClair, color: C.rouge, borderRadius: 9, padding: '10px 12px', fontWeight: 600, marginBottom: 12 }}>{b} Donnez les fonctions à une personne de plus.</div>)}
+        <fieldset style={{ border: 0, borderTop: `1px solid ${C.filet}`, margin: 0, padding: '14px 0' }} disabled={!d.super_admin || occupe}>
+          <legend style={{ float: 'left', width: '100%', padding: 0, marginBottom: 6 }}><b style={{ fontSize: 15 }}>Personnes différentes pour une sortie de stock</b></legend>
+          <div style={{ clear: 'both', display: 'grid', gap: 2 }}>{[[3, 'Trois personnes', 'Une demande, une autre valide, une troisième remet les articles.'], [2, 'Deux personnes', 'Pour une petite équipe : celui qui valide peut aussi remettre, jamais celui qui demande.']].map(([n, t, a]) => (
+            <label key={n} style={{ display: 'flex', gap: 10, alignItems: 'flex-start', padding: '8px 0' }}><input type="radio" name="gh-personnes" checked={d.personnes_sortie === n} onChange={() => poserPersonnes(n)} style={{ width: 20, height: 20, margin: 0, flexShrink: 0, accentColor: C.marque }} /><span><span style={{ display: 'block', fontWeight: 600 }}>{t}</span><span className="ghx-doux">{a}</span></span></label>))}</div>
+          {!d.super_admin && <div className="ghx-doux">Réglé par le Super Admin.</div>}
+        </fieldset>
         {d.comptes.map(c => (
           <fieldset key={c.id} style={{ border: 0, borderTop: `1px solid ${C.filet}`, margin: 0, padding: '14px 0', minWidth: 0 }}>
             <legend style={{ float: 'left', width: '100%', padding: 0, marginBottom: 8, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
               <b style={{ fontSize: 15 }}>{c.nom}</b><span className="ghx-doux">{c.identifiant}</span>{c.admin_gh && <Badge ton="marque">Admin Guest House</Badge>}
-              {!c.admin_gh && (d.super_admin || !c.fonctions.includes('valider')) && <Btn petit genre="danger" disabled={occupe} style={{ marginLeft: 'auto' }} onClick={async () => { if (await confirmDialog(`Retirer à ${c.nom} l'accès au warehouse ?`)) poser(c, [], 'Accès retiré.') }}>Retirer</Btn>}</legend>
+              {!c.admin_gh && (d.super_admin || !c.fonctions.some(x => d.sensibles.includes(x))) && <Btn petit genre="danger" disabled={occupe} style={{ marginLeft: 'auto' }} onClick={async () => { if (await confirmDialog(`Retirer à ${c.nom} l'accès au warehouse ?`)) poser(c, [], 'Accès retiré.') }}>Retirer</Btn>}</legend>
             <div style={{ clear: 'both', display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: '2px 16px' }}>{d.fonctions.map(f => (
               <label key={f.code} style={{ display: 'flex', gap: 10, alignItems: 'flex-start', padding: '9px 0', cursor: bloque(c, f.code) ? 'default' : 'pointer' }}>
                 <input type="checkbox" checked={c.fonctions.includes(f.code)} disabled={bloque(c, f.code)} onChange={() => basculer(c, f.code)} style={{ width: 20, height: 20, margin: 0, flexShrink: 0, accentColor: C.marque }} />
                 <span><span style={{ display: 'block', fontWeight: 600 }}>{f.libelle}</span><span className="ghx-doux">{f.aide}</span></span></label>))}</div>
           </fieldset>))}
         {!d.comptes.length && <p style={{ color: C.texte }}>Aucun compte n'a encore de fonction.</p>}
-        {!d.super_admin && <p className="ghx-doux" style={{ margin: 0 }}>La fonction « Valider » et vos propres fonctions sont réglées par le Super Admin.</p>}
+        {!d.super_admin && <p className="ghx-doux" style={{ margin: 0 }}>Les fonctions « Valider » et « Autoriser un achat », et vos propres fonctions, sont réglées par le Super Admin.</p>}
       </section>
       <section className="ghx-carte" style={{ marginTop: 14 }}>
         <h2 style={{ marginBottom: 10 }}>Ajouter un assistant</h2>

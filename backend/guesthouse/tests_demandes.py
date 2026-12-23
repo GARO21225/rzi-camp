@@ -20,6 +20,8 @@ class DemandesTests(BaseGH):
         super().setUp()
         self.ass = _compte("assistant")
         FonctionWarehouseGH.objects.create(user=self.ass, fonctions=["demander"])
+        self.mag = _compte("magasinier")
+        FonctionWarehouseGH.objects.create(user=self.mag, fonctions=["consulter", "delivrer"])
         self.savon = ArticleStockGH.objects.create(nom="Savon", unite="pièce", seuil_alerte=5)
         self.riz = ArticleStockGH.objects.create(nom="Riz", unite="kg", fractionnable=True)
         enregistrer(self.savon.pk, "entree", 20, self.gh)
@@ -27,7 +29,19 @@ class DemandesTests(BaseGH):
 
     def en(self, user):
         self.c.force_authenticate(user)
+        self.qui = user
         return self
+
+    def par(self, user, chemin, d=None, attendu=200):
+        """Une autre personne agit, puis on revient à celle qui était connectée."""
+        avant = self.qui
+        try:
+            return self.en(user).post(chemin, d, attendu)
+        finally:
+            self.en(avant)
+
+    def remise(self, pk, d=None, attendu=200):
+        return self.par(self.mag, f"demandes/{pk}/delivrer/", d, attendu)
 
     def post(self, chemin, d=None, attendu=200):
         with self.captureOnCommitCallbacks(execute=True):
@@ -55,19 +69,57 @@ class DemandesTests(BaseGH):
         self.assertEqual([a["reserve"] for a in self.c.get(W + "articles/").json()], [2.5, 8])   # Riz, Savon
         self.post(f"demandes/{d['id']}/preparer/")
         s, r = d["lignes"]
-        d = self.post(f"demandes/{d['id']}/delivrer/", {"quantites": {str(s["id"]): 5}, "cle": "k1"})
-        self.post(f"demandes/{d['id']}/delivrer/", {"quantites": {str(s["id"]): 5}, "cle": "k1"})            # double envoi
+        d = self.remise(d['id'], {"quantites": {str(s["id"]): 5}, "cle": "k1"})
+        self.remise(d['id'], {"quantites": {str(s["id"]): 5}, "cle": "k1"})            # double envoi
         self.assertEqual((d["statut"], self.stock()), ("partielle", [15, Decimal("10.5")]))
-        self.assertIn("ne reste que 3", self.post(f"demandes/{d['id']}/delivrer/", {"quantites": {str(s["id"]): 4}}, 400)["error"])
-        d = self.post(f"demandes/{d['id']}/delivrer/")
+        self.assertIn("ne reste que 3", self.remise(d['id'], {"quantites": {str(s["id"]): 4}}, 400)["error"])
+        d = self.remise(d['id'])
         self.assertEqual((d["statut"], self.stock(), reserves()), ("delivree", [12, 8], {}))
         m = MouvementStockGH.objects.filter(type_mouvement="sortie").first()
-        self.assertEqual((m.reference, m.destination, m.par), (n, "A11-1", self.gh))
+        self.assertEqual((m.reference, m.destination, m.par), (n, "A11-1", self.mag))
         self.assertNotIn("recevoir", d["actions"])
         d = self.en(self.ass).post(f"demandes/{d['id']}/recevoir/")
         self.assertIsNotNone(d["recue_le"])
         self.assertEqual([e["action"] for e in d["etapes"]], ["creee", "soumise", "validee", "en_preparation", "delivrance", "delivrance", "recue"])
         self.assertEqual(self.titres(self.ass), [f"Validée : {n}", f"Délivrée en partie : {n}", f"Délivrée : {n}"])
+
+    def test_trois_personnes_pour_une_sortie(self):
+        """Étape 5 du plan validé (23/12/2026) : demander, valider et remettre, par trois personnes différentes."""
+        d = self.en(self.gh).demande(lignes=[{"article": self.savon.pk, "quantite": 2}])
+        u = f"demandes/{d['id']}/delivrer/"
+        self.en(self.super).post(f"demandes/{d['id']}/valider/")
+        self.assertIn(f"À préparer : {d['numero']}", self.titres(self.mag))
+        self.assertIn("Vous avez validé", self.post(u, attendu=403)["error"])
+        self.assertIn("Vous avez fait cette demande", self.en(self.gh).post(u, attendu=403)["error"])
+        x = self.c.get(f"{W}demandes/{d['id']}/").json()
+        self.assertNotIn("delivrer", x["actions"])
+        self.assertEqual(x["remise_bloquee"]["par"], ["Magasinier"])
+        self.assertEqual(self.stock()[0], 20)
+        self.assertEqual(self.remise(d["id"])["statut"], "delivree")
+
+    def test_petite_equipe_deux_personnes(self):
+        r = {"personnes_sortie": 2}
+        self.en(self.gh).post("fonctions/", r, 403)
+        self.en(self.super).post("fonctions/", {"personnes_sortie": 1}, 400)
+        self.assertEqual(self.post("fonctions/", r)["personnes_sortie"], 2)
+        d = self.en(self.ass).demande(lignes=[{"article": self.savon.pk, "quantite": 2}])
+        self.en(self.gh).post(f"demandes/{d['id']}/valider/")
+        self.assertEqual(self.post(f"demandes/{d['id']}/delivrer/")["statut"], "delivree")
+        d = self.demande(lignes=[{"article": self.savon.pk, "quantite": 2}])           # jamais sa propre demande, même à deux
+        self.en(self.super).post(f"demandes/{d['id']}/valider/")
+        self.en(self.gh).post(f"demandes/{d['id']}/delivrer/", attendu=403)
+
+    def test_equipe_trop_petite_signalee(self):
+        FonctionWarehouseGH.objects.all().delete()
+        f = lambda: self.en(self.super).c.get(W + "fonctions/").json()["blocages"]
+        self.assertEqual([x[:13] for x in f()], ["Aucune sortie"])                      # Admin GH + Super Admin : deux personnes
+        self.post("fonctions/", {"personnes_sortie": 2})
+        self.assertEqual(f(), [])
+
+    def test_seul_le_super_admin_donne_autoriser(self):
+        d = {"user": self.ass.pk, "fonctions": ["demander", "autoriser"]}
+        self.assertIn("Autoriser", self.en(self.gh).post("fonctions/", d, 403)["error"])
+        self.en(self.super).post("fonctions/", d)
 
     def test_un_achat_n_entre_pas_directement(self):
         u, don = f"articles/{self.savon.pk}/mouvement/", {"type": "entree", "motif": "don", "quantite": 3, "commentaire": "Dotation du camp"}
@@ -82,8 +134,8 @@ class DemandesTests(BaseGH):
         d = self.en(self.ass).demande(lignes=[{"article": self.savon.pk, "quantite": 8}])
         self.en(self.gh).post(f"demandes/{d['id']}/valider/")
         i = d["lignes"][0]["id"]
-        self.post(f"demandes/{d['id']}/delivrer/", {"quantites": {str(i): 5}})
-        d = self.post(f"demandes/{d['id']}/delivrer/")
+        self.remise(d['id'], {"quantites": {str(i): 5}})
+        d = self.remise(d['id'])
         self.assertEqual([(x["quantite"], x["emplacement"]) for x in d["lignes"][0]["remises"]], [(5, "Magasin principal"), (3, "Magasin principal")])
         annuler(MouvementStockGH.objects.latest("id").pk, "Rendu", self.super)
         self.assertEqual([x["quantite"] for x in self.c.get(f"{W}demandes/{d['id']}/").json()["lignes"][0]["remises"]], [5])
@@ -149,12 +201,12 @@ class DemandesTests(BaseGH):
         d = self.en(self.ass).demande(lignes=[{"article": self.savon.pk, "quantite": 8}])
         l = str(d["lignes"][0]["id"])
         self.en(self.gh).post(f"demandes/{d['id']}/valider/")
-        self.post(f"demandes/{d['id']}/delivrer/", {"quantites": {l: 6}})
+        self.remise(d['id'], {"quantites": {l: 6}})
         self.post(f"demandes/{d['id']}/annuler/", {"raison": "x"}, 400)       # déjà remis en partie
         m = MouvementStockGH.objects.get(type_mouvement="sortie")
         self.en(self.super).post(f"mouvements/{m.pk}/annuler/", {"justification": "Mauvaise remise"}, 201)
         self.assertEqual((self.stock()[0], reserves()), (20, {self.savon.pk: 8}))
-        self.en(self.gh).post(f"demandes/{d['id']}/delivrer/", {"quantites": {l: 6}})
+        self.remise(d['id'], {"quantites": {l: 6}})
         d = self.post(f"demandes/{d['id']}/solder/")
         self.assertEqual((d["statut"], self.stock()[0], reserves()), ("delivree", 14, {}))
         d = self.en(self.ass).demande()
@@ -190,7 +242,7 @@ class DemandesTests(BaseGH):
 
     def test_parametrage_des_fonctions(self):
         r = self.en(self.gh).c.get(W + "fonctions/").json()
-        self.assertEqual([(c["identifiant"], c["admin_gh"]) for c in r["comptes"]], [("admingh", True), ("assistant", False)])
+        self.assertEqual([(c["identifiant"], c["admin_gh"]) for c in r["comptes"]], [("admingh", True), ("assistant", False), ("magasinier", False)])
         self.post("fonctions/", {"user": self.local_user.pk, "fonctions": ["demander", "delivrer"]})
         self.assertEqual(sorted(FonctionWarehouseGH.objects.get(user=self.local_user).fonctions), ["consulter", "delivrer", "demander"])
         self.post("fonctions/", {"user": self.local_user.pk, "fonctions": ["valider"]}, 403)
@@ -233,6 +285,7 @@ class DemandesSimultaneesTests(TransactionTestCase):
         u = User.objects.get(pk=gh.pk)
         self.assertEqual(ensemble(*[lambda d=d: valider(d.pk, {}, u) for d in ds]), ["ok", "refus"])
         d = DemandeStockGH.objects.get(statut="validee")
+        u = User.objects.create_superuser("magasin")
         self.assertEqual(ensemble(*[lambda: delivrer(d.pk, {"cle": "m"}, u)] * 3), ["ok"] * 3)
         s.refresh_from_db()
         self.assertEqual((s.stock, MouvementStockGH.objects.filter(type_mouvement="sortie").count()), (3, 1))
