@@ -3331,7 +3331,7 @@ class DemandeViewSet(viewsets.ModelViewSet):
 
         statut = self.request.query_params.get("statut")
         type_d = self.request.query_params.get("type_demande")
-        if statut: qs = qs.filter(statut=statut)
+        if statut: qs = qs.filter(statut__in=statut.split(","))
         if type_d: qs = qs.filter(type_demande=type_d)
         return qs
 
@@ -3544,7 +3544,7 @@ class DemandeViewSet(viewsets.ModelViewSet):
         if not (request.user.is_staff or request.user.is_superuser or (hasattr(request.user,"profile") and request.user.profile.role=="admin")):
             return Response({"error":"Admin uniquement"}, status=403)
         demande = self.get_object()
-        if demande.statut not in ("en_attente", "proposition"):
+        if demande.statut not in Demande.A_DECIDER:
             return Response({"error":"Demande non en attente"}, status=400)
 
         # Voyage : les jours de circulation s'appliquent aussi à la validation (dates modifiées depuis
@@ -3752,6 +3752,22 @@ class DemandeViewSet(viewsets.ModelViewSet):
         return Response(DemandeSerializer(demande).data)
 
     # ── Demandeur actions ──
+    def _annoncer_reponse(self, demande, oui):
+        """La personne a répondu à la proposition : l'admin est prévenu (avant : personne ne l'était)."""
+        try:
+            from accounts.destinataires import comptes_admin
+            from evenements.models import SimpleNotification
+            from guesthouse.notifications import notifier_reponse_proposition
+            admins = [a for a in comptes_admin() if a.pk != demande.demandeur_id]
+            nom = demande.demandeur.get_full_name() or demande.demandeur.username
+            for a in admins:
+                SimpleNotification.objects.create(
+                    user=a, titre=f"{'✅ Proposition acceptée' if oui else '❌ Proposition refusée'} : {demande.get_type_demande_display()}",
+                    message=f"De : {nom}" + ("\nLa demande reste à valider." if oui else ""), type_notif="demande", lien=f"/demandes?demande={demande.pk}")
+            notifier_reponse_proposition(demande, oui, deja_prevenus=admins)
+        except Exception:
+            logger.warning("_annoncer_reponse : échec ignoré (non bloquant)", exc_info=True)
+
     @action(detail=True, methods=["post"])
     def accepter_proposition(self, request, pk=None):
         """Demandeur accepte la proposition de l'admin"""
@@ -3764,6 +3780,7 @@ class DemandeViewSet(viewsets.ModelViewSet):
         demande.statut = "acceptee"
         demande.date_reponse = timezone.now()
         demande.save()
+        self._annoncer_reponse(demande, True)
         return Response(DemandeSerializer(demande).data)
 
     @action(detail=True, methods=["post"])
@@ -3777,6 +3794,7 @@ class DemandeViewSet(viewsets.ModelViewSet):
         demande.statut = "rejetee"
         demande.date_reponse = timezone.now()
         demande.save()
+        self._annoncer_reponse(demande, False)
         return Response(DemandeSerializer(demande).data)
 
     @action(detail=True, methods=["post"])
@@ -3823,7 +3841,7 @@ class DemandeViewSet(viewsets.ModelViewSet):
         qs = Demande.objects.all()
         return Response({
             "total": qs.count(),
-            "en_attente": qs.filter(statut="en_attente").count(),
+            "en_attente": qs.filter(statut__in=Demande.A_VALIDER).count(),
             "validees": qs.filter(statut="validee").count(),
             "rejetees": qs.filter(statut="rejetee").count(),
             "propositions": qs.filter(statut="proposition").count(),

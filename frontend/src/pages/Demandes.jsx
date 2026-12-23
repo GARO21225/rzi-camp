@@ -172,7 +172,7 @@ export default function Demandes() {
   const load = (silencieux) => {
     if (silencieux !== true) setLoading(true)
     const p = {}
-    if (tab === 'pending') p.statut = 'en_attente'
+    if (tab === 'pending') p.statut = 'en_attente,acceptee'   // proposition acceptée : reste à valider
     else if (tab === 'propositions') p.statut = 'proposition'
     else if (tab === 'archive') {} // all
     demandesAPI.list(p).then(r => setData(r.data.results||r.data)).finally(()=>setLoading(false))
@@ -299,7 +299,8 @@ export default function Demandes() {
     }
   }
 
-  const doAction = async () => {
+  const doAction = async (forcer) => {
+    const force = forcer === true ? { forcer_jour: true } : {}
     const { demande, action } = actionModal
     // Un refus doit toujours etre justifie - sans ca, impossible de
     // comprendre pourquoi une demande a ete refusee, ni pour le demandeur
@@ -331,7 +332,11 @@ export default function Demandes() {
         else if (action === 'rejeter') await incidentsAPI.annuler(demande._incidentId, { raison: actionForm.commentaire })
         else { toast.error("Cette action n'est pas disponible pour un incident."); setActionSaving(false); return }
       } else {
-        if (action === 'valider') await demandesAPI.valider(demande.id, actionForm)
+        if (action === 'valider') {
+          // Proposition acceptée : les dates convenues remplacent celles de la demande avant de valider
+          if (demande.statut === 'acceptee' && (actionForm.debut !== (demande.date_debut_souhaitee || '') || actionForm.fin !== (demande.date_fin_souhaitee || ''))) await demandesAPI.update(demande.id, { date_debut_souhaitee: actionForm.debut || null, date_fin_souhaitee: actionForm.fin || null, ...force })
+          await demandesAPI.valider(demande.id, { ...(actionForm.commentaire?.trim() ? { commentaire: actionForm.commentaire } : {}), ...force, ...(demande.type_demande === 'reservation_residence' && actionForm.proposition?.residence ? { residence_attribuee: actionForm.proposition.residence } : {}) })
+        }
         else if (action === 'rejeter') await demandesAPI.rejeter(demande.id, actionForm)
         else if (action === 'proposer') await demandesAPI.proposer(demande.id, actionForm)
       }
@@ -348,7 +353,11 @@ export default function Demandes() {
       else if (demande._source === 'incident') setIncidentsEnAttente(prev => prev.filter(v => v._incidentId !== demande._incidentId))
       else setData(prev => prev.filter(dd => dd.id !== demande.id))
       load()
-    } catch(e) { toast.error(e.response?.data?JSON.stringify(e.response.data):e.message) }
+    } catch(e) {
+      const d = e.response?.data
+      if (d?.code === 'jour_non_autorise' && d.forcable) { if (forcer !== true && await confirmDialog(`${d.error}\n\nValider quand même ?`)) return doAction(true) }
+      else toast.error(d?.error || d?.detail || (d ? JSON.stringify(d) : e.message))
+    }
     finally { setActionSaving(false) }
   }
 
@@ -414,9 +423,9 @@ export default function Demandes() {
       {isAdmin && d._source === 'plainte' && (
         <button className="dm-btn" onClick={()=>navigate('/plaintes')} style={bt('lien')}>Plaintes <Ico d={IC.fleche}/></button>
       )}
-      {isAdmin && d._source !== 'plainte' && d.statut === 'en_attente' && (
+      {isAdmin && d._source !== 'plainte' && ['en_attente', 'acceptee'].includes(d.statut) && (
         <>
-          <button className="dm-btn" onClick={()=>{ setActionModal({demande:d,action:'valider'}); setActionForm({commentaire:'',proposition:{residence:d.residence_souhaitee}}) }}
+          <button className="dm-btn" onClick={()=>{ setActionModal({demande:d,action:'valider'}); setActionForm({commentaire:'',proposition:{residence:d.residence_souhaitee || (d.statut === 'acceptee' ? d.proposition_admin?.residence : '')},debut:d.date_debut_souhaitee||'',fin:d.date_fin_souhaitee||''}) }}
             style={bt('ok')}><Ico d={IC.check}/> Valider</button>
           {!['induction','incident'].includes(d._source) && (
             <button className="dm-btn" onClick={()=>{ setActionModal({demande:d,action:'proposer'}); setActionForm({commentaire:'',proposition:{residence:d.residence_souhaitee}}) }}
@@ -438,7 +447,7 @@ export default function Demandes() {
       {!vueAdmin && !d._source && ['en_attente','proposition'].includes(d.statut) && ['voyage','reservation_residence'].includes(d.type_demande) && (
         <button className="dm-btn" onClick={()=>ouvrirModification(d)} style={bt('neutre')}>✏️ Modifier</button>
       )}
-      {estAdminGH && ['en_attente','proposition'].includes(d.statut) && (d.type_demande === 'reservation_residence' || d.donnees?.transit_guesthouse) && (
+      {estAdminGH && ['en_attente','proposition','acceptee'].includes(d.statut) && (d.type_demande === 'reservation_residence' || d.donnees?.transit_guesthouse) && (
         <button className="dm-btn" onClick={()=>navigate('/')} style={bt('ok')}>🏨 Loger / refuser</button>
       )}
       {!vueAdmin && d.statut === 'en_attente' && (
@@ -897,11 +906,20 @@ export default function Demandes() {
                 {actionModal.demande.message_demandeur && <><b>Message :</b> {actionModal.demande.message_demandeur}</>}
               </div>
 
+              {actionModal.action === 'valider' && actionModal.demande.statut === 'acceptee' && (
+                <div style={{ marginBottom:12 }}>
+                  <div style={{ background:'rgba(30,58,138,.06)', borderRadius:8, padding:'8px 12px', fontSize:13, marginBottom:10 }}><b>Proposition acceptée :</b> {[actionModal.demande.proposition_admin?.residence, actionModal.demande.commentaire_admin].filter(Boolean).join(', ')}</div>
+                  <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit, minmax(150px, 1fr))', gap:10 }}>
+                    {[['debut', 'Date convenue'], ['fin', 'Date de fin']].map(([k, l]) => <label key={k} style={LBL}>{l}<input type="date" value={actionForm[k]||''} onChange={e=>setActionForm({...actionForm,[k]:e.target.value})} style={{ ...inp, marginTop:5 }}/></label>)}
+                  </div>
+                </div>
+              )}
               {actionModal.action === 'valider' && actionModal.demande.type_demande === 'reservation_residence' && (
                 <div style={{ marginBottom:12 }}>
                   <label style={LBL}>Résidence attribuée</label>
                   <select value={actionForm.proposition?.residence||''} onChange={e=>setActionForm({...actionForm,proposition:{...actionForm.proposition,residence:e.target.value}})} style={inp}>
                     <option value="">— Confirmer résidence —</option>
+                    {actionForm.proposition?.residence && !bats.some(b=>b.residence===actionForm.proposition.residence) && <option value={actionForm.proposition.residence}>{actionForm.proposition.residence} (plus libre)</option>}
                     {bats.map(b=><option key={b.id} value={b.residence}>{b.residence} — {b.bloc}</option>)}
                   </select>
                 </div>

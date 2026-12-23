@@ -714,7 +714,7 @@ def tableau(request):
         .order_by("date_arrivee")
     arrivees_gh = occs.filter(date_arrivee__gte=j, date_arrivee__lte=horizon).order_by("date_arrivee")
     departs_gh = occs.filter(date_depart__gte=j, date_depart__lte=horizon).order_by("date_depart")
-    nouvelles = demandes.filter(statut__in=("en_attente", "proposition")).order_by("-date_creation")
+    nouvelles = demandes.filter(statut__in=Demande.A_DECIDER).order_by("-date_creation")
     solutions = {}
     for o in OccupationGH.objects.exclude(statut="annulee").exclude(demande__isnull=True).select_related("piece"):
         solutions[o.demande_id] = {"type": "chambre", "libelle": f"Chambre {o.piece.code if o.piece else o.appartement_id}"}
@@ -835,7 +835,7 @@ def attribuer_demande(request, demande_id):
             # de validation (Centre de mobilité) ; on prévient seulement le voyageur de sa chambre.
             d.notifier_demandeur(f"🏨 Passage par la Guest House : chambre {o.piece.code} (appartement "
                                  f"{o.appartement.code}) du {_fr(o.date_arrivee)} au {_fr(o.date_depart)}.")
-        elif d.statut in ("en_attente", "proposition"):
+        elif d.statut in d.A_DECIDER:
             d.statut = "validee"
             d.traite_par = request.user
             d.residence_attribuee = o.piece.code[:20]
@@ -855,7 +855,7 @@ def refuser_demande(request, demande_id):
     d = _demande_hebergement_expatrie(demande_id, transit_accepte=False)
     if not d:
         return Response({"error": "Demande d'hébergement d'expatrié introuvable."}, status=404)
-    if d.statut not in ("en_attente", "proposition"):
+    if d.statut not in d.A_DECIDER:
         return Response({"error": "Cette demande a déjà été traitée."}, status=400)
     motif = (request.data.get("commentaire") or "").strip()
     if not motif:
@@ -915,7 +915,7 @@ def hebergement_externe(request, demande_id):
                      f"votre hébergement par vos propres moyens.")
         if e.notes:
             texte += f"\n{e.notes}"
-        if not transit and d.statut in ("en_attente", "proposition"):
+        if not transit and d.statut in d.A_DECIDER:
             d.statut = "validee"
             d.traite_par = request.user
             d.residence_attribuee = ""
@@ -1040,7 +1040,7 @@ def historique(request):
     if t in ("", "demande"):
         dem = (Demande.objects.filter(demandeur__personnel__est_expatrie=True)
                .filter(Q(type_demande="voyage") | Q(type_demande="reservation_residence", donnees__hebergement="guesthouse"))
-               .exclude(statut__in=("en_attente", "proposition"))
+               .exclude(statut__in=Demande.A_DECIDER)
                .filter(Q(date_traitement__date__gte=debut, date_traitement__date__lte=fin)
                        | Q(date_traitement__isnull=True, date_creation__date__gte=debut, date_creation__date__lte=fin))
                .select_related("demandeur"))

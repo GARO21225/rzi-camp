@@ -13,7 +13,7 @@ from django.db.models import Q
 
 # Une demande encore EN COURS de décision : inutile de relancer. « validee » est
 # terminal — c'est le Voyage qui en découle (planifié / en voyage) qui fait foi.
-STATUTS_DEMANDE_EN_COURS = ("en_attente", "proposition")
+STATUTS_DEMANDE_EN_COURS = ("en_attente", "proposition", "acceptee")
 
 
 def personnels_pris_en_charge(personnel_ids):
