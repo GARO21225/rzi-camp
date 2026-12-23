@@ -18,6 +18,8 @@ describe('entrepôt', () => {
   it('stock après : mêmes refus que le serveur', () => {
     expect([stockApres(A[1], 'entree', '6'), stockApres(A[1], 'sortie', 4), stockApres(A[1], 'correction', 0)]).toEqual([10, 0, 0])
     expect([stockApres(A[1], 'sortie', 5), stockApres(A[1], 'entree', 0), stockApres(A[1], 'entree', '1.5'), stockApres(A[1], 'sortie', ''), stockApres(null, 'entree', 1)]).toEqual([null, null, null, null, null])
+    const riz = { stock: 0.3, fractionnable: true }
+    expect([stockApres(riz, 'entree', '0,1'), stockApres(riz, 'sortie', '0.1'), stockApres(riz, 'sortie', '0.4'), stockApres(riz, 'entree', '1.2345')]).toEqual([0.4, 0.2, null, null])
   })
   it('courbe dans l\'ordre du temps', () => {
     const p = courbeStock([{ id: 2, date: '2026-12-02T00:00:00Z', stock_avant: 5, stock_apres: 3 }, { id: 1, date: '2026-12-01T00:00:00Z', stock_avant: 0, stock_apres: 5 }], +new Date('2026-12-03T00:00:00Z'))

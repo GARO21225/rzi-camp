@@ -10,11 +10,11 @@ import { toast, confirmDialog } from '../toast'
 import ImportTableau from '../components/ImportTableau'
 import { Badge, Btn, C, Champ, Fenetre, Ico, messageErreur, STYLE_GH, telechargerCsv, useEtroit } from '../components/guesthouse/ui'
 import { imprimerHtml } from '../utils/impression'
-import { aCommander, autonomie, courbeStock, etatArticle, stockApres, unite, valeurStock } from '../utils/entrepot'
+import { aCommander, autonomie, courbeStock, enNombre, etatArticle, nouvelleCle, stockApres, unite, valeurStock } from '../utils/entrepot'
 
 const W = guesthouseAPI.warehouse
 const nombre = n => Number(n || 0).toLocaleString('fr-FR')
-const fcfa = n => `${nombre(n)} FCFA`
+const fcfa = n => `${nombre(Math.round(n || 0))} FCFA`
 const nb = (n, mot) => `${nombre(n)} ${mot}${n > 1 ? 's' : ''}`
 const jour = d => new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10)
 const quand = d => new Date(d).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
@@ -27,7 +27,7 @@ const MOTIFS = {
 }
 const TYPES = [['entree', 'Entrée', 'entree'], ['sortie', 'Sortie', 'sortie'], ['correction', 'Inventaire', 'compter']]
 const ETAT = { epuise: ['rouge', 'Épuisé'], bas: ['ambre', 'Stock bas'], ok: ['vert', 'En stock'], retire: ['gris', 'Retiré'] }
-const NOUVEAU = { nom: '', categorie: '', unite: 'unité', reference: '', seuil_alerte: '', stock_initial: '', description: '', actif: true }
+const NOUVEAU = { nom: '', categorie: '', unite: 'unité', fractionnable: false, reference: '', seuil_alerte: '', stock_initial: '', description: '', actif: true }
 
 const STYLE = `
 .wh-chiffres { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 0; margin-bottom: 16px; }
@@ -69,6 +69,7 @@ export default function WarehouseGuestHouse() {
   const [filtre, setFiltre] = useState({ q: '', cat: '', etat: '' })
   const [form, setForm] = useState(null)
   const [mvt, setMvt] = useState(null)
+  const [annule, setAnnule] = useState(null)      // mouvement à annuler
   const [fiche, setFiche] = useState(null)        // id de l'article ouvert
   const [version, setVersion] = useState(0)
 
@@ -117,22 +118,23 @@ export default function WarehouseGuestHouse() {
 
       {vue === 'stock' && <Stock {...{ articles, categories, filtre, setFiltre, mobile, manque, onFiche: setFiche, onMvt: setMvt, onNouveau: () => setForm(NOUVEAU), onImporter: () => setVue('import') }} />}
       {vue === 'commander' && <Commander articles={manque} pret={!!articles} mobile={mobile} onFiche={setFiche} />}
-      {vue === 'mouvements' && <Journal articles={tous} mobile={mobile} version={version} />}
+      {vue === 'mouvements' && <Journal articles={tous} mobile={mobile} version={version} onAnnuler={setAnnule} />}
       {vue === 'import' && (
         <ImportTableau titre="Importer la liste des achats"
           aide={<>Une ligne par achat : <b>Article</b> et <b>Quantité</b>, et si vous les avez : Prix d'achat, Fournisseur, Date, Référence, Catégorie, Unité.
-            Chaque ligne devient une entrée en stock. Un article inconnu est ajouté au catalogue. Le bar du camp n'est pas touché.</>}
+            Chaque ligne devient une entrée en stock, à sa date d'achat. Un article inconnu est ajouté au catalogue. Un achat déjà enregistré n'est pas compté une seconde fois.</>}
           modele={{ nom: 'modele_achats_entrepot_guest_house.csv', lignes: [['Article', 'Quantité', "Prix d'achat", 'Fournisseur', 'Date', 'Référence', 'Catégorie', 'Unité'], ['Savon liquide 1 L', '10', '1500', '', '', '', 'Hygiène', 'bouteille']] }}
-          colonnes={[{ cle: 'article', label: 'Article', rendu: l => <>{l.article}{l.nouveau ? <b style={{ color: C.vert }}> · nouvel article</b> : null}</> },
+          colonnes={[{ cle: 'article', label: 'Article', rendu: l => <>{l.article}{l.deja ? <b style={{ color: C.doux }}> · déjà enregistré, laissé de côté</b> : l.nouveau ? <b style={{ color: l.proche ? C.ambre : C.vert }}> · nouvel article{l.proche ? `, ressemble à « ${l.proche} »` : ''}</b> : null}</> },
             { cle: 'quantite', label: 'Quantité' }, { cle: 'prix_achat', label: "Prix d'achat", rendu: l => (l.prix_achat != null ? fcfa(l.prix_achat) : '—') },
             { cle: 'fournisseur', label: 'Fournisseur' }, { cle: 'date', label: 'Date' }, { cle: 'reference', label: 'Référence' }]}
           envoyer={(f, confirmer) => W.articles.importAchats(f, confirmer)}
-          resume={r => `${r.resume.achats} achat(s), ${r.resume.unites} unité(s)${r.resume.articles_crees ? `, ${r.resume.articles_crees} article(s) ${r.importe ? 'créé(s)' : 'à créer'}` : ''}${r.resume.valeur ? ` · ${fcfa(r.resume.valeur)}` : ''}`}
+          resume={r => `${r.resume.deja ? `${r.resume.deja} ligne(s) déjà enregistrée(s), laissée(s) de côté · ` : ''}${r.resume.achats} achat(s), ${r.resume.unites} unité(s)${r.resume.articles_crees ? `, ${r.resume.articles_crees} article(s) ${r.importe ? 'créé(s)' : 'à créer'}` : ''}${r.resume.valeur ? ` · ${fcfa(r.resume.valeur)}` : ''}`}
           onImporte={charger} />
       )}
 
-      {ouvert && <FicheArticle a={ouvert} version={version} onClose={() => setFiche(null)} onMvt={setMvt} onModifier={() => setForm({ ...ouvert })} />}
+      {ouvert && <FicheArticle a={ouvert} version={version} onClose={() => setFiche(null)} onMvt={setMvt} onModifier={() => setForm({ ...ouvert })} onAnnuler={setAnnule} />}
       {form && <FormArticle initial={form} categories={categories} onClose={() => setForm(null)} onFait={retire => { setForm(null); if (retire) setFiche(null); charger() }} />}
+      {annule && <FormAnnulation m={annule} onClose={() => setAnnule(null)} onFait={() => { setAnnule(null); charger() }} />}
       {mvt && <FormMouvement initial={mvt} articles={actifs} onClose={() => setMvt(null)} onFait={() => { setMvt(null); charger() }} />}
     </div>
   )
@@ -227,7 +229,7 @@ function Commander({ articles, pret, mobile, onFiche }) {
   )
 }
 
-function FicheArticle({ a, version, onClose, onMvt, onModifier }) {
+function FicheArticle({ a, version, onClose, onMvt, onModifier, onAnnuler }) {
   const [m, setM] = useState(null)
   useEffect(() => {
     let vivant = true
@@ -238,14 +240,14 @@ function FicheArticle({ a, version, onClose, onMvt, onModifier }) {
   const faits = [["Seuil d'alerte", a.seuil_alerte ? `${a.seuil_alerte} ${unite(a.seuil_alerte, a.unite)}` : 'non défini'], ['Sorties sur 30 jours', `${nombre(a.sorties_30j)} ${unite(a.sorties_30j, a.unite)}`], ...(reste != null ? [['Stock restant', `environ ${reste} jour${reste > 1 ? 's' : ''} à ce rythme`]] : []),
     ["Dernier prix d'achat", a.dernier_prix != null ? fcfa(a.dernier_prix) : 'non renseigné'], ['Dernier fournisseur', a.dernier_fournisseur || 'non renseigné'], ...(a.description ? [['Description', a.description]] : [])]
   return (
-    <Fenetre panneau titre={a.nom} sous={[a.categorie, a.reference].filter(Boolean).join(' · ')} onClose={onClose} largeur={480}
+    <Fenetre panneau titre={a.nom} sous={[a.code, a.categorie, a.reference].filter(Boolean).join(' · ')} onClose={onClose} largeur={480}
       pied={<>{TYPES.map(([t, l, ico]) => <Btn key={t} ico={ico} genre={t === 'entree' ? 'plein' : undefined} disabled={!a.actif || (t === 'sortie' && a.stock <= 0)} onClick={() => onMvt({ type: t, article: a.id })} style={{ flex: 1, padding: '0 8px' }}>{l}</Btn>)}<Btn ico="crayon" onClick={onModifier} aria-label="Modifier l'article" style={{ width: 44, padding: 0 }} /></>}>
       <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}><div style={{ flex: 1 }}><Niveau a={a} large /></div><Etat a={a} /></div>
       <h2 style={{ fontSize: 14, margin: '22px 0 8px' }}>Stock sur 90 jours</h2>
       {m === null ? <div role="status" className="ghx-doux">Chargement…</div> : m === false ? <div className="ghx-doux">Historique indisponible.</div> : <Courbe mouvements={m} seuil={a.seuil_alerte} mesure={a.unite} />}
       <dl style={{ margin: '18px 0 0' }}>{faits.map(([k, v]) => <div key={k} style={{ display: 'flex', gap: 12, padding: '8px 0', borderTop: '1px solid #eceff6' }}><dt className="ghx-doux" style={{ flex: '0 0 150px' }}>{k}</dt><dd style={{ margin: 0, flex: 1, fontWeight: 600, overflowWrap: 'anywhere' }}>{v}</dd></div>)}</dl>
       <h2 style={{ fontSize: 14, margin: '20px 0 4px' }}>Derniers mouvements</h2>
-      {m && (m.length ? m.slice(0, 12).map(x => <LigneMouvement key={x.id} m={x} />) : <div className="ghx-doux">Aucun mouvement sur 90 jours.</div>)}
+      {m && (m.length ? m.slice(0, 12).map(x => <LigneMouvement key={x.id} m={x} onAnnuler={onAnnuler} />) : <div className="ghx-doux">Aucun mouvement sur 90 jours.</div>)}
     </Fenetre>
   )
 }
@@ -277,13 +279,18 @@ function FormArticle({ initial, categories, onClose, onFait }) {
   const [f, setF] = useState(initial)
   const [occupe, setOccupe] = useState(false)
   const maj = k => e => setF({ ...f, [k]: e.target.value })
-  const enregistrer = async () => {
+  const enregistrer = async (_, confirmer_doublon) => {
     setOccupe(true)
-    const d = { nom: f.nom.trim(), categorie: f.categorie || '', unite: f.unite || 'unité', reference: f.reference || '', seuil_alerte: Number(f.seuil_alerte) || 0, description: f.description || '', actif: f.actif !== false }
+    const d = { confirmer_doublon: confirmer_doublon === true, fractionnable: !!f.fractionnable, nom: f.nom.trim(), categorie: f.categorie || '', unite: f.unite || 'unité', reference: f.reference || '', seuil_alerte: enNombre(f.seuil_alerte) || 0, description: f.description || '', actif: f.actif !== false }
     try {
-      if (f.id) await W.articles.update(f.id, d); else await W.articles.create({ ...d, stock_initial: Number(f.stock_initial) || 0 })
+      if (f.id) await W.articles.update(f.id, d); else await W.articles.create({ ...d, stock_initial: enNombre(f.stock_initial) || 0 })
       toast.success(f.id ? 'Article modifié.' : 'Article ajouté au catalogue.'); onFait()
-    } catch (e) { toast.error(messageErreur(e)); setOccupe(false) }
+    } catch (e) {
+      const proches = e?.response?.data?.doublons
+      setOccupe(false)
+      if (!proches) toast.error(messageErreur(e))
+      else if (await confirmDialog(`Un article au nom proche existe déjà : ${proches.join(', ')}. Enregistrer quand même « ${d.nom} » ?`)) enregistrer(null, true)
+    }
   }
   const retirer = async () => {
     if (!(await confirmDialog(`Retirer « ${f.nom} » du catalogue ? Son historique est conservé.`))) return
@@ -299,10 +306,11 @@ function FormArticle({ initial, categories, onClose, onFait }) {
         <div style={deux}>
           <Champ label="Catégorie"><input className="ghx-in" list="wh-cat" value={f.categorie} onChange={maj('categorie')} /><datalist id="wh-cat">{categories.map(c => <option key={c} value={c} />)}</datalist></Champ>
           <Champ label="Référence (facultatif)"><input className="ghx-in" value={f.reference} onChange={maj('reference')} /></Champ>
-          <Champ label="Unité"><input className="ghx-in" value={f.unite} onChange={maj('unite')} placeholder="pièce, carton, litre" /></Champ>
-          <Champ label="Seuil d'alerte"><input type="number" inputMode="numeric" min="0" className="ghx-in" value={f.seuil_alerte} onChange={maj('seuil_alerte')} placeholder="0 = aucune alerte" /></Champ>
-          {!f.id && <Champ label="Quantité déjà en stock"><input type="number" inputMode="numeric" min="0" className="ghx-in" value={f.stock_initial} onChange={maj('stock_initial')} /></Champ>}
+          <Champ label="Unité"><input className="ghx-in" value={f.unite} onChange={maj('unite')} placeholder="pièce, carton, litre" disabled={!!f.id && f.nb_mouvements > 0} title={f.nb_mouvements > 0 ? "L'unité ne change plus : cet article a déjà des mouvements." : undefined} /></Champ>
+          <Champ label="Seuil d'alerte"><input inputMode="decimal" className="ghx-in" value={f.seuil_alerte} onChange={maj('seuil_alerte')} placeholder="0 = aucune alerte" /></Champ>
+          {!f.id && <Champ label="Quantité déjà en stock"><input inputMode="decimal" className="ghx-in" value={f.stock_initial} onChange={maj('stock_initial')} /></Champ>}
         </div>
+        <label style={{ display: 'flex', alignItems: 'center', gap: 10, minHeight: 44, fontSize: 14 }}><input type="checkbox" checked={!!f.fractionnable} onChange={e => setF({ ...f, fractionnable: e.target.checked })} style={{ width: 18, height: 18, accentColor: C.marque }} />Se pèse ou se mesure (2,5 kg, 0,5 litre)</label>
         <Champ label="Description (facultatif)"><textarea className="ghx-in" rows={2} value={f.description} onChange={maj('description')} /></Champ>
       </div>
     </Fenetre>
@@ -310,56 +318,74 @@ function FormArticle({ initial, categories, onClose, onFait }) {
 }
 
 function FormMouvement({ initial, articles, onClose, onFait }) {
-  const [f, setF] = useState({ quantite: '', prix_unitaire: '', fournisseur: '', reference: '', destination: '', commentaire: '', article: '', ...initial, motif: MOTIFS[initial.type][0][0] })
-  const [occupe, setOccupe] = useState(false)
-  const maj = k => e => setF({ ...f, [k]: e.target.value })
+  const [f, setF] = useState({ quantite: '', date_reelle: jour(new Date()), prix_unitaire: '', fournisseur: '', reference: '', destination: '', commentaire: '', article: '', ...initial, motif: MOTIFS[initial.type][0][0] })
+  const [occupe, setOccupe] = useState(false), [cle, setCle] = useState(nouvelleCle)
+  const maj = k => e => { setF({ ...f, [k]: e.target.value }); setCle(nouvelleCle()) }   // autre saisie = autre clé
   const a = articles.find(x => x.id === Number(f.article)), apres = stockApres(a, f.type, f.quantite)
-  const trop = a && f.type === 'sortie' && Number(f.quantite) > a.stock
+  const trop = a && f.type === 'sortie' && enNombre(f.quantite) > a.stock
   const enregistrer = async () => {
     setOccupe(true)
-    const { article, type, quantite, motif, commentaire } = f
+    const { article, type, quantite, motif, commentaire, date_reelle } = f
     try {
-      await W.articles.mouvement(article, { type, quantite, motif, commentaire, ...(type === 'entree' ? { prix_unitaire: f.prix_unitaire, fournisseur: f.fournisseur, reference: f.reference } : {}), ...(type === 'sortie' ? { destination: f.destination } : {}) })
+      await W.articles.mouvement(article, { type, quantite, motif, commentaire, date_reelle, cle, ...(type === 'entree' ? { prix_unitaire: f.prix_unitaire, fournisseur: f.fournisseur, reference: f.reference } : {}), ...(type === 'sortie' ? { destination: f.destination } : {}) })
       toast.success(`${a.nom} : ${nombre(apres)} ${unite(apres, a.unite)} en stock.`); onFait()
     } catch (e) { toast.error(messageErreur(e)); setOccupe(false) }
   }
   const deux = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 12 }
+  const sansRaison = f.type === 'correction' && !f.commentaire.trim()
   return (
-    <Fenetre titre="Mouvement de stock" onClose={onClose} pied={<Btn genre="plein" disabled={occupe || apres === null} onClick={enregistrer} style={{ flex: 1 }}>{{ entree: "Enregistrer l'entrée", sortie: 'Enregistrer la sortie', correction: "Enregistrer l'inventaire" }[f.type]}</Btn>}>
+    <Fenetre titre="Mouvement de stock" onClose={onClose} pied={<Btn genre="plein" disabled={occupe || apres === null || sansRaison} onClick={enregistrer} style={{ flex: 1 }}>{{ entree: "Enregistrer l'entrée", sortie: 'Enregistrer la sortie', correction: "Enregistrer l'inventaire" }[f.type]}</Btn>}>
       <div style={{ display: 'grid', gap: 12 }}>
-        <div role="group" aria-label="Type de mouvement" style={{ display: 'flex', gap: 6 }}>{TYPES.map(([t, l, ico]) => <Btn key={t} ico={ico} aria-pressed={f.type === t} onClick={() => setF({ ...f, type: t, motif: MOTIFS[t][0][0] })} style={{ flex: 1, padding: '0 6px' }}>{l}</Btn>)}</div>
+        <div role="group" aria-label="Type de mouvement" style={{ display: 'flex', gap: 6 }}>{TYPES.map(([t, l, ico]) => <Btn key={t} ico={ico} aria-pressed={f.type === t} onClick={() => { setF({ ...f, type: t, motif: MOTIFS[t][0][0] }); setCle(nouvelleCle()) }} style={{ flex: 1, padding: '0 6px' }}>{l}</Btn>)}</div>
         <Champ label="Article"><select className="ghx-in" data-focus={!initial.article || undefined} value={f.article} onChange={maj('article')}><option value="">Choisir…</option>
           {articles.map(x => <option key={x.id} value={x.id}>{x.nom} ({x.stock} {unite(x.stock, x.unite)})</option>)}</select></Champ>
         <div style={deux}>
-          <Champ label={`${f.type === 'correction' ? 'Quantité comptée' : 'Quantité'}${a ? ` (${a.unite})` : ''}`}><input type="number" inputMode="numeric" min="0" className="ghx-in" data-focus={initial.article ? true : undefined} value={f.quantite} onChange={maj('quantite')} aria-invalid={trop || undefined} /></Champ>
+          <Champ label={`${f.type === 'correction' ? 'Quantité comptée' : 'Quantité'}${a ? ` (${a.unite})` : ''}`}><input inputMode={a?.fractionnable ? 'decimal' : 'numeric'} className="ghx-in" data-focus={initial.article ? true : undefined} value={f.quantite} onChange={maj('quantite')} aria-invalid={trop || undefined} /></Champ>
           {f.type !== 'correction' && <Champ label="Motif"><select className="ghx-in" value={f.motif} onChange={maj('motif')}>{MOTIFS[f.type].map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Champ>}
+          <Champ label="Date"><input type="date" className="ghx-in" value={f.date_reelle} max={jour(new Date())} onChange={maj('date_reelle')} /></Champ>
         </div>
         {a && <div aria-live="polite" className="ghx-num" style={{ padding: '10px 12px', borderRadius: 9, background: trop ? C.rougeClair : C.fond, color: trop ? C.rouge : C.texte }}>
           {trop ? `Stock insuffisant : ${nombre(a.stock)} ${unite(a.stock, a.unite)} disponible${a.stock > 1 ? 's' : ''}. Si le stock réel est différent, faites un inventaire.` : <>En stock : <b>{nombre(a.stock)}</b>{apres !== null && <> → <b style={{ color: C.encre }}>{nombre(apres)}</b></>} {unite(apres ?? a.stock, a.unite)}</>}</div>}
         {f.type === 'entree' && <div style={deux}>
-          <Champ label="Prix d'achat à l'unité (FCFA)"><input type="number" inputMode="numeric" min="0" className="ghx-in" value={f.prix_unitaire} onChange={maj('prix_unitaire')} /></Champ>
+          <Champ label="Prix d'achat à l'unité (FCFA)"><input inputMode="decimal" className="ghx-in" value={f.prix_unitaire} onChange={maj('prix_unitaire')} /></Champ>
           <Champ label="Fournisseur"><input className="ghx-in" value={f.fournisseur} onChange={maj('fournisseur')} /></Champ>
           <Champ label="Facture ou bon de livraison"><input className="ghx-in" value={f.reference} onChange={maj('reference')} /></Champ></div>}
         {f.type === 'sortie' && <Champ label="Destination (chambre, appartement, service)"><input className="ghx-in" value={f.destination} onChange={maj('destination')} /></Champ>}
-        <Champ label="Commentaire (facultatif)"><input className="ghx-in" value={f.commentaire} onChange={maj('commentaire')} /></Champ>
+        <Champ label={f.type === 'correction' ? "Raison de l'écart (obligatoire)" : 'Commentaire (facultatif)'}><input className="ghx-in" value={f.commentaire} onChange={maj('commentaire')} /></Champ>
       </div>
     </Fenetre>
   )
 }
 
-function LigneMouvement({ m, article }) {
-  const details = [m.fournisseur, m.reference, m.destination, m.prix_unitaire ? `${fcfa(m.prix_unitaire)} l'unité` : '', m.commentaire].filter(Boolean).join(' · ')
+function FormAnnulation({ m, onClose, onFait }) {
+  const [t, setT] = useState(''), [occupe, setOccupe] = useState(false)
+  const annuler = async () => {
+    setOccupe(true)
+    try { await W.annuler(m.id, t); toast.success('Mouvement annulé. Le stock est rétabli.'); onFait() } catch (e) { toast.error(messageErreur(e)); setOccupe(false) }
+  }
+  return (
+    <Fenetre titre={`Annuler ${m.numero}`} sous={`${m.type_label}, ${m.article_nom}`} onClose={onClose} pied={<Btn genre="plein" disabled={occupe || !t.trim()} onClick={annuler} style={{ flex: 1 }}>Annuler ce mouvement</Btn>}>
+      <p style={{ margin: '0 0 12px', color: C.texte }}>Un mouvement inverse de <b className="ghx-num">{m.quantite > 0 ? '−' : '+'}{nombre(Math.abs(m.quantite))} {unite(m.quantite, m.article_unite)}</b> sera enregistré. Les deux lignes restent dans le journal.</p>
+      <Champ label="Raison (obligatoire)"><input data-focus className="ghx-in" value={t} onChange={e => setT(e.target.value)} /></Champ>
+    </Fenetre>
+  )
+}
+
+function LigneMouvement({ m, article, onAnnuler }) {
+  const jourReel = m.date_reelle && m.date_reelle !== jour(new Date(m.date)) ? `opération du ${new Date(`${m.date_reelle}T12:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' })}, saisie le ` : ''
+  const details = [m.annule_de ? `annule ${m.annule_de}` : '', m.fournisseur, m.annule_de ? '' : m.reference, m.destination, m.prix_unitaire && !m.annule_de ? `${nombre(m.prix_unitaire)} FCFA l'unité` : '', m.commentaire].filter(Boolean).join(' · ')
   return (
     <div className="ghx-ligne-l" style={{ display: 'flex', gap: 12, padding: '10px 0', borderTop: '1px solid #eceff6' }}>
       <span aria-hidden="true" style={{ color: m.type_mouvement === 'entree' ? C.vert : m.type_mouvement === 'sortie' ? C.ambre : C.bleu, paddingTop: 2 }}><Ico n={{ entree: 'entree', sortie: 'sortie' }[m.type_mouvement] || 'compter'} /></span>
-      <div style={{ flex: 1, minWidth: 0 }}><div style={{ overflowWrap: 'anywhere' }}><b style={{ fontWeight: 600 }}>{article ? m.article_nom : m.motif_label}</b>{article && <span className="ghx-doux"> {m.motif_label}</span>}</div>
-        {details && <div style={{ fontSize: 13, color: C.texte, overflowWrap: 'anywhere' }}>{details}</div>}<div className="ghx-doux" style={{ fontSize: 12.5 }}>{quand(m.date)}{m.par_nom ? `, ${m.par_nom}` : ''}</div></div>
+      <div style={{ flex: 1, minWidth: 0 }}><div style={{ overflowWrap: 'anywhere' }}><b style={{ fontWeight: 600, textDecoration: m.annule ? 'line-through' : 'none' }}>{article ? m.article_nom : m.motif_label}</b>{article && <span className="ghx-doux"> {m.motif_label}</span>}{m.annule && <> <Badge>Annulé</Badge></>}</div>
+        {details && <div style={{ fontSize: 13, color: C.texte, overflowWrap: 'anywhere' }}>{details}</div>}<div className="ghx-doux" style={{ fontSize: 12.5 }}>{m.numero} · {jourReel}{quand(m.date)}{m.par_nom ? `, ${m.par_nom}` : ''}
+          {onAnnuler && !m.annule && m.type_mouvement !== 'annulation' && <> · <button type="button" className="wh-nom" style={{ fontSize: 12.5, color: C.marque }} onClick={() => onAnnuler(m)} aria-label={`Annuler le mouvement ${m.numero}`}>Annuler</button></>}</div></div>
       <div className="ghx-num" style={{ textAlign: 'right', whiteSpace: 'nowrap' }}><b>{m.quantite > 0 ? '+' : m.quantite < 0 ? '−' : ''}{nombre(Math.abs(m.quantite))}</b><div className="ghx-doux" style={{ fontSize: 12.5 }}>{nombre(m.stock_avant)} → {nombre(m.stock_apres)}</div></div>
     </div>
   )
 }
 
-function Journal({ articles, mobile, version }) {
+function Journal({ articles, mobile, version, onAnnuler }) {
   const [f, setF] = useState(() => ({ debut: jour(new Date(Date.now() - 30 * 86400000)), fin: jour(new Date()), type: '', article: '' }))
   const [data, setData] = useState(null)
   useEffect(() => {
@@ -371,9 +397,9 @@ function Journal({ articles, mobile, version }) {
   }, [f, version])
   const maj = k => e => setF({ ...f, [k]: e.target.value })
   const l = data?.lignes || []
-  const exporter = () => telechargerCsv(`entrepot_guest_house_${f.debut}_au_${f.fin}.csv`, [['Date', 'Article', 'Type', 'Motif', 'Quantité', 'Unité', 'Stock avant', 'Stock après', "Prix d'achat", 'Fournisseur', 'Référence', 'Destination', 'Commentaire', 'Par'],
-    ...l.map(m => [new Date(m.date).toLocaleString('fr-FR'), m.article_nom, m.type_label, m.motif_label, m.quantite, m.article_unite, m.stock_avant, m.stock_apres, m.prix_unitaire ?? '', m.fournisseur, m.reference, m.destination, m.commentaire, m.par_nom])])
-  const jours = useMemo(() => { const g = new Map(); (data?.lignes || []).forEach(m => { const k = jour(new Date(m.date)); g.set(k, [...(g.get(k) || []), m]) }); return [...g] }, [data])
+  const exporter = () => telechargerCsv(`entrepot_guest_house_${f.debut}_au_${f.fin}.csv`, [['Numéro', 'Date', 'Saisi le', 'Article', 'Type', 'Motif', 'Quantité', 'Unité', 'Stock avant', 'Stock après', "Prix d'achat", 'Fournisseur', 'Référence', 'Destination', 'Commentaire', 'Par', 'Annulé'],
+    ...l.map(m => [m.numero, m.date_reelle, new Date(m.date).toLocaleString('fr-FR'), m.article_nom, m.type_label, m.motif_label, m.quantite, m.article_unite, m.stock_avant, m.stock_apres, m.prix_unitaire ?? '', m.fournisseur, m.reference, m.destination, m.commentaire, m.par_nom, m.annule ? 'oui' : ''])])
+  const jours = useMemo(() => { const g = new Map(); (data?.lignes || []).forEach(m => { const k = m.date_reelle || jour(new Date(m.date)); g.set(k, [...(g.get(k) || []), m]) }); return [...g] }, [data])
   const t = data?.totaux || {}
   return (
     <section className="ghx-carte" style={{ padding: 0 }} aria-label="Journal des mouvements">
@@ -388,7 +414,7 @@ function Journal({ articles, mobile, version }) {
         <div style={{ padding: '12px 16px', borderBottom: `1px solid ${C.filet}`, color: C.texte, display: 'flex', gap: '4px 20px', flexWrap: 'wrap' }} className="ghx-num">
           {TYPES.map(([k, x]) => <span key={k}>{x}s : <b>{t[k]?.lignes ?? 0}</b></span>)}<span>Achats : <b>{fcfa(data.valeur_achats)}</b></span></div>
         <div style={{ padding: '0 16px 10px' }}>{jours.map(([j, ms]) => (
-          <div key={j}><h2 style={{ fontSize: 13.5, padding: '16px 0 8px' }}>{new Date(`${j}T12:00:00`).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }).replace(/^./, c => c.toUpperCase())}</h2>{ms.map(m => <LigneMouvement key={m.id} m={m} article />)}</div>))}</div></>}
+          <div key={j}><h2 style={{ fontSize: 13.5, padding: '16px 0 8px' }}>{new Date(`${j}T12:00:00`).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }).replace(/^./, c => c.toUpperCase())}</h2>{ms.map(m => <LigneMouvement key={m.id} m={m} article onAnnuler={onAnnuler} />)}</div>))}</div></>}
     </section>
   )
 }

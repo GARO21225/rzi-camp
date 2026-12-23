@@ -105,18 +105,19 @@ def section_guesthouse(o, today):
     from django.db.models import F
     from .models import ArticleStockGH, MouvementStockGH
     arts = ArticleStockGH.objects.filter(actif=True)
-    mv = MouvementStockGH.objects.filter(date__date__gte=debut, date__date__lte=fin)
-    entrees = int(mv.filter(type_mouvement="entree").aggregate(q=Sum("quantite"))["q"] or 0)
-    sorties = -int(mv.filter(type_mouvement="sortie").aggregate(q=Sum("quantite"))["q"] or 0)
-    valeur = sum(int(m.prix_unitaire) * m.quantite for m in mv.filter(type_mouvement="entree", prix_unitaire__isnull=False))
+    from .warehouse import nombre, texte
+    mv = MouvementStockGH.objects.filter(date_reelle__gte=debut, date_reelle__lte=fin, annulation__isnull=True)
+    entrees = nombre(mv.filter(type_mouvement="entree").aggregate(q=Sum("quantite"))["q"] or 0)
+    sorties = -nombre(mv.filter(type_mouvement="sortie").aggregate(q=Sum("quantite"))["q"] or 0)
+    valeur = round(mv.filter(type_mouvement="entree", prix_unitaire__isnull=False).aggregate(v=Sum(F("prix_unitaire") * F("quantite")))["v"] or 0)
     bas = arts.filter(seuil_alerte__gt=0, stock__lte=F("seuil_alerte"))
     out.append(_titre("🏬 Warehouse Guest House"))
     out.append(_kpis([("Articles", arts.count(), "#0F2A5C"), ("Entrées (unités)", f"+{entrees}", "#047857"),
                       ("Sorties (unités)", sorties, "#B45309"), ("Valeur des achats", f"{valeur:,} FCFA".replace(",", " "), "#1D4ED8"),
                       ("Stock bas / épuisé", bas.count() + arts.filter(stock__lte=0, seuil_alerte=0).count(), "#DC2626")]))
-    top = list(mv.filter(type_mouvement="sortie").values_list("article__nom").annotate(n=-Sum("quantite")).order_by("-n")[:8])
+    top = [(a, nombre(q)) for a, q in mv.filter(type_mouvement="sortie").values_list("article__nom").annotate(n=-Sum("quantite")).order_by("-n")[:8]]
     out.append(_barres("Articles les plus sortis (quantité)", top, "#B45309", pct_total=False))
     liste_bas = list(bas.order_by("stock").values_list("nom", "stock", "unite")[:12])
     if liste_bas:
-        out.append(_liste([f"{n} — {'épuisé' if s <= 0 else f'{s} {u}'}" for n, s, u in liste_bas]))
+        out.append(_liste([f"{n} — {'épuisé' if s <= 0 else f'{texte(s)} {u}'}" for n, s, u in liste_bas]))
     return "".join(out)

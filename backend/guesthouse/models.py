@@ -221,19 +221,28 @@ class HebergementExterneGH(models.Model):
 # inventaire ; ni caisse, ni bons de caisse). Le stock ne se modifie QUE par un mouvement (warehouse.py), en
 # mise à jour atomique côté base (F()), jamais par un save() de l'article.
 class ArticleStockGH(models.Model):
+    code = models.CharField(max_length=20, unique=True, null=True, blank=True, editable=False, help_text="Code permanent, attribué par le système")
     nom = models.CharField(max_length=150)
     categorie = models.CharField(max_length=60, blank=True, default="")
     unite = models.CharField(max_length=30, blank=True, default="unité")
     reference = models.CharField(max_length=60, blank=True, default="", help_text="Code / référence interne (facultatif)")
-    seuil_alerte = models.PositiveIntegerField(default=0, help_text="Alerte « stock bas » à ce niveau ou en dessous (0 = aucune)")
-    stock = models.IntegerField(default=0)
+    fractionnable = models.BooleanField(default=False, help_text="Se mesure (2,5 kg, 0,5 litre) au lieu de se compter")
+    seuil_alerte = models.DecimalField(max_digits=12, decimal_places=3, default=0, help_text="Alerte « stock bas » à ce niveau ou en dessous (0 = aucune)")
+    stock = models.DecimalField(max_digits=12, decimal_places=3, default=0)
     description = models.TextField(blank=True, default="")
     actif = models.BooleanField(default=True, db_index=True)
     date_creation = models.DateTimeField(auto_now_add=True)
+    history = HistoricalRecords()
 
     class Meta:
         ordering = ["categorie", "nom"]
         verbose_name = "Article du warehouse Guest House"
+
+    def save(self, *args, **kwargs):
+        super().save(*args, **kwargs)
+        if not self.code:
+            self.code = f"GH-{self.pk:05d}"
+            type(self).objects.filter(pk=self.pk).update(code=self.code)
 
     @property
     def stock_bas(self):
@@ -243,11 +252,27 @@ class ArticleStockGH(models.Model):
         return self.nom
 
 
+class ImportAchatGH(models.Model):
+    """Un fichier d'achats importé. L'empreinte (contenu exact) empêche de compter deux fois le même fichier ;
+    elle est libérée si TOUS les mouvements de l'import ont été annulés."""
+    empreinte = models.CharField(max_length=80, unique=True)
+    nom_fichier = models.CharField(max_length=200, blank=True, default="")
+    nb_lignes = models.PositiveIntegerField(default=0)
+    date = models.DateTimeField(auto_now_add=True)
+    par = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    par_nom = models.CharField(max_length=150, blank=True, default="")
+
+    class Meta:
+        ordering = ["-date"]
+        verbose_name = "Import d'achats du warehouse Guest House"
+
+
 class MouvementStockGH(models.Model):
     TYPES = [
         ("entree", "Entrée"),
         ("sortie", "Sortie"),
         ("correction", "Correction d'inventaire"),
+        ("annulation", "Annulation"),
     ]
     # Motif précis (choisi à la saisie) ; « achat » pour les entrées importées
     MOTIFS = [
@@ -257,22 +282,35 @@ class MouvementStockGH(models.Model):
         ("perte", "Perte / casse / péremption"),
         ("transfert", "Transfert"),
         ("inventaire", "Inventaire"),
+        ("annulation", "Annulation d'un mouvement"),
         ("autre", "Autre"),
     ]
     article = models.ForeignKey(ArticleStockGH, on_delete=models.PROTECT, related_name="mouvements")
     type_mouvement = models.CharField(max_length=12, choices=TYPES, db_index=True)
     motif = models.CharField(max_length=15, choices=MOTIFS, default="autre")
-    quantite = models.IntegerField(help_text="Variation du stock (+ entrée, − sortie)")
-    stock_avant = models.IntegerField()
-    stock_apres = models.IntegerField()
-    prix_unitaire = models.DecimalField(max_digits=12, decimal_places=0, null=True, blank=True, help_text="Prix d'achat unitaire (FCFA)")
+    quantite = models.DecimalField(max_digits=12, decimal_places=3, help_text="Variation du stock (+ entrée, − sortie)")
+    stock_avant = models.DecimalField(max_digits=12, decimal_places=3)
+    stock_apres = models.DecimalField(max_digits=12, decimal_places=3)
+    prix_unitaire = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True, help_text="Prix d'achat unitaire (FCFA)")
     fournisseur = models.CharField(max_length=150, blank=True, default="")
     reference = models.CharField(max_length=80, blank=True, default="", help_text="Facture, bon de livraison…")
     destination = models.CharField(max_length=80, blank=True, default="", help_text="Appartement / chambre / service (sorties)")
     commentaire = models.TextField(blank=True, default="")
-    date = models.DateTimeField(auto_now_add=True, db_index=True)
+    date = models.DateTimeField(auto_now_add=True, db_index=True, help_text="Moment de l'enregistrement")
+    # Jour où l'opération a EU LIEU (date d'achat du fichier, sortie saisie le lendemain…) : rapports et périodes
+    date_reelle = models.DateField(null=True, blank=True, db_index=True)
+    date_reprise = models.BooleanField(default=False, help_text="Date relue dans le commentaire d'un ancien import (reprise du 23/12/2026)")
+    # Clé envoyée par l'écran : le même envoi répété (double clic, réseau lent) ne compte qu'une fois
+    cle = models.CharField(max_length=64, unique=True, null=True, blank=True)
+    annule_de = models.OneToOneField("self", on_delete=models.PROTECT, null=True, blank=True, related_name="annulation",
+                                     help_text="Mouvement d'origine annulé par ce contre-mouvement")
+    import_achat = models.ForeignKey(ImportAchatGH, on_delete=models.PROTECT, null=True, blank=True, related_name="mouvements")
     par = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
     par_nom = models.CharField(max_length=150, blank=True, default="")
+
+    @property
+    def numero(self):
+        return f"MV-{self.pk:06d}"
 
     class Meta:
         ordering = ["-date", "-id"]

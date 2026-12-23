@@ -181,21 +181,34 @@ class OccupationGHSerializer(serializers.ModelSerializer):
                 f"La chambre {piece.code} est déjà attribuée à {autre.occupant_nom} sur ces dates.")
 
 
+class Nombre(serializers.DecimalField):
+    """Decimal en base, NOMBRE dans la réponse (12, 2.5) : l'écran calcule avec."""
+
+    def __init__(self, decimales=3, **kw):
+        super().__init__(max_digits=14, decimal_places=decimales, **kw)
+
+    def to_representation(self, value):
+        from .warehouse import nombre
+        return nombre(value)
+
+
 class ArticleStockGHSerializer(serializers.ModelSerializer):
+    seuil_alerte = Nombre(min_value=0, max_value=1_000_000, required=False)
+    stock = Nombre(read_only=True)
     stock_bas = serializers.BooleanField(read_only=True)
     nb_mouvements = serializers.IntegerField(read_only=True, default=0)
     dernier_mouvement = serializers.DateTimeField(read_only=True, default=None)
-    dernier_prix = serializers.IntegerField(read_only=True, default=None)
+    dernier_prix = Nombre(2, read_only=True, default=None)
     dernier_fournisseur = serializers.CharField(read_only=True, default=None)
-    sorties_30j = serializers.IntegerField(read_only=True, default=0)
+    sorties_30j = Nombre(read_only=True, default=0)
 
     class Meta:
         from .models import ArticleStockGH
         model = ArticleStockGH
-        fields = ["id", "nom", "categorie", "unite", "reference", "seuil_alerte", "stock", "stock_bas", "description",
+        fields = ["id", "code", "nom", "categorie", "unite", "fractionnable", "reference", "seuil_alerte", "stock", "stock_bas", "description",
                   "actif", "date_creation", "nb_mouvements", "dernier_mouvement", "dernier_prix", "dernier_fournisseur", "sorties_30j"]
         # le stock ne change QUE par un mouvement (guesthouse/warehouse.py) ; stock initial : voir la vue
-        read_only_fields = ["stock", "date_creation"]
+        read_only_fields = ["code", "date_creation"]
 
     def validate_nom(self, v):
         v = (v or "").strip()
@@ -203,16 +216,55 @@ class ArticleStockGHSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError("Nom obligatoire.")
         return v
 
+    def validate(self, d):
+        """Doublons (nom, référence) refusés ; nom ressemblant signalé, à confirmer. L'unité ne change plus après le
+        premier mouvement : l'historique deviendrait faux (10 pièces relues comme 10 cartons)."""
+        from difflib import SequenceMatcher
+        from .import_tableau import normaliser
+        a, autres = self.instance, self.Meta.model.objects.all()
+        if a:
+            autres = autres.exclude(pk=a.pk)
+            if "unite" in d and d["unite"] != a.unite and a.mouvements.exists():
+                raise serializers.ValidationError({"unite": f"L'unité reste « {a.unite} » : cet article a déjà des mouvements. Créez un nouvel article pour une autre unité."})
+            if d.get("fractionnable") is False and a.stock != int(a.stock):
+                raise serializers.ValidationError({"fractionnable": "Le stock actuel n'est pas un nombre entier."})
+        ref = (d.get("reference") or "").strip()
+        if ref and (not a or ref.lower() != a.reference.lower()):
+            x = autres.filter(reference__iexact=ref).first()
+            if x:
+                raise serializers.ValidationError({"reference": f"Cette référence est déjà celle de « {x.nom} » ({x.code})."})
+        if "nom" in d and (not a or normaliser(d["nom"]) != normaliser(a.nom)):
+            n, proches = normaliser(d["nom"]), []
+            for x in autres.only("nom", "code", "actif"):
+                m = normaliser(x.nom)
+                if m == n:
+                    raise serializers.ValidationError({"nom": f"« {x.nom} » existe déjà ({x.code}{'' if x.actif else ', retiré du catalogue : remettez-le plutôt'})."})
+                if SequenceMatcher(None, m, n).ratio() >= 0.86:
+                    proches.append(f"{x.nom} ({x.code})")
+            if proches and str(self.initial_data.get("confirmer_doublon")).lower() not in ("1", "true"):
+                raise serializers.ValidationError({"doublons": proches[:5]})
+        return d
+
 
 class MouvementStockGHSerializer(serializers.ModelSerializer):
     article_nom = serializers.CharField(source="article.nom", read_only=True)
     article_unite = serializers.CharField(source="article.unite", read_only=True)
     type_label = Libelle("type_mouvement")
     motif_label = Libelle("motif")
+    quantite = Nombre(read_only=True)
+    stock_avant = Nombre(read_only=True)
+    stock_apres = Nombre(read_only=True)
+    prix_unitaire = Nombre(2, read_only=True)
+    numero = serializers.CharField(read_only=True)
+    annule = serializers.SerializerMethodField()
+    annule_de = serializers.CharField(source="annule_de.numero", read_only=True, default=None)
+
+    def get_annule(self, m):
+        return hasattr(m, "annulation")
 
     class Meta:
         from .models import MouvementStockGH
         model = MouvementStockGH
         fields = ["id", "article", "article_nom", "article_unite", "type_mouvement", "type_label", "motif", "motif_label",
                   "quantite", "stock_avant", "stock_apres", "prix_unitaire", "fournisseur", "reference", "destination",
-                  "commentaire", "date", "par_nom"]
+                  "commentaire", "date", "date_reelle", "date_reprise", "numero", "annule", "annule_de", "par_nom"]

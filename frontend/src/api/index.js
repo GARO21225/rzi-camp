@@ -31,6 +31,10 @@ const withToken = (url) => {
   const t = localStorage.getItem('access_token')
   return t ? `${url}${url.includes('?') ? '&' : '?'}token=${encodeURIComponent(t)}` : url
 }
+// Fichiers : sans ceci, l'en-tête JSON par défaut fait convertir le formulaire en texte et le fichier est perdu
+// (imports Excel / CSV et modèles 3D impossibles jusqu'au 23/12/2026). Le navigateur pose lui-même le bon en-tête.
+api.interceptors.request.use(c => { if (c.data instanceof FormData) c.headers.delete('Content-Type'); return c })
+
 api.interceptors.request.use(cfg => {
   const token = localStorage.getItem('access_token')
   if (token) cfg.headers.Authorization = `Bearer ${token}`
@@ -482,6 +486,7 @@ export const guesthouseAPI = {
       importAchats: (fichier, confirmer) => { const f = new FormData(); f.append('fichier', fichier); f.append('confirmer', confirmer ? '1' : '0'); return api.post('/api/guesthouse/warehouse/articles/import-achats/', f) },
     },
     mouvements: (p) => api.get('/api/guesthouse/warehouse/mouvements/', { params: p }),
+    annuler: (id, justification) => api.post(`/api/guesthouse/warehouse/mouvements/${id}/annuler/`, { justification }),
   },
   occupations: { ...ghCrud('occupations'),
     preparee: (id, fait) => api.post(`/api/guesthouse/occupations/${id}/preparee/`, { preparee: fait }),

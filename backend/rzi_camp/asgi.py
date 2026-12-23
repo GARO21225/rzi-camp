@@ -215,6 +215,12 @@ def _boucle_planificateur():
         except Exception:
             _journal.exception("Planificateur : rappels Guest House en échec")
         try:
+            # Warehouse Guest House : stock affiché = somme du journal (contrôle quotidien, signale sans corriger)
+            from guesthouse.warehouse import controler_journal
+            controler_journal()
+        except Exception:
+            _journal.exception("Planificateur : contrôle du stock Guest House en échec")
+        try:
             # SMS en nombre (événements…) : file d'attente en base, ≤ 50 / minute (limite SMS Pro 60/min)
             from accounts.sms_file import envoyer_file
             envoyer_file()
