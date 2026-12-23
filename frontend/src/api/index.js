@@ -518,6 +518,8 @@ export const guesthouseAPI = {
       get: (id) => api.get(`/api/guesthouse/warehouse/commandes/${id}/`),
       create: (d) => api.post('/api/guesthouse/warehouse/commandes/', d),
       agir: (id, action, d) => api.post(`/api/guesthouse/warehouse/commandes/${id}/${action}/`, d || {}),
+      joindre: (id, fichier) => { const f = new FormData(); f.append('fichier', fichier); return api.post(`/api/guesthouse/warehouse/commandes/${id}/joindre/`, f) },
+      piece: (id, piece) => api.get(`/api/guesthouse/warehouse/commandes/${id}/pieces/${piece}/`, { responseType: 'blob' }),
     },
     // Lot 1b : demandes de sortie et de correction, fonctions de chacun
     demandes: {
@@ -534,6 +536,7 @@ export const guesthouseAPI = {
   sorties: { ...ghCrud('sorties'),
     itineraire: (de, vers) => api.get('/api/guesthouse/sorties/itineraire/', { params: { de: de.join(','), vers: vers.join(',') } }),
     autour: (de) => api.post('/api/guesthouse/sorties/autour/', { de: de.join(',') }, { timeout: 70000 }),
+    chercher: (q, de) => api.post('/api/guesthouse/sorties/chercher/', { q, ...(de ? { de: de.join(',') } : {}) }),
     actualiser: () => api.post('/api/guesthouse/sorties/actualiser/', {}, { timeout: 120000 }),
   },
   occupations: { ...ghCrud('occupations'),

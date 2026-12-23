@@ -2,7 +2,7 @@
 // professionnel »). Stock SÉPARÉ du bar du camp : catalogue avec niveau et seuil, liste à commander imprimable, fiche
 // article avec courbe de stock, journal, import des achats. Le stock ne change que par un mouvement
 // (serveur : guesthouse/warehouse.py) ; une sortie ou une correction passe par une DEMANDE validée par quelqu'un d'autre
-// (lot 1b, components/guesthouse/DemandesStock.jsx). Boutons selon profile.droits_warehouse. Valeurs au dernier prix d'achat saisi, jamais estimées.
+// (lot 1b, components/guesthouse/DemandesStock.jsx). Boutons selon profile.droits_warehouse. Valeurs au coût moyen pondéré (serveur : guesthouse/valorisation.py), jamais estimées.
 import React, { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import { useStore } from '../store'
 import { useSearchParams } from 'react-router-dom'
@@ -112,7 +112,7 @@ export default function WarehouseGuestHouse() {
   const cases = [
     ['Articles au catalogue', nombre(actifs.length), nb(new Set(actifs.map(a => a.categorie).filter(Boolean)).size, 'catégorie')],
     ['À commander', nombre(manque.length), manque.length ? `dont ${nb(manque.filter(a => a.stock <= 0).length, 'épuisé')}` : 'aucun article sous son seuil', manque.length ? C.rouge : null],
-    ['Valeur du stock', fcfa(valeur.total), valeur.sansPrix ? `${nb(valeur.sansPrix, 'article')} sans prix, non compté${valeur.sansPrix > 1 ? 's' : ''}` : "au dernier prix d'achat"],
+    ['Valeur du stock', fcfa(valeur.total), valeur.sansPrix ? `${nb(valeur.sansPrix, 'article')} sans prix, non compté${valeur.sansPrix > 1 ? 's' : ''}` : 'au coût moyen'],
     ['Articles sortis sur 30 jours', nombre(actifs.filter(a => a.sorties_30j > 0).length), `sur ${nombre(actifs.length)}`],
   ]
   return (
@@ -162,8 +162,7 @@ export default function WarehouseGuestHouse() {
       {demande && <FormDemande lieux={lieux} initial={demande} articles={actifs} onClose={() => setDemande(null)} onFait={d => { setDemande(null); setFiche(null); charger(); ouvrirDemande(d.id) }} />}
       <Suspense fallback={null}>
         {achatOuvert && <FicheAchat key={achatOuvert} id={achatOuvert} articles={actifs} onClose={() => ouvrir()} onChange={charger} onModifier={d => { ouvrir(); setAchat(d) }} onCommande={id => ouvrir('commande', id)} />}
-        {commandeOuverte && <FicheCommande key={commandeOuverte} id={commandeOuverte} articles={actifs} onClose={() => ouvrir()} onChange={charger} onAchat={id => ouvrir('achat', id)}
-          onEntrer={droits.has('gerer') ? (l, c) => { const a = actifs.find(x => x.id === l.article), k = a?.conditionnements.find(x => x.nom === l.conditionnement); setMvt({ article: l.article, quantite: String((k ? l.conditionnement_nb : l.quantite)).replace('.', ','), conditionnement: k?.id || '', prix: l.prix != null && (k || !l.conditionnement) ? String(l.prix).replace('.', ',') : '', fournisseur: c.fournisseur_nom, reference: c.numero }) } : null} />}
+        {commandeOuverte && <FicheCommande key={commandeOuverte} id={commandeOuverte} articles={actifs} onClose={() => ouvrir()} onChange={charger} onAchat={id => ouvrir('achat', id)} lieux={lieux} />}
         {achat && <FormAchat initial={achat} articles={actifs} onClose={() => setAchat(null)} onFait={d => { setAchat(null); charger(); ouvrir('achat', d.id) }} />}
       </Suspense>
       {transfert && <FormTransfert a={transfert} lieux={lieux} onClose={() => setTransfert(null)} onFait={() => { setTransfert(null); charger() }} />}
@@ -223,7 +222,7 @@ function Stock({ articles, categories, lieux, filtre, setFiltre, mobile, manque,
                   <td><button type="button" className="wh-nom" onClick={() => onFiche(a.id)}>{a.nom}</button><div className="ghx-doux">{[serre && a.categorie, a.reference].filter(Boolean).join(' · ')}</div>{rangement(a)}</td>
                   {!serre && <td style={{ color: C.texte }}>{a.categorie || '—'}</td>}<td><Niveau a={a} /></td><td><Etat a={a} /></td>
                   {!serre && <td className="d ghx-num">{a.sorties_30j ? nombre(a.sorties_30j) : '—'}</td>}
-                  <td className="d ghx-num" style={{ whiteSpace: 'nowrap' }}>{a.dernier_prix != null ? fcfa(a.dernier_prix * Math.max(0, a.stock)) : '—'}</td>
+                  <td className="d ghx-num" style={{ whiteSpace: 'nowrap' }}>{a.valeur != null ? fcfa(a.valeur) : '—'}</td>
                   {!serre && <td className="ghx-doux" style={{ whiteSpace: 'nowrap' }}>{date(a.dernier_mouvement)}</td>}<td>{boutons(a)}</td>
                 </tr>))}</tbody>
             </table></div>
@@ -281,7 +280,7 @@ function FicheArticle({ a, version, lieux, deplacer, journal, onClose, entrer, d
   }, [a.id, version, journal])
   const reste = autonomie(a)
   const faits = [["Seuil d'alerte", a.seuil_alerte ? `${a.seuil_alerte} ${unite(a.seuil_alerte, a.unite)}` : 'non défini'], ['Sorties sur 30 jours', `${nombre(a.sorties_30j)} ${unite(a.sorties_30j, a.unite)}`], ...(reste != null ? [['Stock restant', `environ ${reste} jour${reste > 1 ? 's' : ''} à ce rythme`]] : []),
-    ["Dernier prix d'achat", a.dernier_prix != null ? fcfa(a.dernier_prix) : 'non renseigné'], ['Dernier fournisseur', a.dernier_fournisseur || 'non renseigné'], ...(a.famille ? [['Famille', a.famille]] : []), ...(a.stock_cible ? [['Stock cible', `${nombre(a.stock_cible)} ${unite(a.stock_cible, a.unite)}`]] : []), ...(a.en_commande ? [['En commande', `${nombre(a.en_commande)} ${unite(a.en_commande, a.unite)}`]] : []), ...(a.fournisseur_habituel_nom ? [['Fournisseur habituel', a.fournisseur_habituel_nom]] : []), ...(a.delai_appro ? [['Délai habituel', `${a.delai_appro} jour${a.delai_appro > 1 ? 's' : ''}`]] : []), ...(a.conditionnements.length ? [['Conditionnement', a.conditionnements.map(c => `1 ${c.nom} = ${nombre(c.quantite)} ${unite(c.quantite, a.unite)}`).join(', ')]] : []), ...(a.description ? [['Description', a.description]] : [])]
+    ['Coût moyen', a.cmp != null ? `${a.cmp.toLocaleString('fr-FR', { maximumFractionDigits: 2 })} FCFA` : 'non valorisé'], ...(a.valeur != null ? [['Valeur du stock', fcfa(a.valeur)]] : []), ["Dernier prix d'achat", a.dernier_prix != null ? fcfa(a.dernier_prix) : 'non renseigné'], ['Dernier fournisseur', a.dernier_fournisseur || 'non renseigné'], ...(a.famille ? [['Famille', a.famille]] : []), ...(a.stock_cible ? [['Stock cible', `${nombre(a.stock_cible)} ${unite(a.stock_cible, a.unite)}`]] : []), ...(a.en_commande ? [['En commande', `${nombre(a.en_commande)} ${unite(a.en_commande, a.unite)}`]] : []), ...(a.fournisseur_habituel_nom ? [['Fournisseur habituel', a.fournisseur_habituel_nom]] : []), ...(a.delai_appro ? [['Délai habituel', `${a.delai_appro} jour${a.delai_appro > 1 ? 's' : ''}`]] : []), ...(a.conditionnements.length ? [['Conditionnement', a.conditionnements.map(c => `1 ${c.nom} = ${nombre(c.quantite)} ${unite(c.quantite, a.unite)}`).join(', ')]] : []), ...(a.description ? [['Description', a.description]] : [])]
   return (
     <Fenetre panneau titre={a.nom} sous={[a.code, a.categorie, a.reference].filter(Boolean).join(' · ')} onClose={onClose} largeur={480}
       pied={<>{demander && <Btn ico="sortie" genre="plein" disabled={!a.actif || a.stock <= 0} onClick={() => demander('sortie', a.id)} style={{ flex: '1 1 150px' }}>Demander une sortie</Btn>}
@@ -466,7 +465,7 @@ function FormAnnulation({ m, onClose, onFait }) {
 function LigneMouvement({ m, article, onAnnuler }) {
   const jourReel = m.date_reelle && m.date_reelle !== jour(new Date(m.date)) ? `opération du ${new Date(`${m.date_reelle}T12:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' })}, saisie le ` : ''
   const transfert = m.type_mouvement === 'transfert'
-  const details = [transfert && m.vers ? (m.quantite < 0 ? `de ${m.emplacement_nom} vers ${m.vers}` : `arrivé de ${m.vers}`) : '', m.conditionnement ? `${nombre(m.conditionnement_nb)} ${unite(m.conditionnement_nb, m.conditionnement)} de ${nombre(m.conditionnement_quantite)}` : '', m.annule_de ? `annule ${m.annule_de}` : '', m.fournisseur, m.annule_de ? '' : m.reference, m.destination, m.prix_unitaire && !m.annule_de ? `${nombre(m.prix_unitaire)} FCFA l'unité` : '', m.commentaire].filter(Boolean).join(' · ')
+  const details = [transfert && m.vers ? (m.quantite < 0 ? `de ${m.emplacement_nom} vers ${m.vers}` : `arrivé de ${m.vers}`) : '', m.conditionnement ? `${nombre(m.conditionnement_nb)} ${unite(m.conditionnement_nb, m.conditionnement)} de ${nombre(m.conditionnement_quantite)}` : '', m.annule_de ? `annule ${m.annule_de}` : '', m.fournisseur, m.annule_de ? '' : m.reference, m.destination, m.annule_de ? '' : m.prix_unitaire ? `${nombre(m.prix_unitaire)} FCFA l'unité` : m.type_mouvement === 'sortie' && m.cout_unitaire != null ? `${fcfa(-m.quantite * m.cout_unitaire)} au coût ${m.motif === 'retour_fourn' ? "d'achat" : 'moyen'}` : '', m.commentaire].filter(Boolean).join(' · ')
   return (
     <div className="ghx-ligne-l" style={{ display: 'flex', gap: 12, padding: '10px 0', borderTop: '1px solid #eceff6' }}>
       <span aria-hidden="true" style={{ color: m.type_mouvement === 'entree' ? C.vert : m.type_mouvement === 'sortie' ? C.ambre : C.bleu, paddingTop: 2 }}><Ico n={{ entree: 'entree', sortie: 'sortie', transfert: 'depart' }[m.type_mouvement] || 'compter'} /></span>
@@ -490,8 +489,8 @@ function Journal({ lieux, articles, mobile, version, onAnnuler }) {
   }, [f, version])
   const maj = k => e => setF({ ...f, [k]: e.target.value })
   const l = data?.lignes || []
-  const exporter = () => telechargerCsv(`entrepot_guest_house_${f.debut}_au_${f.fin}.csv`, [['Numéro', 'Date', 'Saisi le', 'Article', 'Type', 'Motif', 'Quantité', 'Unité', 'Emplacement', 'Conditionnement', 'Stock avant', 'Stock après', "Prix d'achat", 'Fournisseur', 'Référence', 'Destination', 'Commentaire', 'Par', 'Annulé'],
-    ...l.map(m => [m.numero, m.date_reelle, new Date(m.date).toLocaleString('fr-FR'), m.article_nom, m.type_label, m.motif_label, m.quantite, m.article_unite, m.emplacement_nom, m.conditionnement ? `${m.conditionnement_nb} ${m.conditionnement} de ${m.conditionnement_quantite}` : '', m.stock_avant, m.stock_apres, m.prix_unitaire ?? '', m.fournisseur, m.reference, m.destination, m.commentaire, m.par_nom, m.annule ? 'oui' : ''])])
+  const exporter = () => telechargerCsv(`entrepot_guest_house_${f.debut}_au_${f.fin}.csv`, [['Numéro', 'Date', 'Saisi le', 'Article', 'Type', 'Motif', 'Quantité', 'Unité', 'Emplacement', 'Conditionnement', 'Stock avant', 'Stock après', "Prix d'achat", 'Coût unitaire', 'Coût moyen après', 'Fournisseur', 'Référence', 'Destination', 'Commentaire', 'Par', 'Annulé'],
+    ...l.map(m => [m.numero, m.date_reelle, new Date(m.date).toLocaleString('fr-FR'), m.article_nom, m.type_label, m.motif_label, m.quantite, m.article_unite, m.emplacement_nom, m.conditionnement ? `${m.conditionnement_nb} ${m.conditionnement} de ${m.conditionnement_quantite}` : '', m.stock_avant, m.stock_apres, m.prix_unitaire ?? '', m.cout_unitaire ?? '', m.cmp_apres ?? '', m.fournisseur, m.reference, m.destination, m.commentaire, m.par_nom, m.annule ? 'oui' : ''])])
   const [vus, suite] = useTranche(l, `${JSON.stringify(f)}`, 60)
   const jours = useMemo(() => { const g = new Map(); vus.forEach(m => { const k = m.date_reelle || jour(new Date(m.date)); if (!g.has(k)) g.set(k, []); g.get(k).push(m) }); return [...g] }, [vus])
   const t = data?.totaux || {}
@@ -507,7 +506,7 @@ function Journal({ lieux, articles, mobile, version, onAnnuler }) {
       </div>
       {!data ? <div role="status" className="ghx-doux" style={{ padding: 20 }}>Chargement…</div> : !l.length ? <div style={{ padding: 26, textAlign: 'center', color: C.doux }}>Aucun mouvement sur cette période.</div> : <>
         <div style={{ padding: '12px 16px', borderBottom: `1px solid ${C.filet}`, color: C.texte, display: 'flex', gap: '4px 20px', flexWrap: 'wrap' }} className="ghx-num">
-          {TYPES.map(([k, x]) => <span key={k}>{x}s : <b>{(t[k]?.lignes ?? 0) / (k === 'transfert' && !f.emplacement ? 2 : 1)}</b></span>)}<span>Achats : <b>{fcfa(data.valeur_achats)}</b></span></div>
+          {TYPES.map(([k, x]) => <span key={k}>{x}s : <b>{(t[k]?.lignes ?? 0) / (k === 'transfert' && !f.emplacement ? 2 : 1)}</b></span>)}<span>Achats : <b>{fcfa(data.valeur_achats)}</b></span><span>Consommé, au coût moyen : <b>{fcfa(data.valeur_sorties)}</b>{data.sorties_sans_cout > 0 && <span className="ghx-doux"> ({nb(data.sorties_sans_cout, 'sortie')} sans coût connu)</span>}</span></div>
         <div style={{ padding: '0 16px 10px' }}>{jours.map(([j, ms]) => (
           <div key={j}><h2 style={{ fontSize: 13.5, padding: '16px 0 8px' }}>{new Date(`${j}T12:00:00`).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }).replace(/^./, c => c.toUpperCase())}</h2>{ms.map(m => <LigneMouvement key={m.id} m={m} article onAnnuler={onAnnuler} />)}</div>))}{suite}</div></>}
     </section>

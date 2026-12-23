@@ -1,27 +1,29 @@
 """Achats du warehouse (lot 2a) : SEUL endroit qui change le statut d'une demande d'achat ou d'une commande.
 
 Demande : brouillon → en attente → validée (ou rejetée) → commandée en partie / commandée → clôturée.
-Commande : brouillon → commandée → clôturée (ou annulée).
+Commande : brouillon → commandée → reçue en partie → reçue (receptions.py), ou clôturée (le reste n'est plus attendu), ou annulée.
 
 - Le demandeur ne valide jamais sa propre demande, quel que soit son rôle.
 - Une commande ne porte que sur des demandes VALIDÉES, jamais au-delà de ce qui a été validé (brouillons de commande compris).
 - Une commande passée ne se modifie plus : on l'annule, avec une raison, et les quantités redeviennent à commander.
-- RIEN ici ne touche au stock : l'entrée se fera à la réception (lot 2b).
+- RIEN ici ne touche au stock : l'entrée se fait à la réception (receptions.py).
 Verrous toujours dans le même ordre : la commande, puis les demandes par identifiant."""
 import datetime
 from decimal import Decimal
 
 from django.db import IntegrityError, transaction
-from django.db.models import Sum
+from django.db.models import Q, Sum
 from django.utils import timezone
 
 from .demandes_stock import PasLeDroit, _prevenir
 from .droits_warehouse import comptes_ayant, droits_de
-from .models import ArticleStockGH, CommandeAchatGH, DemandeAchatGH, EtapeAchatGH, FournisseurGH, LigneCommandeGH, LigneDemandeAchatGH, MouvementStockGH
+from .models import ArticleStockGH, CommandeAchatGH, DemandeAchatGH, EtapeAchatGH, FournisseurGH, LigneCommandeGH, LigneDemandeAchatGH, LigneFactureGH, LigneReceptionGH, MouvementStockGH, RetourFournisseurGH
 from .warehouse import MouvementRefuse, _argent, _convertir, _nom, _quantite, texte
 
 A_COMMANDER = ("validee", "commandee_partie")
 LIGNES_MAX = 100
+ATTENDUES = ("passee", "partielle")                          # il reste quelque chose à livrer
+PASSEES = ("passee", "partielle", "recue", "cloturee")       # réellement commandé
 
 
 # ── Fournisseurs ──
@@ -37,15 +39,39 @@ def fiche_fournisseur(nom, creer=True):
 
 
 # ── Quantités ──
-def en_commande(articles=None):
-    """{article: quantité commandée, pas encore clôturée}."""
-    qs = LigneCommandeGH.objects.filter(commande__statut="passee")
-    if articles is not None:
-        qs = qs.filter(article__in=articles)
-    return dict(qs.order_by().values_list("article").annotate(q=Sum("quantite")))
+def suivi(lignes):
+    """{ligne de commande: {recu, refuse, rendu, remplace, garde, facture}}, dans l'unité de l'article. Ce qui a été annulé dans le
+    journal ne compte plus. garde = accepté et pas rendu : c'est ce que le fournisseur doit facturer."""
+    ids = [l.pk for l in lignes]
+    out = {i: dict.fromkeys(("recu", "refuse", "rendu", "remplace", "facture"), Decimal(0)) for i in ids}
+    for i, a, r in LigneReceptionGH.objects.filter(Q(mouvement=None) | Q(mouvement__annulation=None), ligne_commande__in=ids).values_list("ligne_commande", "acceptee", "refusee"):
+        out[i]["recu"] += a
+        out[i]["refuse"] += r
+    for i, q, rempl in RetourFournisseurGH.objects.filter(statut="valide", ligne__ligne_commande__in=ids).values_list("ligne__ligne_commande", "quantite", "remplacement"):
+        out[i]["rendu"] += q
+        out[i]["remplace"] += q if rempl else 0
+    for i, q in LigneFactureGH.objects.filter(facture__annulee=False, ligne_commande__in=ids).values_list("ligne_commande", "quantite"):
+        out[i]["facture"] += q
+    for x in out.values():
+        x["garde"] = x["recu"] - x["rendu"]
+    return out
 
 
-def deja_commande(lignes, statuts=("passee", "cloturee"), sauf=None):
+def reste(ligne, s):
+    """Encore attendu du fournisseur : ce qu'il n'a pas livré, plus ce qu'il doit remplacer."""
+    return max(ligne.quantite - s["recu"] + s["remplace"], Decimal(0))
+
+
+def en_commande():
+    """{article: quantité encore attendue}."""
+    lignes, out = list(LigneCommandeGH.objects.filter(commande__statut__in=ATTENDUES)), {}
+    s = suivi(lignes)
+    for l in lignes:
+        out[l.article_id] = out.get(l.article_id, Decimal(0)) + reste(l, s[l.pk])
+    return out
+
+
+def deja_commande(lignes, statuts=PASSEES, sauf=None):
     """{ligne de demande: quantité}."""
     qs = LigneCommandeGH.objects.filter(ligne_demande__in=lignes, commande__statut__in=statuts)
     return dict((qs.exclude(commande=sauf) if sauf else qs).order_by().values_list("ligne_demande").annotate(q=Sum("quantite")))
@@ -276,7 +302,7 @@ def _recalculer(ids, user):
         lignes = [l for l in d.lignes.all() if l.validee]
         faites = deja_commande(lignes)
         tout, un = all(faites.get(l.pk, 0) >= l.validee for l in lignes), any(faites.values())
-        en_cours = LigneCommandeGH.objects.filter(ligne_demande__in=lignes, commande__statut="passee").exists()
+        en_cours = LigneCommandeGH.objects.filter(ligne_demande__in=lignes, commande__statut__in=ATTENDUES).exists()
         s = "validee" if not un else "commandee_partie" if not tout else "commandee" if en_cours else "cloturee"
         if s != d.statut:
             d.statut = s
@@ -291,9 +317,17 @@ ACTIONS_DEMANDE = {"modifier": modifier, "soumettre": soumettre, "valider": vali
 # ── Commande fournisseur ──
 def actions_commande(c, user, droits=None):
     droits = droits_de(user) if droits is None else droits
-    if "approvisionner" not in droits:
-        return []
-    return {"brouillon": ["modifier", "passer", "supprimer"], "passee": ["cloturer", "annuler"]}.get(c.statut, [])
+    out, s = [], c.statut
+    if "gerer" in droits:
+        out += ["recevoir"] if s in ATTENDUES else []
+        out += ["retourner"] if s in ("partielle", "recue", "cloturee") else []
+    if droits & {"gerer", "approvisionner"} and s in PASSEES:
+        out += ["facturer", "joindre", "annulerfacture"]
+    if droits & {"valider", "approvisionner"} and s in PASSEES:
+        out.append("justifier")
+    if "approvisionner" in droits:
+        out += {"brouillon": ["modifier", "passer", "supprimer"], "passee": ["cloturer", "annuler"], "partielle": ["cloturer"]}.get(s, [])
+    return out
 
 
 def _ouvrir_commande(pk, user, action):
@@ -317,7 +351,7 @@ def _controler_restes(c):
     if DemandeAchatGH.objects.filter(pk__in=ids).exclude(statut__in=A_COMMANDER).exists():
         raise MouvementRefuse("Une des demandes n'est plus à commander (annulée, modifiée ou déjà commandée). Rouvrez la commande.")
     lignes = list(c.lignes.select_related("ligne_demande__demande", "article"))
-    autres = deja_commande([l.ligne_demande_id for l in lignes], ("brouillon", "passee", "cloturee"), sauf=c)
+    autres = deja_commande([l.ligne_demande_id for l in lignes], ("brouillon", *PASSEES), sauf=c)
     for l in lignes:
         reste = (l.ligne_demande.validee or Decimal(0)) - autres.get(l.ligne_demande_id, Decimal(0))
         if l.quantite > reste:
@@ -420,13 +454,17 @@ def passer(pk, donnees, user):
 
 @transaction.atomic
 def cloturer_commande(pk, donnees, user):
-    """Plus rien n'est attendu du fournisseur. Ne met PAS le stock à jour."""
+    """Le reste n'est plus attendu du fournisseur. Ne change PAS le stock."""
+    from .receptions import actualiser_commande
     c = _ouvrir_commande(pk, user, "cloturer")
+    raison = str(donnees.get("raison") or "").strip()
+    if not raison:
+        raise MouvementRefuse("Indiquez pourquoi le reste n'est plus attendu.")
     ids = _demandes_de(c)
     c.statut = "cloturee"
     c.save(update_fields=["statut"])
-    _etape("cloturee", user, str(donnees.get("raison") or "").strip(), commande=c)
-    _recalculer(ids, user)
+    _etape("cloturee", user, raison, commande=c)
+    actualiser_commande(c, user, ids)
     return c
 
 
@@ -437,8 +475,10 @@ def annuler_commande(pk, donnees, user):
     if not raison:
         raise MouvementRefuse("Indiquez pourquoi la commande est annulée.")
     ids = _demandes_de(c)
-    c.statut = "annulee"
-    c.save(update_fields=["statut"])
+    if c.factures.filter(annulee=False).exists():
+        raise MouvementRefuse("Une facture est enregistrée pour cette commande : annulez-la d'abord.")
+    c.statut, c.rapprochee = "annulee", True
+    c.save(update_fields=["statut", "rapprochee"])
     _etape("annulee", user, raison, commande=c)
     for d in DemandeAchatGH.objects.filter(pk__in=ids).order_by("pk"):
         _etape("commande_annulee", user, f"{c.numero} : {raison}", demande=d)
@@ -466,7 +506,7 @@ def rappeler_commandes():
     m = timezone.localtime()
     if m.hour < 8 or not cache.add(f"gh_commandes_{m.date().isoformat()}", 1, 26 * 3600):
         return 0
-    l = list(CommandeAchatGH.objects.filter(statut="passee", date_livraison_prevue__lt=m.date()).select_related("fournisseur").order_by("date_livraison_prevue"))
+    l = list(CommandeAchatGH.objects.filter(statut__in=ATTENDUES, date_livraison_prevue__lt=m.date()).select_related("fournisseur").order_by("date_livraison_prevue"))
     if l:
         texte_ = "\n".join(f"• {c.numero}, {c.fournisseur.nom}, prévue le {c.date_livraison_prevue:%d/%m/%Y}" for c in l[:15])
         for u in comptes_ayant("approvisionner"):

@@ -29,6 +29,7 @@ logger = logging.getLogger(__name__)
 
 RAYON_M = 12_000
 MAX_LIEUX = 1500
+LOIN_M = 150_000    # près du camp, les premiers lieux connus sont à plus de 20 km : on montre les plus proches
 SUFFISANT = 15      # lieux connus autour de la personne : inutile d'attendre OpenStreetMap
 # Même principe que REZI : si le premier serveur public est saturé, on essaie le suivant
 OVERPASS = ("https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter", "https://overpass.private.coffee/api/interpreter")
@@ -281,6 +282,12 @@ def lieux_autour(point):
         return connus, "ok"
     centre = (round(point[0], 1), round(point[1], 1))
     cle, etat = f"{centre[0]:.1f}_{centre[1]:.1f}", "ok"
+    loin = sorted((x for x in pres_de(point, LOIN_M) if x.actif and x.categorie != "quartier"), key=lambda x: distance(point, (x.latitude, x.longitude)))[:40]
+    if loin:      # réponse immédiate là aussi ; OpenStreetMap complétera la zone en arrière-plan (actualiser_si_besoin)
+        voulues = cache.get("gh_zones_voulues") or []
+        if cle not in voulues:
+            cache.set("gh_zones_voulues", [*voulues, cle][-20:], 7 * 86400)
+        return list({x.pk: x for x in [*connus, *loin]}.values()), "ok"
     if not ZoneSortieGH.objects.filter(cle=cle, vu_le__gt=timezone.now() - datetime.timedelta(days=30)).exists():
         if cache.get(f"gh_zone_panne_{cle}"):
             etat = "panne"
@@ -297,6 +304,78 @@ def lieux_autour(point):
             finally:
                 cache.delete("gh_zone_chargement")
     return pres_de(point, RAYON_M + 8000), etat
+
+
+# « hyper marché soccoce » : un mot de la recherche peut désigner le TYPE de lieu au lieu de son nom
+TYPES_CHERCHES = {"hyper": ("supermarche",), "super": ("supermarche",), "hypermarche": ("supermarche",), "supermarche": ("supermarche",), "superette": ("supermarche",), "magasin": ("supermarche",),
+                  "marche": ("marche", "supermarche"), "resto": ("restaurant", "maquis"), "restaurant": ("restaurant", "maquis"), "maquis": ("maquis",), "bar": ("maquis",), "boulangerie": ("cafe",),
+                  "patisserie": ("cafe",), "cafe": ("cafe",), "hotel": ("hotel",), "residence": ("hotel",), "cinema": ("loisir",), "pharmacie": ("sante",), "clinique": ("sante",), "hopital": ("sante",),
+                  "banque": ("banque",), "gab": ("banque",), "distributeur": ("banque",)}
+
+
+def _mots(texte):
+    """Sans accents ni ponctuation, lettres doublées réduites : « Soccocé » et « Sococé » s'écrivent pareil."""
+    return re.sub(r"([a-z])\1+", r"\1", re.sub(r"[^a-z0-9]+", " ", _plat(texte))).strip()
+
+
+def _fautes(a, b, maxi):
+    """Nombre de lettres à changer pour passer de a à b, arrêté au-delà de maxi."""
+    if abs(len(a) - len(b)) > maxi:
+        return maxi + 1
+    avant = list(range(len(b) + 1))
+    for i, x in enumerate(a, 1):
+        ligne = [i]
+        for k, y in enumerate(b, 1):
+            ligne.append(min(avant[k] + 1, ligne[k - 1] + 1, avant[k - 1] + (x != y)))
+        if min(ligne) > maxi:
+            return maxi + 1
+        avant = ligne
+    return avant[-1]
+
+
+def _ressemble(mot, nom):
+    maxi = 0 if len(mot) < 4 else 1 if len(mot) < 7 else 2
+    return maxi and any(_fautes(mot, m, maxi) <= maxi or _fautes(mot, m[:len(mot)], maxi) <= maxi for m in nom.split() if len(m) >= 4)
+
+
+def chercher(texte, point=None):
+    """Lieux et quartiers de tout le pays. Chaque mot doit être dans le nom ou l'adresse, ou désigner le type du lieu ; si rien ne
+    convient, on accepte une faute de frappe. Le nom exact d'abord, puis du plus proche au plus loin."""
+    recherche = _mots(texte)
+    if len(recherche) < 2:
+        return []
+    colle, tous = recherche.replace(" ", ""), []
+    for pk, nom, adresse, cat, lat, lng in LieuSortieGH.objects.filter(actif=True).values_list("pk", "nom", "adresse", "categorie", "latitude", "longitude"):
+        n = _mots(nom)
+        tous.append((pk, n, f"{n} {_mots(adresse)}", cat, (lat, lng)))
+
+    def note(x, fautes):
+        """Points de pénalité, ou None : 0 = tout est dans le nom."""
+        _, n, partout, cat, _p = x
+        if len(colle) >= 4 and colle in n.replace(" ", ""):
+            return 0
+        total, nomme = 0, False
+        for m in recherche.split():
+            if m in partout:
+                total, nomme = total + (m not in n), True
+            elif cat in TYPES_CHERCHES.get(m, ()):
+                total += 1
+            elif fautes and _ressemble(m, n):
+                total, nomme = total + 3, True
+            else:
+                return None
+        # « hyper marché » seul : tous les supermarchés ; avec un nom, il faut que le nom soit reconnu
+        return total if nomme or all(m in TYPES_CHERCHES for m in recherche.split()) else None
+
+    for fautes in (False, True):
+        l = [(note(x, fautes), x) for x in tous]
+        l = [(k, x) for k, x in l if k is not None]
+        if l:
+            break
+    l.sort(key=lambda t: (t[1][1] != recherche, t[0], distance(point, t[1][4]) if point else 0, t[1][1]))
+    ordre = [x[0] for _, x in l[:60]]
+    fiches = LieuSortieGH.objects.in_bulk(ordre)
+    return [fiches[pk] for pk in ordre if pk in fiches]
 
 
 def _distances_par_la_route(centre):
@@ -325,6 +404,11 @@ def actualiser_si_besoin():
             continue
         if cache.add(f"gh_sorties_essai_{_cle_maison(b)}", 1, 3600):
             return _actualiser_maison(b)   # une seule par passage ; la suivante au prochain
+    for cle in cache.get("gh_zones_voulues") or []:      # zones pauvres en lieux où quelqu'un s'est trouvé
+        if not ZoneSortieGH.objects.filter(cle=cle, vu_le__gt=timezone.now() - datetime.timedelta(days=30)).exists() and cache.add(f"gh_sorties_essai_{cle}", 1, 6 * 3600):
+            n = copier_lieux(tuple(float(x) for x in cle.split("_")))
+            ZoneSortieGH.objects.update_or_create(cle=cle)
+            return n
     return 0
 
 

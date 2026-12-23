@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { aCommander, autonomie, convertir, courbeStock, dans, enConditionnement, etatArticle, montantLigne, pourCible, quantiteValable, stockApres, unite, valeurStock } from './entrepot'
+import { aCommander, autonomie, controleReception, convertir, courbeStock, dans, enConditionnement, etatArticle, montantLigne, pourCible, quantiteValable, stockApres, unite, valeurStock } from './entrepot'
 
 const A = [
   { id: 1, actif: true, stock: 0, stock_bas: true, dernier_prix: 500, sorties_30j: 9 },
@@ -13,7 +13,17 @@ describe('entrepôt', () => {
     expect(aCommander(A).map(a => a.id)).toEqual([1, 2])
   })
   it('accorde les unités', () => { expect([unite(1, 'rouleau'), unite(49, 'rouleau'), unite(6, 'pièce'), unite(3, 'kg'), unite(4, 'colis'), unite(5, 'sac 25 kg')]).toEqual(['rouleau', 'rouleaux', 'pièces', 'kg', 'colis', 'sac 25 kg']) })
-  it('valeur : dernier prix saisi, sans prix signalé, retirés exclus', () => { expect(valeurStock(A)).toEqual({ total: 4000, sansPrix: 1 }) })
+  it('valeur au coût moyen du serveur, sans prix signalé, retirés exclus', () => { expect(valeurStock(A.map(a => ({ ...a, valeur: a.dernier_prix == null ? null : a.dernier_prix * a.stock })))).toEqual({ total: 4000, sansPrix: 1 }) })
+  it('réception : ce qui entre, ce qui reste, et les explications obligatoires', () => {
+    const l = { reste: 48 }, s = (recue, refusee = '', motif_refus = '', raison_ecart = '') => controleReception(l, { recue, refusee, motif_refus, raison_ecart })
+    expect(s('')).toMatchObject({ recue: 0, erreur: '' })
+    expect(s('40')).toMatchObject({ acceptee: 40, reste: 8, trop: 0, erreur: '' })
+    expect(s('48', '8').erreur).toMatch(/pourquoi/)
+    expect(s('48', '8', 'cassés')).toMatchObject({ acceptee: 40, reste: 8, erreur: '' })
+    expect(s('50').erreur).toMatch(/plus que prévu/)
+    expect(s('50', '', '', '2 offerts')).toMatchObject({ acceptee: 50, trop: 2, reste: 0, erreur: '' })
+    expect([s('2', '3').erreur, s('1,5').erreur, s('x').erreur].every(Boolean)).toBe(true)
+  })
   it('autonomie au rythme des sorties', () => { expect(A.map(autonomie)).toEqual([null, 10, null, null]) })
   it('quantité demandée : entière sauf article pesé, zéro seulement pour un comptage', () => {
     const pese = { fractionnable: true }

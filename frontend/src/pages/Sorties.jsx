@@ -108,13 +108,24 @@ export default function Sorties() {
     }
     setProches(x => ({ ...x, etat: 'panne' }))
   }, [])
-  const zoneMoi = moi && data && !(guest && distanceM(moi, guest) < 6000) ? moi.map(x => x.toFixed(1)).join() : ''   // déjà couvert près de la Guest House
+  const zoneMoi = moi && data ? moi.map(x => x.toFixed(1)).join() : ''
   useEffect(() => { if (zoneMoi) autour(moi) }, [zoneMoi])   // eslint-disable-line react-hooks/exhaustive-deps
   const recharger = () => { charger(); if (zoneMoi) autour(moi) }
-  const tous = useMemo(() => [...new Map([...proches.lieux, ...(data?.lieux || [])].map(l => [l.id, l])).values()], [data, proches])
-  const lieux = useMemo(() => trier(loin ? tous.filter(l => distanceM(base, [l.latitude, l.longitude]) < 40000) : tous, filtre, base, guest, maisons), [tous, filtre, base, guest, loin, data])   // eslint-disable-line react-hooks/exhaustive-deps
+  // Recherche dans tout le pays, en plus des lieux déjà affichés : depuis le camp, « Cocody » doit être trouvé
+  const [trouves, setTrouves] = useState({ q: '', lieux: [] }), mot = filtre.q.trim()
+  useEffect(() => {
+    if (mot.length < 2) return
+    let vivant = true
+    const t = setTimeout(() => S.chercher(mot, base).then(r => vivant && setTrouves({ q: mot, lieux: r.data.lieux })).catch(() => vivant && setTrouves({ q: mot, lieux: [] })), 300)
+    return () => { vivant = false; clearTimeout(t) }
+  }, [mot])   // eslint-disable-line react-hooks/exhaustive-deps
+  const attend = mot.length >= 2 && trouves.q !== mot
+  const tous = useMemo(() => [...new Map([...(mot ? trouves.lieux : []), ...proches.lieux, ...(data?.lieux || [])].map(l => [l.id, l])).values()], [data, proches, trouves, mot])
+  const ids = useMemo(() => new Set(proches.lieux.map(l => l.id)), [proches])
+  const lieux = useMemo(() => trier(loin && !mot ? tous.filter(l => (!prepare && ids.has(l.id)) || distanceM(base, [l.latitude, l.longitude]) < 40000) : tous, filtre, base, guest, maisons, trouves.q === mot ? trouves.lieux : []), [tous, trouves, mot, filtre, base, guest, loin, prepare, ids, data])   // eslint-disable-line react-hooks/exhaustive-deps
   const categories = [['', 'Tout'], ...(tous.some(l => l.recommande) ? [['recommande', 'Recommandés']] : []), ...(data?.categories || []).filter(c => c.code !== 'quartier' && tous.some(l => l.categorie === c.code)).map(c => [c.code, c.libelle])]
-  const vide = proches.etat === 'recherche' && !prepare ? 'Recherche des lieux autour de vous…' : filtre.q || filtre.cat ? 'Aucun lieu trouvé. Essayez un autre mot, ou touchez la carte.' : "Aucun lieu connu ici. Touchez la carte à l'endroit où vous allez."
+  const eloignes = !mot && !!moi && !prepare && lieux.length > 0 && !lieux.some(l => l.droit < 20000)
+  const vide = attend ? 'Recherche…' : proches.etat === 'recherche' && !prepare ? 'Recherche des lieux autour de vous…' : filtre.q || filtre.cat ? 'Aucun lieu trouvé. Essayez un autre mot, ou touchez la carte.' : "Aucun lieu connu ici. Touchez la carte à l'endroit où vous allez."
   const libelle = c => data?.categories.find(x => x.code === c)?.libelle || ''
   const cadre = useMemo(() => centre || (route ? route.trace : base ? [base] : null), [centre, route, base])
 
@@ -209,10 +220,11 @@ export default function Sorties() {
           {magasin.map(([n, u]) => <a key={n} className="so-yango" style={{ minHeight: 44, fontSize: 14 }} {...dehors(u)}>{n}</a>)}
           <button type="button" className="ghx-btn" data-petit onClick={() => { ecrire(CLE_YANGO, 1); setYangoVu(true) }}>C'est fait</button></div>}
 
+        {eloignes && <div style={{ padding: '14px 16px', color: C.texte }}>Aucun lieu connu à moins de 20 km. Voici les plus proches.</div>}
         {lieux.slice(0, max).map(l => <LigneLieu key={l.id} l={l} q={filtre.q} libelle={libelle} actif={dest?.id === l.id} onClick={() => choisir(l)} />)}
         {proches.etat === 'recherche' && !prepare && <div role="status" style={{ padding: '20px 16px', textAlign: 'center', color: C.doux }}>Recherche des lieux autour de vous…</div>}
         {proches.etat === 'panne' && !prepare && !lieux.length && <div style={{ padding: '20px 16px', textAlign: 'center', color: C.texte }}><div style={{ marginBottom: 10 }}>La liste des lieux n'a pas pu être chargée. Vous pouvez toucher la carte à l'endroit où vous allez.</div><Btn petit onClick={() => autour(moi)}>Réessayer</Btn></div>}
-        {!lieux.length && !['recherche', 'panne'].includes(proches.etat) && (moi || g) && <div style={{ padding: 28, textAlign: 'center', color: C.doux }}>{vide}</div>}
+        {!lieux.length && !['recherche', 'panne'].includes(proches.etat) && (moi || g || mot) && <div style={{ padding: 28, textAlign: 'center', color: C.doux }}>{vide}</div>}
         {lieux.length > max && <div style={{ padding: 16, textAlign: 'center' }}><Btn onClick={() => setMax(m => m + 40)}>Voir plus de lieux</Btn></div>}
         <div className="ghx-doux" style={{ padding: '14px 16px 24px', fontSize: 12.5, marginTop: 'auto' }}>
           {data.admin && g && <div style={{ marginBottom: 10 }}><Btn petit onClick={actualiser} disabled={maj}>{maj ? 'Mise à jour en cours…' : 'Mettre à jour les lieux'}</Btn></div>}
@@ -237,7 +249,7 @@ export default function Sorties() {
       </section>
 
       {nav && dest && <NavigationSortie key={`${dest.latitude},${dest.longitude}`} depart={nav.depart} dest={dest} routeInitiale={nav.route} yango={yango} onRentrer={g ? rentrer : null} onFermer={() => setNav(null)} />}
-      {ecran && <EcranRecherche {...{ filtre, setFiltre, categories, lieux, libelle, vide }} recents={recents.map(i => tous.find(l => l.id === i && l.actif)).filter(Boolean)} onChoisir={choisir} onFermer={() => setEcran(false)} />}
+      {ecran && <EcranRecherche {...{ filtre, setFiltre, categories, lieux, libelle, vide, eloignes }} recents={recents.map(i => tous.find(l => l.id === i && l.actif)).filter(Boolean)} onChoisir={choisir} onFermer={() => setEcran(false)} />}
       {edition && <Edition initial={edition} categories={data.categories.filter(c => c.code !== 'quartier')} onClose={() => setEdition(null)} onFait={l => { setEdition(null); setDest(l); recharger() }} />}
     </div>
   )

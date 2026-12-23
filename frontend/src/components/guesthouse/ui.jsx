@@ -77,7 +77,8 @@ export function Fenetre({ titre, sous, onClose, largeur = 480, panneau = false, 
   useEffect(() => {
     const avant = document.activeElement
     ref.current?.querySelector('[data-focus], input, select, textarea')?.focus()
-    const k = e => { if (e.key === 'Escape') { e.stopPropagation(); onClose() } }
+    // Une fenêtre ouverte par-dessus une autre : Échap ne ferme que celle du dessus
+    const k = e => { if (e.key === 'Escape' && [...document.querySelectorAll('.ghx-panneau')].pop() === ref.current) { e.stopPropagation(); onClose() } }
     window.addEventListener('keydown', k)
     return () => { window.removeEventListener('keydown', k); avant?.focus?.() }
   }, [])   // eslint-disable-line react-hooks/exhaustive-deps
@@ -128,4 +129,8 @@ export function telechargerCsv(nom, lignes) {
   a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
   a.download = nom; document.body.appendChild(a); a.click(); a.remove()
 }
-export const messageErreur = e => e?.response?.data?.error || e?.response?.data?.detail || Object.values(e?.response?.data || {}).flat()[0] || 'Action impossible.'
+/** Message du serveur, ou la vraie raison : pas de réseau, ou serveur qui ne répond pas (mise à jour en cours…). */
+export const messageErreur = e => {
+  const r = e?.response, d = r?.data && typeof r.data === 'object' ? r.data : {}
+  return d.error || d.detail || Object.values(d).flat().find(v => typeof v === 'string') || (!r && e?.isAxiosError ? 'Pas de réponse : vérifiez votre connexion, puis réessayez.' : r?.status >= 500 ? 'Le serveur ne répond pas pour le moment. Réessayez dans une minute.' : "Cette action n'a pas abouti. Réessayez.")
+}

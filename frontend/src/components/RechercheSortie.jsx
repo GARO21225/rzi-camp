@@ -65,7 +65,7 @@ export const Categories = ({ liste, cat, onCat }) => (
 )
 
 /** Téléphone : écran entier. Fermé par ←, Échap ou le choix d'un lieu. */
-export function EcranRecherche({ filtre, setFiltre, categories, lieux, recents, libelle, vide, onChoisir, onFermer }) {
+export function EcranRecherche({ filtre, setFiltre, categories, lieux, recents, libelle, vide, eloignes, onChoisir, onFermer }) {
   const champ = useRef(null)
   useEffect(() => {
     champ.current?.focus()
@@ -82,7 +82,8 @@ export function EcranRecherche({ filtre, setFiltre, categories, lieux, recents, 
         </div>
         <div style={{ flex: 1, overflowY: 'auto', overscrollBehavior: 'contain', paddingBottom: 'var(--zone-bas, 0px)' }}>
           {!cherche && recents.length > 0 && <><h2 style={{ fontSize: 13.5, padding: '16px 16px 4px', color: C.doux }}>Vos derniers lieux</h2>{recents.map(l => <LigneLieu key={`r${l.id}`} l={l} libelle={libelle} recent onClick={() => onChoisir(l)} />)}</>}
-          {lieux.length > 0 && <h2 style={{ fontSize: 13.5, padding: '16px 16px 4px', color: C.doux }}>{cherche ? 'Résultats' : 'Près de vous'}</h2>}
+          {lieux.length > 0 && <h2 style={{ fontSize: 13.5, padding: '16px 16px 4px', color: C.doux }}>{cherche ? 'Résultats' : eloignes ? 'Les plus proches' : 'Près de vous'}</h2>}
+          {eloignes && <div style={{ padding: '4px 16px 10px', color: C.texte }}>Aucun lieu connu à moins de 20 km. Voici les plus proches.</div>}
           {lieux.slice(0, 60).map(l => <LigneLieu key={l.id} l={l} q={filtre.q} libelle={libelle} onClick={() => onChoisir(l)} />)}
           {!lieux.length && <div style={{ padding: 28, textAlign: 'center', color: C.doux }}>{vide}</div>}
         </div>
