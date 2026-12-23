@@ -3,6 +3,9 @@
 Réponse au cahier des charges d'Edgar, version 1.0. Audit fait le 23/12/2026 sur le code et par des essais réels. **Aucune table, aucun
 écran du Warehouse n'a été modifié** : le développement commence après validation de ce document.
 
+> **Avancement.** 23/12/2026 : document validé par Edgar, **lot 1a développé** (D1, D2, D3, D5 à D10). Trouvé en plus : l'import de fichiers
+> ne pouvait pas aboutir depuis l'écran (fichier converti en texte avant l'envoi), corrigé.
+
 ## 1. Ce qui existe
 
 | Élément | Où | Rôle |

@@ -14,13 +14,23 @@ export function valeurStock(articles) {
 /** Jours de stock restants au rythme des sorties des 30 derniers jours (null si aucune sortie). */
 export const autonomie = a => (a.sorties_30j > 0 && a.stock > 0 ? Math.floor(a.stock / (a.sorties_30j / 30)) : null)
 
+const arrondi = n => Math.round(n * 1000) / 1000
+/** « 2,5 » ou « 2.5 » → 2.5 (3 décimales au plus), null si illisible ou négatif. */
+export function enNombre(v) {
+  const t = String(v ?? '').replace(/\s/g, '').replace(',', '.')
+  return /^\d+(\.\d{1,3})?$/.test(t) ? Number(t) : null
+}
+
+/** Clé d'une saisie : la même saisie envoyée deux fois n'est comptée qu'une fois par le serveur. */
+export const nouvelleCle = () => `${Date.now().toString(36)}-${Array.from(crypto.getRandomValues(new Uint32Array(3)), x => x.toString(36)).join('')}`
+
 /** Stock après un mouvement en cours de saisie, ou null si la saisie est impossible (même règle que le serveur). */
 export function stockApres(article, type, quantite) {
   if (!article || String(quantite).trim() === '') return null
-  const q = Number(quantite)
-  if (!Number.isInteger(q) || q < 0 || (q === 0 && type !== 'correction')) return null
+  const q = enNombre(quantite)
+  if (q === null || (!article.fractionnable && !Number.isInteger(q)) || (q === 0 && type !== 'correction')) return null
   if (type === 'correction') return q
-  const n = type === 'entree' ? article.stock + q : article.stock - q
+  const n = arrondi(type === 'entree' ? article.stock + q : article.stock - q)
   return n < 0 ? null : n
 }
 

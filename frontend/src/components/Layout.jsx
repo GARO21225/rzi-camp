@@ -484,9 +484,13 @@ export default function Layout() {
   const navAvecBar = isAdmin || adminGH
     ? navAvecConduite
     : [...navAvecConduite, ...PERSO.filter(x => !navAvecConduite.some(i => i.to === x.to))]
-  const nav = isAdmin || adminGH || navAvecBar.some(i => i.to === '/accueil')
-    ? navAvecBar
-    : [{ to:'/accueil', label:'🏠 Accueil', exact:true }, ...navAvecBar]
+  // Sorties en ville : expatriés et personnes logées à la Guest House (droit renvoyé par le serveur), Admin GH et
+  // Super Admin dans l'espace Guest House, juste après SOS
+  const sorties = user?.profile?.acces_sorties && (!isAdmin || espace === 'guesthouse') ? { to:'/sorties', label:'🧭 Sorties en ville' } : null
+  const avecSorties = !sorties ? navAvecBar : (n => (n < 0 ? [sorties, ...navAvecBar] : [...navAvecBar.slice(0, n + 1), sorties, ...navAvecBar.slice(n + 1)]))(navAvecBar.findIndex(i => i.to === '/sos'))
+  const nav = isAdmin || adminGH || avecSorties.some(i => i.to === '/accueil')
+    ? avecSorties
+    : [{ to:'/accueil', label:'🏠 Accueil', exact:true }, ...avecSorties]
 
   // Separation admin / utilisateur : avant, seul le MENU differait selon
   // le role - n'importe quel utilisateur pouvait ouvrir /parametrage,

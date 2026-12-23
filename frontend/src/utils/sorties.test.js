@@ -1,0 +1,41 @@
+import { describe, expect, it } from 'vitest'
+import { avancement, lienYango, phrase, phraseDite, placerEtapes, prochaine, texteKm, texteMin, trier } from './sorties'
+
+const trace = [[5.35, -3.98], [5.36, -3.98], [5.36, -3.97]]   // 1,1 km au nord puis 1,1 km à l'est
+describe('sorties', () => {
+  it('lien Yango avec départ et arrivée, ou arrivée seule', () => {
+    const p = new URL(lienYango([5.35, -3.98], [5.36, -3.97])).searchParams
+    expect([p.get('start-lat'), p.get('start-lon'), p.get('end-lat'), p.get('end-lon'), p.get('lang')]).toEqual(['5.350000', '-3.980000', '5.360000', '-3.970000', 'fr'])
+    expect(p.get('adj_fallback')).toMatch(/gfrom=-3.980000,5.350000&gto=-3.970000,5.360000/)
+    expect(lienYango(null, [5.36, -3.97])).not.toMatch(/start/)
+  })
+  it('avancement sur le tracé', () => {
+    const d = avancement([5.355, -3.98], trace)
+    expect([Math.round(d.ecart), Math.round(d.reste / 100)]).toEqual([0, 17])
+    expect(avancement([5.355, -3.979], trace).ecart).toBeGreaterThan(100)
+    expect(avancement([5.36, -3.97], trace).reste).toBeLessThan(2)
+    expect(avancement(null, trace)).toBeNull()
+  })
+  it('prochaine manœuvre', () => {
+    const e = placerEtapes([{ genre: 'depart', point: trace[0] }, { genre: 'turn', sens: 'right', rue: 'Bd Latrille', point: trace[1] }, { genre: 'arrive', point: trace[2] }], trace)
+    const p = prochaine(e, avancement([5.355, -3.98], trace).reste)
+    expect([p.etape.sens, Math.round(p.dans / 50) * 50]).toEqual(['right', 550])
+    expect(prochaine(e, 500).etape.genre).toBe('arrive')
+    expect(phraseDite(p.etape, p.dans)).toMatch(/^Dans 5\d0 mètres, tournez à droite sur Bd Latrille$/)
+    expect(phraseDite(p.etape, 1240, 'en')).toBe('In 1.2 kilometres, turn right onto Bd Latrille')
+    expect(phraseDite(p.etape, 20)).toBe('Tournez à droite sur Bd Latrille')
+  })
+  it('phrases des deux langues', () => {
+    expect([phrase({ genre: 'roundabout', sortie: 1 }), phrase({ genre: 'roundabout', sortie: 2 }, 'en'), phrase({ genre: 'fork', sens: 'slight left' }), phrase({ genre: 'continue', sens: 'straight' }), phrase({ genre: 'continue', sens: 'uturn' }, 'en')])
+      .toEqual(['Au rond-point, prenez la 1re sortie', 'At the roundabout, take the 2nd exit', 'Serrez légèrement à gauche', 'Continuez tout droit', 'Make a U-turn'])
+  })
+  it('textes', () => { expect([texteKm(83), texteKm(1240), texteKm(15400), texteMin(20), texteMin(4000)]).toEqual(['80 m', '1,2 km', '15 km', '1 min', '1 h 07']) })
+  it('tri : recommandés, puis proches ; recherche sans accents ; masqués exclus', () => {
+    const l = (id, nom, latitude, x = {}) => ({ id, nom, latitude, longitude: -3.98, actif: true, recommande: false, categorie: 'restaurant', distance_m: 900, ...x })
+    const lieux = [l(1, 'Loin', 5.4), l(2, 'Près', 5.351), l(3, 'Conseillé', 5.45, { recommande: true }), l(4, 'Masqué', 5.35, { actif: false }), l(5, 'Marché', 5.36, { categorie: 'marche' })]
+    expect(trier(lieux, {}, [5.35, -3.98], [5.35, -3.98]).map(x => x.id)).toEqual([3, 2, 5, 1])
+    expect(trier(lieux, { q: 'marche' }, null).map(x => x.id)).toEqual([5])
+    expect(trier(lieux, { cat: 'recommande' }, null).map(x => x.id)).toEqual([3])
+    expect([trier(lieux, {}, [5.35, -3.98], [5.35, -3.98])[0].parRoute, trier(lieux, {}, [5.39, -3.98], [5.35, -3.98])[0].parRoute]).toEqual([true, false])
+  })
+})

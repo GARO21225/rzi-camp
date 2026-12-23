@@ -25,7 +25,7 @@ export function debloquerVoix() {
 }
 
 /** Dit la phrase (remplace celle en cours). Renvoie false si rien ne peut parler ou si la voix est coupée. */
-export async function parler(texte) {
+export async function parler(texte, langue = 'fr-FR') {
   if (!texte || !voixActivee()) return false
   if (androidNatif()) {
     try {
@@ -39,7 +39,7 @@ export async function parler(texte) {
   try {
     window.speechSynthesis.cancel()
     const u = new window.SpeechSynthesisUtterance(texte)
-    u.lang = 'fr-FR'
+    u.lang = langue
     window.speechSynthesis.speak(u)
     return true
   } catch { return false }

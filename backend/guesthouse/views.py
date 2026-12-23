@@ -955,18 +955,21 @@ class ArticleStockGHViewSet(viewsets.ModelViewSet):
     pagination_class = None
 
     def get_queryset(self):
-        from django.db.models import Count, F, Max, OuterRef, Subquery, Sum
+        from decimal import Decimal
+        from django.db.models import Count, DecimalField, F, Max, OuterRef, Subquery, Sum, Value
         from django.db.models.functions import Coalesce
         from .models import ArticleStockGH, MouvementStockGH
-        achats = MouvementStockGH.objects.filter(article=OuterRef("pk"), type_mouvement="entree", prix_unitaire__isnull=False)
-        il_y_a_30j = timezone.now() - datetime.timedelta(days=30)
+        entrees = MouvementStockGH.objects.filter(article=OuterRef("pk"), type_mouvement="entree", annulation__isnull=True)
+        achats = entrees.filter(prix_unitaire__isnull=False)
+        il_y_a_30j = timezone.localdate() - datetime.timedelta(days=30)
+        zero = Value(Decimal(0), output_field=DecimalField(max_digits=14, decimal_places=3))
         # Prix = dernier prix d'achat SAISI (jamais estimé) ; sorties_30j = quantités sorties, en positif
         qs = ArticleStockGH.objects.annotate(
             nb_mouvements=Count("mouvements"), dernier_mouvement=Max("mouvements__date"),
-            dernier_prix=Subquery(achats.order_by("-date", "-id").values("prix_unitaire")[:1]),
-            dernier_fournisseur=Subquery(MouvementStockGH.objects.filter(article=OuterRef("pk"), type_mouvement="entree").exclude(
-                fournisseur="").order_by("-date", "-id").values("fournisseur")[:1]),
-            sorties_30j=-Coalesce(Sum("mouvements__quantite", filter=Q(mouvements__type_mouvement="sortie", mouvements__date__gte=il_y_a_30j)), 0)).order_by("nom")
+            dernier_prix=Subquery(achats.order_by("-date_reelle", "-id").values("prix_unitaire")[:1]),
+            dernier_fournisseur=Subquery(entrees.exclude(fournisseur="").order_by("-date_reelle", "-id").values("fournisseur")[:1]),
+            sorties_30j=-Coalesce(Sum("mouvements__quantite", filter=Q(mouvements__type_mouvement="sortie", mouvements__annulation__isnull=True,
+                                                                       mouvements__date_reelle__gte=il_y_a_30j)), zero)).order_by("nom")
         p = self.request.query_params
         if p.get("q"):
             qs = qs.filter(Q(nom__icontains=p["q"]) | Q(reference__icontains=p["q"]))
@@ -1000,26 +1003,20 @@ class ArticleStockGHViewSet(viewsets.ModelViewSet):
 
     @action(detail=True, methods=["post"])
     def mouvement(self, request, pk=None):
-        """{type: entree|sortie|correction, quantite, motif?, prix_unitaire?, fournisseur?, reference?, destination?, commentaire?}"""
+        """{type: entree|sortie|correction, quantite, cle?, date_reelle?, motif?, prix_unitaire?, fournisseur?, reference?, destination?, commentaire?}"""
         from .serializers import MouvementStockGHSerializer
         from .warehouse import MouvementRefuse, enregistrer
         art = self.get_object()
         d = request.data
-        prix = d.get("prix_unitaire")
-        if prix not in (None, ""):
-            try:
-                prix = int(prix)
-                if prix < 0:
-                    raise ValueError
-            except (TypeError, ValueError):
-                return Response({"error": "Prix d'achat invalide (montant en FCFA, sans décimale)."}, status=400)
         try:
             m = enregistrer(art.pk, d.get("type"), d.get("quantite"), request.user, d.get("motif") or None,
-                            prix_unitaire=prix or None, fournisseur=d.get("fournisseur"), reference=d.get("reference"),
-                            destination=d.get("destination"), commentaire=d.get("commentaire"))
+                            prix_unitaire=d.get("prix_unitaire"), fournisseur=d.get("fournisseur"), reference=d.get("reference"),
+                            destination=d.get("destination"), commentaire=d.get("commentaire"),
+                            date_reelle=d.get("date_reelle"), cle=d.get("cle"))
         except MouvementRefuse as e:
             return Response({"error": str(e)}, status=400)
-        return Response(MouvementStockGHSerializer(m).data, status=201)
+        # Même saisie envoyée deux fois : on renvoie la ligne déjà enregistrée, sans rien recompter
+        return Response(MouvementStockGHSerializer(m).data, status=200 if getattr(m, "deja", False) else 201)
 
     @action(detail=False, methods=["get"])
     def categories(self, request):
@@ -1042,7 +1039,8 @@ class ArticleStockGHViewSet(viewsets.ModelViewSet):
 
 
 class MouvementStockGHViewSet(viewsets.ReadOnlyModelViewSet):
-    """Journal du warehouse : ?debut=&fin= (AAAA-MM-JJ, défaut 30 jours), ?type=, ?motif=, ?article=.
+    """Journal du warehouse : ?debut=&fin= (AAAA-MM-JJ, défaut 30 jours, date réelle), ?type=, ?motif=, ?article=.
+    POST <id>/annuler/ {justification} = contre-mouvement. Totaux : les mouvements annulés ne comptent pas.
     Réponse : {lignes, totaux: {entree|sortie|correction: {quantite, lignes}}, valeur_achats}."""
     from .serializers import MouvementStockGHSerializer as serializer_class
     permission_classes = [AccesGuestHouse]
@@ -1054,7 +1052,7 @@ class MouvementStockGHViewSet(viewsets.ReadOnlyModelViewSet):
         j = timezone.localdate()
         debut = _date(p.get("debut")) or (j - datetime.timedelta(days=30))
         fin = _date(p.get("fin")) or j
-        qs = MouvementStockGH.objects.select_related("article").filter(date__date__gte=debut, date__date__lte=fin)
+        qs = MouvementStockGH.objects.select_related("article", "annulation", "annule_de").filter(date_reelle__gte=debut, date_reelle__lte=fin).order_by("-date_reelle", "-id")
         for cle, champ in (("type", "type_mouvement"), ("motif", "motif"), ("article", "article_id")):
             if p.get(cle):
                 qs = qs.filter(**{champ: p[cle]})
@@ -1062,13 +1060,26 @@ class MouvementStockGHViewSet(viewsets.ReadOnlyModelViewSet):
 
     def list(self, request, *args, **kwargs):
         qs = self.get_queryset()
+        from django.db.models import Count, F, Sum
+        from .warehouse import nombre
+        bons = qs.filter(annulation__isnull=True).exclude(type_mouvement="annulation").order_by()
+        # « quantite » d'une correction : somme des écarts en valeur absolue
         totaux = {}
-        valeur = 0
-        for m in qs:
-            t = totaux.setdefault(m.type_mouvement, {"quantite": 0, "lignes": 0})
-            t["quantite"] += abs(m.quantite)
-            t["lignes"] += 1
-            if m.type_mouvement == "entree" and m.prix_unitaire:
-                valeur += int(m.prix_unitaire) * m.quantite
+        for t, n, plus, moins in bons.values_list("type_mouvement").annotate(
+                n=Count("id"), plus=Sum("quantite", filter=Q(quantite__gt=0)), moins=Sum("quantite", filter=Q(quantite__lt=0))):
+            totaux[t] = {"quantite": nombre((plus or 0) - (moins or 0)), "lignes": n}
+        valeur = bons.filter(type_mouvement="entree", prix_unitaire__isnull=False).aggregate(v=Sum(F("prix_unitaire") * F("quantite")))["v"]
         return Response({"lignes": self.get_serializer(qs[:2000], many=True).data, "totaux": totaux,
-                         "valeur_achats": valeur, "nb": qs.count()})
+                         "valeur_achats": round(valeur or 0), "nb": qs.count()})
+
+    @action(detail=True, methods=["post"])
+    def annuler(self, request, pk=None):
+        from .models import MouvementStockGH
+        from .warehouse import MouvementRefuse, annuler
+        try:
+            m = annuler(pk, request.data.get("justification"), request.user)
+        except MouvementStockGH.DoesNotExist:
+            return Response({"error": "Mouvement introuvable."}, status=404)
+        except MouvementRefuse as e:
+            return Response({"error": str(e)}, status=400)
+        return Response(self.get_serializer(m).data, status=201)

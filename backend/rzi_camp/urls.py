@@ -38,6 +38,8 @@ def _profil_utilisateur(user):
     from accounts.perimetres import est_super_admin, est_admin_guesthouse
     profile['super_admin'] = est_super_admin(user)
     profile['acces_guesthouse'] = est_admin_guesthouse(user)
+    from guesthouse.sorties import acces_sorties
+    profile['acces_sorties'] = acces_sorties(user)
     return profile
 
 

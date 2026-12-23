@@ -332,6 +332,21 @@ export default function Accueil() {
           )
         )}
 
+        {/* ── SORTIES EN VILLE (expatriés, personnes logées à la Guest House) ── */}
+        {user?.profile?.acces_sorties && (
+          <button className="acc-reveal" onClick={() => navigate('/sorties')}
+            style={{ animationDelay: '180ms', display: 'flex', alignItems: 'center', gap: 12, width: '100%', border: '1px solid rgba(15,26,46,.1)',
+              borderRadius: 16, padding: '12px 14px', background: '#fff', cursor: 'pointer', textAlign: 'left' }}>
+            <span aria-hidden="true" style={{ width: 42, height: 42, borderRadius: 12, background: '#33408b', color: '#f2b01e', display: 'grid', placeItems: 'center', flexShrink: 0 }}>
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.8 12 21 12 21z" /><circle cx="12" cy="9.5" r="2.5" /></svg></span>
+            <span style={{ flex: 1, minWidth: 0 }}>
+              <span style={{ display: 'block', fontWeight: 700, color: '#141b33', fontSize: 14.5 }}>Sorties en ville</span>
+              <span style={{ display: 'block', fontSize: 13, color: '#5a6480' }}>Restaurants, marchés, cinémas, itinéraire et retour</span>
+            </span>
+            <span aria-hidden="true" style={{ color: '#33408b', fontWeight: 800 }}>›</span>
+          </button>
+        )}
+
         {/* ── SOS ───────────────────────────────────────────── */}
         <button className="acc-reveal" onClick={() => navigate('/sos')} aria-label="SOS : demander de l'aide en urgence"
           style={{ animationDelay: '200ms', display: 'flex', alignItems: 'center', gap: 12, width: '100%', border: '1.5px solid #fecaca',
