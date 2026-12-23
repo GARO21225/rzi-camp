@@ -4,6 +4,9 @@
 import React, { useCallback, useEffect, useState } from 'react'
 import { guesthouseAPI, incidents as incidentsAPI } from '../../api'
 import { toast } from '../../toast'
+import { useStore } from '../../store'
+import { Link } from 'react-router-dom'
+import { droitsWarehouse } from '../../constants/roleNav'
 import { BoutonsSejour, TYPE_COURT } from './Sejour'
 import { COULEURS_ETAT, LIBELLES_ETAT } from '../../utils/guestHouse3d'
 
@@ -30,13 +33,15 @@ function Section({ titre, children }) {
 }
 
 export default function FicheEspace({ type, id, onClose, onOuvrir, onEntrer, onChange }) {
+  const { user } = useStore()
   const [f, setF] = useState(null)
-  const [signal, setSignal] = useState(null)
+  const [signal, setSignal] = useState(null), [biens, setBiens] = useState(null)      // objets suivis du warehouse (lot 3a)
   const charger = useCallback(() => {
     const api = type === 'piece' ? guesthouseAPI.pieces : guesthouseAPI.appartements
     api.fiche(id).then(r => setF(r.data)).catch(() => toast.error('Fiche introuvable.'))
   }, [type, id])
   useEffect(() => { setF(null); charger() }, [charger])
+  useEffect(() => { setBiens(null); if (droitsWarehouse(user).size) guesthouseAPI.warehouse.biens.list({ espace: `${type}:${id}` }).then(r => setBiens(r.data.biens)).catch(() => {}) }, [type, id, user])
 
   const signaler = async () => {
     if (!signal.titre?.trim()) { toast.error('Décrivez le problème.'); return }
@@ -85,6 +90,12 @@ export default function FicheEspace({ type, id, onClose, onOuvrir, onEntrer, onC
               {f.equipements?.length ? <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>{f.equipements.map(e => <span key={e} style={{ fontSize: 12, background: '#eef2ff', borderRadius: 99, padding: '3px 10px' }}>{e}</span>)}</div>
                 : <div style={{ fontSize: 13, color: '#94a3b8' }}>Aucun équipement renseigné.</div>}
             </Section>
+            {biens?.length > 0 && (
+              <Section titre={`Linge, équipements et mobilier suivis (${biens.length})`}>
+                {biens.slice(0, 40).map(b => <Link key={b.id} to={`/warehouse?objet=${b.id}`} style={{ display: 'flex', gap: 8, padding: '9px 0', borderBottom: '1px solid #f1f5f9', fontSize: 13.5, color: '#0f172a', textDecoration: 'none' }}><span style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}><b>{b.designation}</b> <span style={{ color: '#475569' }}>{b.code}{type === 'appartement' ? `, ${b.lieu_nom}` : ''}</span></span><span style={{ color: b.manquant_depuis ? '#b91c1c' : '#475569' }}>{b.manquant_depuis ? 'Manquant' : b.statut_label}</span></Link>)}
+                {biens.length > 40 && <Link to="/warehouse">Voir les {biens.length} objets</Link>}
+              </Section>
+            )}
             {type === 'appartement' && (
               <Section titre={`Pièces (${f.pieces?.length || 0})`}>
                 {f.pieces?.length ? f.pieces.map(p => (

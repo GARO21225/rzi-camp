@@ -501,6 +501,22 @@ export const guesthouseAPI = {
     mouvements: (p) => api.get('/api/guesthouse/warehouse/mouvements/', { params: p }),
     annuler: (id, justification) => api.post(`/api/guesthouse/warehouse/mouvements/${id}/annuler/`, { justification }),
     emplacements: ghCrud('warehouse/emplacements'),   // lot 1c
+    // Lot 3a : linge, équipements et mobilier suivis à l'unité
+    biens: {
+      list: (p) => api.get('/api/guesthouse/warehouse/biens/', { params: p }),
+      get: (id) => api.get(`/api/guesthouse/warehouse/biens/${id}/`),
+      creer: (d) => api.post('/api/guesthouse/warehouse/biens/', d),
+      identifier: (d) => api.post('/api/guesthouse/warehouse/biens/identifier/', d),
+      modifier: (id, d) => api.patch(`/api/guesthouse/warehouse/biens/${id}/`, d),
+      agir: (d) => api.post('/api/guesthouse/warehouse/biens/agir/', d),
+      lieux: () => api.get('/api/guesthouse/warehouse/biens/lieux/'),
+      etiquettes: (biens) => api.post('/api/guesthouse/warehouse/biens/etiquettes/', { biens }),
+    },
+    reformes: {
+      list: (p) => api.get('/api/guesthouse/warehouse/reformes/', { params: p }),
+      demander: (d) => api.post('/api/guesthouse/warehouse/reformes/', d),
+      decider: (id, action, d) => api.post(`/api/guesthouse/warehouse/reformes/${id}/${action}/`, d || {}),
+    },
     // Lot 2a : achats
     categories: ghCrud('warehouse/categories'), familles: ghCrud('warehouse/familles'),
     fournisseurs: { ...ghCrud('warehouse/fournisseurs'), historique: (id) => api.get(`/api/guesthouse/warehouse/fournisseurs/${id}/historique/`) },

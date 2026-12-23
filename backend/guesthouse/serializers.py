@@ -235,6 +235,8 @@ class EmplacementStockGHSerializer(serializers.ModelSerializer):
         if not v and self.instance:
             if self.instance.principal:
                 raise serializers.ValidationError("L'emplacement principal ne se retire pas. Vous pouvez le renommer.")
+            if self.instance.biens.exists():
+                raise serializers.ValidationError("Des objets suivis à l'unité sont rangés ici : déplacez-les d'abord.")
             if self.instance.stocks.filter(quantite__gt=0).exists():
                 raise serializers.ValidationError("Il reste du stock ici : transférez-le d'abord vers un autre emplacement.")
         return v
@@ -254,7 +256,8 @@ class ArticleStockGHSerializer(serializers.ModelSerializer):
     emplacements = serializers.SerializerMethodField()
     seuil_alerte = Nombre(min_value=0, max_value=1_000_000, required=False)
     stock = Nombre(read_only=True)
-    stock_bas = serializers.BooleanField(read_only=True)
+    stock_bas = serializers.SerializerMethodField()
+    suivis = serializers.SerializerMethodField(help_text="Pièces suivies à l'unité : {total, disponibles}, en plus du stock compté")
     nb_mouvements = serializers.IntegerField(read_only=True, default=0)
     dernier_mouvement = serializers.DateTimeField(read_only=True, default=None)
     dernier_prix = Nombre(2, read_only=True, default=None)
@@ -273,7 +276,7 @@ class ArticleStockGHSerializer(serializers.ModelSerializer):
         model = ArticleStockGH
         fields = ["id", "code", "nom", "categorie", "unite", "fractionnable", "reference", "seuil_alerte", "stock", "stock_bas", "description",
                   "actif", "date_creation", "nb_mouvements", "dernier_mouvement", "dernier_prix", "dernier_fournisseur", "sorties_30j", "reserve",
-                  "emplacement", "emplacements", "conditionnements", "stock_cible", "delai_appro", "fournisseur_habituel", "fournisseur_habituel_nom", "famille", "en_commande", "cmp", "valeur"]
+                  "emplacement", "emplacements", "conditionnements", "stock_cible", "delai_appro", "fournisseur_habituel", "fournisseur_habituel_nom", "famille", "en_commande", "cmp", "valeur", "suivis"]
         # le stock ne change QUE par un mouvement (guesthouse/warehouse.py) ; stock initial : voir la vue
         read_only_fields = ["code", "date_creation"]
 
@@ -286,6 +289,13 @@ class ArticleStockGHSerializer(serializers.ModelSerializer):
         """Commandé, pas encore clôturé (achats.en_commande), calculé une fois par la vue."""
         from .warehouse import nombre
         return nombre(self.context.get("en_commande", {}).get(a.pk, 0))
+
+    def get_suivis(self, a):
+        return self.context.get("suivis", {}).get(a.pk)
+
+    def get_stock_bas(self, a):
+        """Le stock compté plus les pièces suivies disponibles en magasin."""
+        return a.seuil_alerte > 0 and a.stock + (self.get_suivis(a) or {}).get("disponibles", 0) <= a.seuil_alerte
 
     def get_valeur(self, a):
         return None if a.cmp is None else round(a.stock * a.cmp)

@@ -486,6 +486,7 @@ class MouvementStockGH(models.Model):
         ("perte", "Perte / casse / péremption"),
         ("transfert", "Transfert"),
         ("retour_fourn", "Retour au fournisseur"),
+        ("suivi_unite", "Passé en suivi à l'unité"),
         ("inventaire", "Inventaire"),
         ("annulation", "Annulation d'un mouvement"),
         ("autre", "Autre"),
@@ -793,6 +794,98 @@ class EtapeAchatGH(models.Model):
 
     class Meta:
         ordering = ["id"]
+
+
+# ── Biens suivis à l'unité (lot 3a) : linge, équipements, mobilier. Écrits par guesthouse/biens.py SEULEMENT.
+class BienGH(models.Model):
+    """UN objet : un drap, un téléviseur, un lit. Il est à UN seul endroit : un emplacement du warehouse, ou un lieu de la Guest
+    House, ou nulle part (blanchisserie, réformé). Jamais compté dans le stock des articles : pas de double compte."""
+    GENRES = [("linge", "Linge"), ("equipement", "Équipement"), ("mobilier", "Mobilier")]
+    PREFIXES = {"linge": "LG", "equipement": "EQ", "mobilier": "MB"}
+    STATUTS = [
+        # linge
+        ("disponible", "Disponible en magasin"), ("affecte", "Affecté"), ("en_utilisation", "En utilisation"), ("a_recuperer", "À récupérer"),
+        ("blanchisserie", "En blanchisserie"), ("propre", "Retourné propre, à contrôler"), ("endommage", "Endommagé"),
+        # équipements et mobilier
+        ("en_stock", "En stock"), ("maintenance", "En maintenance"), ("reparation", "En réparation"), ("indisponible", "Indisponible"),
+        ("reforme", "Réformé"), ("annule", "Fiche annulée"),
+    ]
+    ETATS = [("neuf", "Neuf"), ("bon", "Bon"), ("use", "Usé"), ("abime", "Abîmé")]
+    code = models.CharField(max_length=20, unique=True, null=True, blank=True, editable=False)
+    genre = models.CharField(max_length=10, choices=GENRES, db_index=True)
+    designation = models.CharField(max_length=150)
+    article = models.ForeignKey(ArticleStockGH, on_delete=models.PROTECT, null=True, blank=True, related_name="biens")
+    marque = models.CharField(max_length=80, blank=True, default="")
+    modele = models.CharField(max_length=80, blank=True, default="")
+    numero_serie = models.CharField(max_length=80, blank=True, default="")
+    date_acquisition = models.DateField(null=True, blank=True)
+    cout_acquisition = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True, help_text="Son propre coût (jamais le coût moyen recalculé). Vide = inconnu")
+    fournisseur = models.ForeignKey(FournisseurGH, on_delete=models.PROTECT, null=True, blank=True, related_name="biens")
+    garantie_fin = models.DateField(null=True, blank=True)
+    etat = models.CharField(max_length=8, choices=ETATS, default="bon")
+    statut = models.CharField(max_length=15, choices=STATUTS, db_index=True)
+    manquant_depuis = models.DateField(null=True, blank=True, db_index=True)
+    nb_cycles = models.PositiveIntegerField(default=0, help_text="Retours de blanchisserie")
+    emplacement = models.ForeignKey(EmplacementStockGH, on_delete=models.PROTECT, null=True, blank=True, related_name="biens")
+    batiment = models.ForeignKey(BatimentGH, on_delete=models.PROTECT, null=True, blank=True, related_name="biens")
+    niveau = models.ForeignKey(NiveauGH, on_delete=models.PROTECT, null=True, blank=True, related_name="biens")
+    appartement = models.ForeignKey(AppartementGH, on_delete=models.PROTECT, null=True, blank=True, related_name="biens")
+    piece = models.ForeignKey(PieceGH, on_delete=models.PROTECT, null=True, blank=True, related_name="biens")
+    mouvement = models.ForeignKey(MouvementStockGH, on_delete=models.PROTECT, null=True, blank=True, related_name="biens", help_text="Sortie du stock compté qui l'a créé")
+    notes = models.CharField(max_length=250, blank=True, default="")
+    cle = models.CharField(max_length=64, unique=True, null=True, blank=True)
+    date_creation = models.DateTimeField(auto_now_add=True)
+    history = HistoricalRecords()
+
+    class Meta:
+        ordering = ["genre", "designation", "id"]
+        verbose_name = "Bien suivi Guest House"
+        constraints = [models.CheckConstraint(name="gh_bien_un_seul_lieu", check=models.Q(emplacement=None, batiment=None, niveau=None, appartement=None) | models.Q(emplacement=None, batiment=None, niveau=None, piece=None)
+                                              | models.Q(emplacement=None, batiment=None, appartement=None, piece=None) | models.Q(emplacement=None, niveau=None, appartement=None, piece=None)
+                                              | models.Q(batiment=None, niveau=None, appartement=None, piece=None))]
+
+    def __str__(self):
+        return f"{self.code} {self.designation}"
+
+
+class ReformeBienGH(models.Model):
+    """Sortie définitive, justifiée puis validée par une AUTRE personne. Les fiches restent consultables."""
+    STATUTS = [("en_attente", "En attente de validation"), ("validee", "Validée"), ("rejetee", "Rejetée"), ("annulee", "Annulée")]
+    biens = models.ManyToManyField(BienGH, related_name="reformes")
+    motif = models.CharField(max_length=250)
+    statut = models.CharField(max_length=10, choices=STATUTS, default="en_attente", db_index=True)
+    raison = models.CharField(max_length=250, blank=True, default="", help_text="Rejet : pourquoi")
+    demandeur = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, related_name="+")
+    demandeur_nom = models.CharField(max_length=150, blank=True, default="")
+    decideur_nom = models.CharField(max_length=150, blank=True, default="")
+    date_creation = models.DateTimeField(auto_now_add=True)
+    decidee_le = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-id"]
+
+    @property
+    def numero(self):
+        return f"RF-{self.pk:06d}"
+
+
+class JournalBienGH(models.Model):
+    """Où est passé cet objet, dans quel état, et qui l'a fait : jamais modifié ni effacé. Les noms des lieux sont gardés en texte."""
+    bien = models.ForeignKey(BienGH, on_delete=models.PROTECT, related_name="journal")
+    action = models.CharField(max_length=20)
+    de_statut = models.CharField(max_length=15, blank=True, default="")
+    statut = models.CharField(max_length=15)
+    de_lieu = models.CharField(max_length=150, blank=True, default="")
+    lieu = models.CharField(max_length=150, blank=True, default="")
+    etat = models.CharField(max_length=8)
+    commentaire = models.CharField(max_length=300, blank=True, default="")
+    incident = models.ForeignKey("maintenance.Incident", on_delete=models.SET_NULL, null=True, blank=True, related_name="biens_gh")
+    par = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    par_nom = models.CharField(max_length=150, blank=True, default="")
+    le = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-id"]
 
 
 # ── Sorties en ville (23/12/2026, Edgar : l'expatrié va au restaurant, au marché, au cinéma, au maquis… voit la

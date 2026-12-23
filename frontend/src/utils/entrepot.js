@@ -1,9 +1,11 @@
 // Calculs de l'entrepôt Guest House (23/12/2026) : uniquement à partir des mouvements et prix saisis.
-export const etatArticle = a => (!a.actif ? 'retire' : a.stock <= 0 ? 'epuise' : a.stock_bas ? 'bas' : 'ok')
+/** Disponible = stock compté + pièces suivies à l'unité (linge, équipements…) présentes en magasin. */
+export const disponible = a => a.stock + (a.suivis?.disponibles || 0)
+export const etatArticle = a => (!a.actif ? 'retire' : disponible(a) <= 0 ? 'epuise' : a.stock_bas ? 'bas' : 'ok')
 /** Sous le seuil (ou épuisé), même en comptant ce qui est déjà en commande. */
-export const aCommander = articles => articles.filter(a => ['epuise', 'bas'].includes(etatArticle(a)) && !(a.en_commande > 0 && a.stock + a.en_commande > (a.seuil_alerte || 0)))
+export const aCommander = articles => articles.filter(a => ['epuise', 'bas'].includes(etatArticle(a)) && !(a.en_commande > 0 && disponible(a) + a.en_commande > (a.seuil_alerte || 0)))
 /** Quantité pour atteindre le stock cible SAISI dans la fiche ; null si aucune cible : on ne propose rien. */
-export const pourCible = a => { const n = arrondi((a.stock_cible || 0) - a.stock - (a.en_commande || 0)); return a.stock_cible > 0 && n > 0 ? (a.fractionnable ? n : Math.ceil(n)) : null }
+export const pourCible = a => { const n = arrondi((a.stock_cible || 0) - disponible(a) - (a.en_commande || 0)); return a.stock_cible > 0 && n > 0 ? (a.fractionnable ? n : Math.ceil(n)) : null }
 /** Montant d'une ligne de commande : quantité × prix saisis, ou null. */
 export const montantLigne = (q, prix) => { const n = enNombre(q), p = enNombre(prix); return n > 0 && p > 0 ? Math.round(n * p * 100) / 100 : null }
 

@@ -15,7 +15,7 @@ from rest_framework.response import Response
 from accounts.perimetres import est_admin_guesthouse
 
 from .etats import INCIDENT_OUVERT, etat_affiche, etat_appartement, incidents_par_code, occupations_actives
-from .models import AppartementGH, BatimentGH, HebergementExterneGH, NiveauGH, OccupationGH, PieceGH, TypePieceGH
+from .models import AppartementGH, BatimentGH, BienGH, HebergementExterneGH, NiveauGH, OccupationGH, PieceGH, TypePieceGH
 from .serializers import (AppartementGHSerializer, BatimentGHSerializer, NiveauGHSerializer,
                           OccupationGHSerializer, PieceGHSerializer, TypePieceGHSerializer, valider_geometrie)
 
@@ -78,6 +78,12 @@ class TypePieceGHViewSet(viewsets.ModelViewSet):
 
 # ── Bâtiment ───────────────────────────────────────────────────────────────────────────────────
 
+def _biens_presents(biens):
+    """Un lieu où se trouvent encore du linge, des équipements ou des meubles ne se retire pas : on les perdrait de vue."""
+    n = biens.count()
+    return Response({"error": f"{n} objet(s) suivi(s) se trouvent ici (linge, équipements ou mobilier) : déplacez-les d'abord dans Warehouse, Objets suivis."}, status=400) if n else None
+
+
 def emprise_rectangle(lat, lon, largeur, profondeur, rotation_deg=0.0):
     """Polygone GeoJSON (WGS84) d'un rectangle largeur × profondeur (m) dont le coin (0,0) du repère
     du modèle est à lat/lon, tourné de rotation_deg (sens horaire depuis le nord pour l'axe Y)."""
@@ -108,6 +114,10 @@ class BatimentGHViewSet(viewsets.ModelViewSet):
         loges = OccupationGH.objects.filter(appartement__niveau__batiment=b, statut__in=("prevue", "en_cours")).count()
         if loges:
             return Response({"error": f"{loges} séjour(s) en cours ou prévu(s) dans « {b.nom} » : terminez-les ou annulez-les d'abord."}, status=400)
+        from .biens import dans_batiment
+        refus = _biens_presents(dans_batiment(b))
+        if refus:
+            return refus
         if b.niveaux.exists():
             b.actif = False
             b.save(update_fields=["actif"])
@@ -251,6 +261,9 @@ class NiveauGHViewSet(viewsets.ModelViewSet):
 
     def destroy(self, request, *args, **kwargs):
         n = self.get_object()
+        refus = _biens_presents(n.biens)
+        if refus:
+            return refus
         if n.appartements.exists():
             return Response({"error": "Ce niveau contient des appartements : déplacez-les ou retirez-les d'abord."}, status=409)
         return super().destroy(request, *args, **kwargs)
@@ -348,6 +361,9 @@ class AppartementGHViewSet(_EspaceViewSet):
 
     def destroy(self, request, *args, **kwargs):
         a = self.get_object()
+        refus = _biens_presents(a.biens) or _biens_presents(BienGH.objects.filter(piece__appartement=a))
+        if refus:
+            return refus
         if self._a_historique(a):
             with transaction.atomic():
                 a.actif = False
@@ -405,6 +421,9 @@ class PieceGHViewSet(_EspaceViewSet):
 
     def destroy(self, request, *args, **kwargs):
         p = self.get_object()
+        refus = _biens_presents(p.biens)
+        if refus:
+            return refus
         if self._a_historique(p):
             p.actif = False
             p.save(update_fields=["actif"])
@@ -1042,7 +1061,8 @@ class ArticleStockGHViewSet(viewsets.ModelViewSet):
         from .demandes_stock import reserves
         from .achats import en_commande
         from .models import CategorieGH
-        return {**super().get_serializer_context(), "reserves": reserves(), "en_commande": en_commande(),
+        from .biens import suivis_par_article
+        return {**super().get_serializer_context(), "suivis": suivis_par_article(), "reserves": reserves(), "en_commande": en_commande(),
                 "familles": {n.lower(): f for n, f in CategorieGH.objects.exclude(famille=None).values_list("nom", "famille__nom")}}
 
     def get_queryset(self):
@@ -1060,7 +1080,7 @@ class ArticleStockGHViewSet(viewsets.ModelViewSet):
             dernier_prix=Subquery(achats.order_by("-date_reelle", "-id").values(
                 p=Coalesce(F("montant") / F("quantite"), F("prix_unitaire"), output_field=DecimalField(max_digits=20, decimal_places=6)))[:1]),
             dernier_fournisseur=Subquery(entrees.exclude(fournisseur="").order_by("-date_reelle", "-id").values("fournisseur")[:1]),
-            sorties_30j=-Coalesce(Sum("mouvements__quantite", filter=Q(mouvements__type_mouvement="sortie", mouvements__annulation__isnull=True,
+            sorties_30j=-Coalesce(Sum("mouvements__quantite", filter=~Q(mouvements__motif__in=("suivi_unite", "retour_fourn")) & Q(mouvements__type_mouvement="sortie", mouvements__annulation__isnull=True,
                                                                        mouvements__date_reelle__gte=il_y_a_30j)), zero)).order_by("nom").select_related("fournisseur_habituel").prefetch_related("par_emplacement__emplacement", "conditionnements")
         p = self.request.query_params
         if p.get("q"):
@@ -1086,7 +1106,7 @@ class ArticleStockGHViewSet(viewsets.ModelViewSet):
 
     def destroy(self, request, *args, **kwargs):
         art = self.get_object()
-        if art.mouvements.exists():
+        if art.mouvements.exists() or art.biens.exists():
             art.actif = False
             art.save(update_fields=["actif"])
             return Response({"archive": True, "message": "Article retiré du catalogue (son historique est conservé)."})
@@ -1174,7 +1194,7 @@ class EmplacementStockGHViewSet(viewsets.ModelViewSet):
     def destroy(self, request, *args, **kwargs):
         from .models import DemandeStockGH
         e = self.get_object()
-        if e.principal or e.mouvements.exists() or e.stocks.exists() or DemandeStockGH.objects.filter(emplacement=e).exists():
+        if e.principal or e.mouvements.exists() or e.biens.exists() or e.stocks.exists() or DemandeStockGH.objects.filter(emplacement=e).exists():
             s = self.get_serializer(e, data={"actif": False}, partial=True)
             s.is_valid(raise_exception=True)
             s.save()
@@ -1222,7 +1242,7 @@ class MouvementStockGHViewSet(viewsets.ReadOnlyModelViewSet):
                 n=Count("id"), plus=Sum("quantite", filter=Q(quantite__gt=0)), moins=Sum("quantite", filter=Q(quantite__lt=0))):
             totaux[t] = {"quantite": nombre((plus or 0) - (moins or 0)), "lignes": n}
         valeur = bons.filter(type_mouvement="entree", prix_unitaire__isnull=False).aggregate(v=Sum(Coalesce(F("montant"), F("prix_unitaire") * F("quantite"), output_field=DecimalField(max_digits=20, decimal_places=5))))["v"]
-        sorties = bons.filter(type_mouvement="sortie").exclude(motif="retour_fourn").aggregate(
+        sorties = bons.filter(type_mouvement="sortie").exclude(motif__in=("retour_fourn", "suivi_unite")).aggregate(
             v=Sum(-F("quantite") * F("cout_unitaire"), output_field=DecimalField(max_digits=24, decimal_places=9)), sans=Count("id", filter=Q(cout_unitaire__isnull=True)))
         return Response({"lignes": self.get_serializer(qs[:2000], many=True).data, "totaux": totaux, "valeur_sorties": round(sorties["v"] or 0), "sorties_sans_cout": sorties["sans"],
                          "valeur_achats": round(valeur or 0), "nb": qs.count()})
