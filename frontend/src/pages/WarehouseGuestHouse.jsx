@@ -25,7 +25,7 @@ const jour = d => new Date(d - d.getTimezoneOffset() * 60000).toISOString().slic
 const quand = d => new Date(d).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 const date = d => (d ? new Date(d).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }) : '—')
 const html = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
-const MOTIFS_ENTREE = [['achat', 'Achat'], ['don', 'Don ou dotation'], ['retour', 'Retour en stock'], ['autre', 'Autre']]
+const MOTIFS_ENTREE = [['don', 'Don ou dotation'], ['retour', 'Retour en stock'], ['autre', 'Autre']]
 const TYPES = [['entree', 'Entrée', 'entree'], ['sortie', 'Sortie', 'sortie'], ['correction', 'Inventaire', 'compter'], ['transfert', 'Transfert', 'depart']]
 const ETAT = { epuise: ['rouge', 'Épuisé'], bas: ['ambre', 'Stock bas'], ok: ['vert', 'En stock'], retire: ['gris', 'Retiré'] }
 // Achats (lot 2a) : chargés seulement quand on les ouvre
@@ -195,7 +195,7 @@ export default function WarehouseGuestHouse() {
       {transfert && <FormTransfert a={transfert} lieux={lieux} onClose={() => setTransfert(null)} onFait={() => { setTransfert(null); charger() }} />}
       {form && <FormArticle lieux={lieux} initial={form} categories={categories} onClose={() => setForm(null)} onFait={retire => { setForm(null); if (retire) setFiche(null); charger() }} />}
       {annule && <FormAnnulation m={annule} onClose={() => setAnnule(null)} onFait={() => { setAnnule(null); charger() }} />}
-      {mvt && <FormEntree lieux={lieux} initial={mvt} articles={actifs} onClose={() => setMvt(null)} onFait={() => { setMvt(null); charger() }} />}
+      {mvt && <FormEntree onAcheter={acheter ? id => { setMvt(null); acheter(id ? [{ article: Number(id) }] : []) } : null} lieux={lieux} initial={mvt} articles={actifs} onClose={() => setMvt(null)} onFait={() => { setMvt(null); charger() }} />}
     </div>
   )
 }
@@ -409,11 +409,10 @@ function FormArticle({ initial, lieux, categories, onClose, onFait }) {
   )
 }
 
-function FormEntree({ initial, articles, lieux, onClose, onFait }) {
+/** Dons et retours seulement : un achat passe par une demande, une commande et sa réception (Edgar, 23/12/2026). */
+function FormEntree({ initial, articles, lieux, onClose, onFait, onAcheter }) {
   const parDefaut = id => { const x = articles.find(y => y.id === Number(id)); return x?.emplacement || lieux.find(l => l.principal)?.id || '' }
-  const [f, setF] = useState(() => ({ quantite: '', date_reelle: jour(new Date()), prix: '', fournisseur: '', reference: '', commentaire: '', article: '', motif: 'achat', conditionnement: '', emplacement: parDefaut(initial.article), ...initial }))
-  const [fournisseurs, setFournisseurs] = useState([])
-  useEffect(() => { W.fournisseurs.list().then(r => setFournisseurs(r.data.filter(x => x.actif))).catch(() => {}) }, [])
+  const [f, setF] = useState(() => ({ quantite: '', date_reelle: jour(new Date()), reference: '', commentaire: '', article: '', motif: 'don', conditionnement: '', emplacement: parDefaut(initial.article), ...initial }))
   const [occupe, setOccupe] = useState(false), [cle, setCle] = useState(nouvelleCle)
   const change = d => { setF({ ...f, ...d }); setCle(nouvelleCle()) }   // autre saisie = autre clé
   const maj = k => e => change({ [k]: e.target.value })
@@ -421,14 +420,14 @@ function FormEntree({ initial, articles, lieux, onClose, onFait }) {
   const q = c ? convertir(a, c, f.quantite) : f.quantite, apres = q === null ? null : stockApres(a, 'entree', q)
   const enregistrer = async () => {
     setOccupe(true)
-    const { article, prix, conditionnement: _c, ...d } = f
-    const prixSaisi = c ? { conditionnement: c.id, coefficient: c.quantite, prix_conditionnement: prix } : { prix_unitaire: prix }
-    try { await W.articles.mouvement(article, { ...d, ...prixSaisi, type: 'entree', cle }); toast.success(`${a.nom} : ${nombre(apres)} ${unite(apres, a.unite)} en stock.`); onFait() } catch (e) { toast.error(messageErreur(e)); setOccupe(false) }
+    const { article, conditionnement: _c, ...d } = f
+    try { await W.articles.mouvement(article, { ...d, ...(c ? { conditionnement: c.id, coefficient: c.quantite } : {}), type: 'entree', cle }); toast.success(`${a.nom} : ${nombre(apres)} ${unite(apres, a.unite)} en stock.`); onFait() } catch (e) { toast.error(messageErreur(e)); setOccupe(false) }
   }
   const deux = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 12 }
   return (
-    <Fenetre titre="Entrée en stock" onClose={onClose} pied={<Btn genre="plein" disabled={occupe || apres === null || (a?.par_lot && !f.peremption)} onClick={enregistrer} style={{ flex: 1 }}>Enregistrer l'entrée</Btn>}>
+    <Fenetre titre="Entrée sans achat" sous="Don, dotation ou retour en stock" onClose={onClose} pied={<Btn genre="plein" disabled={occupe || apres === null || !f.commentaire.trim() || (a?.par_lot && !f.peremption)} onClick={enregistrer} style={{ flex: 1 }}>Enregistrer l'entrée</Btn>}>
       <div style={{ display: 'grid', gap: 12 }}>
+        <div style={{ display: 'flex', gap: '6px 12px', alignItems: 'center', flexWrap: 'wrap', padding: '10px 12px', borderRadius: 9, background: C.fond, color: C.texte }}><span style={{ flex: '1 1 220px' }}>Un achat entre en stock à la réception de sa commande.</span>{onAcheter && <Btn petit onClick={() => onAcheter(f.article)}>Demander l'achat</Btn>}</div>
         <Champ label="Article"><select className="ghx-in" data-focus={!initial.article || undefined} value={f.article} onChange={e => change({ article: e.target.value, conditionnement: '', emplacement: parDefaut(e.target.value) })}><option value="">Choisir…</option>
           {articles.map(x => <option key={x.id} value={x.id}>{x.nom} ({nombre(x.stock)} {unite(x.stock, x.unite)})</option>)}</select></Champ>
         <div style={deux}>
@@ -444,11 +443,8 @@ function FormEntree({ initial, articles, lieux, onClose, onFait }) {
           {c && apres !== null && <div>{f.quantite} {unite(enNombre(f.quantite), c.nom)} de {nombre(c.quantite)} = <b style={{ color: C.encre }}>{nombre(q)} {unite(q, a.unite)}</b></div>}
           {c && apres === null && enNombre(f.quantite) > 0 && <div style={{ color: C.rouge }}>Cette quantité ne donne pas un nombre entier de {unite(2, a.unite)}.</div>}
           En stock : <b>{nombre(a.stock)}</b>{apres !== null && <> → <b style={{ color: C.encre }}>{nombre(apres)}</b></>} {unite(apres ?? a.stock, a.unite)}</div>}
-        <div style={deux}>
-          <Champ label={`Prix d'achat ${c ? `d'un ${c.nom}` : "à l'unité"} (FCFA)`}><input inputMode="decimal" className="ghx-in" value={f.prix} onChange={maj('prix')} /></Champ>
-          <Champ label="Fournisseur"><input className="ghx-in" list="wh-four" value={f.fournisseur} onChange={maj('fournisseur')} /><datalist id="wh-four">{fournisseurs.map(x => <option key={x.id} value={x.nom} />)}</datalist></Champ>
-          <Champ label="Facture ou bon de livraison"><input className="ghx-in" value={f.reference} onChange={maj('reference')} /></Champ></div>
-        <Champ label="Commentaire (facultatif)"><input className="ghx-in" value={f.commentaire} onChange={maj('commentaire')} /></Champ>
+        <Champ label="D'où viennent ces articles ?"><input className="ghx-in" maxLength={250} placeholder={f.motif === 'don' ? 'Dotation du camp, don de…' : 'Rendu par…'} value={f.commentaire} onChange={maj('commentaire')} /></Champ>
+        <Champ label="Référence du bon (facultatif)"><input className="ghx-in" maxLength={80} value={f.reference} onChange={maj('reference')} /></Champ>
       </div>
     </Fenetre>
   )

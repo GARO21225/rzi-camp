@@ -20,7 +20,8 @@ export function useTheme() {
         const root = document.documentElement.style
         if (byKey.theme_primaire) root.setProperty('--rzc-navy', byKey.theme_primaire)
         if (byKey.theme_accent)   root.setProperty('--rzc-ore-gold', byKey.theme_accent)
-        if (byKey.theme_succes)   root.setProperty('--rzc-green', byKey.theme_succes)
+        // #16A34A = ancien vert par défaut, trop clair sous un texte blanc (3,3:1) : le vert de index.css le remplace
+        if (byKey.theme_succes && byKey.theme_succes.toUpperCase() !== '#16A34A') root.setProperty('--rzc-green', byKey.theme_succes)
         if (byKey.theme_danger)   root.setProperty('--rzc-red', byKey.theme_danger)
         if (byKey.theme_info)     root.setProperty('--rzc-blue', byKey.theme_info)
         if (byKey.theme_police)   root.setProperty('--rzc-font', `'${byKey.theme_police}', system-ui, sans-serif`)

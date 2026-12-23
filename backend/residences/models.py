@@ -542,7 +542,7 @@ class Demande(models.Model):
                     user=admin,
                     titre=f"📋 Nouvelle demande: {self.get_type_demande_display()}",
                     message=f"De: {nom} · {self.message_demandeur[:120]}",
-                    type_notif="demande",
+                    type_notif="demande", lien=f"/demandes?demande={self.pk}",
                 )
         except Exception:
             logger.warning("notifier_admin : échec ignoré (non bloquant)", exc_info=True)
@@ -555,7 +555,7 @@ class Demande(models.Model):
                 user=self.demandeur,
                 titre=f"📋 Demande: {self.get_statut_display()}",
                 message=message,
-                type_notif="demande",
+                type_notif="demande", lien=f"/demandes?demande={self.pk}",
             )
         except Exception:
             logger.warning("notifier_demandeur : échec ignoré (non bloquant)", exc_info=True)

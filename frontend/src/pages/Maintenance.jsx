@@ -278,6 +278,11 @@ export default function Maintenance() {
     if (i) setSelected(i)
     incAPI.detail(id).then(r => setSelected(r.data)).catch(() => { if (!i) toast.error('Incident introuvable') })
   }
+  // Lien d'une notification : /maintenance?incident=<id> → la fiche s'ouvre directement
+  const incidentDemande = urlParams.get('incident')
+  useEffect(() => {
+    if (/^\d+$/.test(incidentDemande || '')) ouvrirIncident(Number(incidentDemande))
+  }, [incidentDemande])   // eslint-disable-line react-hooks/exhaustive-deps
 
   const filtered = incidents.filter(i => {
     // Les dossiers clôturés ne vivent plus dans Maintenance : ils sont
@@ -507,10 +512,10 @@ export default function Maintenance() {
         <div style={{ display:'flex', justifyContent:'space-between',
           alignItems:'center', marginBottom:20, flexWrap:'wrap', gap:10 }}>
           <div>
-            <h2 style={{ fontSize:22, fontWeight:900, color:'var(--rzc-navy)', margin:0 }}>
+            <h1 style={{ fontSize:22, fontWeight:900, color:'var(--rzc-navy)', margin:0 }}>
               🔧 Maintenance
-            </h2>
-            <p style={{ fontSize:11, color:'#64748b', margin:'3px 0 0' }}>
+            </h1>
+            <p style={{ fontSize:11, color:'#475569', margin:'3px 0 0' }}>
               Workflow · SLA · Assignation · Historique
             </p>
           </div>
@@ -599,7 +604,7 @@ export default function Maintenance() {
               borderLeft:`3px solid ${c}`, boxShadow: actif ? `0 4px 14px ${c}44` : '0 1px 4px rgba(0,0,0,.05)', outline: actif ? `2px solid ${c}` : 'none' }}>
               <div style={{ fontSize:20, marginBottom:4 }}>{ic}</div>
               <div style={{ fontSize:22, fontWeight:900, color:c, lineHeight:1 }}>{v}</div>
-              <div style={{ fontSize:10, color:'#64748b', fontWeight:600, marginTop:3 }}>{l}</div>
+              <div style={{ fontSize:10, color:'#475569', fontWeight:600, marginTop:3 }}>{l}</div>
             </div>
           ))}
         </div>
@@ -629,25 +634,25 @@ export default function Maintenance() {
           return (
             <div style={{ display:'grid', gridTemplateColumns: isMobile ? 'repeat(2, minmax(0, 1fr))' : 'repeat(4, minmax(0, 1fr))', gap:10, marginBottom:20 }}>
               <div style={{ background:'#fff', borderRadius:12, padding:'14px 16px', border:'1px solid #e2e8f0' }}>
-                <div style={{ fontSize:11, fontWeight:700, color:'#64748b', textTransform:'uppercase', letterSpacing:'.5px', marginBottom:8 }}>⏱️ Durée moy. résolution</div>
+                <div style={{ fontSize:11, fontWeight:700, color:'#475569', textTransform:'uppercase', letterSpacing:'.5px', marginBottom:8 }}>⏱️ Durée moy. résolution</div>
                 <div style={{ fontSize:26, fontWeight:900, color:'#7c3aed' }}>{avgDays ? `${avgDays}j` : '—'}</div>
-                <div style={{ fontSize:11, color:'#94a3b8', marginTop:4 }}>{resolved.length} incident(s) résolu(s)</div>
+                <div style={{ fontSize:11, color:'#475569', marginTop:4 }}>{resolved.length} incident(s) résolu(s)</div>
               </div>
               <div style={{ background:'#fff', borderRadius:12, padding:'14px 16px', border:'1px solid #e2e8f0',
                 borderLeft: oldestDays&&oldestDays>7 ? '3px solid #dc2626' : '1px solid #e2e8f0' }}>
-                <div style={{ fontSize:11, fontWeight:700, color:'#64748b', textTransform:'uppercase', letterSpacing:'.5px', marginBottom:8 }}>🕰️ Plus vieux ouvert</div>
+                <div style={{ fontSize:11, fontWeight:700, color:'#475569', textTransform:'uppercase', letterSpacing:'.5px', marginBottom:8 }}>🕰️ Plus vieux ouvert</div>
                 <div style={{ fontSize:26, fontWeight:900, color: oldestDays&&oldestDays>7?'#dc2626':'#ea580c' }}>{oldestDays != null ? `${oldestDays}j` : '—'}</div>
-                <div style={{ fontSize:11, color:'#94a3b8', marginTop:4 }}>{oldest?.titre?.slice(0,30)||'—'}</div>
+                <div style={{ fontSize:11, color:'#475569', marginTop:4 }}>{oldest?.titre?.slice(0,30)||'—'}</div>
               </div>
               <div style={{ background:'#fff', borderRadius:12, padding:'14px 16px', border:'1px solid #e2e8f0' }}>
-                <div style={{ fontSize:11, fontWeight:700, color:'#64748b', textTransform:'uppercase', letterSpacing:'.5px', marginBottom:8 }}>✅ Taux de résolution</div>
+                <div style={{ fontSize:11, fontWeight:700, color:'#475569', textTransform:'uppercase', letterSpacing:'.5px', marginBottom:8 }}>✅ Taux de résolution</div>
                 <div style={{ fontSize:26, fontWeight:900, color: tauxRes>=70?'#16a34a':'#ea580c' }}>{tauxRes}%</div>
                 <div style={{ height:5, background:'#f1f5f9', borderRadius:99, marginTop:6, overflow:'hidden' }}>
                   <div style={{ width:'100%', clipPath:`inset(0 ${100 - Math.min(100, Math.max(0, tauxRes))}% 0 0 round 99px)`, height:'100%', background:tauxRes>=70?'#16a34a':'#ea580c', borderRadius:99, transition:'clip-path .3s cubic-bezier(.23,1,.32,1)' }}/>
                 </div>
               </div>
               <div style={{ background:'#fff', borderRadius:12, padding:'14px 16px', border:'1px solid #e2e8f0' }}>
-                <div style={{ fontSize:11, fontWeight:700, color:'#64748b', textTransform:'uppercase', letterSpacing:'.5px', marginBottom:8 }}>📊 Top catégories</div>
+                <div style={{ fontSize:11, fontWeight:700, color:'#475569', textTransform:'uppercase', letterSpacing:'.5px', marginBottom:8 }}>📊 Top catégories</div>
                 {topCats.map(([cat,n])=>(
                   <div key={cat} role="button" tabIndex={0} onClick={()=>basculer(setCatFilter)(cat)} style={{ display:'flex', alignItems:'center', gap:8, marginBottom:5, cursor:'pointer', background:catFilter===cat?'#FFF8E1':'transparent', borderRadius:6 }}>
                     <span style={{ fontSize:11, color:'#374151', flex:1, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>{cat}</span>
@@ -839,7 +844,7 @@ export default function Maintenance() {
         {vue==='incidents' && (isMobile ? (
           <div style={{marginBottom:14}}>
             <input value={search} onChange={e=>setSearch(e.target.value)}
-              placeholder="🔍 Rechercher..."
+              aria-label="Rechercher" placeholder="🔍 Rechercher..."
               style={{ ...inp, width:'100%', marginBottom:10, boxSizing:'border-box' }} />
             <div style={{display:'flex',gap:8,overflowX:'auto',paddingBottom:4,marginBottom:8}}>
               {[['','Tous'],['declare','📢 Déclaré'],['assigne','👷 Assigné'],['en_cours','⚙️ En cours']].map(([v,l])=>(
@@ -891,7 +896,7 @@ export default function Maintenance() {
               par ligne plus bas - sinon un agent voyait "Tout selectionner"
               sans aucune action de masse correspondante accessible. */}
           {isAdmin && (
-          <label style={{display:'flex',alignItems:'center',gap:6,cursor:'pointer',fontSize:12,color:'#64748b',fontWeight:600}}>
+          <label style={{display:'flex',alignItems:'center',gap:6,cursor:'pointer',fontSize:12,color:'#475569',fontWeight:600}}>
           <input type="checkbox"
             checked={selIds.size===filtered.length && filtered.length>0}
             onChange={e=>setSelIds(e.target.checked ? new Set(filtered.map(i=>i.id)) : new Set())}
@@ -900,9 +905,9 @@ export default function Maintenance() {
         </label>
           )}
         <input value={search} onChange={e=>setSearch(e.target.value)}
-            placeholder="🔍 Rechercher..."
+            aria-label="Rechercher" placeholder="🔍 Rechercher..."
             style={{ ...inp, maxWidth:220 }} />
-          <select value={statFilter} onChange={e=>setStatFilter(e.target.value)} style={{ ...inp, maxWidth:130 }}>
+          <select aria-label="Statut" value={statFilter} onChange={e=>setStatFilter(e.target.value)} style={{ ...inp, maxWidth:130 }}>
             <option value="">Tous statuts actifs</option>
             {Object.entries(STATUTS).filter(([k]) => k !== 'cloture').map(([k,v]) => <option key={k} value={k}>{v.l}</option>)}
           </select>
@@ -915,7 +920,7 @@ export default function Maintenance() {
               (reste du menage demande par Edgar - le statut + la
               recherche ci-dessus restent utiles a tous). */}
           {isGestionnaire && <>
-          <select value={prioFilter} onChange={e=>setPrioFilter(e.target.value)} style={{ ...inp, maxWidth:130 }}>
+          <select aria-label="Priorité" value={prioFilter} onChange={e=>setPrioFilter(e.target.value)} style={{ ...inp, maxWidth:130 }}>
             <option value="">Toutes priorités</option>
             {Object.entries(PRIOS).map(([k,v]) => <option key={k} value={k}>{v.l}</option>)}
           </select>
@@ -963,22 +968,22 @@ export default function Maintenance() {
           <div style={{ position:'sticky', top:0, zIndex:20, background:'#0f172a', color:'#fff', borderRadius:12,
             padding:'10px 14px', marginBottom:12, display:'flex', gap:8, alignItems:'center', flexWrap:'wrap' }}>
             <b style={{ fontSize:13 }}>☑️ {selIds.size} sélectionné(s)</b>
-            <select value={massAct} onChange={e=>{setMassAct(e.target.value); setMassVal(''); setMassVal2('')}} style={{ ...inp, maxWidth:210 }}>
+            <select aria-label="Action groupée" value={massAct} onChange={e=>{setMassAct(e.target.value); setMassVal(''); setMassVal2('')}} style={{ ...inp, maxWidth:210 }}>
               <option value="">Action en masse…</option>
               {Object.entries(MASS_LIBELLES).map(([k,l]) => <option key={k} value={k}>{l}</option>)}
             </select>
             {massAct === 'assigner' && (
-              <select value={massVal} onChange={e=>setMassVal(e.target.value)} style={{ ...inp, maxWidth:200 }}>
+              <select aria-label="Valeur" value={massVal} onChange={e=>setMassVal(e.target.value)} style={{ ...inp, maxWidth:200 }}>
                 <option value="">Technicien…</option>
                 {techns.map(t => <option key={t.id} value={t.id}>{t.nom} ({t.incidents_actifs})</option>)}
               </select>
             )}
             {massAct === 'modifier' && <>
-              <select value={massVal} onChange={e=>setMassVal(e.target.value)} style={{ ...inp, maxWidth:150 }}>
+              <select aria-label="Valeur" value={massVal} onChange={e=>setMassVal(e.target.value)} style={{ ...inp, maxWidth:150 }}>
                 <option value="">Priorité (inchangée)</option>
                 {Object.entries(PRIOS).map(([k,v]) => <option key={k} value={k}>{v.l}</option>)}
               </select>
-              <select value={massVal2} onChange={e=>setMassVal2(e.target.value)} style={{ ...inp, maxWidth:170 }}>
+              <select aria-label="Précision" value={massVal2} onChange={e=>setMassVal2(e.target.value)} style={{ ...inp, maxWidth:170 }}>
                 <option value="">Catégorie (inchangée)</option>
                 {['Plomberie','Electricite','Serrurerie','Climatisation','Toiture','Proprete','Informatique','Generateur','Vehicule','Autre'].map(c => <option key={c} value={c}>{c}</option>)}
               </select>
@@ -1002,7 +1007,7 @@ export default function Maintenance() {
         {vue==='incidents' && (loading ? (
           <div style={{ textAlign:'center', padding:60, fontSize:32 }}>⏳</div>
         ) : filtered.length === 0 ? (
-          <div style={{ textAlign:'center', padding:60, color:'#94a3b8' }}>
+          <div style={{ textAlign:'center', padding:60, color:'#475569' }}>
             <div style={{ fontSize:48, marginBottom:12 }}>🔧</div>
             <div style={{ fontWeight:600 }}>Aucun incident</div>
             <div style={{ fontSize:12 }}>Cliquer sur "Déclarer un incident"</div>
@@ -1033,10 +1038,10 @@ export default function Maintenance() {
                         {inc.sla_depasse && <span style={{ background:'#fef2f2', color:'#dc2626',
                           fontSize:9, fontWeight:700, padding:'1px 6px', borderRadius:99, marginLeft:8 }}>SLA ⚠️</span>}
                       </div>
-                      <div style={{ fontSize:12, color:'#64748b' }}>
+                      <div style={{ fontSize:12, color:'#475569' }}>
                         📍 {inc.residence}{inc.bloc ? ` · ${inc.bloc}` : ''} · {inc.categorie} · {inc.auteur_nom}
                       </div>
-                      <div style={{ fontSize:11, color:'#94a3b8', marginTop:3, display:'flex', gap:10, flexWrap:'wrap' }}>
+                      <div style={{ fontSize:11, color:'#475569', marginTop:3, display:'flex', gap:10, flexWrap:'wrap' }}>
                         <span>📅 {inc.date_creation ? new Date(inc.date_creation).toLocaleDateString('fr-FR',{day:'numeric',month:'short',year:'numeric'}) : '—'}</span>
                         {inc.sla_echeance && <span style={{color: new Date(inc.sla_echeance)<new Date()?'#dc2626':'#64748b'}}>⏳ SLA: {new Date(inc.sla_echeance).toLocaleDateString('fr-FR',{day:'numeric',month:'short'})}</span>}
                         {inc.assigne_nom && <span>👷 {inc.assigne_nom}</span>}
@@ -1047,7 +1052,7 @@ export default function Maintenance() {
                       <span style={{ background:st.bg, color:st.c, fontSize:10, fontWeight:700, padding:'2px 8px', borderRadius:99 }}>{st.l}</span>
                       {isAdmin && (
                         <>
-                          <input type="checkbox"
+                          <input type="checkbox" aria-label={`Sélectionner ${inc.titre}`}
                             checked={selIds.has(inc.id)}
                             onChange={e=>{
                               e.stopPropagation()
@@ -1116,24 +1121,24 @@ export default function Maintenance() {
                 {err && <div style={{ background:'#fef2f2', border:'1px solid #fca5a5', borderRadius:8,
                   padding:'8px 12px', color:'#dc2626', fontSize:12 }}>❌ {err}</div>}
                 <div>
-                  <label style={{ display:'block', fontSize:11, fontWeight:700, color:'#64748b', marginBottom:4 }}>TITRE *</label>
+                  <label style={{ display:'block', fontSize:11, fontWeight:700, color:'#475569', marginBottom:4 }}>TITRE *</label>
                   <input value={form.titre} onChange={e=>setForm({...form,titre:e.target.value})}
                     placeholder="Titre de l'incident..." style={inp}/>
                 </div>
                 <div>
-                  <label style={{ display:'block', fontSize:11, fontWeight:700, color:'#64748b', marginBottom:4 }}>DESCRIPTION *</label>
+                  <label style={{ display:'block', fontSize:11, fontWeight:700, color:'#475569', marginBottom:4 }}>DESCRIPTION *</label>
                   <textarea value={form.description} onChange={e=>setForm({...form,description:e.target.value})}
                     placeholder="Décrivez le problème..." rows={3} style={{ ...inp, resize:'vertical' }}/>
                 </div>
                 <div style={{ display:'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap:12 }}>
                   <div>
-                    <label style={{ display:'block', fontSize:11, fontWeight:700, color:'#64748b', marginBottom:4 }}>CATÉGORIE</label>
+                    <label style={{ display:'block', fontSize:11, fontWeight:700, color:'#475569', marginBottom:4 }}>CATÉGORIE</label>
                     <select value={form.categorie} onChange={e=>setForm({...form,categorie:e.target.value})} style={inp}>
                       {CATS.map(c=><option key={c} value={c}>{c}</option>)}
                     </select>
                   </div>
                   <div>
-                    <label style={{ display:'block', fontSize:11, fontWeight:700, color:'#64748b', marginBottom:4 }}>PRIORITÉ</label>
+                    <label style={{ display:'block', fontSize:11, fontWeight:700, color:'#475569', marginBottom:4 }}>PRIORITÉ</label>
                     <select value={form.priorite} onChange={e=>setForm({...form,priorite:e.target.value})} style={inp}>
                       {Object.entries(PRIOS).map(([k,v])=><option key={k} value={k}>{v.l}</option>)}
                     </select>
@@ -1225,7 +1230,7 @@ export default function Maintenance() {
 
               <div style={{ padding:16 }}>
                 <div style={{ background:'#f8fafc', borderRadius:10, padding:12, marginBottom:14 }}>
-                  <div style={{ fontSize:11, fontWeight:700, color:'#64748b', marginBottom:4 }}>DESCRIPTION</div>
+                  <div style={{ fontSize:11, fontWeight:700, color:'#475569', marginBottom:4 }}>DESCRIPTION</div>
                   <div style={{ fontSize:13 }}>{selected.description}</div>
                   {selected.photo_base64 && String(selected.photo_base64).length>10 && (
                     <img
@@ -1239,7 +1244,7 @@ export default function Maintenance() {
                 <div style={{ display:'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap:8, marginBottom:14 }}>
                   {/* Timeline parcours */}
                   <div style={{ marginBottom:14 }}>
-                    <div style={{ fontSize:11, fontWeight:700, color:'#64748b', textTransform:'uppercase', letterSpacing:.5, marginBottom:8 }}>Parcours</div>
+                    <div style={{ fontSize:11, fontWeight:700, color:'#475569', textTransform:'uppercase', letterSpacing:.5, marginBottom:8 }}>Parcours</div>
                     <div style={{ display:'flex', alignItems:'center', gap:0, overflowX:'auto', paddingBottom:4 }}>
                       {[
                         {s:'declare', label:'Déclaré', icon:'📢', date: selected.date_creation},
@@ -1265,7 +1270,7 @@ export default function Maintenance() {
                                 {done ? (active ? step.icon : '✓') : <span style={{color:'#cbd5e1',fontSize:11}}>{i+1}</span>}
                               </div>
                               <div style={{ fontSize:9, fontWeight: active?700:500, color: active?'var(--rzc-navy)':done?'#16a34a':'#94a3b8', textAlign:'center', lineHeight:1.2 }}>{step.label}</div>
-                              {step.date && <div style={{ fontSize:8, color:'#94a3b8', textAlign:'center' }}>{new Date(step.date).toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit'})}</div>}
+                              {step.date && <div style={{ fontSize:8, color:'#475569', textAlign:'center' }}>{new Date(step.date).toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit'})}</div>}
                             </div>
                             {i < arr.length-1 && <div style={{ flex:1, height:2, background: stepIdx < curIdx ? '#16a34a' : '#e2e8f0', margin:'0 2px', marginBottom:18, transition:'background .3s' }}/>}
                           </div>
@@ -1289,7 +1294,7 @@ export default function Maintenance() {
                     })()],
                   ].map(([k,v])=>(
                     <div key={k} style={{ background:'#f8fafc', borderRadius:8, padding:'8px 10px' }}>
-                      <div style={{ fontSize:10, color:'#94a3b8', marginBottom:2 }}>{k}</div>
+                      <div style={{ fontSize:10, color:'#475569', marginBottom:2 }}>{k}</div>
                       <div style={{ fontSize:12, fontWeight:600 }}>{v}</div>
                     </div>
                   ))}
@@ -1394,7 +1399,7 @@ export default function Maintenance() {
                 {selected.statut !== 'cloture' && selected.statut !== 'annule' && (
                   <div style={{ background:'#f8fafc', border:'1px solid #e2e8f0', borderRadius:12, padding:12, marginBottom:14, marginTop:4 }}>
                     <div style={{ fontSize:12, fontWeight:700, color:'var(--rzc-navy)', marginBottom:6 }}>💬 Écrire sur ce dossier</div>
-                    <div style={{ fontSize:11, color:'#64748b', marginBottom:8 }}>
+                    <div style={{ fontSize:11, color:'#475569', marginBottom:8 }}>
                       {estTitulaire(selected)
                         ? `${selected.auteur_nom || 'Le déclarant'} sera notifié.`
                         : (selected.assigne_a ?? selected.assigne_a_id)
@@ -1412,7 +1417,7 @@ export default function Maintenance() {
                   </div>
                 )}
 
-                <div style={{ fontSize:12, fontWeight:700, color:'#64748b',
+                <div style={{ fontSize:12, fontWeight:700, color:'#475569',
                   marginBottom:8, textTransform:'uppercase', letterSpacing:.5 }}>
                   Historique ({selected.commentaires?.length||0})
                 </div>
@@ -1426,7 +1431,7 @@ export default function Maintenance() {
                         <div style={{ flex:1 }}>
                           <div style={{ display:'flex', justifyContent:'space-between', marginBottom:2 }}>
                             <span style={{ fontSize:10, fontWeight:700, color:tc }}>{c.type_label||c.type_comment}</span>
-                            <span style={{ fontSize:10, color:'#94a3b8' }}>{c.auteur_nom}{c.date_creation ? ` · ${new Date(c.date_creation).toLocaleString('fr-FR', { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' })}` : ''}</span>
+                            <span style={{ fontSize:10, color:'#475569' }}>{c.auteur_nom}{c.date_creation ? ` · ${new Date(c.date_creation).toLocaleString('fr-FR', { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' })}` : ''}</span>
                           </div>
                           <div style={{ fontSize:12, color:'#334155' }}>{c.contenu}</div>
                           {c.photo_base64 && String(c.photo_base64).length>10 && (
@@ -1461,23 +1466,23 @@ export default function Maintenance() {
               </div>
               <div style={{ padding:20, display:'flex', flexDirection:'column', gap:12 }}>
                 <div>
-                  <label style={{ display:'block', fontSize:11, fontWeight:700, color:'#64748b', marginBottom:4 }}>TITRE *</label>
+                  <label style={{ display:'block', fontSize:11, fontWeight:700, color:'#475569', marginBottom:4 }}>TITRE *</label>
                   <input value={editInc.titre} onChange={e=>setEditInc({...editInc,titre:e.target.value})} style={inp}/>
                 </div>
                 <div>
-                  <label style={{ display:'block', fontSize:11, fontWeight:700, color:'#64748b', marginBottom:4 }}>DESCRIPTION *</label>
+                  <label style={{ display:'block', fontSize:11, fontWeight:700, color:'#475569', marginBottom:4 }}>DESCRIPTION *</label>
                   <textarea value={editInc.description} onChange={e=>setEditInc({...editInc,description:e.target.value})}
                     rows={3} style={{ ...inp, resize:'vertical' }}/>
                 </div>
                 <div style={{ display:'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap:12 }}>
                   <div>
-                    <label style={{ display:'block', fontSize:11, fontWeight:700, color:'#64748b', marginBottom:4 }}>CATÉGORIE</label>
+                    <label style={{ display:'block', fontSize:11, fontWeight:700, color:'#475569', marginBottom:4 }}>CATÉGORIE</label>
                     <select value={editInc.categorie} onChange={e=>setEditInc({...editInc,categorie:e.target.value})} style={inp}>
                       {CATS.map(c=><option key={c} value={c}>{c}</option>)}
                     </select>
                   </div>
                   <div>
-                    <label style={{ display:'block', fontSize:11, fontWeight:700, color:'#64748b', marginBottom:4 }}>PRIORITÉ</label>
+                    <label style={{ display:'block', fontSize:11, fontWeight:700, color:'#475569', marginBottom:4 }}>PRIORITÉ</label>
                     <select value={editInc.priorite} onChange={e=>setEditInc({...editInc,priorite:e.target.value})} style={inp}>
                       {Object.entries(PRIOS).map(([k,v])=><option key={k} value={k}>{v.l}</option>)}
                     </select>
@@ -1502,7 +1507,7 @@ export default function Maintenance() {
                     💾 Enregistrer
                   </button>
                   <button onClick={()=>setShowEdit(false)}
-                    style={{ background:'#f1f5f9', color:'#64748b', border:'1px solid #e2e8f0',
+                    style={{ background:'#f1f5f9', color:'#475569', border:'1px solid #e2e8f0',
                       padding:12, borderRadius:10, cursor:'pointer', fontSize:14, fontFamily:'inherit' }}>
                     Annuler
                   </button>
@@ -1584,7 +1589,7 @@ export default function Maintenance() {
               <div style={{display:'grid',gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap:8}}>
                 {[['Du',  'debut'],['Au','fin']].map(([l,k])=>(
                   <div key={k}>
-                    <label style={{fontSize:10,fontWeight:600,color:'#64748b',display:'block',marginBottom:3}}>{l}</label>
+                    <label style={{fontSize:10,fontWeight:600,color:'#475569',display:'block',marginBottom:3}}>{l}</label>
                     <input type="date" value={periodeRapport[k]||''}
                       onChange={e=>setPeriodeRapport(p=>({...p,[k]:e.target.value}))}
                       style={{width:'100%',height:36,border:'1.5px solid #e2e8f0',borderRadius:7,

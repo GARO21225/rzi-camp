@@ -13,7 +13,7 @@ function Kpi({ label, valeur, couleur, actif, onClick, sous }) {
         boxShadow: actif ? `0 4px 14px ${couleur}33` : 'none', fontFamily: 'inherit' }}>
       <div style={{ fontSize: 22, fontWeight: 800, color: couleur, fontFamily: "'Barlow Condensed', sans-serif", lineHeight: 1.1 }}>{valeur}</div>
       <div style={{ fontSize: 10, color: '#5B6B86', textTransform: 'uppercase', fontWeight: 700 }}>{label}</div>
-      {sous && <div style={{ fontSize: 10, color: '#94a3b8' }}>{sous}</div>}
+      {sous && <div style={{ fontSize: 10, color: '#475569' }}>{sous}</div>}
     </button>
   )
 }
@@ -23,9 +23,9 @@ function Barres({ titre, lignes, couleur, actif, onClick }) {
   return (
     <div style={{ background: '#fff', border: '1px solid #D8DEE9', borderRadius: 12, padding: 12, minWidth: 0 }}>
       <div style={{ fontSize: 12, fontWeight: 800, color: NAVY, marginBottom: 8 }}>{titre}</div>
-      {lignes.length === 0 ? <div style={{ fontSize: 12, color: '#94a3b8' }}>Aucune donnée</div> : lignes.map(l => (
+      {lignes.length === 0 ? <div style={{ fontSize: 12, color: '#475569' }}>Aucune donnée</div> : lignes.map(l => (
         <button key={l.cle} type="button" onClick={onClick ? () => onClick(l.cle) : undefined}
-          style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%', background: actif === l.cle ? '#FFF8E1' : 'none', border: 'none', borderRadius: 6, padding: '3px 4px', cursor: onClick ? 'pointer' : 'default', fontFamily: 'inherit' }}>
+          style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%', background: actif === l.cle ? '#FFF8E1' : 'none', border: 'none', borderRadius: 6, padding: '3px 4px', minHeight: 26, cursor: onClick ? 'pointer' : 'default', fontFamily: 'inherit' }}>
           <span style={{ flex: '0 0 38%', textAlign: 'left', fontSize: 11.5, color: '#334155', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{l.label}</span>
           <span style={{ flex: 1, background: '#F3F5F9', borderRadius: 4, height: 12, overflow: 'hidden' }}>
             <span style={{ display: 'block', height: 12, width:'100%', clipPath:`inset(0 ${100 - Math.min(100, Math.max(0, Math.max(4, (l.n / max) * 100)))}% 0 0 round 4px)`, background: l.couleur || couleur, borderRadius: 4, transition:'clip-path .3s cubic-bezier(.23,1,.32,1)' }} />
@@ -51,19 +51,19 @@ export default function PlaintesDashboard({ data, filtres, setFiltres, categorie
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 12, background: '#F3F5F9', border: '1px solid #D8DEE9', borderRadius: 12, padding: 10 }}>
         <label style={{ fontSize: 11, color: '#5B6B86', fontWeight: 700 }}>Du <input type="date" value={f.du} onChange={e => setFiltres(x => ({ ...x, du: e.target.value }))} style={champ} /></label>
         <label style={{ fontSize: 11, color: '#5B6B86', fontWeight: 700 }}>Au <input type="date" value={f.au} onChange={e => setFiltres(x => ({ ...x, au: e.target.value }))} style={champ} /></label>
-        <select value={f.categorie} onChange={e => setFiltres(x => ({ ...x, categorie: e.target.value }))} style={champ}>
+        <select aria-label="Catégorie" value={f.categorie} onChange={e => setFiltres(x => ({ ...x, categorie: e.target.value }))} style={champ}>
           <option value="">Toutes catégories</option>
           {Object.keys(categories).map(c => <option key={c} value={c}>{c.replace('_', ' ')}</option>)}
         </select>
-        <select value={f.priorite} onChange={e => setFiltres(x => ({ ...x, priorite: e.target.value }))} style={champ}>
+        <select aria-label="Priorité" value={f.priorite} onChange={e => setFiltres(x => ({ ...x, priorite: e.target.value }))} style={champ}>
           <option value="">Toutes priorités</option>
           {Object.entries(PRIO).map(([k, [l]]) => <option key={k} value={k}>{l}</option>)}
         </select>
-        <select value={f.responsable} onChange={e => setFiltres(x => ({ ...x, responsable: e.target.value }))} style={champ}>
+        <select aria-label="Responsable" value={f.responsable} onChange={e => setFiltres(x => ({ ...x, responsable: e.target.value }))} style={champ}>
           <option value="">Tous responsables</option>
           {agents.map(a => <option key={a.id} value={a.id}>{a.nom}</option>)}
         </select>
-        <input placeholder="Résidence…" value={f.residence} onChange={e => setFiltres(x => ({ ...x, residence: e.target.value }))} style={{ ...champ, width: 110 }} />
+        <input aria-label="Résidence" placeholder="Résidence…" value={f.residence} onChange={e => setFiltres(x => ({ ...x, residence: e.target.value }))} style={{ ...champ, width: 110 }} />
         {actifs > 0 && (
           <button type="button" onClick={() => setFiltres({ du: '', au: '', categorie: '', priorite: '', responsable: '', residence: '', statut: '', retard: false })}
             style={{ marginLeft: 'auto', background: NAVY, color: '#fff', border: 'none', borderRadius: 8, padding: '6px 12px', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>
@@ -104,7 +104,7 @@ export default function PlaintesDashboard({ data, filtres, setFiltres, categorie
               style={{ flex: 1, height: `${Math.max(3, (j.n / maxJ) * 100)}%`, background: j.n ? NAVY : '#E2E8F0', borderRadius: '3px 3px 0 0' }} />
           ))}
         </div>
-        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10, color: '#94a3b8', marginTop: 3 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10, color: '#475569', marginTop: 3 }}>
           <span>{jours[0] && new Date(jours[0].date).toLocaleDateString('fr-FR')}</span>
           <span>SLA : {Object.entries(data.sla_heures || {}).map(([k, h]) => `${PRIO[k]?.[0] || k} ${h} h`).join(' · ')}</span>
           <span>{jours.length && new Date(jours[jours.length - 1].date).toLocaleDateString('fr-FR')}</span>

@@ -269,12 +269,19 @@ class SimpleNotification(models.Model):
     titre = models.CharField(max_length=200)
     message = models.TextField(blank=True)
     type_notif = models.CharField(max_length=20, choices=TYPE_CHOICES, default="systeme")
+    # Page ouverte en touchant la notification (cloche ET téléphone). Vide : déduite du titre.
+    lien = models.CharField(max_length=200, blank=True, default="")
     lu = models.BooleanField(default=False)
     date_lecture = models.DateTimeField(blank=True, null=True)
     date_envoi = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         ordering = ["-date_envoi"]
+
+    @property
+    def page(self):
+        from .signals import page_notification
+        return self.lien or page_notification(self.titre)
 
     def marquer_lue(self):
         from django.utils import timezone

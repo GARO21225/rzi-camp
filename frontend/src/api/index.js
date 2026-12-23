@@ -426,6 +426,7 @@ export const alertes = {
 
 export const demandes = {
   list: (p) => api.get('/api/demandes/', {params:p}),
+  get: (id) => api.get(`/api/demandes/${id}/`),
   create: (d) => api.post('/api/demandes/', d),
   delete: (id) => api.delete(`/api/demandes/${id}/`),
   stats: () => api.get('/api/demandes/stats/'),

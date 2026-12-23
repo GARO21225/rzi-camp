@@ -946,7 +946,7 @@ def residents(request):
     croissante, séjours sans date de départ à la fin (à renseigner). ?type=transitoire|semi_resident|permanent|aucun."""
     j = timezone.localdate()
     qs = (OccupationGH.objects.filter(statut__in=("prevue", "en_cours"))
-          .select_related("appartement", "appartement__niveau", "piece", "personnel", "demande"))
+          .select_related("appartement", "appartement__niveau", "piece", "personnel__user", "demande"))
     from .sejours import vol_de
     from .transferts import manquants
     qs = qs.prefetch_related("transferts")
@@ -968,6 +968,8 @@ def residents(request):
             "jours_restants": (o.date_depart - j).days if o.date_depart else None,
             "vers": o.vers, "heure_depart": o.heure_depart.strftime("%H:%M") if o.heure_depart else "", "vol": vol_de(o),
             "provenance": o.provenance, "heure_arrivee": o.heure_arrivee.strftime("%H:%M") if o.heure_arrivee else "", "transferts_a_organiser": manquants(o),
+            # Peut-elle ouvrir l'application ? L'accès de passage est automatique dès que le séjour est relié à une fiche qui a un compte
+            "acces": "non_relie" if not o.personnel_id else "ok" if o.personnel.actif and o.personnel.user_id and o.personnel.user.is_active else "sans_compte",
         })
     lignes.sort(key=lambda x: (x["date_depart"] is None, x["date_depart"] or j, x["occupant"]))
     compte = {k: sum(1 for x in lignes if x["type_resident"] == k) for k, _ in OccupationGH.TYPES_RESIDENT}
@@ -1120,7 +1122,7 @@ class ArticleStockGHViewSet(viewsets.ModelViewSet):
 
     @action(detail=True, methods=["post"])
     def mouvement(self, request, pk=None):
-        """{type: entree|sortie|correction, quantite, cle?, date_reelle?, motif?, prix_unitaire?, fournisseur?, reference?, destination?, commentaire?}"""
+        """Entrée directe, dons et retours seulement : {type: entree, motif: don|retour|autre, quantite, commentaire, cle?, date_reelle?, emplacement?, …}"""
         from .serializers import MouvementStockGHSerializer
         from .warehouse import MouvementRefuse, enregistrer
         art = self.get_object()
@@ -1128,6 +1130,13 @@ class ArticleStockGHViewSet(viewsets.ModelViewSet):
         # Lot 1b : une sortie ou une correction passe par une demande validée par une autre personne
         if d.get("type") in ("sortie", "correction"):
             return Response({"error": "Une sortie ou une correction passe par une demande, validée par une autre personne."}, status=400)
+        # Bons et entrées directes (Edgar, 23/12/2026) : un achat ne peut pas contourner la commande et son contrôle
+        if d.get("type") == "entree":
+            sans_prix = all(d.get(k) in (None, "", 0, "0") for k in ("prix_unitaire", "prix_conditionnement"))
+            if d.get("motif") not in ("don", "retour", "autre") or not sans_prix:
+                return Response({"error": "Un achat n'entre plus directement en stock : faites une demande d'achat, puis réceptionnez la commande. L'entrée directe sert aux dons et aux retours."}, status=400)
+            if not str(d.get("commentaire") or "").strip():
+                return Response({"error": "Indiquez d'où viennent ces articles."}, status=400)
         try:
             m = enregistrer(art.pk, d.get("type"), d.get("quantite"), request.user, d.get("motif") or None,
                             prix_unitaire=d.get("prix_unitaire"), fournisseur=d.get("fournisseur"), reference=d.get("reference"),

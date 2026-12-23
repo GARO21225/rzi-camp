@@ -3,6 +3,8 @@
 import React, { useState } from 'react'
 import { guesthouseAPI } from '../../api'
 import { toast } from '../../toast'
+import { bonDeReception } from '../../utils/bons'
+import { imprimerHtml } from '../../utils/impression'
 import { controleReception, enNombre, montantLigne, nouvelleCle, unite } from '../../utils/entrepot'
 import { ChampsLot } from './Lots'
 import { Badge, Btn, C, Champ, Fenetre, Ico, messageErreur } from './ui'
@@ -128,7 +130,7 @@ export function SuiteCommande({ c, lieux, onMaj, onErreur }) {
       {!c.receptions.length && <div className="ghx-doux">Rien n'est encore arrivé.</div>}
       {c.receptions.map(r => (
         <div key={r.id} style={bord}>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}><b style={{ fontWeight: 600, flex: '1 1 140px' }}>{jour(r.date)}</b><span className="ghx-doux">{[r.numero, r.bon_livraison && `bon ${r.bon_livraison}`, r.par].filter(Boolean).join(', ')}</span></div>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}><b style={{ fontWeight: 600, flex: '1 1 140px' }}>{jour(r.date)}</b><span className="ghx-doux">{[r.numero, r.bon_livraison && `bon ${r.bon_livraison}`, r.par].filter(Boolean).join(', ')}</span><Btn petit ico="imprimer" onClick={() => imprimerHtml(bonDeReception(c, r), r.numero)}>Bon de réception</Btn></div>
           {r.lignes.map(l => (
             <div key={l.id} style={{ marginTop: 8, opacity: l.annulee ? .65 : 1 }}>
               <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}><span className="ghx-num" style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>{l.nom}, entré en stock : <b>{qte(l.acceptee, l.unite)}</b>{l.annulee && <> <Badge>Annulée</Badge></>}</span>

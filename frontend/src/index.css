@@ -350,7 +350,7 @@ input, select, textarea {
   --rzc-white:         #FFFFFF;
   --rzc-blue:          #2563EB;  /* Bleu sécurité — informations */
   --rzc-blue-l:        rgba(37,99,235,.10);
-  --rzc-green:         #16A34A;  /* Vert opérationnel — statuts OK */
+  --rzc-green:         #15803D;  /* Vert opérationnel — statuts OK */
   --rzc-green-l:       rgba(22,163,74,.10);
   --rzc-red:           #DC2626;  /* Rouge alerte — incidents */
   --rzc-red-l:         rgba(220,38,38,.10);
@@ -1040,3 +1040,6 @@ body:has(.bottom-tab-bar) .pwa-invite { bottom: calc(92px + var(--zone-bas)) !im
 .bande-espace { padding: 10px 12px; background: #06142e; }
 :root[data-espace="guesthouse"] .bande-espace { background: #33408b; }
 @media (hover: hover) and (pointer: fine) { .choix-espace button[aria-pressed="false"]:hover { background: rgba(255,255,255,.1); } }
+
+/* Texte lu par les lecteurs d'écran, invisible à l'écran */
+.lecteur-ecran { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }

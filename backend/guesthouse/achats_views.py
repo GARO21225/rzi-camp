@@ -284,11 +284,12 @@ def _suite(c, user):
     """Réceptions, retours, factures et rapprochement d'une commande."""
     droits, lignes = droits_de(user), list(c.lignes.all())
     s = suivi(lignes)
-    recs = c.receptions.prefetch_related("lignes__ligne_commande__article", "lignes__mouvement__annulation", "lignes__retours")
+    recs = c.receptions.prefetch_related("lignes__ligne_commande__article", "lignes__mouvement__annulation", "lignes__mouvement__lot", "lignes__mouvement__emplacement", "lignes__retours")
     recus = [{"id": r.id, "numero": r.numero, "date": r.date_reception, "bon_livraison": r.bon_livraison, "notes": r.notes, "par": r.par_nom,
               "lignes": [{"id": x.id, "nom": x.ligne_commande.article.nom, "unite": x.ligne_commande.article.unite, "fractionnable": x.ligne_commande.article.fractionnable, "article": x.ligne_commande.article_id,
                           "acceptee": nombre(x.acceptee), "refusee": nombre(x.refusee), "motif_refus": x.motif_refus, "raison_ecart": x.raison_ecart, "annulee": bool(x.mouvement and hasattr(x.mouvement, "annulation")),
-                          "emplacement": x.mouvement.emplacement_id if x.mouvement else None, "rendable": nombre(x.acceptee - sum(y.quantite for y in x.retours.all() if y.statut in ("en_attente", "valide"))),
+                          "emplacement": x.mouvement.emplacement_id if x.mouvement else None, "emplacement_nom": x.mouvement.emplacement.nom if x.mouvement and x.mouvement.emplacement else "",
+                          "lot": x.mouvement.lot.code if x.mouvement and x.mouvement.lot else "", "peremption": x.mouvement.lot.peremption if x.mouvement and x.mouvement.lot else None, "rendable": nombre(x.acceptee - sum(y.quantite for y in x.retours.all() if y.statut in ("en_attente", "valide"))),
                           "retours": [{"id": y.id, "quantite": nombre(y.quantite), "motif": y.motif, "remplacement": y.remplacement, "statut": y.statut, "statut_label": y.get_statut_display(), "par": y.demandeur_nom,
                                        "a_moi": y.demandeur_id == user.pk, "a_decider": receptions.peut_decider(y, user, droits)} for y in x.retours.all()]} for x in r.lignes.all()]} for r in recs]
     f = [{"id": x["facture"].id, "numero": x["facture"].numero, "date": x["facture"].date_facture, "montant": nombre(x["facture"].montant), "par": x["facture"].par_nom, "ecarts": x["ecarts"], "a_justifier": x["a_justifier"],

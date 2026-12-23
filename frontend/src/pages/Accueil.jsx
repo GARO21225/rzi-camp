@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState, lazy, Suspense } from 'rea
 import { useNavigate, useOutletContext } from 'react-router-dom'
 import { useStore } from '../store'
 import { personnel as personnelAPI, voyages as voyagesAPI, evenements as evenementsAPI, demandes as demandesAPI } from '../api'
-import { ROLE_LABELS, getRole, iconeEtLibelle } from '../constants/roleNav'
+import { libelleProfil, getRole, iconeEtLibelle } from '../constants/roleNav'
 import { nomAffiche } from '../components/MobileChrome'
 import Icon, { iconeRoute } from '../components/Icon'
 import PaysageMinier from '../components/PaysageMinier'
@@ -253,7 +253,7 @@ export default function Accueil() {
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 12 }}>
             {[
               chambre && ['🏠', `Chambre ${chambre}`],
-              ['⛏️', ROLE_LABELS[role] || role],
+              ['⛏️', libelleProfil(user, role)],
               profil?.societe && ['🏢', profil.societe],
             ].filter(Boolean).map(([ic, t], i) => (
               <span key={t} className="acc-pop" style={{ animationDelay: `${320 + i * 80}ms`, display: 'inline-flex', alignItems: 'center', gap: 5, padding: '4px 10px', borderRadius: 99,

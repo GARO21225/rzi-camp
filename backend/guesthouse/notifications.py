@@ -3,7 +3,7 @@
 Réutilise le mécanisme existant : une ``SimpleNotification`` par compte (cloche, lu / non-lu), qui
 déclenche à elle seule le push téléphone + la copie WhatsApp selon la catégorie
 (evenements/signals.py). Le titre commence toujours par « 🏨 Guest House » : la cloche et le
-téléphone ouvrent alors /guesthouse (page_notification / pageNotif).
+téléphone ouvrent la page de `lien`, sinon /guesthouse (evenements/signals.page_notification).
 
 Ciblage :
 * les comptes Admin Guest House reçoivent les événements de voyage / hébergement de TOUS les
@@ -103,7 +103,7 @@ def resume_voyage(nom, date, heure, origine, destination, vol=None, arrivee=None
     return "\n".join(lignes)
 
 
-def notifier_guesthouse(sujet, message, *, deja_prevenus=(), repli_super_admin=True):
+def notifier_guesthouse(sujet, message, *, deja_prevenus=(), repli_super_admin=True, lien=""):
     """Crée la notification pour chaque Admin Guest House (repli : Super Admins). Ne lève jamais.
     Renvoie le nombre de notifications créées."""
     try:
@@ -120,7 +120,7 @@ def notifier_guesthouse(sujet, message, *, deja_prevenus=(), repli_super_admin=T
                 continue
             vus.add(u.pk)
             SimpleNotification.objects.create(user=u, titre=f"{PREFIXE} · {sujet}"[:200], message=message,
-                                              type_notif="demande")
+                                              type_notif="demande", lien=lien)
             n += 1
         return n
     except Exception:
@@ -191,7 +191,7 @@ def notifier_demande_creee(demande):
         sujet = f"⚠️ {sujet} (changement de programme ?)"
         msg += "\n⚠️ Déjà prévu à des dates proches :\n" + alerte
     # Les Super Admins reçoivent déjà « 📋 Nouvelle demande » (Demande.notifier_admin) : pas de doublon.
-    return notifier_guesthouse(sujet, msg, repli_super_admin=False)
+    return notifier_guesthouse(sujet, msg, repli_super_admin=False, lien=f"/demandes?demande={demande.pk}")
 
 
 def notifier_demande_modifiee(demande, liste_changements, deja_prevenus=()):
@@ -202,7 +202,8 @@ def notifier_demande_modifiee(demande, liste_changements, deja_prevenus=()):
     msg = f"👤 {nom} a modifié sa demande de {quoi} :\n{texte_changements(liste_changements)}"
     if arr:
         msg += f"\n🕒 Nouvelle arrivée estimée : {arr}"
-    return notifier_guesthouse(f"⚠️ demande de {quoi} modifiée — {nom}", msg, deja_prevenus=deja_prevenus)
+    return notifier_guesthouse(f"⚠️ demande de {quoi} modifiée — {nom}", msg, deja_prevenus=deja_prevenus,
+                               lien=f"/demandes?demande={demande.pk}")
 
 
 def notifier_demande_annulee(demande, deja_prevenus=()):
@@ -211,7 +212,8 @@ def notifier_demande_annulee(demande, deja_prevenus=()):
     nom, d, _ = _infos_demande(demande)
     quoi = "voyage" if demande.type_demande == "voyage" else "hébergement"
     msg = f"👤 {nom} a annulé sa demande de {quoi} du {_fmt(demande.date_debut_souhaitee)}."
-    return notifier_guesthouse(f"❌ demande de {quoi} annulée — {nom}", msg, deja_prevenus=deja_prevenus)
+    return notifier_guesthouse(f"❌ demande de {quoi} annulée — {nom}", msg, deja_prevenus=deja_prevenus,
+                               lien=f"/demandes?demande={demande.pk}")
 
 
 # ── Événements « voyage » (modifiés par l'administration du camp) ──────────────────────────────
@@ -234,4 +236,4 @@ def notifier_voyage_modifie(voyage, avant, par=None):
     sujet = f"{'❌ voyage annulé' if annule else '⚠️ voyage modifié'} — {nom}"
     msg = resume_voyage(nom, voyage.date_depart, voyage.heure_depart, voyage.origine, voyage.destination)
     msg += "\n" + texte_changements(liste)
-    return notifier_guesthouse(sujet, msg, deja_prevenus=[par] if par else ())
+    return notifier_guesthouse(sujet, msg, deja_prevenus=[par] if par else (), lien="/rotations")
