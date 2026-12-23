@@ -1,4 +1,4 @@
-"""API des achats du warehouse (lot 2a) : catégories et familles, fournisseurs, demandes d'achat, commandes."""
+"""API des achats du warehouse (lots 2a et 2b) : catégories et familles, fournisseurs, demandes, commandes, réceptions, factures."""
 import os
 import uuid
 
@@ -9,11 +9,12 @@ from rest_framework import serializers, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
 
-from .achats import (A_COMMANDER, ACTIONS_COMMANDE, ACTIONS_DEMANDE, actions_commande, actions_demande, creer_commande, creer_demande, deja_commande,
-                     historique_fournisseur)
+from . import receptions
+from .achats import (A_COMMANDER, ACTIONS_COMMANDE, ACTIONS_DEMANDE, PASSEES, actions_commande, actions_demande, creer_commande, creer_demande, deja_commande,
+                     historique_fournisseur, reste, suivi)
 from .demandes_stock import PasLeDroit
 from .droits_warehouse import CODES, droits_de, exiger
-from .models import ArticleStockGH, CategorieGH, CommandeAchatGH, DemandeAchatGH, FamilleGH, FournisseurGH, PieceAchatGH
+from .models import ArticleStockGH, CategorieGH, CommandeAchatGH, DemandeAchatGH, FamilleGH, FournisseurGH, MouvementStockGH, PieceAchatGH
 from .warehouse import MouvementRefuse, _nom, nombre
 
 VOIENT = ("consulter", "valider", "delivrer", "approvisionner", "gerer")
@@ -131,7 +132,7 @@ class FournisseurViewSet(viewsets.ModelViewSet):
         return [exiger(*VOIENT)()] if self.action in ("list", "retrieve", "historique") else [exiger("approvisionner")()]
 
     def get_queryset(self):
-        return FournisseurGH.objects.prefetch_related("categories").annotate(nb_commandes=Count("commandes", filter=Q(commandes__statut__in=("passee", "cloturee")), distinct=True))
+        return FournisseurGH.objects.prefetch_related("categories").annotate(nb_commandes=Count("commandes", filter=Q(commandes__statut__in=PASSEES), distinct=True))
 
     def destroy(self, request, *args, **kwargs):
         f = self.get_object()
@@ -151,8 +152,9 @@ class FournisseurViewSet(viewsets.ModelViewSet):
                   for m in qs.select_related("article").order_by("-date_reelle", "-id")[:100]]
         # Montant exact s'il est connu, sinon prix × quantité ; les entrées sans prix sont comptées à part, jamais estimées
         total = sum((m or (p or 0) * q) for m, p, q in qs.values_list("montant", "prix_unitaire", "quantite"))
+        rendus = sum(-q * (c or 0) for q, c in MouvementStockGH.objects.filter(fournisseur_fiche=f, motif="retour_fourn", type_mouvement="sortie", annulation__isnull=True).values_list("quantite", "cout_unitaire"))
         commandes = [_resume_commande(c) for c in f.commandes.exclude(statut="brouillon").select_related("fournisseur").prefetch_related("lignes")[:50]]
-        return Response({"achats": achats, "nb_achats": qs.count(), "sans_prix": qs.filter(prix_unitaire=None).count(), "total": round(total), "dernier": qs.aggregate(d=Max("date_reelle"))["d"], "commandes": commandes})
+        return Response({"achats": achats, "nb_achats": qs.count(), "sans_prix": qs.filter(prix_unitaire=None).count(), "total": round(total), "rendus": round(rendus), "dernier": qs.aggregate(d=Max("date_reelle"))["d"], "commandes": commandes})
 
 
 # ── Demandes d'achat ──
@@ -167,7 +169,7 @@ def _demande(d, user, droits, detail=False):
     faites = prises = {}
     if detail:
         ids = [l.id for l in lignes]
-        faites, prises = deja_commande(ids), deja_commande(ids, ("brouillon", "passee", "cloturee"))
+        faites, prises = deja_commande(ids), deja_commande(ids, ("brouillon", *PASSEES))
         out["pieces"] = [{"id": p.id, "nom": p.nom, "par": p.par_nom} for p in d.pieces.all()]
         out["etapes"] = _etapes(d)
         out["commandes"] = [_resume_commande(c) for c in CommandeAchatGH.objects.filter(lignes__ligne_demande__demande=d).distinct().select_related("fournisseur").prefetch_related("lignes")] if droits - {"demander"} else []
@@ -175,6 +177,26 @@ def _demande(d, user, droits, detail=False):
                       "quantite": nombre(l.quantite), "validee": nombre(l.validee),
                       **({"commandee": nombre(faites.get(l.id, 0)), "a_commander": nombre(max(0, (l.validee or 0) - prises.get(l.id, 0)))} if detail else {})} for l in lignes]
     return out
+
+
+def _ajouter_piece(objet, request, **lien):
+    f = request.FILES.get("fichier")
+    ext = os.path.splitext(f.name or "")[1].lower() if f else ""
+    if ext not in PIECES:
+        return Response({"error": "Choisissez un PDF, une photo, un fichier Excel ou Word."}, status=400)
+    if f.size > TAILLE_MAX:
+        return Response({"error": "Fichier trop volumineux (10 Mo au plus)."}, status=400)
+    if objet.pieces.count() >= 10:
+        return Response({"error": "10 pièces au plus."}, status=400)
+    p = PieceAchatGH(nom=os.path.basename(f.name)[:150], par_nom=_nom(request.user), **lien)
+    p.fichier.save(f"{uuid.uuid4().hex}{ext}", f, save=True)
+
+
+def _servir_piece(p):
+    ext = os.path.splitext(p.fichier.name)[1].lower()
+    r = FileResponse(p.fichier.open("rb"), content_type=PIECES.get(ext, "application/octet-stream"), as_attachment=True, filename=p.nom)
+    r["X-Content-Type-Options"] = "nosniff"
+    return r
 
 
 class _Circuit(viewsets.ViewSet):
@@ -229,17 +251,8 @@ class DemandeAchatViewSet(_Circuit):
         d = self._qs(request.user).filter(pk=pk).first() if str(pk).isdigit() else None
         if not d or "joindre" not in actions_demande(d, request.user):
             return Response({"error": "Demande introuvable ou clôturée."}, status=404)
-        f = request.FILES.get("fichier")
-        ext = os.path.splitext(f.name or "")[1].lower() if f else ""
-        if ext not in PIECES:
-            return Response({"error": "Choisissez un PDF, une photo, un fichier Excel ou Word."}, status=400)
-        if f.size > TAILLE_MAX:
-            return Response({"error": "Fichier trop volumineux (10 Mo au plus)."}, status=400)
-        if d.pieces.count() >= 10:
-            return Response({"error": "10 pièces au plus par demande."}, status=400)
-        p = PieceAchatGH(demande=d, nom=os.path.basename(f.name)[:150], par_nom=_nom(request.user))
-        p.fichier.save(f"{uuid.uuid4().hex}{ext}", f, save=True)
-        return self._reponse(pk, request, 201)
+        erreur = _ajouter_piece(d, request, demande=d)
+        return erreur or self._reponse(pk, request, 201)
 
     @action(detail=True, methods=["get", "delete"], url_path=r"pieces/(?P<piece>\d+)")
     def piece(self, request, pk=None, piece=None):
@@ -253,10 +266,7 @@ class DemandeAchatViewSet(_Circuit):
             p.fichier.delete(save=False)
             p.delete()
             return self._reponse(pk, request)
-        ext = os.path.splitext(p.fichier.name)[1].lower()
-        r = FileResponse(p.fichier.open("rb"), content_type=PIECES.get(ext, "application/octet-stream"), as_attachment=True, filename=p.nom)
-        r["X-Content-Type-Options"] = "nosniff"
-        return r
+        return _servir_piece(p)
 
     @action(detail=True, methods=["post"], url_path="(?P<nom>[a-z]+)")
     def transition(self, request, pk=None, nom=None):      # après « joindre » et « pieces » dans l'ordre des adresses
@@ -267,11 +277,27 @@ class DemandeAchatViewSet(_Circuit):
 def _resume_commande(c):
     lignes = list(c.lignes.all())
     return {"id": c.id, "numero": c.numero, "statut": c.statut, "statut_label": c.get_statut_display(), "fournisseur": c.fournisseur_id, "fournisseur_nom": c.fournisseur.nom, "date_commande": c.date_commande,
-            "date_livraison_prevue": c.date_livraison_prevue, "nb_lignes": len(lignes), "total": nombre(sum((l.montant or 0) for l in lignes)), "sans_prix": sum(1 for l in lignes if l.montant is None), "par": c.par_nom, "date": c.date_creation}
+            "date_livraison_prevue": c.date_livraison_prevue, "nb_lignes": len(lignes), "total": nombre(sum((l.montant or 0) for l in lignes)), "sans_prix": sum(1 for l in lignes if l.montant is None), "rapprochee": c.rapprochee, "par": c.par_nom, "date": c.date_creation}
+
+
+def _suite(c, user):
+    """Réceptions, retours, factures et rapprochement d'une commande."""
+    droits, lignes = droits_de(user), list(c.lignes.all())
+    s = suivi(lignes)
+    recs = c.receptions.prefetch_related("lignes__ligne_commande__article", "lignes__mouvement__annulation", "lignes__retours")
+    recus = [{"id": r.id, "numero": r.numero, "date": r.date_reception, "bon_livraison": r.bon_livraison, "notes": r.notes, "par": r.par_nom,
+              "lignes": [{"id": x.id, "nom": x.ligne_commande.article.nom, "unite": x.ligne_commande.article.unite, "fractionnable": x.ligne_commande.article.fractionnable, "article": x.ligne_commande.article_id,
+                          "acceptee": nombre(x.acceptee), "refusee": nombre(x.refusee), "motif_refus": x.motif_refus, "raison_ecart": x.raison_ecart, "annulee": bool(x.mouvement and hasattr(x.mouvement, "annulation")),
+                          "emplacement": x.mouvement.emplacement_id if x.mouvement else None, "rendable": nombre(x.acceptee - sum(y.quantite for y in x.retours.all() if y.statut in ("en_attente", "valide"))),
+                          "retours": [{"id": y.id, "quantite": nombre(y.quantite), "motif": y.motif, "remplacement": y.remplacement, "statut": y.statut, "statut_label": y.get_statut_display(), "par": y.demandeur_nom,
+                                       "a_moi": y.demandeur_id == user.pk, "a_decider": receptions.peut_decider(y, user, droits)} for y in x.retours.all()]} for x in r.lignes.all()]} for r in recs]
+    f = [{"id": x["facture"].id, "numero": x["facture"].numero, "date": x["facture"].date_facture, "montant": nombre(x["facture"].montant), "par": x["facture"].par_nom, "ecarts": x["ecarts"], "a_justifier": x["a_justifier"],
+          "justification": x["facture"].justification, "justifiee_par": x["facture"].justifiee_par} for x in receptions.factures(c, lignes, s)] if c.statut in PASSEES else []
+    return {"receptions": recus, "factures": f, "pieces": [{"id": p.id, "nom": p.nom, "par": p.par_nom} for p in c.pieces.all()]}, {l.pk: {**{k: nombre(v) for k, v in s[l.pk].items()}, "reste": nombre(reste(l, s[l.pk]) if c.statut in ("passee", "partielle") else 0)} for l in lignes}
 
 
 class CommandeViewSet(_Circuit):
-    actions_, objet, creer = ACTIONS_COMMANDE, "Commande", staticmethod(creer_commande)
+    actions_, objet, creer = {**ACTIONS_COMMANDE, **receptions.ACTIONS}, "Commande", staticmethod(creer_commande)
     permission_classes = [exiger(*VOIENT)]
 
     def _qs(self, user):
@@ -282,18 +308,31 @@ class CommandeViewSet(_Circuit):
         if not c:
             return Response({"error": "Commande introuvable."}, status=404)
         f = c.fournisseur
-        return Response({**_resume_commande(c), "conditions": c.conditions, "notes": c.notes, "actions": actions_commande(c, request.user), "etapes": _etapes(c),
+        suite, faits = _suite(c, request.user)
+        return Response({**_resume_commande(c), **suite, "conditions": c.conditions, "notes": c.notes, "actions": actions_commande(c, request.user), "etapes": _etapes(c),
                          "contact": {"nom": f.contact, "telephone": f.telephone, "email": f.email, "adresse": f.adresse, "code": f.code},
-                         "lignes": [{"id": l.id, "ligne_demande": l.ligne_demande_id, "demande": l.ligne_demande.demande_id, "demande_numero": l.ligne_demande.demande.numero, "article": l.article_id, "code": l.article.code,
+                         "lignes": [{**faits[l.id], "id": l.id, "demandee": nombre(l.ligne_demande.quantite), "validee": nombre(l.ligne_demande.validee), "fractionnable": l.article.fractionnable, "emplacement": l.article.emplacement_id, "ligne_demande": l.ligne_demande_id, "demande": l.ligne_demande.demande_id, "demande_numero": l.ligne_demande.demande.numero, "article": l.article_id, "code": l.article.code,
                                      "nom": l.article.nom, "unite": l.article.unite, "quantite": nombre(l.quantite), "conditionnement": l.conditionnement, "conditionnement_nb": nombre(l.conditionnement_nb),
                                      "conditionnement_quantite": nombre(l.conditionnement_quantite), "prix": nombre(l.prix), "montant": nombre(l.montant)} for l in c.lignes.all()]}, status=status)
 
     def list(self, request):
         qs = self._qs(request.user)
         if request.query_params.get("ouvertes") == "1":
-            qs = qs.filter(statut__in=("brouillon", "passee"))
+            qs = qs.filter(Q(statut__in=("brouillon", "passee", "partielle")) | Q(statut__in=("recue", "cloturee"), rapprochee=False))
         return Response([_resume_commande(c) for c in qs[:300]])
 
+    @action(detail=True, methods=["post"])
+    def joindre(self, request, pk=None):
+        c = self._qs(request.user).filter(pk=pk).first() if str(pk).isdigit() else None
+        if not c or "joindre" not in actions_commande(c, request.user):
+            return Response({"error": "Commande introuvable, ou pièce non autorisée."}, status=404)
+        return _ajouter_piece(c, request, commande=c) or self._reponse(pk, request, 201)
+
+    @action(detail=True, methods=["get"], url_path=r"pieces/(?P<piece>\d+)")
+    def piece(self, request, pk=None, piece=None):
+        p = PieceAchatGH.objects.filter(pk=piece, commande=pk).first() if str(pk).isdigit() else None
+        return _servir_piece(p) if p else Response({"error": "Pièce introuvable."}, status=404)
+
     @action(detail=True, methods=["post"], url_path="(?P<nom>[a-z]+)")
-    def agir(self, request, pk=None, nom=None):
+    def transition(self, request, pk=None, nom=None):      # après « joindre » et « pieces » dans l'ordre des adresses
         return self._action(request, pk, nom)

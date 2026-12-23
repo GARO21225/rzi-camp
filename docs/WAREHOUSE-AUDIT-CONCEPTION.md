@@ -178,4 +178,9 @@ saisis ; stocks et mouvements inchangés). Choix : « Soumise » et « En valida
 vient d'une demande validée ; seuls des articles du catalogue se commandent ; priorité basse, normale ou urgente (le cahier
 ne donne pas les niveaux). La réception liée à la commande, les écarts, le CMP et la facture viennent au lot 2b.
 
+**Lot 2b livré** : `receptions.py`, `valorisation.py`, tests `tests_receptions.py`, écran `components/guesthouse/Receptions.jsx`. Migrations
+`0018` (tables et colonnes) et `0019` (CMP de départ). Choix à confirmer : la personne qui a « Gérer » reçoit et contrôle en une seule
+étape ; une livraison en trop se garde avec une explication ; un retour demande l'accord d'une autre personne ; l'entrée est valorisée au
+prix de la commande, la facture signale l'écart sans changer le coût moyen ; un stock sans prix prend le premier prix connu.
+
 Q1 à Q3 sont nécessaires pour le lot 1b. Le lot 1a peut commencer dès la validation de ce document. Q5 et Q6 peuvent attendre la phase 3.

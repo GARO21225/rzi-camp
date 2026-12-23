@@ -392,6 +392,8 @@ class ArticleStockGH(models.Model):
     fractionnable = models.BooleanField(default=False, help_text="Se mesure (2,5 kg, 0,5 litre) au lieu de se compter")
     seuil_alerte = models.DecimalField(max_digits=12, decimal_places=3, default=0, help_text="Alerte « stock bas » à ce niveau ou en dessous (0 = aucune)")
     stock = models.DecimalField(max_digits=12, decimal_places=3, default=0)
+    # Coût moyen pondéré (lot 2b), écrit par warehouse.py SEULEMENT ; vide = aucun prix connu, jamais estimé
+    cmp = models.DecimalField(max_digits=18, decimal_places=6, null=True, blank=True, editable=False)
     # Approvisionnement (lot 2a), tout est facultatif et saisi, jamais calculé d'office
     stock_cible = models.DecimalField(max_digits=12, decimal_places=3, default=0, help_text="Niveau à atteindre quand on commande (0 = non défini)")
     delai_appro = models.PositiveSmallIntegerField(null=True, blank=True, help_text="Délai habituel d'approvisionnement, en jours")
@@ -483,6 +485,7 @@ class MouvementStockGH(models.Model):
         ("consommation", "Consommation / utilisation"),
         ("perte", "Perte / casse / péremption"),
         ("transfert", "Transfert"),
+        ("retour_fourn", "Retour au fournisseur"),
         ("inventaire", "Inventaire"),
         ("annulation", "Annulation d'un mouvement"),
         ("autre", "Autre"),
@@ -516,6 +519,9 @@ class MouvementStockGH(models.Model):
     conditionnement_nb = models.DecimalField(max_digits=12, decimal_places=3, null=True, blank=True)
     conditionnement_quantite = models.DecimalField(max_digits=10, decimal_places=3, null=True, blank=True)
     montant = models.DecimalField(max_digits=16, decimal_places=2, null=True, blank=True, help_text="Prix total exact quand le prix est saisi par conditionnement")
+    # Lot 2b : valorisation figée au moment du mouvement. Vide = coût inconnu, ou mouvement d'avant le lot 2b
+    cout_unitaire = models.DecimalField(max_digits=18, decimal_places=6, null=True, blank=True, help_text="Entrée : prix payé ; sortie : coût moyen du moment")
+    cmp_apres = models.DecimalField(max_digits=18, decimal_places=6, null=True, blank=True, help_text="Coût moyen de l'article après ce mouvement")
     ligne_demande = models.ForeignKey("LigneDemandeStockGH", on_delete=models.PROTECT, null=True, blank=True, related_name="mouvements")
     import_achat = models.ForeignKey(ImportAchatGH, on_delete=models.PROTECT, null=True, blank=True, related_name="mouvements")
     par = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
@@ -600,7 +606,7 @@ class EtapeDemandeStockGH(models.Model):
 
 
 # ── Achats (lot 2a) : demande d'achat → validation → commande fournisseur. Transitions : guesthouse/achats.py SEULEMENT.
-# Aucune de ces tables ne change le stock : l'entrée viendra de la réception (lot 2b).
+# Le stock ne change qu'à la réception (lot 2b, guesthouse/receptions.py).
 class DemandeAchatGH(models.Model):
     STATUTS = [
         ("brouillon", "Brouillon"), ("en_attente", "En attente de validation"), ("validee", "Validée"), ("rejetee", "Rejetée"),
@@ -637,8 +643,9 @@ class LigneDemandeAchatGH(models.Model):
 
 
 class PieceAchatGH(models.Model):
-    """Pièce justificative (devis, photo). Servie seulement par l'API, aux personnes qui voient la demande."""
-    demande = models.ForeignKey(DemandeAchatGH, on_delete=models.CASCADE, related_name="pieces")
+    """Pièce justificative : devis sur la demande, bon de livraison ou facture sur la commande. Servie seulement par l'API."""
+    demande = models.ForeignKey(DemandeAchatGH, on_delete=models.CASCADE, null=True, blank=True, related_name="pieces")
+    commande = models.ForeignKey("CommandeAchatGH", on_delete=models.CASCADE, null=True, blank=True, related_name="pieces")
     fichier = models.FileField(upload_to="guesthouse/achats/")
     nom = models.CharField(max_length=150)
     par_nom = models.CharField(max_length=150, blank=True, default="")
@@ -649,13 +656,15 @@ class PieceAchatGH(models.Model):
 
 
 class CommandeAchatGH(models.Model):
-    STATUTS = [("brouillon", "Brouillon"), ("passee", "Commandée"), ("cloturee", "Clôturée"), ("annulee", "Annulée")]
+    STATUTS = [("brouillon", "Brouillon"), ("passee", "Commandée"), ("partielle", "Reçue en partie"), ("recue", "Reçue"),
+               ("cloturee", "Clôturée"), ("annulee", "Annulée")]
     statut = models.CharField(max_length=10, choices=STATUTS, default="brouillon", db_index=True)
     fournisseur = models.ForeignKey(FournisseurGH, on_delete=models.PROTECT, related_name="commandes")
     date_commande = models.DateField(null=True, blank=True)
     date_livraison_prevue = models.DateField(null=True, blank=True)
     conditions = models.TextField(blank=True, default="", help_text="Copie des conditions du fournisseur au moment de la commande")
     notes = models.CharField(max_length=250, blank=True, default="")
+    rapprochee = models.BooleanField(default=False, db_index=True, help_text="Tout ce qui a été gardé est facturé, sans écart non justifié (calculé)")
     par = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, related_name="+")
     par_nom = models.CharField(max_length=150, blank=True, default="")
     cle = models.CharField(max_length=64, unique=True, null=True, blank=True)
@@ -684,6 +693,92 @@ class LigneCommandeGH(models.Model):
     class Meta:
         ordering = ["id"]
         constraints = [models.UniqueConstraint(fields=["commande", "ligne_demande"], name="gh_ligne_commande_unique")]
+
+
+# ── Réceptions, retours et factures (lot 2b). Écrits par guesthouse/receptions.py SEULEMENT.
+class ReceptionGH(models.Model):
+    """Ce qui est réellement arrivé pour une commande, après contrôle. Jamais modifiée : on annule son entrée dans le journal."""
+    commande = models.ForeignKey(CommandeAchatGH, on_delete=models.PROTECT, related_name="receptions")
+    date_reception = models.DateField()
+    bon_livraison = models.CharField(max_length=80, blank=True, default="", help_text="Numéro du bon de livraison du fournisseur")
+    notes = models.CharField(max_length=250, blank=True, default="")
+    par = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, related_name="+")
+    par_nom = models.CharField(max_length=150, blank=True, default="")
+    cle = models.CharField(max_length=64, unique=True, null=True, blank=True)
+    date_creation = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["id"]
+        verbose_name = "Réception Guest House"
+
+    @property
+    def numero(self):
+        return f"BR-{self.pk:06d}"
+
+
+class LigneReceptionGH(models.Model):
+    """Arrivé = accepté (entré en stock) + refusé (jamais entré en stock, toujours attendu du fournisseur)."""
+    reception = models.ForeignKey(ReceptionGH, on_delete=models.CASCADE, related_name="lignes")
+    ligne_commande = models.ForeignKey(LigneCommandeGH, on_delete=models.PROTECT, related_name="receptions")
+    acceptee = models.DecimalField(max_digits=12, decimal_places=3)
+    refusee = models.DecimalField(max_digits=12, decimal_places=3, default=0)
+    motif_refus = models.CharField(max_length=250, blank=True, default="")
+    raison_ecart = models.CharField(max_length=250, blank=True, default="", help_text="Accepté au-delà de ce qui était attendu : pourquoi")
+    mouvement = models.OneToOneField(MouvementStockGH, on_delete=models.PROTECT, null=True, blank=True, related_name="ligne_reception")
+
+    class Meta:
+        ordering = ["id"]
+
+
+class RetourFournisseurGH(models.Model):
+    """Article accepté puis rendu au fournisseur. Comme toute sortie, validé par une AUTRE personne ; le stock baisse à ce moment-là."""
+    STATUTS = [("en_attente", "En attente de validation"), ("valide", "Rendu"), ("rejete", "Rejeté"), ("annule", "Annulé")]
+    ligne = models.ForeignKey(LigneReceptionGH, on_delete=models.PROTECT, related_name="retours")
+    quantite = models.DecimalField(max_digits=12, decimal_places=3)
+    motif = models.CharField(max_length=250)
+    remplacement = models.BooleanField(default=False, help_text="Le fournisseur doit relivrer cette quantité")
+    emplacement = models.ForeignKey(EmplacementStockGH, on_delete=models.PROTECT, null=True, blank=True, related_name="+")
+    statut = models.CharField(max_length=10, choices=STATUTS, default="en_attente", db_index=True)
+    demandeur = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, related_name="+")
+    demandeur_nom = models.CharField(max_length=150, blank=True, default="")
+    mouvement = models.OneToOneField(MouvementStockGH, on_delete=models.PROTECT, null=True, blank=True, related_name="retour_fournisseur")
+    cle = models.CharField(max_length=64, unique=True, null=True, blank=True)
+    date_creation = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["id"]
+
+
+class FactureAchatGH(models.Model):
+    """Facture du fournisseur pour une commande. Les écarts sont CALCULÉS (receptions.ecarts_factures), leur justification est gardée."""
+    commande = models.ForeignKey(CommandeAchatGH, on_delete=models.PROTECT, related_name="factures")
+    numero = models.CharField(max_length=80)
+    date_facture = models.DateField()
+    montant = models.DecimalField(max_digits=16, decimal_places=2, help_text="Total écrit sur la facture")
+    annulee = models.BooleanField(default=False)
+    ecarts_justifies = models.JSONField(default=list, blank=True)
+    justification = models.CharField(max_length=250, blank=True, default="")
+    justifiee_par = models.CharField(max_length=150, blank=True, default="")
+    par = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, related_name="+")
+    par_nom = models.CharField(max_length=150, blank=True, default="")
+    cle = models.CharField(max_length=64, unique=True, null=True, blank=True)
+    date_creation = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["id"]
+        verbose_name = "Facture fournisseur Guest House"
+
+
+class LigneFactureGH(models.Model):
+    facture = models.ForeignKey(FactureAchatGH, on_delete=models.CASCADE, related_name="lignes")
+    ligne_commande = models.ForeignKey(LigneCommandeGH, on_delete=models.PROTECT, related_name="factures")
+    quantite = models.DecimalField(max_digits=12, decimal_places=3, help_text="Dans l'unité de l'article")
+    prix = models.DecimalField(max_digits=14, decimal_places=2, help_text="Par conditionnement de la commande s'il y en a un, sinon par unité")
+    montant = models.DecimalField(max_digits=16, decimal_places=2)
+
+    class Meta:
+        ordering = ["id"]
+        constraints = [models.UniqueConstraint(fields=["facture", "ligne_commande"], name="gh_ligne_facture_unique")]
 
 
 class EtapeAchatGH(models.Model):

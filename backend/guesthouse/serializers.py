@@ -265,13 +265,15 @@ class ArticleStockGHSerializer(serializers.ModelSerializer):
     fournisseur_habituel_nom = serializers.CharField(source="fournisseur_habituel.nom", read_only=True, default="")
     famille = serializers.SerializerMethodField()
     en_commande = serializers.SerializerMethodField()
+    cmp = Nombre(2, read_only=True, help_text="Coût moyen pondéré ; vide = aucun prix connu")
+    valeur = serializers.SerializerMethodField()
 
     class Meta:
         from .models import ArticleStockGH
         model = ArticleStockGH
         fields = ["id", "code", "nom", "categorie", "unite", "fractionnable", "reference", "seuil_alerte", "stock", "stock_bas", "description",
                   "actif", "date_creation", "nb_mouvements", "dernier_mouvement", "dernier_prix", "dernier_fournisseur", "sorties_30j", "reserve",
-                  "emplacement", "emplacements", "conditionnements", "stock_cible", "delai_appro", "fournisseur_habituel", "fournisseur_habituel_nom", "famille", "en_commande"]
+                  "emplacement", "emplacements", "conditionnements", "stock_cible", "delai_appro", "fournisseur_habituel", "fournisseur_habituel_nom", "famille", "en_commande", "cmp", "valeur"]
         # le stock ne change QUE par un mouvement (guesthouse/warehouse.py) ; stock initial : voir la vue
         read_only_fields = ["code", "date_creation"]
 
@@ -284,6 +286,9 @@ class ArticleStockGHSerializer(serializers.ModelSerializer):
         """Commandé, pas encore clôturé (achats.en_commande), calculé une fois par la vue."""
         from .warehouse import nombre
         return nombre(self.context.get("en_commande", {}).get(a.pk, 0))
+
+    def get_valeur(self, a):
+        return None if a.cmp is None else round(a.stock * a.cmp)
 
     def get_famille(self, a):
         return self.context.get("familles", {}).get(a.categorie.lower(), "")
@@ -396,7 +401,7 @@ class MouvementStockGHSerializer(serializers.ModelSerializer):
     quantite = Nombre(read_only=True)
     stock_avant = Nombre(read_only=True)
     stock_apres = Nombre(read_only=True)
-    prix_unitaire = Nombre(2, read_only=True)
+    prix_unitaire, cout_unitaire, cmp_apres = (Nombre(2, read_only=True) for _ in range(3))
     numero = serializers.CharField(read_only=True)
     annule = serializers.SerializerMethodField()
     annule_de = serializers.CharField(source="annule_de.numero", read_only=True, default=None)
@@ -418,6 +423,6 @@ class MouvementStockGHSerializer(serializers.ModelSerializer):
         from .models import MouvementStockGH
         model = MouvementStockGH
         fields = ["id", "article", "article_nom", "article_unite", "type_mouvement", "type_label", "motif", "motif_label",
-                  "quantite", "stock_avant", "stock_apres", "prix_unitaire", "fournisseur", "reference", "destination",
+                  "quantite", "stock_avant", "stock_apres", "prix_unitaire", "cout_unitaire", "cmp_apres", "fournisseur", "reference", "destination",
                   "emplacement", "emplacement_nom", "emplacement_apres", "vers", "conditionnement", "conditionnement_nb", "conditionnement_quantite", "montant",
                   "commentaire", "date", "date_reelle", "date_reprise", "numero", "annule", "annule_de", "par_nom"]

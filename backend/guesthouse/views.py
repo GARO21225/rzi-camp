@@ -1222,7 +1222,9 @@ class MouvementStockGHViewSet(viewsets.ReadOnlyModelViewSet):
                 n=Count("id"), plus=Sum("quantite", filter=Q(quantite__gt=0)), moins=Sum("quantite", filter=Q(quantite__lt=0))):
             totaux[t] = {"quantite": nombre((plus or 0) - (moins or 0)), "lignes": n}
         valeur = bons.filter(type_mouvement="entree", prix_unitaire__isnull=False).aggregate(v=Sum(Coalesce(F("montant"), F("prix_unitaire") * F("quantite"), output_field=DecimalField(max_digits=20, decimal_places=5))))["v"]
-        return Response({"lignes": self.get_serializer(qs[:2000], many=True).data, "totaux": totaux,
+        sorties = bons.filter(type_mouvement="sortie").exclude(motif="retour_fourn").aggregate(
+            v=Sum(-F("quantite") * F("cout_unitaire"), output_field=DecimalField(max_digits=24, decimal_places=9)), sans=Count("id", filter=Q(cout_unitaire__isnull=True)))
+        return Response({"lignes": self.get_serializer(qs[:2000], many=True).data, "totaux": totaux, "valeur_sorties": round(sorties["v"] or 0), "sorties_sans_cout": sorties["sans"],
                          "valeur_achats": round(valeur or 0), "nb": qs.count()})
 
     @action(detail=True, methods=["post"])

@@ -111,10 +111,11 @@ def section_guesthouse(o, today):
     entrees = nombre(mv.filter(type_mouvement="entree").aggregate(q=Sum("quantite"))["q"] or 0)
     sorties = -nombre(mv.filter(type_mouvement="sortie").aggregate(q=Sum("quantite"))["q"] or 0)
     valeur = round(mv.filter(type_mouvement="entree", prix_unitaire__isnull=False).aggregate(v=Sum(Coalesce(F("montant"), F("prix_unitaire") * F("quantite"), output_field=DecimalField(max_digits=20, decimal_places=5))))["v"] or 0)
+    stock = round(arts.filter(cmp__isnull=False).aggregate(v=Sum(F("stock") * F("cmp"), output_field=DecimalField(max_digits=24, decimal_places=9)))["v"] or 0)
     bas = arts.filter(seuil_alerte__gt=0, stock__lte=F("seuil_alerte"))
     out.append(_titre("🏬 Warehouse Guest House"))
     out.append(_kpis([("Articles", arts.count(), "#0F2A5C"), ("Entrées (unités)", f"+{entrees}", "#047857"),
-                      ("Sorties (unités)", sorties, "#B45309"), ("Valeur des achats", f"{valeur:,} FCFA".replace(",", " "), "#1D4ED8"),
+                      ("Sorties (unités)", sorties, "#B45309"), ("Valeur des achats", f"{valeur:,} FCFA".replace(",", " "), "#1D4ED8"), ("Valeur du stock (coût moyen)", f"{stock:,} FCFA".replace(",", " "), "#0F2A5C"),
                       ("Stock bas / épuisé", bas.count() + arts.filter(stock__lte=0, seuil_alerte=0).count(), "#DC2626")]))
     top = [(a, nombre(q)) for a, q in mv.filter(type_mouvement="sortie").values_list("article__nom").annotate(n=-Sum("quantite")).order_by("-n")[:8]]
     out.append(_barres("Articles les plus sortis (quantité)", top, "#B45309", pct_total=False))

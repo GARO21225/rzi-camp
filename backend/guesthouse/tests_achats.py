@@ -60,7 +60,8 @@ class AchatsTests(_Base):
         a = {x["nom"]: x for x in self.en(self.gh).c.get(W + "articles/").json()}
         self.assertEqual((a["Savon"]["en_commande"], a["Riz"]["en_commande"]), (48, 12.5))
         self.en(self.ach).post(f"commandes/{c['id']}/modifier/", {}, 400)                       # passée = figée
-        self.en(self.ach).post(f"commandes/{c['id']}/cloturer/")
+        self.en(self.ach).post(f"commandes/{c['id']}/cloturer/", {}, 400)
+        self.post(f"commandes/{c['id']}/cloturer/", {"raison": "Rien ne viendra"})
         self.assertEqual((self.statut(d), MouvementStockGH.objects.count()), ("cloturee", 2))
 
     def test_personne_ne_valide_sa_demande(self):

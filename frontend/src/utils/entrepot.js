@@ -10,10 +10,20 @@ export const montantLigne = (q, prix) => { const n = enNombre(q), p = enNombre(p
 /** « 49 rouleaux », « 1 rouleau », « 3 kg » : pluriel des unités écrites en toutes lettres. */
 export const unite = (n, u) => (Math.abs(n) < 2 || !u || u.length <= 3 || /[^a-zà-ÿ]/i.test(u) || /[sxz]$/i.test(u) ? u || '' : /eau$/i.test(u) ? `${u}x` : `${u}s`)
 
-/** Valeur au DERNIER prix d'achat saisi ; les articles sans prix sont comptés à part, jamais estimés. */
+/** Ligne d'une réception en cours de saisie : ce qui entre, ce qui reste attendu, ou l'erreur à montrer. Mêmes règles que le serveur. */
+export function controleReception(ligne, s) {
+  const recue = String(s.recue).trim() === '' ? 0 : enNombre(s.recue), refusee = String(s.refusee).trim() === '' ? 0 : enNombre(s.refusee)
+  if (recue === null || refusee === null || (!ligne.fractionnable && !(Number.isInteger(recue) && Number.isInteger(refusee)))) return { erreur: ligne.fractionnable ? 'Quantité invalide.' : 'Indiquez un nombre entier.' }
+  if (refusee > recue) return { erreur: 'La quantité refusée dépasse la quantité arrivée.' }
+  const acceptee = arrondi(recue - refusee), trop = Math.max(0, arrondi(acceptee - ligne.reste))
+  const erreur = refusee > 0 && !s.motif_refus.trim() ? 'Indiquez pourquoi une partie est refusée.' : trop > 0 && !s.raison_ecart.trim() ? 'Expliquez pourquoi vous gardez plus que prévu, ou refusez ce qui est en trop.' : ''
+  return { recue, refusee, acceptee, trop, reste: Math.max(0, arrondi(ligne.reste - acceptee)), erreur }
+}
+
+/** Valeur au coût moyen pondéré (calculé par le serveur) ; les articles sans aucun prix sont comptés à part, jamais estimés. */
 export function valeurStock(articles) {
   const l = articles.filter(a => a.actif && a.stock > 0)
-  return { total: l.reduce((n, a) => n + (a.dernier_prix ?? 0) * a.stock, 0), sansPrix: l.filter(a => a.dernier_prix == null).length }
+  return { total: l.reduce((n, a) => n + (a.valeur ?? 0), 0), sansPrix: l.filter(a => a.valeur == null).length }
 }
 
 /** Jours de stock restants au rythme des sorties des 30 derniers jours (null si aucune sortie). */

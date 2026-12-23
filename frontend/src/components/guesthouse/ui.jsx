@@ -77,7 +77,8 @@ export function Fenetre({ titre, sous, onClose, largeur = 480, panneau = false, 
   useEffect(() => {
     const avant = document.activeElement
     ref.current?.querySelector('[data-focus], input, select, textarea')?.focus()
-    const k = e => { if (e.key === 'Escape') { e.stopPropagation(); onClose() } }
+    // Une fenêtre ouverte par-dessus une autre : Échap ne ferme que celle du dessus
+    const k = e => { if (e.key === 'Escape' && [...document.querySelectorAll('.ghx-panneau')].pop() === ref.current) { e.stopPropagation(); onClose() } }
     window.addEventListener('keydown', k)
     return () => { window.removeEventListener('keydown', k); avant?.focus?.() }
   }, [])   // eslint-disable-line react-hooks/exhaustive-deps

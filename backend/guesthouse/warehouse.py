@@ -5,7 +5,8 @@ Entrée (+q), sortie (−q, refusée au-delà du stock), correction d'inventaire
 obligatoire), annulation (contre-mouvement : rien n'est jamais modifié ni effacé). La ligne de l'article est
 verrouillée (select_for_update) le temps du calcul : deux mouvements simultanés ne s'écrasent jamais. Une clé
 d'envoi (`cle`) empêche de compter deux fois la même saisie. Lot 1c : chaque mouvement a un emplacement, une entrée peut être
-saisie en cartons (convertie dans l'unité de l'article), transferer() déplace sans changer le total."""
+saisie en cartons (convertie dans l'unité de l'article), transferer() déplace sans changer le total. Lot 2b : chaque mouvement
+garde le coût utilisé, et l'article son coût moyen pondéré (valorisation.py)."""
 import datetime
 import logging
 from decimal import Decimal, InvalidOperation
@@ -14,6 +15,7 @@ from django.db import IntegrityError, transaction
 from django.db.models import Sum
 from django.utils import timezone
 
+from .valorisation import cmp_du_journal, cout_entree, nouveau_cmp
 from .models import ArticleStockGH, ConditionnementGH, EmplacementStockGH, MouvementStockGH, StockEmplacementGH
 
 logger = logging.getLogger(__name__)
@@ -22,7 +24,7 @@ logger = logging.getLogger(__name__)
 CATEGORIES_PAR_DEFAUT = ["Boissons", "Vivres", "Entretien", "Hygiène", "Linge", "Fournitures", "Petit équipement"]
 MOTIFS_PAR_TYPE = {
     "entree": ("achat", "don", "retour", "transfert", "autre"),
-    "sortie": ("consommation", "perte", "transfert", "autre"),
+    "sortie": ("consommation", "perte", "transfert", "autre", "retour_fourn"),
     "correction": ("inventaire",),
 }
 UNITES_PAR_DEFAUT = ["unité", "pièce", "paire", "bouteille", "paquet", "rouleau", "bidon", "boîte", "sac", "kg", "litre"]
@@ -197,7 +199,7 @@ def _argent(valeur):
 def enregistrer(article_id, type_mouvement, quantite, user=None, motif=None, **details):
     """Applique un mouvement et le journalise. details : emplacement, conditionnement (id) et coefficient (alors `quantite` =
     nombre de cartons), prix_conditionnement ou prix_unitaire, fournisseur, reference, destination, commentaire, date_reelle,
-    cle, import_achat. Correction : `quantite` = quantité comptée DANS L'EMPLACEMENT.
+    cle, import_achat. Réservés à receptions.py : fournisseur_fiche, montant (prix total exact), cout (retour au fournisseur). Correction : `quantite` = quantité comptée DANS L'EMPLACEMENT.
     Renvoie le MouvementStockGH (celui déjà enregistré si `cle` est connue)."""
     if type_mouvement not in MOTIFS_PAR_TYPE:
         raise MouvementRefuse("Type de mouvement inconnu.")
@@ -213,7 +215,7 @@ def enregistrer(article_id, type_mouvement, quantite, user=None, motif=None, **d
     try:
         with transaction.atomic():
             art = ArticleStockGH.objects.select_for_update().get(pk=article_id)
-            cond, montant = {}, None
+            cond, montant = {}, details.get("montant")
             if details.get("conditionnement") not in (None, ""):
                 quantite, cond = _convertir(art, details, quantite)
                 if prix_cond:
@@ -236,14 +238,14 @@ def enregistrer(article_id, type_mouvement, quantite, user=None, motif=None, **d
             if type_mouvement == "sortie" and q > ici:
                 raise MouvementRefuse(f"Il n'y a que {texte(ici)} {art.unite} de « {art.nom} » dans « {e.nom} » ({_ou(r)}).")
             ecart = {"entree": q, "sortie": -q}.get(type_mouvement, q - ici)
-            fiche = None
-            if type_mouvement == "entree" and details.get("fournisseur"):
+            fiche = details.get("fournisseur_fiche")
+            if not fiche and type_mouvement == "entree" and details.get("fournisseur"):
                 from .achats import fiche_fournisseur
                 fiche = fiche_fournisseur(details["fournisseur"])      # nouveau nom = nouvelle fiche, à compléter
             return _ecrire(art, type_mouvement, motif, ecart, e, ici, user, prix_unitaire=prix, montant=montant, date_reelle=date_reelle, cle=cle,
                            fournisseur=fiche.nom if fiche else (details.get("fournisseur") or "")[:150], fournisseur_fiche=fiche, reference=(details.get("reference") or "")[:80],
                            destination=(details.get("destination") or "")[:80], commentaire=commentaire,
-                           import_achat=details.get("import_achat"), ligne_demande=details.get("ligne_demande"), **cond)
+                           import_achat=details.get("import_achat"), ligne_demande=details.get("ligne_demande"), cout=details.get("cout"), **cond)
     except IntegrityError:
         connu = _deja_enregistre(cle)   # même clé enregistrée au même instant, sur un autre article
         if connu:
@@ -281,20 +283,31 @@ def transferer(article_id, de, vers, quantite, user=None, commentaire="", date_r
         raise
 
 
-def _ecrire(art, type_mouvement, motif, ecart, emplacement, ici, user, total=True, **champs):
+def _valoriser(art, type_mouvement, ecart, cout, champs, total):
+    """(coût figé sur le mouvement, CMP après). `cout` : coût d'origine d'un retour au fournisseur ou d'un mouvement annulé."""
+    if type_mouvement == "annulation":
+        # Le mouvement annulé rend sa valeur d'origine : le CMP est refait comme s'il n'avait pas eu lieu
+        restants = MouvementStockGH.objects.filter(article=art, annulation__isnull=True).exclude(type_mouvement="annulation").exclude(pk=champs["annule_de"].pk)
+        return cout, cmp_du_journal(restants.order_by("id").values_list("type_mouvement", "motif", "quantite", "prix_unitaire", "montant", "cout_unitaire")) if total else art.cmp
+    propre = cout_entree(ecart, champs.get("prix_unitaire"), champs.get("montant")) if type_mouvement == "entree" else cout
+    return art.cmp if propre is None else propre, nouveau_cmp(art.stock, art.cmp, ecart, propre)
+
+
+def _ecrire(art, type_mouvement, motif, ecart, emplacement, ici, user, total=True, cout=None, **champs):
     """Article déjà verrouillé par l'appelant. `ici` = quantité dans l'emplacement avant. total=False : transfert."""
     avant = art.stock
     apres = avant + ecart if total else avant
     if apres > MAXIMUM * 100:
         raise MouvementRefuse("Quantité invalide.")
+    cout, cmp = _valoriser(art, type_mouvement, ecart, cout, champs, total)
     if total:
-        ArticleStockGH.objects.filter(pk=art.pk).update(stock=apres)
-        art.stock = apres
+        ArticleStockGH.objects.filter(pk=art.pk).update(stock=apres, cmp=cmp)
+        art.stock, art.cmp = apres, cmp
     StockEmplacementGH.objects.update_or_create(article=art, emplacement=emplacement, defaults={"quantite": ici + ecart})
     if apres < avant:
         _alerter_seuil(art, avant, apres)
     return MouvementStockGH.objects.create(article=art, type_mouvement=type_mouvement, motif=motif, quantite=ecart, emplacement=emplacement,
-                                           emplacement_apres=ici + ecart, stock_avant=avant, stock_apres=apres,
+                                           emplacement_apres=ici + ecart, stock_avant=avant, stock_apres=apres, cout_unitaire=cout, cmp_apres=cmp,
                                            par=user if _nom(user) else None, par_nom=_nom(user), **champs)
 
 
@@ -320,8 +333,10 @@ def annuler(mouvement_id, justification, user=None):
     justification = (justification or "").strip()
     if not justification:
         raise MouvementRefuse("Indiquez pourquoi ce mouvement est annulé.")
+    from .receptions import apres_annulation, avant_annulation
     with transaction.atomic():
         article_id = MouvementStockGH.objects.values_list("article_id", flat=True).get(pk=mouvement_id)
+        commande = avant_annulation(mouvement_id)      # verrou de la commande AVANT celui de l'article, comme à la réception
         art = ArticleStockGH.objects.select_for_update().get(pk=article_id)
         m = MouvementStockGH.objects.get(pk=mouvement_id)
         if m.type_mouvement == "annulation":
@@ -348,8 +363,10 @@ def annuler(mouvement_id, justification, user=None):
         from .demandes_stock import mouvement_annule
         mouvement_annule(m, user)
         for x, e, ici in faits:
-            fait = _ecrire(art, "annulation", "annulation", -x.quantite, e, ici, user, total=x.type_mouvement != "transfert", annule_de=x, prix_unitaire=x.prix_unitaire,
+            fait = _ecrire(art, "annulation", "annulation", -x.quantite, e, ici, user, total=x.type_mouvement != "transfert", annule_de=x, cout=x.cout_unitaire, prix_unitaire=x.prix_unitaire,
                            montant=x.montant, date_reelle=timezone.localdate(), reference=x.numero, commentaire=justification)
+        if commande:
+            apres_annulation(commande, m, justification, user)
         return fait
 
 

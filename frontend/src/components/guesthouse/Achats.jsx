@@ -1,10 +1,11 @@
 // Achats du warehouse (lot 2a, 23/12/2026) : demande d'achat → validation par une AUTRE personne → commande au fournisseur.
-// Rien ici ne change le stock. Les boutons viennent du serveur (`actions`, guesthouse/achats.py), qui revérifie tout.
+// Le stock ne change qu'à la réception (Receptions.jsx, lot 2b). Les boutons viennent du serveur (`actions`, guesthouse/achats.py), qui revérifie tout.
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { guesthouseAPI } from '../../api'
 import { confirmDialog, toast } from '../../toast'
 import { convertir, enNombre, montantLigne, nouvelleCle, quantiteValable, unite } from '../../utils/entrepot'
 import { imprimerHtml } from '../../utils/impression'
+import { FormFacture, FormReception, PiecesCommande, SuiteCommande } from './Receptions'
 import { Badge, Btn, C, Champ, Fenetre, Ico, messageErreur, useTranche } from './ui'
 
 const W = guesthouseAPI.warehouse, A = W.achats, B = W.commandes, F = W.fournisseurs
@@ -12,8 +13,8 @@ const nombre = n => Number(n || 0).toLocaleString('fr-FR'), fcfa = n => `${Math.
 const jour = d => (d ? new Date(`${d}`.length > 10 ? d : `${d}T12:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' }) : '')
 const quand = d => new Date(d).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 const html = v => String(v ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
-const TON = { brouillon: 'gris', en_attente: 'ambre', validee: 'bleu', commandee_partie: 'ambre', commandee: 'marque', passee: 'marque', cloturee: 'vert', rejetee: 'rouge', annulee: 'gris' }
-const ETAPE = { creee: 'Créée', modifiee: 'Modifiée', soumise: 'Envoyée pour validation', validee: 'Validée', rejetee: 'Rejetée', annulee: 'Annulée', commandee: 'Commandée', commande_annulee: 'Commande annulée', passee: 'Commande passée', soldee: 'Le reste ne sera pas commandé', cloturee: 'Clôturée' }
+const TON = { brouillon: 'gris', en_attente: 'ambre', validee: 'bleu', commandee_partie: 'ambre', commandee: 'marque', passee: 'marque', partielle: 'ambre', recue: 'vert', cloturee: 'vert', rejetee: 'rouge', annulee: 'gris' }
+const ETAPE = { creee: 'Créée', modifiee: 'Modifiée', soumise: 'Envoyée pour validation', validee: 'Validée', rejetee: 'Rejetée', annulee: 'Annulée', commandee: 'Commandée', commande_annulee: 'Commande annulée', passee: 'Commande passée', soldee: 'Le reste ne sera pas commandé', cloturee: 'Clôturée', recue: 'Articles reçus', retour_demande: 'Retour demandé', retour_valide: 'Retour validé', retour_rejete: 'Retour rejeté', facture: 'Facture enregistrée', ecart_justifie: 'Écart expliqué', facture_annulee: 'Facture annulée', mouvement_annule: 'Mouvement annulé dans le journal' }
 const PRIORITES = [['basse', 'Basse'], ['normale', 'Normale'], ['urgente', 'Urgente']]
 const ligneListe = { width: '100%', display: 'flex', flexWrap: 'wrap', gap: '6px 14px', alignItems: 'center', padding: '13px 16px', border: 0, background: 'none', font: 'inherit', color: 'inherit', textAlign: 'left', cursor: 'pointer' }
 const DEUX = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 12 }
@@ -64,7 +65,7 @@ export default function Achats({ droits, articles, demandes, version, onChange, 
                 <span style={{ flex: '1 1 240px', minWidth: 0, overflowWrap: 'anywhere' }}><span style={{ display: 'block', fontWeight: 600 }}>{x.nom}</span><span className="ghx-doux" style={{ display: 'block' }}>{[x.contact, x.telephone, x.categories_noms.join(', ')].filter(Boolean).join(' · ') || 'Fiche à compléter'}</span></span>
                 {!x.actif && <Badge>Retiré</Badge>}<span className="ghx-doux">{x.nb_commandes ? `${x.nb_commandes} commande${x.nb_commandes > 1 ? 's' : ''}` : ''}</span></> : vue === 'commandes' ? <>
                 <span style={{ flex: '1 1 240px', minWidth: 0, overflowWrap: 'anywhere' }}><span style={{ display: 'block', fontWeight: 600 }}>{x.fournisseur_nom}</span><span className="ghx-doux" style={{ display: 'block' }}>{x.numero}, {x.nb_lignes} article{x.nb_lignes > 1 ? 's' : ''}{x.date_livraison_prevue ? `, livraison prévue le ${jour(x.date_livraison_prevue)}` : ''}</span></span>
-                <b className="ghx-num">{x.total ? fcfa(x.total) : ''}</b>{x.statut === 'passee' && x.date_livraison_prevue < new Date().toISOString().slice(0, 10) ? <Badge ton="rouge">En retard</Badge> : <Badge ton={TON[x.statut]}>{x.statut_label}</Badge>}</> : <>
+                <b className="ghx-num">{x.total ? fcfa(x.total) : ''}</b>{['passee', 'partielle'].includes(x.statut) && x.date_livraison_prevue < new Date().toISOString().slice(0, 10) ? <Badge ton="rouge">En retard</Badge> : <Badge ton={TON[x.statut]}>{x.statut_label}</Badge>}{['recue', 'cloturee'].includes(x.statut) && !x.rapprochee && <Badge ton="ambre">Facture à rapprocher</Badge>}</> : <>
                 <span style={{ flex: '1 1 240px', minWidth: 0, overflowWrap: 'anywhere' }}><span style={{ display: 'block', fontWeight: 600 }}>{x.lignes.slice(0, 3).map(y => `${qte(y, y.validee ?? y.quantite)} ${y.nom}`).join(', ')}{x.lignes.length > 3 ? ` et ${x.lignes.length - 3} de plus` : ''}</span>
                   <span className="ghx-doux" style={{ display: 'block' }}>{x.numero}, {x.a_moi ? 'ma demande' : x.demandeur}{x.date_souhaitee ? `, pour le ${jour(x.date_souhaitee)}` : ''}</span></span>
                 {x.priorite === 'urgente' && !['cloturee', 'rejetee', 'annulee'].includes(x.statut) && <Badge ton="rouge">Urgente</Badge>}{achatAFaire(x) && <b style={{ color: C.marque, fontSize: 13 }}>{achatAFaire(x)}</b>}<Badge ton={TON[x.statut]}>{x.statut_label}</Badge></>}
@@ -214,33 +215,39 @@ const imprimerCommande = c => imprimerHtml(`<!doctype html><html lang="fr"><head
   <table><thead><tr><th>Article</th><th class="d">Quantité</th><th class="d">Prix unitaire</th><th class="d">Montant</th></tr></thead><tbody>${c.lignes.map(l => `<tr><td>${html(l.nom)}</td><td class="d">${l.conditionnement ? `${nombre(l.conditionnement_nb)} ${html(unite(l.conditionnement_nb, l.conditionnement))} de ${nombre(l.conditionnement_quantite)}` : html(qte(l))}</td><td class="d">${l.prix != null ? fcfa(l.prix) : ''}</td><td class="d">${l.montant != null ? fcfa(l.montant) : ''}</td></tr>`).join('')}</tbody><tfoot><tr><th colspan="3" class="d">Total</th><th class="d">${fcfa(c.total)}</th></tr></tfoot></table>
   ${c.conditions ? `<p><b>Conditions</b>\n${html(c.conditions)}</p>` : ''}${c.notes ? `<p>${html(c.notes)}</p>` : ''}<p style="margin-top:44px">Commandé par ${html(c.par)}</p></body></html>`)
 
-export function FicheCommande({ id, articles, onClose, onChange, onAchat, onEntrer }) {
+export function FicheCommande({ id, articles, onClose, onChange, onAchat, lieux }) {
   const [c, setC] = useState(null), [mode, setMode] = useState(null), [raison, setRaison] = useState(''), [occupe, setOccupe] = useState(false)
   const charger = useCallback(() => B.get(id).then(r => setC(r.data)).catch(e => { toast.error(messageErreur(e)); onClose() }), [id])   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { charger() }, [charger])
   if (!c) return <Fenetre panneau titre="Commande" onClose={onClose} largeur={520}><div role="status" className="ghx-doux">Chargement…</div></Fenetre>
-  const peut = a => c.actions.includes(a)
+  const peut = a => c.actions.includes(a), passee = ['passee', 'partielle', 'recue', 'cloturee'].includes(c.statut)
   const agir = async (action, d, message) => { setOccupe(true); try { const r = await B.agir(id, action, d); toast.success(message); onChange(); if (action === 'supprimer') return onClose(); setC(r.data); setMode(null) } catch (e) { toast.error(messageErreur(e)); charger() } setOccupe(false) }
-  const cloturer = async () => { if (await confirmDialog(`Clôturer ${c.numero} ? Plus rien n'est attendu du fournisseur. Le stock ne change pas : enregistrez l'entrée des articles arrivés.`)) agir('cloturer', {}, 'Commande clôturée.') }
+  const maj = r => { setC(r); setMode(null); onChange() }
   const pied = mode === 'annuler' ? <><Btn genre="danger" disabled={occupe || !raison.trim()} onClick={() => agir('annuler', { raison }, 'Commande annulée, les articles sont de nouveau à commander.')} style={{ flex: 1 }}>Annuler la commande</Btn><Btn onClick={() => setMode(null)}>Retour</Btn></>
-    : <>{peut('passer') && <Btn genre="plein" onClick={() => setMode('modifier')} style={{ flex: 1 }}>Compléter et passer</Btn>}<Btn ico="imprimer" onClick={() => imprimerCommande(c)}>Bon de commande</Btn>
-      {peut('cloturer') && <Btn disabled={occupe} onClick={cloturer}>Clôturer</Btn>}{peut('annuler') && <Btn genre="danger" onClick={() => setMode('annuler')}>Annuler</Btn>}
+    : mode === 'cloturer' ? <><Btn genre="plein" disabled={occupe || !raison.trim()} onClick={() => agir('cloturer', { raison }, 'Commande clôturée.')} style={{ flex: 1 }}>Clôturer la commande</Btn><Btn onClick={() => setMode(null)}>Retour</Btn></>
+    : <>{peut('passer') && <Btn genre="plein" onClick={() => setMode('modifier')} style={{ flex: 1 }}>Compléter et passer</Btn>}{peut('recevoir') && <Btn genre="plein" ico="entree" onClick={() => setMode('recevoir')} style={{ flex: '1 1 150px' }}>Réceptionner</Btn>}{peut('facturer') && <Btn genre={c.statut === 'recue' && !c.rapprochee ? 'plein' : undefined} onClick={() => setMode('facturer')}>Facture</Btn>}<Btn ico="imprimer" onClick={() => imprimerCommande(c)}>Bon de commande</Btn>
+      {peut('cloturer') && <Btn onClick={() => { setRaison(''); setMode('cloturer') }}>Clôturer</Btn>}{peut('annuler') && <Btn genre="danger" onClick={() => { setRaison(''); setMode('annuler') }}>Annuler</Btn>}
       {peut('supprimer') && <Btn genre="danger" disabled={occupe} onClick={async () => { if (await confirmDialog(`Supprimer le brouillon ${c.numero} ?`)) agir('supprimer', {}, 'Brouillon supprimé.') }}>Supprimer</Btn>}</>
   return (
     <Fenetre panneau titre={c.fournisseur_nom} sous={`${c.numero}, ${c.par}, ${jour(c.date_commande || c.date)}`} onClose={onClose} largeur={540} pied={pied}>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}><Badge ton={TON[c.statut]}>{c.statut_label}</Badge>{c.date_livraison_prevue && <span className="ghx-doux">Livraison prévue le {jour(c.date_livraison_prevue)}</span>}</div>
       {mode === 'annuler' && <div style={{ marginTop: 16 }}><Champ label="Pourquoi annuler cette commande ?"><textarea className="ghx-in" rows={2} autoFocus value={raison} onChange={e => setRaison(e.target.value)} /></Champ></div>}
+      {mode === 'cloturer' && <div style={{ marginTop: 16 }}><Champ label="Pourquoi le reste n'est-il plus attendu ?"><textarea className="ghx-in" rows={2} autoFocus value={raison} onChange={e => setRaison(e.target.value)} /></Champ><div className="ghx-doux" style={{ marginTop: 6 }}>Pour racheter ce qui manque, faites une nouvelle demande d'achat.</div></div>}
       {(c.contact.telephone || c.contact.email) && <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 14 }}>{c.contact.telephone && <a className="ghx-btn" data-petit="true" href={`tel:${c.contact.telephone}`}>Appeler {c.contact.telephone}</a>}{c.contact.email && <a className="ghx-btn" data-petit="true" href={`mailto:${c.contact.email}?subject=${encodeURIComponent(`Bon de commande ${c.numero}`)}`}>Écrire</a>}</div>}
       <h2 style={{ fontSize: 14, margin: '20px 0 2px' }}>Articles</h2>
       {c.lignes.map(l => (
         <div key={l.id} style={{ display: 'flex', gap: '6px 12px', alignItems: 'center', padding: '11px 0', borderTop: '1px solid #eceff6', flexWrap: 'wrap' }}>
-          <div style={{ flex: '1 1 190px', minWidth: 0 }}><div style={{ fontWeight: 600, overflowWrap: 'anywhere' }}>{l.nom}</div><div className="ghx-doux ghx-num">{l.conditionnement ? `${nombre(l.conditionnement_nb)} ${unite(l.conditionnement_nb, l.conditionnement)} de ${nombre(l.conditionnement_quantite)}, soit ${qte(l)}` : qte(l)}{l.prix != null ? `, à ${fcfa(l.prix)}` : ''}</div></div>
-          <b className="ghx-num">{l.montant != null ? fcfa(l.montant) : 'sans prix'}</b>{c.statut === 'passee' && onEntrer && <Btn petit ico="entree" onClick={() => onEntrer(l, c)}>Arrivé</Btn>}</div>))}
+          <div style={{ flex: '1 1 190px', minWidth: 0 }}><div style={{ fontWeight: 600, overflowWrap: 'anywhere' }}>{l.nom}</div><div className="ghx-doux ghx-num">{l.conditionnement ? `${nombre(l.conditionnement_nb)} ${unite(l.conditionnement_nb, l.conditionnement)} de ${nombre(l.conditionnement_quantite)}, soit ${qte(l)}` : qte(l)}{l.prix != null ? `, à ${fcfa(l.prix)}` : ''}</div>
+            {passee && <div className="ghx-num" style={{ fontSize: 13, color: C.texte }}>{[['Reçu', l.recu], ['Rendu', l.rendu], ['Refusé', l.refuse], ['Encore attendu', l.reste], ['Facturé', l.facture]].filter(x => x[1] > 0).map(([t, n]) => `${t} : ${nombre(n)}`).join(' · ')}</div>}</div>
+          <b className="ghx-num">{l.montant != null ? fcfa(l.montant) : 'sans prix'}</b></div>))}
       <div style={{ display: 'flex', padding: '11px 0', borderTop: `1px solid ${C.filet}` }}><b style={{ flex: 1 }}>Total</b><b className="ghx-num">{fcfa(c.total)}</b></div>
       {c.conditions && <p style={{ margin: '8px 0 0', color: C.texte, whiteSpace: 'pre-line', overflowWrap: 'anywhere' }}>{c.conditions}</p>}{c.notes && <p style={{ margin: '8px 0 0', color: C.texte, overflowWrap: 'anywhere' }}>{c.notes}</p>}
+      {passee && <><SuiteCommande c={c} lieux={lieux} onMaj={maj} onErreur={charger} /><PiecesCommande c={c} onMaj={setC} /></>}
       <h2 style={{ fontSize: 14, margin: '20px 0 4px' }}>Demandes d'achat d'origine</h2><div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>{[...new Map(c.lignes.map(l => [l.demande, l.demande_numero]))].map(([k, n]) => <Btn key={k} petit onClick={() => onAchat(k)}>{n}</Btn>)}</div>
       <Suivi etapes={c.etapes} />
-      {mode === 'modifier' && <FormCommande initial={c} articles={articles} onClose={() => setMode(null)} onFait={r => { setC(r); setMode(null); onChange() }} />}
+      {mode === 'modifier' && <FormCommande initial={c} articles={articles} onClose={() => setMode(null)} onFait={maj} />}
+      {mode === 'recevoir' && <FormReception c={c} lieux={lieux} onClose={() => setMode(null)} onFait={maj} />}
+      {mode === 'facturer' && <FormFacture c={c} onClose={() => setMode(null)} onFait={maj} />}
     </Fenetre>
   )
 }
@@ -261,7 +268,7 @@ function Fournisseur({ initial, modifiable, onClose, onFait }) {
         <Champ label="Conditions commerciales"><textarea className="ghx-in" rows={2} disabled={!modifiable} value={f.conditions} onChange={maj('conditions')} placeholder="Paiement, remise, livraison" /></Champ>
       </div>
       {h && <><h2 style={{ fontSize: 14, margin: '22px 0 4px' }}>Achats entrés en stock</h2>
-        {!h.nb_achats ? <div className="ghx-doux">Aucun pour le moment.</div> : <><div className="ghx-num" style={{ color: C.texte, marginBottom: 6 }}>{h.nb_achats} achat{h.nb_achats > 1 ? 's' : ''}, <b>{fcfa(h.total)}</b>{h.sans_prix ? `, dont ${h.sans_prix} sans prix, non compté${h.sans_prix > 1 ? 's' : ''}` : ''}</div>
+        {!h.nb_achats ? <div className="ghx-doux">Aucun pour le moment.</div> : <><div className="ghx-num" style={{ color: C.texte, marginBottom: 6 }}>{h.nb_achats} achat{h.nb_achats > 1 ? 's' : ''}, <b>{fcfa(h.total)}</b>{h.rendus ? `, dont ${fcfa(h.rendus)} rendus` : ''}{h.sans_prix ? `, dont ${h.sans_prix} sans prix, non compté${h.sans_prix > 1 ? 's' : ''}` : ''}</div>
           {h.achats.slice(0, 15).map(x => <div key={x.id} className="ghx-num" style={{ display: 'flex', gap: 10, padding: '8px 0', borderTop: '1px solid #eceff6' }}><span style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>{x.article}<span className="ghx-doux" style={{ display: 'block' }}>{jour(x.date)}</span></span><span>{qte(x)}{x.prix_unitaire != null && <span className="ghx-doux" style={{ display: 'block', textAlign: 'right' }}>{fcfa(x.prix_unitaire)}</span>}</span></div>)}</>}</>}
     </Fenetre>
   )
