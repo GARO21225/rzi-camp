@@ -3,6 +3,7 @@
 // métier (niveaux, appartements, pièces, séjours), modélisation géométrique (plan) et SIG.
 // Données : backend/guesthouse/ (+ demandes et voyages existants). Rien d'inventé.
 import React, { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
+import AccesResident from '../components/guesthouse/AccesResident'
 import { useStore } from '../store'
 import { accesGuestHouse } from '../constants/roleNav'
 import { guesthouseAPI } from '../api'
@@ -730,6 +731,7 @@ export function ResidentsDeparts() {
                 <SuiteDepart r={r} modifier={modifier} style={{ minHeight: 44, fontSize: 16 }} />
               </div>
               {r.vol && <div style={{ fontSize: 12.5, color: '#475569', marginTop: 6 }}>{r.vol}</div>}
+              <AccesResident r={r} onFait={charger} />
             </li>
           ))}
         </ul>
@@ -742,7 +744,7 @@ export function ResidentsDeparts() {
               {affiches.map(r => (
                 <tr key={r.id} style={{ opacity: enCours === r.id ? 0.6 : 1 }}>
                   <td style={{ padding: '7px 8px', borderBottom: '1px solid #f1f5f9' }}><b>{r.occupant || '—'}</b>{r.societe ? <div style={{ fontSize: 12, color: '#475569' }}>{r.societe}</div> : null}
-                    {r.statut === 'prevue' ? <div style={{ fontSize: 11.5, color: '#1d4ed8', fontWeight: 700 }}>Arrivée prévue</div> : null}</td>
+                    {r.statut === 'prevue' ? <div style={{ fontSize: 11.5, color: '#1d4ed8', fontWeight: 700 }}>Arrivée prévue</div> : null}<AccesResident r={r} onFait={charger} /></td>
                   <td style={{ padding: '7px 8px', borderBottom: '1px solid #f1f5f9' }}>
                     <select value={r.type_resident} aria-label={`Type de résident de ${r.occupant}`} onChange={e => modifier(r, 'type_resident', e.target.value)} style={{ ...inp, minWidth: 150 }}>
                       <option value="">— Non précisé —</option>

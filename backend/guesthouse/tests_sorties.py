@@ -55,10 +55,16 @@ class SortiesTests(BaseGH):
         self.c.force_authenticate(self.gh)
         d = {"piece": ch.pk, "date_arrivee": j.isoformat(), "date_depart": (j + timedelta(days=2)).isoformat()}
         r = self.c.post("/api/guesthouse/occupations/", {**d, "occupant_nom": "Awa Kone"}, format="json")
+        etat = lambda: self.c.get("/api/guesthouse/residents/").json()["residents"][0]["acces"]
+        self.assertEqual(etat(), "non_relie")
         self.assertEqual((r.status_code, acces()), (201, False))                                  # nom libre : personne à qui l'ouvrir
         url = f"/api/guesthouse/occupations/{r.json()['id']}/"
         self.assertEqual(self.c.patch(url, {"personnel": agent.personnel.pk}, format="json").status_code, 200)
         self.assertTrue(acces())
+        self.assertEqual(etat(), "ok")
+        type(agent).objects.filter(pk=agent.pk).update(is_active=False)
+        self.assertEqual(etat(), "sans_compte")
+        type(agent).objects.filter(pk=agent.pk).update(is_active=True)
         self.c.patch(url, {"notes": "x"}, format="json")
         n = SimpleNotification.objects.get(user=agent, titre=sorties.TITRE_ACCES)
         self.assertEqual(page_notification(n.titre), "/sorties")

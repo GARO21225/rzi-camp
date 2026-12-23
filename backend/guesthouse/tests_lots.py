@@ -28,7 +28,7 @@ class LotsTests(_Base):
         return (self.j + datetime.timedelta(days=n)).isoformat()
 
     def entree(self, q, jours, ref="", attendu=201, art=None, **k):
-        return self.en(self.gh).post(f"articles/{(art or self.lait).pk}/mouvement/", {"type": "entree", "quantite": q, "peremption": self.d(jours) if jours is not None else None, "reference_lot": ref, **k}, attendu)
+        return self.en(self.gh).post(f"articles/{(art or self.lait).pk}/mouvement/", {"type": "entree", "motif": "don", "commentaire": "Dotation", "quantite": q, "peremption": self.d(jours) if jours is not None else None, "reference_lot": ref, **k}, attendu)
 
     def lot(self, ref):
         return LotStockGH.objects.get(reference=ref)

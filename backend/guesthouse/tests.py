@@ -786,9 +786,7 @@ class WarehouseGuestHouseTests(BaseGH):
         return r.data
 
     def mvt(self, art, **d):
-        if d.get("type") == "entree":
-            return self.c.post(f"{self.URL}{art['id']}/mouvement/", d, format="json")
-        # Sortie / correction : par le service (l'API exige une demande validée, voir tests_demandes.py)
+        # Par le service : l'API n'accepte ni achat direct, ni sortie ou correction sans demande validée (tests_demandes.py)
         from types import SimpleNamespace
         from .warehouse import MouvementRefuse, enregistrer
         try:

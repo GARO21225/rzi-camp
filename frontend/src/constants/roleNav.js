@@ -131,6 +131,9 @@ export const ROLE_NAV = {
   ],
 }
 
+/** Libellé du profil. Un agent expatrié, ou de passage à la Guest House, le voit écrit (accès automatique, serveur : guesthouse/sorties.py). */
+export const libelleProfil = (user, role) => (role === 'agent' && user?.profile?.est_expatrie ? 'Expatrié' : role === 'agent' && user?.profile?.acces_sorties ? 'De passage, Guest House' : ROLE_LABELS[role] || role)
+
 export const ROLE_LABELS = {
   admin: 'Super Admin',
   admin_camp: 'Admin Camp',

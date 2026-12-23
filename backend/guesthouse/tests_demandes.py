@@ -10,7 +10,7 @@ from evenements.models import SimpleNotification
 from guesthouse.demandes_stock import creer, delivrer, reserves, valider
 from guesthouse.models import ArticleStockGH, DemandeStockGH, FonctionWarehouseGH, MouvementStockGH
 from guesthouse.tests import BaseGH, _compte
-from guesthouse.warehouse import MouvementRefuse, enregistrer
+from guesthouse.warehouse import MouvementRefuse, annuler, enregistrer
 
 W = "/api/guesthouse/warehouse/"
 
@@ -68,6 +68,25 @@ class DemandesTests(BaseGH):
         self.assertIsNotNone(d["recue_le"])
         self.assertEqual([e["action"] for e in d["etapes"]], ["creee", "soumise", "validee", "en_preparation", "delivrance", "delivrance", "recue"])
         self.assertEqual(self.titres(self.ass), [f"Validée : {n}", f"Délivrée en partie : {n}", f"Délivrée : {n}"])
+
+    def test_un_achat_n_entre_pas_directement(self):
+        u, don = f"articles/{self.savon.pk}/mouvement/", {"type": "entree", "motif": "don", "quantite": 3, "commentaire": "Dotation du camp"}
+        self.en(self.super)
+        for d in ({"motif": "achat"}, {"motif": ""}, {"motif": "retour_sejour"}, {"prix_unitaire": 500}, {"motif": "autre", "prix_conditionnement": "500"}):
+            self.assertIn("demande d'achat", self.post(u, {**don, **d}, 400)["error"])
+        self.assertIn("d'où viennent", self.post(u, {**don, "commentaire": " "}, 400)["error"])
+        self.assertEqual(self.stock()[0], 20)
+        self.assertEqual((self.post(u, don, 201)["motif"], self.stock()[0]), ("don", 23))
+
+    def test_bon_de_sortie_ce_qui_est_vraiment_parti(self):
+        d = self.en(self.ass).demande(lignes=[{"article": self.savon.pk, "quantite": 8}])
+        self.en(self.gh).post(f"demandes/{d['id']}/valider/")
+        i = d["lignes"][0]["id"]
+        self.post(f"demandes/{d['id']}/delivrer/", {"quantites": {str(i): 5}})
+        d = self.post(f"demandes/{d['id']}/delivrer/")
+        self.assertEqual([(x["quantite"], x["emplacement"]) for x in d["lignes"][0]["remises"]], [(5, "Magasin principal"), (3, "Magasin principal")])
+        annuler(MouvementStockGH.objects.latest("id").pk, "Rendu", self.super)
+        self.assertEqual([x["quantite"] for x in self.c.get(f"{W}demandes/{d['id']}/").json()["lignes"][0]["remises"]], [5])
 
     def test_personne_ne_valide_sa_propre_demande(self):
         for auteur, valideur in ((self.gh, self.super), (self.super, self.gh)):

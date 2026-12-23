@@ -10,7 +10,7 @@ from accounts.perimetres import comptes_admin_guesthouse, est_super_admin
 from .demandes_stock import ACTIONS, PasLeDroit, actions_possibles, creer, reserves
 from .droits_warehouse import CODES, FONCTIONS, droits_de, exiger
 from .lots import candidats, inutilisables
-from .models import DemandeStockGH, FonctionWarehouseGH
+from .models import DemandeStockGH, FonctionWarehouseGH, MouvementStockGH
 from .serializers import par_emplacement
 from .views import AccesGuestHouse
 from .warehouse import MouvementRefuse, nombre
@@ -27,6 +27,12 @@ def _json(d, user, droits, detail=False, pris=None):
     if detail:
         out["etapes"] = [{"id": e.id, "action": e.action, "par": e.par_nom, "le": e.le,
                           "detail": e.detail.split("] ", 1)[1] if e.detail.startswith("[") and "] " in e.detail else e.detail} for e in d.etapes.all()]
+        # Bon de sortie : ce qui a vraiment quitté le magasin, lot par lot (les remises annulées n'y sont pas)
+        remises = {}
+        for m in MouvementStockGH.objects.filter(ligne_demande__demande=d, type_mouvement="sortie", annulation=None).select_related("lot", "emplacement").order_by("id"):
+            remises.setdefault(m.ligne_demande_id, []).append({"quantite": nombre(-m.quantite), "lot": m.lot.code if m.lot else "", "peremption": m.lot.peremption if m.lot else None, "emplacement": m.emplacement.nom if m.emplacement else ""})
+        for l in out["lignes"]:
+            l["remises"] = remises.get(l["id"], [])
     return out
 
 

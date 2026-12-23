@@ -5,6 +5,8 @@ import { guesthouseAPI } from '../../api'
 import { toast, confirmDialog } from '../../toast'
 import { dans, enNombre, nouvelleCle, quantiteValable, unite } from '../../utils/entrepot'
 import { repartirLots } from '../../utils/lots'
+import { bonDeSortie, bonPossible } from '../../utils/bons'
+import { imprimerHtml } from '../../utils/impression'
 import { Badge, Btn, C, Champ, Fenetre, Ico, messageErreur, useTranche } from './ui'
 
 const D = guesthouseAPI.warehouse.demandes
@@ -154,11 +156,12 @@ export function FicheDemande({ id, onClose, onModifier, onChange }) {
       {peut('recevoir') && <Btn genre="plein" ico="coche" disabled={occupe} onClick={() => agir('recevoir', {}, 'Réception confirmée.')} style={{ flex: 1 }}>J'ai bien reçu</Btn>}
       {peut('preparer') && <Btn disabled={occupe} onClick={() => agir('preparer', {}, 'Demande en préparation.')}>Préparer</Btn>}
       {peut('solder') && <Btn disabled={occupe} onClick={solder}>Clôturer sans le reste</Btn>}
+      {bonPossible(d) && <Btn ico="imprimer" onClick={() => imprimerHtml(bonDeSortie(d), d.numero)}>{d.lignes.some(l => l.delivree > 0) ? 'Bon de sortie' : 'Bon de préparation'}</Btn>}
       {peut('modifier') && <Btn ico="crayon" onClick={() => onModifier(d)}>Modifier</Btn>}
       {peut('rejeter') && <Btn genre="danger" onClick={() => ouvrir('rejeter')}>Rejeter</Btn>}
       {peut('annuler') && <Btn genre="danger" onClick={() => ouvrir('annuler')}>Annuler</Btn>}</>)
   return (
-    <Fenetre panneau titre={sortie ? d.destination || 'Sans destination' : `Correction de stock${d.emplacement_nom ? `, ${d.emplacement_nom}` : ''}`} sous={`${d.numero} · ${d.demandeur} · ${quand(d.date)}`} onClose={onClose} largeur={500} pied={m || d.actions.length ? pied : null}>
+    <Fenetre panneau titre={sortie ? d.destination || 'Sans destination' : `Correction de stock${d.emplacement_nom ? `, ${d.emplacement_nom}` : ''}`} sous={`${d.numero} · ${d.demandeur} · ${quand(d.date)}`} onClose={onClose} largeur={500} pied={m || d.actions.length || bonPossible(d) ? pied : null}>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}><Statut d={d} />{sortie && <span className="ghx-doux">{d.motif_label}</span>}</div>
       {d.justification && <p style={{ margin: '10px 0 0', color: C.texte, overflowWrap: 'anywhere' }}>{d.justification}</p>}
       {d.a_moi && d.statut === 'en_attente' && <p style={{ margin: '12px 0 0', padding: '10px 12px', borderRadius: 9, background: C.fond, color: C.texte }}>En attente d'une autre personne : vous ne pouvez pas valider votre propre demande.</p>}

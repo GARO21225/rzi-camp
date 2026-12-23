@@ -32,11 +32,7 @@ class WarehouseSurTests(BaseGH):
         return r.json()
 
     def mvt(self, a, attendu=201, **d):
-        """Entrée : par l'API. Sortie et correction : par le service (l'API exige une demande validée, tests_demandes.py)."""
-        if d["type"] == "entree":
-            r = self.c.post(f"{URL}{a['id']}/mouvement/", d, format="json")
-            self.assertEqual(r.status_code, attendu, r.content)
-            return r.json()
+        """Par le service : l'API n'accepte ni achat direct, ni sortie ou correction sans demande validée (tests_demandes.py)."""
         try:
             m = enregistrer(a["id"], d.pop("type"), d.pop("quantite"), self.gh, **d)
             code, res = (200 if getattr(m, "deja", False) else 201), MouvementStockGHSerializer(m).data

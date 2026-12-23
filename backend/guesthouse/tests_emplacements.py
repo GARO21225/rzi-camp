@@ -9,6 +9,7 @@ from django.db import connection
 from django.test import TransactionTestCase, skipUnlessDBFeature
 
 from guesthouse.models import ArticleStockGH, ConditionnementGH, EmplacementStockGH, FonctionWarehouseGH, MouvementStockGH, StockEmplacementGH
+from guesthouse.serializers import MouvementStockGHSerializer
 from guesthouse.tests import BaseGH, _compte
 from guesthouse.tests_warehouse import URL
 from guesthouse.warehouse import MouvementRefuse, annuler, controler_journal, emplacement_principal, enregistrer, journal_par_emplacement, transferer
@@ -39,12 +40,13 @@ class EmplacementsTests(BaseGH):
         return r.json() if r.content else None
 
     def test_dix_cartons_font_240_bouteilles(self):
-        d = {"type": "entree", "quantite": 10, "conditionnement": self.carton.pk, "coefficient": 24, "prix_conditionnement": 5000, "emplacement": self.r.pk, "cle": "k"}
-        m = self.post(f"articles/{self.eau.pk}/mouvement/", d)
+        achat = {"conditionnement": self.carton.pk, "coefficient": 24, "prix_conditionnement": 5000, "emplacement": self.r.pk, "cle": "k"}
+        m = MouvementStockGHSerializer(enregistrer(self.eau.pk, "entree", 10, self.gh, "achat", **achat)).data
         self.assertEqual((m["quantite"], m["conditionnement"], m["conditionnement_nb"], m["conditionnement_quantite"], m["prix_unitaire"], m["montant"], m["emplacement_nom"]),
                          (240, "carton", 10, 24, 208.33, 50000, "Réserve"))
-        self.assertEqual(self.post(f"articles/{self.eau.pk}/mouvement/", d, 200)["id"], m["id"])      # double envoi
+        self.assertEqual(enregistrer(self.eau.pk, "entree", 10, self.gh, "achat", **achat).pk, m["id"])  # double envoi
         self.assertEqual(self.ou(), {"Réserve": 240})
+        d = {"type": "entree", "motif": "don", "commentaire": "Dotation du camp", "quantite": 10, "conditionnement": self.carton.pk, "coefficient": 24, "emplacement": self.r.pk}
         self.assertEqual(self.c.get(W + "mouvements/").json()["valeur_achats"], 50000)               # pas 49 999
         self.assertEqual(round(self.c.get(f"{URL}{self.eau.pk}/").json()["dernier_prix"] * 240, 2), 50000)
         self.assertIn("contenu a changé", self.post(f"articles/{self.eau.pk}/mouvement/", {**d, "cle": "l", "coefficient": 12}, 400)["error"])

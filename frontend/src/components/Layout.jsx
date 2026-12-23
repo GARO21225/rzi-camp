@@ -20,7 +20,7 @@ import { rolesAPI, batiments, suiviConvois, itinerairesModeles, inductionCamp } 
 
 /* REFONTE: logo migré du base64 inline vers le fichier PNG du design system */
 
-import { ROLE_LABELS, getRole, isAdminUser, accesGuestHouse, droitsWarehouse, buildNav, isPathAllowed, homePathFor } from '../constants/roleNav'
+import { libelleProfil, getRole, isAdminUser, accesGuestHouse, droitsWarehouse, buildNav, isPathAllowed, homePathFor } from '../constants/roleNav'
 
 // Page à ouvrir pour une notification système, d'après son titre
 function pageNotif(n) {
@@ -130,7 +130,7 @@ function WelcomeToast({ user, roleCustomLabel, onClose }) {
           Bienvenue, {name} 👋
         </div>
         <div style={{ fontSize: 11, color: '#64748b' }}>
-          Connecté en tant que <b>{roleCustomLabel || ROLE_LABELS[role] || role}</b> · {new Date().toLocaleDateString('fr-FR', {weekday:'long', day:'numeric', month:'long'})}
+          Connecté en tant que <b>{roleCustomLabel || libelleProfil(user, role)}</b> · {new Date().toLocaleDateString('fr-FR', {weekday:'long', day:'numeric', month:'long'})}
         </div>
       </div>
       <button onClick={onClose} style={{ background:'none', border:'none', cursor:'pointer', color:'#94a3b8', fontSize:16, padding:0, flexShrink:0 }}>✕</button>
@@ -668,7 +668,7 @@ export default function Layout() {
         <div style={{ flexShrink: 0, display: 'flex', alignItems: 'center', gap: 8, padding: isMobile ? 3 : '3px 10px 3px 3px', background: 'rgba(255,255,255,.06)', borderRadius: 99, cursor: 'pointer', transition: 'background-color 150ms ease-out, color 150ms ease-out, border-color 150ms ease-out, box-shadow 150ms ease-out, opacity 150ms ease-out, transform 150ms ease-out' }}
           onMouseEnter={e => e.currentTarget.style.background = 'rgba(255,255,255,.12)'}
           onMouseLeave={e => e.currentTarget.style.background = 'rgba(255,255,255,.06)'}
-          title={`${user?.first_name||''} ${user?.last_name||''} — ${roleCustomLabel || ROLE_LABELS[role] || role}`}>
+          title={`${user?.first_name||''} ${user?.last_name||''} — ${roleCustomLabel || libelleProfil(user, role)}`}>
           <div style={{ width: 28, height: 28, borderRadius: '50%', background: 'var(--rzc-bright-gold)', color: 'var(--rzc-navy-dark)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 800, fontSize: 11 }}>
             {(user?.first_name?.[0] || user?.username?.[0] || 'U').toUpperCase()}{(user?.last_name?.[0] || '').toUpperCase()}
           </div>
@@ -678,7 +678,7 @@ export default function Layout() {
               {(user?.first_name && user?.last_name) ? `${user.first_name}` : user?.username || ''}
             </span>
             <span style={{ color: 'var(--rzc-bright-gold)', fontSize: 9, fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase' }}>
-              {roleCustomLabel || ROLE_LABELS[role] || role}
+              {roleCustomLabel || libelleProfil(user, role)}
             </span>
           </div>
           )}
@@ -705,7 +705,7 @@ export default function Layout() {
         {/* Backdrop mobile */}
         {isMobile && (
           <MobileDrawer open={sidebarOpen} onClose={() => setSidebarOpen(false)} user={user}
-            roleLabel={roleCustomLabel || ROLE_LABELS[role] || role} nav={nav}
+            roleLabel={roleCustomLabel || libelleProfil(user, role)} nav={nav}
             choixEspace={superAdmin && <ChoixEspace large onChange={() => setSidebarOpen(false)} />}
             onCompte={() => { setSidebarOpen(false); navigate('/mon-compte') }}
             onLogout={() => { logout(); navigate('/login') }} />
@@ -745,7 +745,7 @@ export default function Layout() {
                     {(user?.first_name && user?.last_name) ? `${user.first_name} ${user.last_name}` : user?.username || ''}
                   </div>
                   <div style={{ color: 'var(--rzc-bright-gold)', fontSize: 10, fontWeight: 700, letterSpacing: '0.04em', textTransform: 'uppercase' }}>
-                    {roleCustomLabel || ROLE_LABELS[role] || role}
+                    {roleCustomLabel || libelleProfil(user, role)}
                   </div>
                 </div>
                 <button onClick={() => setSidebarOpen(false)} aria-label="Fermer le menu"
