@@ -46,10 +46,10 @@ def liste(request):
     """Expatriés et personnes logées ou attendues ici : où elles sont, ce qui vient ensuite."""
     from .transferts import parcours
     ouverts = OccupationGH.tous.filter(statut__in=("prevue", "en_cours"), personnel__isnull=False).values("personnel_id")
-    l = list(_suivies().filter(actif=True).filter(Q(est_expatrie=True) | Q(pk__in=ouverts)).only("id", "nom", "prenom", "societe", "pays_origine", "est_expatrie").order_by("nom", "prenom"))
+    l = list(_suivies().filter(actif=True).filter(Q(est_expatrie=True) | Q(pk__in=ouverts)).select_related("site_origine").only("id", "nom", "prenom", "societe", "pays_origine", "est_expatrie", "site_origine__nom").order_by("nom", "prenom"))
     ou, suivi = lieux([p.pk for p in l]), parcours(l)
     return Response({"personnes": [{
-        "id": p.pk, "nom": f"{p.prenom} {p.nom}".strip(), "societe": p.societe or "", "pays": p.pays_origine or "", "expatrie": p.est_expatrie, "lieu": ou.get(p.pk),
+        "id": p.pk, "nom": f"{p.prenom} {p.nom}".strip(), "societe": p.societe or "", "pays": p.pays_origine or "", "site": p.site_origine.nom if p.site_origine_id else "", "expatrie": p.est_expatrie, "lieu": ou.get(p.pk),
         "prochaine": suivi[p.pk]["prochaine"] if p.pk in suivi else None, "a_faire": suivi[p.pk]["a_faire"] if p.pk in suivi else 0} for p in l]})
 
 
@@ -64,7 +64,7 @@ def fiche(request, pk):
     from residences.models import Demande, Plainte
     from voyages.models import Voyage
     from .transferts import billet, etat_transfert, libelle_sens, parcours_de
-    p = _suivies().select_related("user").filter(pk=pk).first()
+    p = _suivies().select_related("user", "site_origine").filter(pk=pk).first()
     if not p:
         return Response({"error": "Personne introuvable, ou qui n'est pas suivie par la Guest House."}, status=404)
     j = timezone.localdate()
@@ -81,7 +81,7 @@ def fiche(request, pk):
     demandes = Demande.objects.filter(demandeur=p.user) if p.user_id else Demande.objects.none()
     plaintes = Plainte.objects.filter(occupant=p)
     return Response({
-        "personne": {"id": p.pk, "nom": f"{p.prenom} {p.nom}".strip(), "societe": p.societe or "", "departement": p.departement or "", "pays": p.pays_origine or "", "expatrie": p.est_expatrie,
+        "personne": {"id": p.pk, "nom": f"{p.prenom} {p.nom}".strip(), "societe": p.societe or "", "departement": p.departement or "", "pays": p.pays_origine or "", "site": p.site_origine.nom if p.site_origine_id else "", "expatrie": p.est_expatrie,
                      "actif": p.actif, "telephone": p.telephone or "", "telephone_2": p.telephone_2 or "", "whatsapp": p.numero_whatsapp or "", "email": p.email or "",
                      "compte": bool(p.user_id and p.user.is_active)},
         "lieu": lieux([p.pk]).get(p.pk), "parcours": parcours_de(p), "sejours": sejours,

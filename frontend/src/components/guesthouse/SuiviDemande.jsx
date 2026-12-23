@@ -51,14 +51,13 @@ export const FenetreEcart = ({ ecart: e, onClose, onFait }) => (
 
 const GENRE = { demande: ['marque', 'Demande'], voyage: ['bleu', 'Voyage'], sejour: ['ambre', 'Logement'] }
 
-export default function HistoriqueDemande({ demande: d, onClose, onChange }) {
+/** Le contenu seul : dans sa propre fenêtre, ou au bas du détail d'une demande. */
+export function CorpsHistorique({ demande: d, onChange }) {
   const [x, setX] = useState(null), [panne, setPanne] = useState(false)
   const charger = useCallback(() => { setPanne(false); demandesAPI.historique(d.id).then(r => setX(r.data)).catch(() => setPanne(true)) }, [d.id])
   useEffect(() => { charger() }, [charger])
   return (
-    <><style>{STYLE_GH}</style>
-      <Fenetre panneau largeur={560} titre={`Historique, ${d.type_label || 'demande'}`} sous={d.demandeur_nom} onClose={onClose}>
-        <div className="ghx" style={{ padding: 0, background: 'none' }}>
+    <>
           {panne ? <div role="alert">L'historique n'a pas pu être chargé. <Btn petit onClick={charger}>Réessayer</Btn></div> : !x ? <div role="status" className="ghx-doux">Chargement…</div> : <>
             {x.ecart && <section style={{ border: '1px solid #e3c48b', borderRadius: 12, padding: 14, marginBottom: 20 }}><h3 style={{ margin: '0 0 10px', fontSize: 15 }}>{x.ecart.hotel ? '' : 'Chambre '}{x.ecart.lieu} : la réservation ne suit plus la demande</h3>
               <ChoixEcart ecart={x.ecart} onFait={() => { charger(); onChange?.() }} /></section>}
@@ -70,7 +69,15 @@ export default function HistoriqueDemande({ demande: d, onClose, onChange }) {
                 {l.changements && <ul style={{ margin: 0, padding: 0, listStyle: 'none', fontSize: 14, display: 'grid', gap: 3 }}>{l.changements.map(c => <li key={c.champ} style={{ overflowWrap: 'anywhere' }}>{c.champ} : <Avant>{c.avant}</Avant> <span aria-label="devient">→</span> <b>{c.apres}</b></li>)}</ul>}
                 {l.prevenus?.length > 0 && <div className="ghx-doux" style={{ marginTop: 6 }}>Prévenus : {l.prevenus.map(p => `${p.nom}${p.lu ? ' (lu)' : ''}`).join(', ')}</div>}
               </li>) })}</ol></>}
-        </div>
+    </>
+  )
+}
+
+export default function HistoriqueDemande({ demande: d, onClose, onChange }) {
+  return (
+    <><style>{STYLE_GH}</style>
+      <Fenetre panneau largeur={560} titre={`Historique, ${d.type_label || 'demande'}`} sous={d.demandeur_nom} onClose={onClose}>
+        <div className="ghx" style={{ padding: 0, background: 'none' }}><CorpsHistorique demande={d} onChange={onChange} /></div>
       </Fenetre></>
   )
 }

@@ -100,6 +100,8 @@ class Personnel(models.Model):
                        help_text="Personnel expatrié — nécessite des billets d'avion pour les rotations pays d'origine <-> mine")
     pays_origine     = models.CharField(max_length=100, blank=True, default="",
                        help_text="Pays d'origine — point de départ des billets d'avion pour le personnel expatrié")
+    site_origine     = models.ForeignKey("guesthouse.SiteOrigineGH", on_delete=models.PROTECT, null=True, blank=True, related_name="personnes",
+                       help_text="Site d'où vient la personne (liste dans Paramétrage → Guest House · Administration)")
     eligible_mobilite = models.BooleanField(default=False,
                        help_text="Droit d'utiliser le Centre de Mobilité (voyages/rotations) — automatique pour Roxgold et sous-traitants, doit être déclaré explicitement pour un visiteur même logé")
 

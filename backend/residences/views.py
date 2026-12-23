@@ -3693,7 +3693,7 @@ class DemandeViewSet(viewsets.ModelViewSet):
                                 # Avant, partir() était appelé dès la validation : « Trajet en
                                 # cours · En route » et chambre « Libre » (réattribuable) plusieurs
                                 # jours avant le départ réel.
-                                if dd <= datetime.date.today() or not est_camp(voyage_cree.origine):
+                                if dd <= datetime.date.today():
                                     voyage_cree.partir(dd)
                                     _cloturer_sejour_personnel(p, dd)
                                 if demande.date_fin_souhaitee:

@@ -255,7 +255,7 @@ class PersonnelSerializer(SansPhotosEnListe, serializers.ModelSerializer):
             "id", "nom", "prenom", "societe", "departement", "numero", "matricule", "telephone", "telephone_2", "numero_whatsapp", "type_personnel",
             "type_label", "email", "qr_code_data", "qr_code_string", "actif",
             "date_creation", "user_role", "user_active", "login_genere",
-            "profil", "profil_label", "est_expatrie", "pays_origine",
+            "profil", "profil_label", "est_expatrie", "pays_origine", "site_origine",
             "eligible_mobilite", "mobilite_exclue", "mobilite", "a_droit_mobilite", "residence_principale", "induction_requise", "inductionrecord",
             "cree_en_masse",
         ]

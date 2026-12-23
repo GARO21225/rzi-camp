@@ -34,21 +34,21 @@ function Liste() {
   const charger = useCallback(() => guesthouseAPI.fiches.liste().then(r => { setL(r.data.personnes); setPanne(false) }).catch(() => setPanne(true)), [])
   useEffect(() => { charger() }, [charger])
   const cherche = q.trim().toLowerCase()
-  const vus = (l || []).filter(p => (!ou || (ou === 'aucun' ? !p.lieu : p.lieu?.genre === ou)) && (!cherche || `${p.nom} ${p.societe} ${p.pays} ${p.lieu?.libelle || ''}`.toLowerCase().includes(cherche)))
+  const vus = (l || []).filter(p => (!ou || (ou === 'aucun' ? !p.lieu : p.lieu?.genre === ou)) && (!cherche || `${p.nom} ${p.societe} ${p.pays} ${p.site} ${p.lieu?.libelle || ''}`.toLowerCase().includes(cherche)))
   const [affiches, fin] = useTranche(vus, `${q}|${ou}`)
   const compte = k => (l || []).filter(p => (k === 'aucun' ? !p.lieu : p.lieu?.genre === k)).length
   return (
     <>
       <header style={{ marginBottom: 16 }}><h1>Expatriés et résidents</h1><div className="ghx-doux" style={{ marginTop: 3 }}>Où est chacun, et ce qui vient ensuite</div></header>
       <div className="ghx-tete" style={{ marginBottom: 12, gap: 8 }}>
-        <input className="ghx-in" type="search" value={q} onChange={e => setQ(e.target.value)} placeholder="Nom, société, pays ou chambre" aria-label="Chercher une personne" style={{ flex: '1 1 220px', maxWidth: 340 }} />
+        <input className="ghx-in" type="search" value={q} onChange={e => setQ(e.target.value)} placeholder="Nom, société, pays, site ou chambre" aria-label="Chercher une personne" style={{ flex: '1 1 220px', maxWidth: 340 }} />
         <div role="group" aria-label="Filtrer par lieu" style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>{LIEUX.filter(([k]) => !k || compte(k)).map(([k, t]) => <Btn key={k} petit aria-pressed={ou === k} onClick={() => setOu(k)}>{t}{k && <span className="ghx-num" style={{ color: C.doux }}>{compte(k)}</span>}</Btn>)}</div>
       </div>
       {panne && <div role="alert" className="ghx-carte ghx-tete" style={{ background: C.rougeClair, borderColor: '#f0c4bf' }}><span style={{ flex: 1, color: C.rouge, fontWeight: 600 }}>La liste n'a pas pu être chargée.</span><Btn petit onClick={charger}>Réessayer</Btn></div>}
       {!l ? !panne && <div role="status" className="ghx-doux">Chargement…</div> : !vus.length ? <div className="ghx-carte">{l.length ? 'Personne ne correspond.' : 'Aucun expatrié. Cochez « Personnel expatrié » sur une fiche dans Personnel.'}</div> : (
         <ul className="ghx-carte ex-liste" style={{ listStyle: 'none', margin: 0, padding: '4px 12px' }}>{affiches.map(p => (
           <li key={p.id}><button type="button" className="ex-ligne" onClick={() => naviguer(`/expatries/${p.id}`)}>
-            <span style={{ minWidth: 0 }}><b style={{ overflowWrap: 'anywhere' }}>{p.nom}</b><span className="ghx-doux" style={{ display: 'block' }}>{[p.societe, p.pays].filter(Boolean).join(', ')}</span></span>
+            <span style={{ minWidth: 0 }}><b style={{ overflowWrap: 'anywhere' }}>{p.nom}</b><span className="ghx-doux" style={{ display: 'block' }}>{[p.societe, p.pays, p.site].filter(Boolean).join(', ')}</span></span>
             <span>{p.lieu ? <Badge ton={TON_LIEU[p.lieu.genre]}><span style={{ whiteSpace: 'normal' }}>{p.lieu.libelle}</span></Badge> : <span className="ghx-doux">Lieu non enregistré</span>}</span>
             <span className="ghx-doux">{p.prochaine ? `Prochaine étape le ${jourCourt(p.prochaine)}` : ''}{p.a_faire > 0 && <span style={{ color: C.ambre, fontWeight: 600, display: 'block' }}>{p.a_faire} à compléter</span>}</span>
           </button></li>))}</ul>)}
@@ -85,7 +85,7 @@ function Fiche({ id }) {
     <>
       {retour}
       <header className="ghx-carte ghx-tete" style={{ marginBottom: 16, alignItems: 'flex-start' }}>
-        <div style={{ flex: '1 1 260px', minWidth: 0 }}><h1 style={{ overflowWrap: 'anywhere' }}>{p.nom}</h1><div className="ghx-doux" style={{ marginTop: 3 }}>{[p.societe, p.departement, p.pays].filter(Boolean).join(', ')}</div>
+        <div style={{ flex: '1 1 260px', minWidth: 0 }}><h1 style={{ overflowWrap: 'anywhere' }}>{p.nom}</h1><div className="ghx-doux" style={{ marginTop: 3 }}>{[p.societe, p.departement, p.pays, p.site].filter(Boolean).join(', ')}</div>
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10 }}>{d.lieu ? <Badge ton={TON_LIEU[d.lieu.genre]}><span style={{ whiteSpace: 'normal' }}>{d.lieu.libelle}</span></Badge> : <Badge>Lieu non enregistré</Badge>}{p.expatrie && <Badge>Expatrié</Badge>}{!p.actif && <Badge ton="rouge">Fiche inactive</Badge>}{!p.compte && <Badge ton="ambre">Sans accès à l'application</Badge>}</div></div>
         <div style={{ display: 'grid', gap: 4, fontSize: 14 }}>{tel.map(t => <a key={t} href={`tel:${t}`} style={{ color: C.marque, fontWeight: 600, padding: '3px 0' }}>{t}</a>)}{p.email && <a href={`mailto:${p.email}`} style={{ color: C.marque, overflowWrap: 'anywhere', padding: '3px 0' }}>{p.email}</a>}{!tel.length && !p.email && <span className="ghx-doux">Aucun contact enregistré</span>}</div>
         <div style={{ display: 'flex', gap: 22 }}>{[['Nuits ici', d.nuits.guesthouse], ["Nuits à l'hôtel", d.nuits.hotel]].map(([l, n]) => <div key={l}><div className="ghx-num" style={{ fontSize: 26, fontWeight: 700, lineHeight: 1.1 }}>{n}</div><div className="ghx-doux">{l}</div></div>)}</div>

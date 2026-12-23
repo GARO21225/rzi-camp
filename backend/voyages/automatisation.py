@@ -9,6 +9,8 @@ Liaison convoi <-> résidence, appliquée AUTOMATIQUEMENT à la date du trajet.
                                      Départ  = date « Retourne quand ? »
                                    (Voyage.revenir, qui crée aussi l'historique).
 
+  X -> Y hors camp (vol demandé)   part le jour J, jamais dès la validation (23/12/2026).
+
 Idempotent : ne traite que les trajets validés encore « planifie », donc
 le rejouer (lazy à chaque requête, ou via la commande) est sans danger.
 """
@@ -73,6 +75,10 @@ def appliquer_voyages_du_jour(today=None):
                     v._notifier_retour(v.personnel, f"🏠 Arrivée au camp enregistrée ({v.date_depart:%d/%m/%Y}) — vous êtes logé automatiquement.{fin}")
                 if info.get("chambre_occupee_par"):
                     resultat["conflits"].append(f"{v.personnel} : {info['residence']} occupée par {info['chambre_occupee_par']}")
+            elif not est_camp(v.origine) and v.demande_origine_id and v.statut == "planifie":
+                # Trajet hors camp demandé d'avance (vol d'un expatrié, Paris → Abidjan) : il part le jour J, comme les autres
+                v.partir(v.date_depart)
+                resultat["departs"] += 1
         except Exception:  # un trajet en erreur ne doit jamais bloquer les autres
             continue
     resultat["arrivees"] += _rattraper_arrivees_terminees(today)

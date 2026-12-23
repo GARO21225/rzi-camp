@@ -111,7 +111,7 @@ export default function TableauBordGuestHouse() {
       <div className="tb-haut">
         <PlanChambres maquettes={d.maquettes} residents={residents} aujourdhui={aujourdhui} onOuvrir={id => setFiche({ type: 'piece', id })} onAdmin={() => navigate('/parametrage?onglet=gh-admin')} />
         <AFaire onTransfert={() => navigate('/parcours')} onStock={x => navigate(`/warehouse?demande=${x.id}`)} file={file} pret={d.tableau !== undefined && d.residents !== undefined} indisponible={d.tableau === false}
-          onEcart={setEcart} onLoger={setLoger} onRefuser={setRefus} onPrete={prete} onPreparer={() => navigate('/warehouse?vue=chambres')} onVoyage={() => navigate('/demandes')}
+          onEcart={setEcart} onLoger={setLoger} onRefuser={setRefus} onPrete={prete} onPreparer={() => navigate('/warehouse?vue=chambres')} onVoyage={d => navigate(`/demandes?demande=${d.id}`)}
           onSejour={x => setSejour({ genre: x.genre, ref: x.ref })} />
       </div>
       <ProchainsJours residents={residents} pret={!!d.residents} aujourdhui={aujourdhui} capacite={(d.maquettes || []).reduce((n, m) => n + syntheseChambres(m).total, 0)} />
@@ -289,9 +289,9 @@ function AFaire({ file, pret, indisponible, onEcart, onLoger, onRefuser, onPrete
                   {x.genre === 'transfert' && <Btn petit genre="plein" onClick={onTransfert}>Organiser</Btn>}
                   {x.genre === 'arrivee' && <Btn petit genre="plein" onClick={() => onSejour(x)}>Arrivé</Btn>}
                   {x.genre === 'preparer' && <><Btn petit onClick={onPreparer}>Préparer</Btn><Btn petit ico="coche" onClick={() => onPrete(x.ref)}>Prête</Btn></>}
-                  {x.genre === 'voyage' && <Btn petit onClick={onVoyage}>Voir</Btn>}
+                  {x.genre === 'voyage' && <Btn petit onClick={() => onVoyage(x.ref)}>Voir</Btn>}
                   {x.genre === 'stock' && <Btn petit onClick={() => onStock(x.ref)}>{x.ref.actions.includes('valider') ? 'Examiner' : 'Remettre'}</Btn>}
-                  {x.genre === 'loger' && <>{['en_attente', 'proposition'].includes(x.ref.statut) && <Btn petit genre="danger" onClick={() => onRefuser(x.ref)}>Refuser</Btn>}<Btn petit genre="plein" onClick={() => onLoger(x.ref)}>Loger</Btn></>}
+                  {x.genre === 'loger' && <>{!x.ref.transit && ['en_attente', 'proposition'].includes(x.ref.statut) && <Btn petit genre="danger" onClick={() => onRefuser(x.ref)}>Refuser</Btn>}<Btn petit genre="plein" onClick={() => onLoger(x.ref)}>Loger</Btn></>}
                 </div>
               </li>)
           })}
