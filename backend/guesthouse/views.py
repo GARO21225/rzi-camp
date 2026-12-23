@@ -509,6 +509,9 @@ class OccupationGHViewSet(viewsets.ModelViewSet):
     def preparee(self, request, pk=None):
         o = self.get_object()
         fait = str(request.data.get("preparee", "true")).lower() not in ("0", "false", "non")
+        p = getattr(o, "preparation", None)
+        if fait and p and p.statut == "en_cours":
+            return Response({"error": "Une préparation est en cours pour cette chambre : terminez-la dans Warehouse, Chambres."}, status=400)
         o.preparee = fait
         o.preparee_le = timezone.now() if fait else None
         o.preparee_par = request.user if fait else None

@@ -518,6 +518,7 @@ class MouvementStockGH(models.Model):
         ("retour_fourn", "Retour au fournisseur"),
         ("suivi_unite", "Passé en suivi à l'unité"),
         ("mise_en_lot", "Mise en lot"),
+        ("retour_sejour", "Rendu après un séjour"),
         ("inventaire", "Inventaire"),
         ("annulation", "Annulation d'un mouvement"),
         ("autre", "Autre"),
@@ -920,6 +921,66 @@ class JournalBienGH(models.Model):
 
     class Meta:
         ordering = ["-id"]
+
+
+# ── Préparation des chambres et retours au départ (lot 4). Écrits par guesthouse/preparations.py SEULEMENT.
+class ModelePreparationGH(models.Model):
+    """« Séjour court », « Séjour long »… : liste proposée, modifiable à chaque préparation. Créée par l'Admin, jamais d'office."""
+    nom = models.CharField(max_length=80, unique=True)
+    jours_min = models.PositiveSmallIntegerField(null=True, blank=True, help_text="Proposé pour les séjours d'au moins tant de jours (facultatif)")
+    jours_max = models.PositiveSmallIntegerField(null=True, blank=True)
+    consignes = models.TextField(blank=True, default="")
+    actif = models.BooleanField(default=True)
+    history = HistoricalRecords()
+
+    class Meta:
+        ordering = ["nom"]
+
+
+class LigneModeleGH(models.Model):
+    """Un article du stock (ou ses pièces suivies à l'unité), sinon une désignation d'objets suivis (« Drap 2 places »)."""
+    modele = models.ForeignKey(ModelePreparationGH, on_delete=models.CASCADE, related_name="lignes")
+    article = models.ForeignKey(ArticleStockGH, on_delete=models.PROTECT, null=True, blank=True, related_name="+")
+    designation = models.CharField(max_length=150, blank=True, default="")
+    quantite = models.DecimalField(max_digits=12, decimal_places=3)
+
+    class Meta:
+        ordering = ["id"]
+
+
+class PreparationChambreGH(models.Model):
+    """Suivi logistique d'UN séjour : ce qu'on prépare, ce qui est remis, ce qui revient. Ne touche jamais au stock elle-même : les
+    articles passent par une demande de sortie validée, le linge par biens.agir."""
+    STATUTS = [("en_cours", "En préparation"), ("prete", "Prête"), ("cloturee", "Clôturée"), ("annulee", "Annulée")]
+    sejour = models.OneToOneField(OccupationGH, on_delete=models.PROTECT, related_name="preparation")
+    modele_nom = models.CharField(max_length=80, blank=True, default="")
+    statut = models.CharField(max_length=10, choices=STATUTS, default="en_cours", db_index=True)
+    demande = models.OneToOneField(DemandeStockGH, on_delete=models.PROTECT, null=True, blank=True, related_name="preparation")
+    remarque = models.CharField(max_length=250, blank=True, default="", help_text="Prête malgré un manque : pourquoi")
+    par_nom = models.CharField(max_length=150, blank=True, default="")
+    prete_par = models.CharField(max_length=150, blank=True, default="")
+    prete_le = models.DateTimeField(null=True, blank=True)
+    controle_par = models.CharField(max_length=150, blank=True, default="")
+    controle_le = models.DateTimeField(null=True, blank=True)
+    controle_note = models.CharField(max_length=250, blank=True, default="")
+    controle = models.JSONField(default=list, blank=True, help_text="Résumé du contrôle de départ, en clair")
+    date_creation = models.DateTimeField(auto_now_add=True)
+    history = HistoricalRecords()
+
+    class Meta:
+        ordering = ["-id"]
+
+
+class LignePreparationGH(models.Model):
+    preparation = models.ForeignKey(PreparationChambreGH, on_delete=models.CASCADE, related_name="lignes")
+    article = models.ForeignKey(ArticleStockGH, on_delete=models.PROTECT, null=True, blank=True, related_name="+")
+    designation = models.CharField(max_length=150)
+    quantite = models.DecimalField(max_digits=12, decimal_places=3)
+    suivi = models.BooleanField(default=False, help_text="Objets suivis à l'unité, à poser un par un")
+    biens = models.ManyToManyField("BienGH", blank=True, related_name="preparations")
+
+    class Meta:
+        ordering = ["id"]
 
 
 # ── Sorties en ville (23/12/2026, Edgar : l'expatrié va au restaurant, au marché, au cinéma, au maquis… voit la

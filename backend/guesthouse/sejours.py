@@ -72,6 +72,14 @@ def deja_en_sejour(personnel_id, sauf=None):
     return OccupationGH.objects.filter(personnel_id=personnel_id, statut="en_cours").exclude(pk=sauf).select_related("piece").first()
 
 
+def _logistique(o, moment):
+    """Linge et contrôle de la chambre (lot 4), une fois le séjour enregistré : un souci ici n'empêche jamais une arrivée ou un départ."""
+    if o.hotel or not o.piece_id:
+        return
+    from .preparations import sejour_change
+    transaction.on_commit(lambda: sejour_change(o.pk, moment), robust=True)
+
+
 def arriver(pk, date=None):
     """La personne est arrivée : le séjour commence à la date réelle."""
     from .models import OccupationGH
@@ -98,6 +106,7 @@ def arriver(pk, date=None):
         from .logement import quitter_camp, quitter_hotels
         quitter_hotels(o)
         o.camp_libere = quitter_camp(o)      # une personne dort à un seul endroit
+        _logistique(o, "arrivee")
         return o
 
 
@@ -117,6 +126,7 @@ def partir(pk, date=None):
             raise SejourRefuse(f"Le départ ne peut pas être avant l'arrivée ({_j(o.date_arrivee)}).")
         o.statut, o.date_depart = "terminee", d
         o.save(update_fields=["statut", "date_depart"])
+        _logistique(o, "depart")
         return o
 
 

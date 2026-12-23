@@ -109,7 +109,7 @@ export default function TableauBordGuestHouse() {
       <div className="tb-haut">
         <PlanChambres maquettes={d.maquettes} residents={residents} aujourdhui={aujourdhui} onOuvrir={id => setFiche({ type: 'piece', id })} onAdmin={() => navigate('/parametrage?onglet=gh-admin')} />
         <AFaire onTransfert={() => navigate('/parcours')} onStock={x => navigate(`/warehouse?demande=${x.id}`)} file={file} pret={d.tableau !== undefined && d.residents !== undefined} indisponible={d.tableau === false}
-          onLoger={setLoger} onRefuser={setRefus} onPrete={prete} onVoyage={() => navigate('/demandes')}
+          onLoger={setLoger} onRefuser={setRefus} onPrete={prete} onPreparer={() => navigate('/warehouse?vue=chambres')} onVoyage={() => navigate('/demandes')}
           onSejour={x => setSejour({ genre: x.genre, ref: x.ref })} />
       </div>
       <ProchainsJours residents={residents} pret={!!d.residents} aujourdhui={aujourdhui} capacite={(d.maquettes || []).reduce((n, m) => n + syntheseChambres(m).total, 0)} />
@@ -259,7 +259,7 @@ const GENRES = {
 }
 const COULEUR_TON = { marque: [C.marque, C.marqueClair], rouge: [C.rouge, C.rougeClair], ambre: [C.ambre, C.ambreClair], bleu: [C.bleu, C.bleuClair], vert: [C.vert, C.vertClair] }
 
-function AFaire({ file, pret, indisponible, onLoger, onRefuser, onPrete, onVoyage, onStock, onSejour, onTransfert }) {
+function AFaire({ file, pret, indisponible, onLoger, onRefuser, onPrete, onPreparer, onVoyage, onStock, onSejour, onTransfert }) {
   const [tout, setTout] = useState(false)
   const l = tout ? file : file.slice(0, 7)
   return (
@@ -283,7 +283,7 @@ function AFaire({ file, pret, indisponible, onLoger, onRefuser, onPrete, onVoyag
                   {x.genre === 'sansdate' && <Btn petit genre="plein" onClick={() => onSejour({ ...x, genre: 'depart' })}>Renseigner</Btn>}
                   {x.genre === 'transfert' && <Btn petit genre="plein" onClick={onTransfert}>Organiser</Btn>}
                   {x.genre === 'arrivee' && <Btn petit genre="plein" onClick={() => onSejour(x)}>Arrivé</Btn>}
-                  {x.genre === 'preparer' && <Btn petit ico="coche" onClick={() => onPrete(x.ref)}>Prête</Btn>}
+                  {x.genre === 'preparer' && <><Btn petit onClick={onPreparer}>Préparer</Btn><Btn petit ico="coche" onClick={() => onPrete(x.ref)}>Prête</Btn></>}
                   {x.genre === 'voyage' && <Btn petit onClick={onVoyage}>Voir</Btn>}
                   {x.genre === 'stock' && <Btn petit onClick={() => onStock(x.ref)}>{x.ref.actions.includes('valider') ? 'Examiner' : 'Remettre'}</Btn>}
                   {x.genre === 'loger' && <>{['en_attente', 'proposition'].includes(x.ref.statut) && <Btn petit genre="danger" onClick={() => onRefuser(x.ref)}>Refuser</Btn>}<Btn petit genre="plein" onClick={() => onLoger(x.ref)}>Loger</Btn></>}

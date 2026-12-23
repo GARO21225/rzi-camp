@@ -20,7 +20,7 @@ def cout_entree(quantite, prix_unitaire, montant):
 
 
 def nouveau_cmp(stock, cmp, variation, cout):
-    """CMP après un mouvement qui a son PROPRE coût (entrée achetée, retour au fournisseur). cout None : CMP inchangé."""
+    """CMP après un mouvement qui a son PROPRE coût (entrée achetée, retour au fournisseur, article rendu). cout None : CMP inchangé."""
     if cout is None:
         return cmp
     if variation > 0 and (cmp is None or stock <= 0):
@@ -39,7 +39,7 @@ def cmp_du_journal(mouvements):
     for type_mouvement, motif, q, prix, montant, cout in mouvements:
         if type_mouvement == "transfert":
             continue
-        propre = cout_entree(q, prix, montant) if type_mouvement == "entree" else cout if motif == "retour_fourn" else None
+        propre = cout if motif in ("retour_fourn", "retour_sejour") else cout_entree(q, prix, montant) if type_mouvement == "entree" else None
         cmp = nouveau_cmp(stock, cmp, q, propre)
         stock = max(stock + q, Decimal(0))
     return cmp
