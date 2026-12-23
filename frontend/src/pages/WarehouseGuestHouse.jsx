@@ -5,12 +5,13 @@
 // (lot 1b, components/guesthouse/DemandesStock.jsx). Boutons selon profile.droits_warehouse. Valeurs au coût moyen pondéré (serveur : guesthouse/valorisation.py), jamais estimées.
 import React, { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import { useStore } from '../store'
-import { useSearchParams } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { droitsWarehouse } from '../constants/roleNav'
 import { guesthouseAPI } from '../api'
 import { toast, confirmDialog } from '../toast'
 import ImportTableau from '../components/ImportTableau'
 import { Badge, Btn, C, Champ, Fenetre, Ico, messageErreur, STYLE_GH, telechargerCsv, useEtroit, useTranche } from '../components/guesthouse/ui'
+import { ChampsLot } from '../components/guesthouse/Lots'
 import { aFaire, Demandes, FicheDemande, FormDemande } from '../components/guesthouse/DemandesStock'
 import { imprimerHtml } from '../utils/impression'
 import { aCommander, autonomie, convertir, courbeStock, dans, disponible, enConditionnement, enNombre, etatArticle, nouvelleCle, pourCible, quantiteValable, stockApres, unite, valeurStock } from '../utils/entrepot'
@@ -28,9 +29,9 @@ const TYPES = [['entree', 'Entrée', 'entree'], ['sortie', 'Sortie', 'sortie'], 
 const ETAT = { epuise: ['rouge', 'Épuisé'], bas: ['ambre', 'Stock bas'], ok: ['vert', 'En stock'], retire: ['gris', 'Retiré'] }
 // Achats (lot 2a) : chargés seulement quand on les ouvre
 const morceau = nom => lazy(() => import('../components/guesthouse/Achats').then(m => ({ default: m[nom] })))
-const Biens = lazy(() => import('../components/guesthouse/Biens'))
+const Lots = lazy(() => import('../components/guesthouse/Lots')), Biens = lazy(() => import('../components/guesthouse/Biens'))
 const Achats = morceau('default'), FormAchat = morceau('FormAchat'), FicheAchat = morceau('FicheAchat'), FicheCommande = morceau('FicheCommande')
-const NOUVEAU = { nom: '', categorie: '', unite: 'unité', fractionnable: false, reference: '', seuil_alerte: '', stock_initial: '', description: '', actif: true, conditionnements: [], emplacement: '', stock_cible: '', delai_appro: '', fournisseur_habituel: '' }
+const NOUVEAU = { nom: '', categorie: '', unite: 'unité', fractionnable: false, reference: '', seuil_alerte: '', stock_initial: '', description: '', actif: true, conditionnements: [], emplacement: '', stock_cible: '', delai_appro: '', fournisseur_habituel: '', par_lot: false, alerte_peremption: '', conservation: '' }
 
 const STYLE = `
 .wh-chiffres { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 0; margin-bottom: 16px; }
@@ -54,6 +55,7 @@ function Niveau({ a, large }) {
     <div style={{ minWidth: large ? 0 : 130 }}>
       <div className="ghx-num"><b style={{ fontSize: large ? 28 : 15, color: e === 'epuise' ? C.rouge : C.encre }}>{nombre(a.stock)}</b> <span className="ghx-doux">{unite(a.stock, a.unite)}{a.reserve > 0 ? `, dont ${nombre(a.reserve)} réservé${a.reserve >= 2 ? 's' : ''}` : ''}</span></div>
       {a.suivis && <div className="ghx-doux ghx-num">Suivis à l'unité : {nombre(a.suivis.disponibles)} en magasin sur {nombre(a.suivis.total)}</div>}
+      {a.inutilisable > 0 && <div className="ghx-num" style={{ color: C.rouge, fontSize: 13 }}>dont {nombre(a.inutilisable)} périmé ou isolé</div>}
       {a.seuil_alerte > 0 && (
         <div role="img" aria-label={`Disponible ${dispo}, seuil d'alerte ${a.seuil_alerte}`} style={{ position: 'relative', height: large ? 8 : 5, borderRadius: 99, background: '#e8efec', marginTop: 5 }}>
           <div style={{ position: 'absolute', inset: 0, borderRadius: 99, background: couleur, clipPath: `inset(0 ${100 - Math.max(0, Math.min(100, (dispo / max) * 100))}% 0 0 round 99px)` }} />
@@ -69,9 +71,9 @@ let memoire = {}
 
 export default function WarehouseGuestHouse() {
   const { user } = useStore()
-  const mobile = useEtroit(999)
+  const mobile = useEtroit(999), naviguer = useNavigate()
   const [params, setParams] = useSearchParams()
-  const [vue, setVue] = useState(() => (params.get('demande') ? 'demandes' : params.get('achat') || params.get('commande') ? 'achats' : params.get('reforme') || params.get('objet') ? 'objets' : 'stock'))
+  const [vue, setVue] = useState(() => (params.get('demande') ? 'demandes' : params.get('achat') || params.get('commande') ? 'achats' : params.get('reforme') || params.get('objet') ? 'objets' : params.get('vue') === 'lots' ? 'lots' : 'stock'))
   const [demandes, setDemandes] = useState(null)  // demandes en cours
   const [demande, setDemande] = useState(null)    // demande en cours de saisie
   const [achats, setAchats] = useState(null), [achat, setAchat] = useState(null)   // demandes d'achat en cours ; celle en cours de saisie
@@ -107,7 +109,7 @@ export default function WarehouseGuestHouse() {
 
   const tous = articles || [], actifs = tous.filter(a => a.actif), manque = aCommander(actifs), valeur = valeurStock(tous)
   const ouvert = tous.find(a => a.id === fiche)
-  const onglets = [['stock', 'Stock'], ['demandes', 'Demandes', (demandes || []).filter(aFaire).length], ['achats', 'Achats', (achats || []).filter(d => d.actions.includes('valider') || d.actions.includes('commander')).length], ...(voitTout ? [['objets', 'Objets suivis'], ['commander', 'À commander', manque.length], ['mouvements', 'Mouvements']] : []), ...(droits.has('gerer') ? [['import', 'Importer des achats']] : [])]
+  const onglets = [['stock', 'Stock'], ['demandes', 'Demandes', (demandes || []).filter(aFaire).length], ['achats', 'Achats', (achats || []).filter(d => d.actions.includes('valider') || d.actions.includes('commander')).length], ...(voitTout ? [['objets', 'Objets suivis'], ['lots', 'Péremptions'], ['commander', 'À commander', manque.length], ['mouvements', 'Mouvements']] : []), ...(droits.has('gerer') ? [['import', 'Importer des achats']] : [])]
   const demander = droits.has('demander') ? (genre, article) => setDemande({ genre, lignes: article ? [{ article }] : [] }) : null
   const acheter = droits.has('demander') ? lignes => setAchat({ lignes }) : null
   const entrer = droits.has('gerer') ? article => setMvt({ article }) : null, nouveau = droits.has('gerer') ? () => setForm(NOUVEAU) : null
@@ -147,6 +149,7 @@ export default function WarehouseGuestHouse() {
       {vue === 'demandes' && <Demandes ouvertes={demandes} version={version} onOuvrir={ouvrirDemande} onNouvelle={demander && actifs.length ? () => demander('sortie') : null} />}
       {vue === 'achats' && <Suspense fallback={<div role="status" className="ghx-doux">Chargement…</div>}><Achats droits={droits} articles={actifs} demandes={achats} version={version} onChange={charger} onNouvelle={acheter && actifs.length ? () => acheter([]) : null} onAchat={id => ouvrir('achat', id)} onCommande={id => ouvrir('commande', id)} /></Suspense>}
       {vue === 'objets' && <Suspense fallback={<div role="status" className="ghx-doux">Chargement…</div>}><Biens droits={droits} articles={actifs} lieux={lieux} reforme={Number(params.get('reforme')) || null} objet={Number(params.get('objet')) || null} onOuvrir={id => ouvrir('objet', id)} onChange={charger} /></Suspense>}
+      {vue === 'lots' && <Suspense fallback={<div role="status" className="ghx-doux">Chargement…</div>}><Lots droits={droits} articles={actifs} onChange={charger} onParametrer={() => naviguer('/parametrage?onglet=gh-warehouse')} onDetruire={demander ? l => setDemande({ genre: 'sortie', motif: 'perte', destination: 'Destruction', justification: `Lot ${l.code}, ${l.etat === 'perime' ? 'périmé' : l.raison || 'à détruire'}`, lignes: [{ article: l.article, lot: l.id, lot_code: l.code, quantite: l.quantite }] }) : null} /></Suspense>}
       {vue === 'commander' && <Commander onAcheter={acheter} articles={manque} pret={!!articles} mobile={mobile} onFiche={setFiche} />}
       {vue === 'mouvements' && <Journal lieux={lieux} articles={tous} mobile={mobile} version={version} onAnnuler={annulable} />}
       {vue === 'import' && (
@@ -337,7 +340,7 @@ function FormArticle({ initial, lieux, categories, onClose, onFait }) {
   const maj = k => e => setF({ ...f, [k]: e.target.value })
   const enregistrer = async (_, confirmer_doublon) => {
     setOccupe(true)
-    const d = { confirmer_doublon: confirmer_doublon === true, fractionnable: !!f.fractionnable, nom: f.nom.trim(), categorie: f.categorie || '', unite: f.unite || 'unité', reference: f.reference || '', seuil_alerte: enNombre(f.seuil_alerte) || 0, description: f.description || '', actif: f.actif !== false, emplacement: f.emplacement || null, conditionnements: cond.map(c => ({ ...(c.id ? { id: c.id } : {}), nom: c.nom.trim(), quantite: enNombre(c.quantite), achat: !!c.achat })), stock_cible: enNombre(f.stock_cible) || 0, delai_appro: Number(f.delai_appro) || null, fournisseur_habituel: f.fournisseur_habituel || null }
+    const d = { confirmer_doublon: confirmer_doublon === true, fractionnable: !!f.fractionnable, nom: f.nom.trim(), categorie: f.categorie || '', unite: f.unite || 'unité', reference: f.reference || '', seuil_alerte: enNombre(f.seuil_alerte) || 0, description: f.description || '', actif: f.actif !== false, emplacement: f.emplacement || null, conditionnements: cond.map(c => ({ ...(c.id ? { id: c.id } : {}), nom: c.nom.trim(), quantite: enNombre(c.quantite), achat: !!c.achat })), stock_cible: enNombre(f.stock_cible) || 0, delai_appro: Number(f.delai_appro) || null, fournisseur_habituel: f.fournisseur_habituel || null, par_lot: !!f.par_lot, alerte_peremption: String(f.alerte_peremption ?? '') === '' ? null : Number(f.alerte_peremption), conservation: f.conservation || '' }
     try {
       if (f.id) await W.articles.update(f.id, d); else await W.articles.create({ ...d, stock_initial: enNombre(f.stock_initial) || 0 })
       toast.success(f.id ? 'Article modifié.' : 'Article ajouté au catalogue.'); onFait()
@@ -378,6 +381,8 @@ function FormArticle({ initial, lieux, categories, onClose, onFait }) {
           {cond.length > 0 && <Champ label="Unité d'achat habituelle" style={{ marginTop: 10, maxWidth: 260 }}><select className="ghx-in" value={cond.findIndex(c => c.achat)} onChange={e => setF({ ...f, conditionnements: cond.map((c, k) => ({ ...c, achat: k === Number(e.target.value) })) })}><option value={-1}>{f.unite || 'unité'}</option>{cond.map((c, i) => <option key={i} value={i}>{c.nom || 'conditionnement'}</option>)}</select></Champ>}
           <Btn genre="lien" petit ico="plus" onClick={() => setF({ ...f, conditionnements: [...cond, { nom: '', quantite: '' }] })} style={{ marginTop: 4 }}>Ajouter un conditionnement</Btn></fieldset>
         <label style={{ display: 'flex', alignItems: 'center', gap: 10, minHeight: 44, fontSize: 14 }}><input type="checkbox" checked={!!f.fractionnable} onChange={e => setF({ ...f, fractionnable: e.target.checked })} style={{ width: 18, height: 18, accentColor: C.marque }} />Se pèse ou se mesure (2,5 kg, 0,5 litre)</label>
+        <div><label style={{ display: 'flex', alignItems: 'center', gap: 10, minHeight: 44, fontSize: 14 }}><input type="checkbox" checked={!!f.par_lot} onChange={e => setF({ ...f, par_lot: e.target.checked })} style={{ width: 18, height: 18, accentColor: C.marque }} />A une date de péremption (suivi par lot)</label>
+          {f.par_lot && <div style={{ ...deux, marginTop: 6 }}><Champ label="Alerter avant (jours)"><input inputMode="numeric" className="ghx-in" placeholder="délai de la catégorie" value={f.alerte_peremption ?? ''} onChange={e => setF({ ...f, alerte_peremption: e.target.value.replace(/\D/g, '').slice(0, 3) })} /></Champ><Champ label="Conservation (facultatif)"><input className="ghx-in" maxLength={120} placeholder="au frais, au sec" value={f.conservation} onChange={maj('conservation')} /></Champ></div>}</div>
         <Champ label="Description (facultatif)"><textarea className="ghx-in" rows={2} value={f.description} onChange={maj('description')} /></Champ>
       </div>
     </Fenetre>
@@ -402,7 +407,7 @@ function FormEntree({ initial, articles, lieux, onClose, onFait }) {
   }
   const deux = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 12 }
   return (
-    <Fenetre titre="Entrée en stock" onClose={onClose} pied={<Btn genre="plein" disabled={occupe || apres === null} onClick={enregistrer} style={{ flex: 1 }}>Enregistrer l'entrée</Btn>}>
+    <Fenetre titre="Entrée en stock" onClose={onClose} pied={<Btn genre="plein" disabled={occupe || apres === null || (a?.par_lot && !f.peremption)} onClick={enregistrer} style={{ flex: 1 }}>Enregistrer l'entrée</Btn>}>
       <div style={{ display: 'grid', gap: 12 }}>
         <Champ label="Article"><select className="ghx-in" data-focus={!initial.article || undefined} value={f.article} onChange={e => change({ article: e.target.value, conditionnement: '', emplacement: parDefaut(e.target.value) })}><option value="">Choisir…</option>
           {articles.map(x => <option key={x.id} value={x.id}>{x.nom} ({nombre(x.stock)} {unite(x.stock, x.unite)})</option>)}</select></Champ>
@@ -412,6 +417,7 @@ function FormEntree({ initial, articles, lieux, onClose, onFait }) {
             {a.conditionnements.map(x => <option key={x.id} value={x.id}>{x.nom} de {nombre(x.quantite)} {unite(x.quantite, a.unite)}</option>)}</select></Champ>}
           {lieux.length > 1 && <Champ label="Rangé dans"><select className="ghx-in" value={f.emplacement} onChange={maj('emplacement')}>{lieux.map(x => <option key={x.id} value={x.id}>{x.nom}</option>)}</select></Champ>}
           <Champ label="Motif"><select className="ghx-in" value={f.motif} onChange={maj('motif')}>{MOTIFS_ENTREE.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Champ>
+          {a?.par_lot && <ChampsLot valeur={f} onChange={change} />}
           <Champ label="Date"><input type="date" className="ghx-in" value={f.date_reelle} max={jour(new Date())} onChange={maj('date_reelle')} /></Champ>
         </div>
         {a && <div aria-live="polite" className="ghx-num" style={{ padding: '10px 12px', borderRadius: 9, background: C.fond, color: C.texte }}>
@@ -433,7 +439,10 @@ function FormTransfert({ a, lieux, onClose, onFait }) {
   const [f, setF] = useState(() => { const de = a.emplacements[0]?.id; return { de, vers: lieux.find(l => l.id !== de)?.id || '', quantite: '', commentaire: '' } })
   const [occupe, setOccupe] = useState(false), [cle, setCle] = useState(nouvelleCle)
   const change = d => { setF({ ...f, ...d }); setCle(nouvelleCle()) }
-  const q = enNombre(f.quantite), la = dans(a, f.de), trop = q > la
+  const [lots, setLots] = useState(null)
+  useEffect(() => { if (a.par_lot) W.lots.list().then(r => setLots(r.data)).catch(() => {}) }, [a.id, a.par_lot])
+  const ici = (lots?.lots || []).filter(l => l.article === a.id).flatMap(l => l.emplacements.filter(e => e.id === Number(f.de)).map(e => ({ ...l, la: e.quantite }))), sansDate = lots?.a_dater.find(x => x.article === a.id && x.emplacement === Number(f.de))?.quantite || 0
+  const q = enNombre(f.quantite), la = !a.par_lot ? dans(a, f.de) : f.lot ? ici.find(l => l.id === Number(f.lot))?.la || 0 : ici.length === 1 && !sansDate ? ici[0].la : sansDate, trop = q > la
   const pret = quantiteValable(a, 'sortie', f.quantite) && !trop && f.vers && Number(f.vers) !== Number(f.de)
   const nom = id => [...a.emplacements, ...lieux].find(l => l.id === Number(id))?.nom
   const deplacer = async () => {
@@ -443,7 +452,8 @@ function FormTransfert({ a, lieux, onClose, onFait }) {
   return (
     <Fenetre titre="Transférer" sous={`${a.nom}. Le stock total ne change pas.`} onClose={onClose} pied={<Btn genre="plein" disabled={occupe || !pret} onClick={deplacer} style={{ flex: 1 }}>Transférer</Btn>}>
       <div style={{ display: 'grid', gap: 12 }}>
-        <Champ label="De"><select className="ghx-in" value={f.de} onChange={e => change({ de: Number(e.target.value), ...(Number(e.target.value) === Number(f.vers) ? { vers: '' } : {}) })}>{a.emplacements.map(l => <option key={l.id} value={l.id}>{l.nom} ({nombre(l.quantite)})</option>)}</select></Champ>
+        <Champ label="De"><select className="ghx-in" value={f.de} onChange={e => change({ lot: '', de: Number(e.target.value), ...(Number(e.target.value) === Number(f.vers) ? { vers: '' } : {}) })}>{a.emplacements.map(l => <option key={l.id} value={l.id}>{l.nom} ({nombre(l.quantite)})</option>)}</select></Champ>
+        {a.par_lot && <Champ label="Lot"><select className="ghx-in" value={f.lot || ''} onChange={e => change({ lot: e.target.value })}>{(sansDate > 0 || ici.length !== 1) && <option value="">{sansDate > 0 ? `Sans date (${nombre(sansDate)})` : 'Choisir…'}</option>}{ici.map(l => <option key={l.id} value={ici.length === 1 && !sansDate ? '' : l.id}>Lot {l.code}, {date(l.peremption)} ({nombre(l.la)})</option>)}</select></Champ>}
         <Champ label="Vers"><select className="ghx-in" value={f.vers} onChange={e => change({ vers: e.target.value })}><option value="">Choisir…</option>{lieux.filter(l => l.id !== Number(f.de)).map(l => <option key={l.id} value={l.id}>{l.nom} ({nombre(dans(a, l.id))})</option>)}</select></Champ>
         <Champ label={`Quantité (${a.unite})`}><input data-focus inputMode={a.fractionnable ? 'decimal' : 'numeric'} className="ghx-in" value={f.quantite} aria-invalid={trop || undefined} onChange={e => change({ quantite: e.target.value })} /></Champ>
         {trop && <div role="alert" style={{ color: C.rouge }}>Il n'y a que {nombre(la)} {unite(la, a.unite)} dans « {nom(f.de)} ».</div>}
@@ -470,7 +480,7 @@ function FormAnnulation({ m, onClose, onFait }) {
 function LigneMouvement({ m, article, onAnnuler }) {
   const jourReel = m.date_reelle && m.date_reelle !== jour(new Date(m.date)) ? `opération du ${new Date(`${m.date_reelle}T12:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' })}, saisie le ` : ''
   const transfert = m.type_mouvement === 'transfert'
-  const details = [transfert && m.vers ? (m.quantite < 0 ? `de ${m.emplacement_nom} vers ${m.vers}` : `arrivé de ${m.vers}`) : '', m.conditionnement ? `${nombre(m.conditionnement_nb)} ${unite(m.conditionnement_nb, m.conditionnement)} de ${nombre(m.conditionnement_quantite)}` : '', m.annule_de ? `annule ${m.annule_de}` : '', m.fournisseur, m.annule_de ? '' : m.reference, m.destination, m.annule_de ? '' : m.prix_unitaire ? `${nombre(m.prix_unitaire)} FCFA l'unité` : m.type_mouvement === 'sortie' && m.cout_unitaire != null ? `${fcfa(-m.quantite * m.cout_unitaire)} au coût ${m.motif === 'retour_fourn' ? "d'achat" : 'moyen'}` : '', m.commentaire].filter(Boolean).join(' · ')
+  const details = [transfert && m.vers && m.motif !== 'mise_en_lot' ? (m.quantite < 0 ? `de ${m.emplacement_nom} vers ${m.vers}` : `arrivé de ${m.vers}`) : '', m.conditionnement ? `${nombre(m.conditionnement_nb)} ${unite(m.conditionnement_nb, m.conditionnement)} de ${nombre(m.conditionnement_quantite)}` : '', m.lot_code ? `lot ${m.lot_code}, péremption ${new Date(`${m.peremption}T12:00:00`).toLocaleDateString('fr-FR')}` : '', m.annule_de ? `annule ${m.annule_de}` : '', m.fournisseur, m.annule_de ? '' : m.reference, m.destination, m.annule_de ? '' : m.prix_unitaire ? `${nombre(m.prix_unitaire)} FCFA l'unité` : m.type_mouvement === 'sortie' && m.cout_unitaire != null ? `${fcfa(-m.quantite * m.cout_unitaire)} au coût ${m.motif === 'retour_fourn' ? "d'achat" : 'moyen'}` : '', m.commentaire].filter(Boolean).join(' · ')
   return (
     <div className="ghx-ligne-l" style={{ display: 'flex', gap: 12, padding: '10px 0', borderTop: '1px solid #eceff6' }}>
       <span aria-hidden="true" style={{ color: m.type_mouvement === 'entree' ? C.vert : m.type_mouvement === 'sortie' ? C.ambre : C.bleu, paddingTop: 2 }}><Ico n={{ entree: 'entree', sortie: 'sortie', transfert: 'depart' }[m.type_mouvement] || 'compter'} /></span>
@@ -494,8 +504,8 @@ function Journal({ lieux, articles, mobile, version, onAnnuler }) {
   }, [f, version])
   const maj = k => e => setF({ ...f, [k]: e.target.value })
   const l = data?.lignes || []
-  const exporter = () => telechargerCsv(`entrepot_guest_house_${f.debut}_au_${f.fin}.csv`, [['Numéro', 'Date', 'Saisi le', 'Article', 'Type', 'Motif', 'Quantité', 'Unité', 'Emplacement', 'Conditionnement', 'Stock avant', 'Stock après', "Prix d'achat", 'Coût unitaire', 'Coût moyen après', 'Fournisseur', 'Référence', 'Destination', 'Commentaire', 'Par', 'Annulé'],
-    ...l.map(m => [m.numero, m.date_reelle, new Date(m.date).toLocaleString('fr-FR'), m.article_nom, m.type_label, m.motif_label, m.quantite, m.article_unite, m.emplacement_nom, m.conditionnement ? `${m.conditionnement_nb} ${m.conditionnement} de ${m.conditionnement_quantite}` : '', m.stock_avant, m.stock_apres, m.prix_unitaire ?? '', m.cout_unitaire ?? '', m.cmp_apres ?? '', m.fournisseur, m.reference, m.destination, m.commentaire, m.par_nom, m.annule ? 'oui' : ''])])
+  const exporter = () => telechargerCsv(`entrepot_guest_house_${f.debut}_au_${f.fin}.csv`, [['Numéro', 'Date', 'Saisi le', 'Article', 'Type', 'Motif', 'Quantité', 'Unité', 'Emplacement', 'Conditionnement', 'Stock avant', 'Stock après', "Prix d'achat", 'Coût unitaire', 'Coût moyen après', 'Lot', 'Péremption', 'Fournisseur', 'Référence', 'Destination', 'Commentaire', 'Par', 'Annulé'],
+    ...l.map(m => [m.numero, m.date_reelle, new Date(m.date).toLocaleString('fr-FR'), m.article_nom, m.type_label, m.motif_label, m.quantite, m.article_unite, m.emplacement_nom, m.conditionnement ? `${m.conditionnement_nb} ${m.conditionnement} de ${m.conditionnement_quantite}` : '', m.stock_avant, m.stock_apres, m.prix_unitaire ?? '', m.cout_unitaire ?? '', m.cmp_apres ?? '', m.lot_code, m.peremption || '', m.fournisseur, m.reference, m.destination, m.commentaire, m.par_nom, m.annule ? 'oui' : ''])])
   const [vus, suite] = useTranche(l, `${JSON.stringify(f)}`, 60)
   const jours = useMemo(() => { const g = new Map(); vus.forEach(m => { const k = m.date_reelle || jour(new Date(m.date)); if (!g.has(k)) g.set(k, []); g.get(k).push(m) }); return [...g] }, [vus])
   const t = data?.totaux || {}

@@ -12,6 +12,15 @@ export function lienYango(de, vers) {
   return `https://yango.go.link/route?${p}`
 }
 
+/** Ouvre l'application Yango sans la page de redirection de yango.go.link (blanche, 0,3 à 0,7 s, plus sur un réseau lent).
+ *  iPhone : adresse que cette page utilise elle-même (yandexyango://, relevée le 23/12/2026). Chrome sur Android : nom de paquet, que
+ *  yango.go.link déclare bien. Application Android installée : le lien habituel ouvre déjà Yango directement. */
+export function lienYangoDirect(url, agent = '', natif = false) {
+  if (/iphone|ipad|ipod/i.test(agent)) return `yandexyango://route?${url.split('?')[1]}`
+  if (natif || !/android/i.test(agent) || !/chrome\//i.test(agent)) return url
+  return `intent://${url.replace(/^https:\/\//, '')}#Intent;scheme=https;package=com.yandex.yango;S.browser_fallback_url=${encodeURIComponent(url)};end`
+}
+
 /** Message WhatsApp prêt à envoyer : la personne choisit à qui, rien ne part tout seul. Le lien ouvre l'endroit sur une carte. */
 export const lienWhatsApp = (lignes, [lat, lng]) =>
   `https://wa.me/?text=${encodeURIComponent([...lignes, `https://www.google.com/maps/search/?api=1&query=${Number(lat).toFixed(6)},${Number(lng).toFixed(6)}`].filter(Boolean).join('\n'))}`

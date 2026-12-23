@@ -1,6 +1,6 @@
 // Calculs de l'entrepôt Guest House (23/12/2026) : uniquement à partir des mouvements et prix saisis.
-/** Disponible = stock compté + pièces suivies à l'unité (linge, équipements…) présentes en magasin. */
-export const disponible = a => a.stock + (a.suivis?.disponibles || 0)
+/** Disponible = stock compté + pièces suivies à l'unité (linge, équipements…) présentes en magasin, sans ce qui est périmé ou isolé. */
+export const disponible = a => a.stock - (a.inutilisable || 0) + (a.suivis?.disponibles || 0)
 export const etatArticle = a => (!a.actif ? 'retire' : disponible(a) <= 0 ? 'epuise' : a.stock_bas ? 'bas' : 'ok')
 /** Sous le seuil (ou épuisé), même en comptant ce qui est déjà en commande. */
 export const aCommander = articles => articles.filter(a => ['epuise', 'bas'].includes(etatArticle(a)) && !(a.en_commande > 0 && disponible(a) + a.en_commande > (a.seuil_alerte || 0)))

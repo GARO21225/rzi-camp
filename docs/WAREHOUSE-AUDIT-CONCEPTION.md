@@ -189,4 +189,8 @@ compte) ; « Gérer » et « Préparer et délivrer » font circuler les objets,
 étiquettes QR imprimables, sur papier ordinaire. Au lot 4 : passage automatique du linge en utilisation à l'arrivée et à récupérer au
 départ. Au lot 5 : lecture des QR.
 
+**Lot 3b livré** : `LotStockGH`, `lots.py`, `lots_views.py`, tests `tests_lots.py`, écran `components/guesthouse/Lots.jsx`. Migration `0021`.
+Choix à confirmer : l'Admin choisit les articles suivis par lot ; une date est obligatoire à chaque entrée ; le stock sans date sort en
+dernier ; isoler un lot ne demande pas de validation, le détruire si. Q5 : délai réglable par catégorie ou article, vide au départ.
+
 Q1 à Q3 sont nécessaires pour le lot 1b. Le lot 1a peut commencer dès la validation de ce document. Q5 et Q6 peuvent attendre la phase 3.

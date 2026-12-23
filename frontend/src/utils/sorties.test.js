@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { avancement, couper, lienWhatsApp, lienYango, lireCoordonnees, phrase, phraseDite, placerEtapes, prochaine, texteKm, texteMin, trier } from './sorties'
+import { avancement, couper, lienWhatsApp, lienYango, lienYangoDirect, lireCoordonnees, phrase, phraseDite, placerEtapes, prochaine, texteKm, texteMin, trier } from './sorties'
 
 const trace = [[5.35, -3.98], [5.36, -3.98], [5.36, -3.97]]   // 1,1 km au nord puis 1,1 km à l'est
 describe('sorties', () => {
@@ -53,5 +53,11 @@ describe('sorties', () => {
     const a = l(1, 'Hypermarché SOCOCE', 5.4), b = l(2, 'Sococe', 5.5), c = l(3, 'Autre', 5.35)
     expect(trier([c, b, a], { q: 'soccoce' }, [5.35, -4], null)).toEqual([])
     expect(trier([c, b, a], { q: 'soccoce' }, [5.35, -4], null, [], [b, a]).map(x => x.id)).toEqual([2, 1])
+  })
+  it('Yango : ouverture directe sur iPhone et dans Chrome sur Android, lien habituel ailleurs', () => {
+    const u = lienYango(null, [5.36, -3.97]), a = 'Mozilla/5.0 (Linux; Android 14) Chrome/140 Mobile'
+    expect(lienYangoDirect(u, a)).toMatch(/^intent:\/\/yango\.go\.link\/route\?.*package=com\.yandex\.yango;S\.browser_fallback_url=https%3A/)
+    expect([lienYangoDirect(u, 'Windows Chrome/140'), lienYangoDirect(u, a, true)]).toEqual([u, u])
+    expect(lienYangoDirect(u, 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5)')).toMatch(/^yandexyango:\/\/route\?end-lat=5\.360000&end-lon=-3\.970000/)
   })
 })

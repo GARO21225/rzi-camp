@@ -227,6 +227,8 @@ def _boucle_planificateur():
             controler_journal()
             from guesthouse.achats import rappeler_commandes
             rappeler_commandes()
+            from guesthouse.lots import alerter_peremptions
+            alerter_peremptions()
         except Exception:
             _journal.exception("Planificateur : contrôle du stock Guest House en échec")
         try:

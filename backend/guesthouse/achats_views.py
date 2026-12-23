@@ -50,7 +50,7 @@ class CategorieSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = CategorieGH
-        fields = ["id", "nom", "famille", "famille_nom", "nb_articles"]
+        fields = ["id", "nom", "famille", "famille_nom", "nb_articles", "alerte_peremption"]
 
     def validate_nom(self, v):
         return _unique(CategorieGH, v, self.instance, "")
@@ -311,7 +311,7 @@ class CommandeViewSet(_Circuit):
         suite, faits = _suite(c, request.user)
         return Response({**_resume_commande(c), **suite, "conditions": c.conditions, "notes": c.notes, "actions": actions_commande(c, request.user), "etapes": _etapes(c),
                          "contact": {"nom": f.contact, "telephone": f.telephone, "email": f.email, "adresse": f.adresse, "code": f.code},
-                         "lignes": [{**faits[l.id], "id": l.id, "demandee": nombre(l.ligne_demande.quantite), "validee": nombre(l.ligne_demande.validee), "fractionnable": l.article.fractionnable, "emplacement": l.article.emplacement_id, "ligne_demande": l.ligne_demande_id, "demande": l.ligne_demande.demande_id, "demande_numero": l.ligne_demande.demande.numero, "article": l.article_id, "code": l.article.code,
+                         "lignes": [{**faits[l.id], "id": l.id, "demandee": nombre(l.ligne_demande.quantite), "validee": nombre(l.ligne_demande.validee), "fractionnable": l.article.fractionnable, "par_lot": l.article.par_lot, "emplacement": l.article.emplacement_id, "ligne_demande": l.ligne_demande_id, "demande": l.ligne_demande.demande_id, "demande_numero": l.ligne_demande.demande.numero, "article": l.article_id, "code": l.article.code,
                                      "nom": l.article.nom, "unite": l.article.unite, "quantite": nombre(l.quantite), "conditionnement": l.conditionnement, "conditionnement_nb": nombre(l.conditionnement_nb),
                                      "conditionnement_quantite": nombre(l.conditionnement_quantite), "prix": nombre(l.prix), "montant": nombre(l.montant)} for l in c.lignes.all()]}, status=status)
 

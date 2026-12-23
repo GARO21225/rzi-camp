@@ -34,6 +34,8 @@ COLONNES = {
     "categorie": ("categorie", "famille", "type"),
     "unite": ("unite", "conditionnement", "format"),
     "emplacement": ("emplacement", "lieu", "lieu de stockage", "magasin de stockage", "rangement"),
+    "peremption": ("peremption", "date peremption", "date de peremption", "dlc", "ddm", "dluo", "expiration", "date d expiration"),
+    "lot": ("lot", "numero de lot", "n lot", "reference lot"),
 }
 OBLIGATOIRES = ("article", "quantite")
 
@@ -132,6 +134,16 @@ def importer(fichier, user, confirmer=False):
         if l.get("emplacement") and not lieu:
             erreur(f"Emplacement « {l['emplacement']} » inconnu. Emplacements : {', '.join(e.nom for e in lieux.values())}.")
             continue
+        peremption = lire_date(l["peremption"]) if l.get("peremption") else None
+        if l.get("peremption") and (peremption is None or peremption.year < 2000):
+            erreur(f"Date de péremption « {l['peremption']} » illisible (attendu : 31/12/2026).")
+            continue
+        if art and art.par_lot and not peremption:
+            erreur(f"« {art.nom} » est suivi par lot : ajoutez une colonne « Péremption » avec sa date.")
+            continue
+        if peremption and peremption < aujourdhui and (not art or art.par_lot):
+            erreur(f"« {nom} » : ce lot est déjà périmé ({peremption:%d/%m/%Y}). Retirez la ligne.")
+            continue
         u, cond, nb, prix_cond = (l.get("unite") or "").strip(), None, None, None
         if art and u and not meme_unite(u, art.unite):
             cond = next((c for c in art.conditionnements.all() if meme_unite(u, c.nom, strict=True)), None)
@@ -151,7 +163,8 @@ def importer(fichier, user, confirmer=False):
             continue
         proche = ""
         if not art:
-            d = nouveaux.setdefault(cle, {"nom": nom[:150], "categorie": (l.get("categorie") or "")[:60], "unite": (l.get("unite") or "unité")[:30], "fractionnable": False})
+            d = nouveaux.setdefault(cle, {"nom": nom[:150], "categorie": (l.get("categorie") or "")[:60], "unite": (l.get("unite") or "unité")[:30], "fractionnable": False, "par_lot": True})
+            d["par_lot"] &= bool(peremption)      # nouvel article dont chaque ligne a une date : suivi par lot
             d["fractionnable"] |= q != int(q)
             p = get_close_matches(cle, catalogue, 1, 0.86)
             proche = catalogue[p[0]].nom if p else ""
@@ -164,7 +177,7 @@ def importer(fichier, user, confirmer=False):
         apercu.append({"ligne": n, "article": art.nom if art else nom, "nouveau": not art, "proche": proche, "deja": deja, "quantite": nombre(q),
                        "prix_achat": nombre(prix), "fournisseur": l.get("fournisseur", ""),
                        "date": date.isoformat() if date else "", "reference": reference, "_q": q, "_prix": prix,
-                       "emplacement": lieu.nom if lieu else "", "conversion": f"{texte(nb)} {cond.nom} × {texte(cond.quantite)}" if cond else "", "_lieu": lieu, "_cond": cond, "_nb": nb, "_prix_cond": prix_cond})
+                       "peremption": peremption.isoformat() if peremption and (not art or art.par_lot) else "", "_peremption": peremption, "_lot": (l.get("lot") or "")[:60], "emplacement": lieu.nom if lieu else "", "conversion": f"{texte(nb)} {cond.nom} × {texte(cond.quantite)}" if cond else "", "_lieu": lieu, "_cond": cond, "_nb": nb, "_prix_cond": prix_cond})
     neufs = [x for x in apercu if not x["deja"]]
     resume = {"achats": len(neufs), "unites": nombre(sum(x["_q"] for x in neufs)), "articles_crees": len(nouveaux),
               "valeur": round(sum(x["_prix_cond"] * x["_nb"] if x["_prix_cond"] else (x["_prix"] or 0) * x["_q"] for x in neufs)), "deja": len(apercu) - len(neufs)}
@@ -182,7 +195,7 @@ def importer(fichier, user, confirmer=False):
             for x in neufs:
                 c = x["_cond"]
                 enregistrer(catalogue[normaliser(x["article"])].pk, "entree", x["_nb"] if c else x["_q"], user, "achat", prix_unitaire=None if c else x["_prix"],
-                            emplacement=x["_lieu"], **({"conditionnement": c.pk, "coefficient": c.quantite, "prix_conditionnement": x["_prix_cond"]} if c else {}),
+                            emplacement=x["_lieu"], peremption=x["_peremption"], reference_lot=x["_lot"], **({"conditionnement": c.pk, "coefficient": c.quantite, "prix_conditionnement": x["_prix_cond"]} if c else {}),
                             fournisseur=x["fournisseur"], reference=x["reference"], date_reelle=x["date"], import_achat=imp,
                             commentaire="Import de la liste des achats")
     except IntegrityError:

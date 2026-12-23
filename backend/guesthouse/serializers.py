@@ -257,6 +257,7 @@ class ArticleStockGHSerializer(serializers.ModelSerializer):
     seuil_alerte = Nombre(min_value=0, max_value=1_000_000, required=False)
     stock = Nombre(read_only=True)
     stock_bas = serializers.SerializerMethodField()
+    inutilisable = serializers.SerializerMethodField()
     suivis = serializers.SerializerMethodField(help_text="Pièces suivies à l'unité : {total, disponibles}, en plus du stock compté")
     nb_mouvements = serializers.IntegerField(read_only=True, default=0)
     dernier_mouvement = serializers.DateTimeField(read_only=True, default=None)
@@ -276,7 +277,7 @@ class ArticleStockGHSerializer(serializers.ModelSerializer):
         model = ArticleStockGH
         fields = ["id", "code", "nom", "categorie", "unite", "fractionnable", "reference", "seuil_alerte", "stock", "stock_bas", "description",
                   "actif", "date_creation", "nb_mouvements", "dernier_mouvement", "dernier_prix", "dernier_fournisseur", "sorties_30j", "reserve",
-                  "emplacement", "emplacements", "conditionnements", "stock_cible", "delai_appro", "fournisseur_habituel", "fournisseur_habituel_nom", "famille", "en_commande", "cmp", "valeur", "suivis"]
+                  "emplacement", "emplacements", "conditionnements", "stock_cible", "delai_appro", "fournisseur_habituel", "fournisseur_habituel_nom", "famille", "en_commande", "cmp", "valeur", "suivis", "par_lot", "alerte_peremption", "conservation", "inutilisable"]
         # le stock ne change QUE par un mouvement (guesthouse/warehouse.py) ; stock initial : voir la vue
         read_only_fields = ["code", "date_creation"]
 
@@ -290,12 +291,24 @@ class ArticleStockGHSerializer(serializers.ModelSerializer):
         from .warehouse import nombre
         return nombre(self.context.get("en_commande", {}).get(a.pk, 0))
 
+    def get_inutilisable(self, a):
+        """Quantité périmée ou isolée : encore là, mais ne se consomme plus."""
+        from .warehouse import nombre
+        return nombre(self.context.get("inutilisables", {}).get(a.pk, 0))
+
+    def validate_par_lot(self, v):
+        if not v and self.instance and self.instance.par_lot:
+            from .lots import quantites
+            if any(q for q in quantites([self.instance.pk]).values()):
+                raise serializers.ValidationError("Il reste des lots en stock : le suivi par lot ne s'arrête pas maintenant.")
+        return v
+
     def get_suivis(self, a):
         return self.context.get("suivis", {}).get(a.pk)
 
     def get_stock_bas(self, a):
         """Le stock compté plus les pièces suivies disponibles en magasin."""
-        return a.seuil_alerte > 0 and a.stock + (self.get_suivis(a) or {}).get("disponibles", 0) <= a.seuil_alerte
+        return a.seuil_alerte > 0 and a.stock - self.context.get("inutilisables", {}).get(a.pk, 0) + (self.get_suivis(a) or {}).get("disponibles", 0) <= a.seuil_alerte
 
     def get_valeur(self, a):
         return None if a.cmp is None else round(a.stock * a.cmp)
@@ -418,6 +431,8 @@ class MouvementStockGHSerializer(serializers.ModelSerializer):
 
     emplacement_nom = serializers.CharField(source="emplacement.nom", read_only=True, default="")
     emplacement_apres, conditionnement_nb, conditionnement_quantite, montant = (Nombre(n, read_only=True) for n in (3, 3, 3, 2))
+    lot_code = serializers.CharField(source="lot.code", read_only=True, default="")
+    peremption = serializers.DateField(source="lot.peremption", read_only=True, default=None)
     vers = serializers.SerializerMethodField(help_text="Transfert : l'autre emplacement")
 
     def get_vers(self, m):
@@ -433,6 +448,6 @@ class MouvementStockGHSerializer(serializers.ModelSerializer):
         from .models import MouvementStockGH
         model = MouvementStockGH
         fields = ["id", "article", "article_nom", "article_unite", "type_mouvement", "type_label", "motif", "motif_label",
-                  "quantite", "stock_avant", "stock_apres", "prix_unitaire", "cout_unitaire", "cmp_apres", "fournisseur", "reference", "destination",
+                  "quantite", "stock_avant", "stock_apres", "prix_unitaire", "cout_unitaire", "cmp_apres", "lot", "lot_code", "peremption", "fournisseur", "reference", "destination",
                   "emplacement", "emplacement_nom", "emplacement_apres", "vers", "conditionnement", "conditionnement_nb", "conditionnement_quantite", "montant",
                   "commentaire", "date", "date_reelle", "date_reprise", "numero", "annule", "annule_de", "par_nom"]
