@@ -247,7 +247,7 @@ class OccupationGH(models.Model):
     class Meta:
         ordering = ["-date_arrivee"]
         verbose_name = "Occupation Guest House"
-        constraints = [models.CheckConstraint(check=models.Q(hotel=True) | models.Q(appartement__isnull=False), name="hotel_ou_appartement")]
+        constraints = [models.CheckConstraint(condition=models.Q(hotel=True) | models.Q(appartement__isnull=False), name="hotel_ou_appartement")]
 
     @property
     def lieu(self):
@@ -472,7 +472,7 @@ class StockEmplacementGH(models.Model):
     class Meta:
         ordering = ["-emplacement__principal", "emplacement__nom"]
         constraints = [models.UniqueConstraint(fields=["article", "emplacement"], name="gh_stock_emplacement_unique"),
-                       models.CheckConstraint(check=models.Q(quantite__gte=0), name="gh_stock_emplacement_positif")]
+                       models.CheckConstraint(condition=models.Q(quantite__gte=0), name="gh_stock_emplacement_positif")]
 
 
 class ImportAchatGH(models.Model):
@@ -894,7 +894,7 @@ class BienGH(models.Model):
     class Meta:
         ordering = ["genre", "designation", "id"]
         verbose_name = "Bien suivi Guest House"
-        constraints = [models.CheckConstraint(name="gh_bien_un_seul_lieu", check=models.Q(emplacement=None, batiment=None, niveau=None, appartement=None) | models.Q(emplacement=None, batiment=None, niveau=None, piece=None)
+        constraints = [models.CheckConstraint(name="gh_bien_un_seul_lieu", condition=models.Q(emplacement=None, batiment=None, niveau=None, appartement=None) | models.Q(emplacement=None, batiment=None, niveau=None, piece=None)
                                               | models.Q(emplacement=None, batiment=None, appartement=None, piece=None) | models.Q(emplacement=None, niveau=None, appartement=None, piece=None)
                                               | models.Q(batiment=None, niveau=None, appartement=None, piece=None))]
 
@@ -1052,7 +1052,7 @@ class LigneInventaireGH(models.Model):
 
     class Meta:
         ordering = ["id"]
-        constraints = [models.CheckConstraint(name="gh_inventaire_article_ou_bien", check=models.Q(bien=None, article__isnull=False, emplacement__isnull=False) | models.Q(bien__isnull=False, article=None, emplacement=None, lot=None)),
+        constraints = [models.CheckConstraint(name="gh_inventaire_article_ou_bien", condition=models.Q(bien=None, article__isnull=False, emplacement__isnull=False) | models.Q(bien__isnull=False, article=None, emplacement=None, lot=None)),
                        models.UniqueConstraint(fields=["inventaire", "bien"], name="gh_inventaire_bien_unique"),
                        models.UniqueConstraint(fields=["inventaire", "article", "emplacement", "lot"], name="gh_inventaire_lot_unique"),
                        models.UniqueConstraint(fields=["inventaire", "article", "emplacement"], condition=models.Q(lot=None), name="gh_inventaire_article_unique")]
