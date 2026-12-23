@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { avancement, lienYango, phrase, phraseDite, placerEtapes, prochaine, texteKm, texteMin, trier } from './sorties'
+import { avancement, couper, lienWhatsApp, lienYango, lireCoordonnees, phrase, phraseDite, placerEtapes, prochaine, texteKm, texteMin, trier } from './sorties'
 
 const trace = [[5.35, -3.98], [5.36, -3.98], [5.36, -3.97]]   // 1,1 km au nord puis 1,1 km à l'est
 describe('sorties', () => {
@@ -37,5 +37,15 @@ describe('sorties', () => {
     expect(trier(lieux, { q: 'marche' }, null).map(x => x.id)).toEqual([5])
     expect(trier(lieux, { cat: 'recommande' }, null).map(x => x.id)).toEqual([3])
     expect([trier(lieux, {}, [5.35, -3.98], [5.35, -3.98])[0].parRoute, trier(lieux, {}, [5.39, -3.98], [5.35, -3.98])[0].parRoute]).toEqual([true, false])
+  })
+  it('partage WhatsApp : texte lisible et lien vers la carte, sans destinataire imposé', () => {
+    const u = new URL(lienWhatsApp(['Chez Awa', '', 'Rue J12'], [5.36, -3.97]))
+    expect([u.origin + u.pathname, u.searchParams.get('text')]).toEqual(['https://wa.me/', 'Chez Awa\nRue J12\nhttps://www.google.com/maps/search/?api=1&query=5.360000,-3.970000'])
+  })
+  it('surligne le mot cherché sans tenir compte des accents', () => {
+    expect([couper('Le Café Doré', 'cafe'), couper('Chez Awa', ''), couper('Chez Awa', 'zz')]).toEqual([['Le ', 'Café', ' Doré'], ['Chez Awa', '', ''], ['Chez Awa', '', '']])
+  })
+  it('coordonnées collées', () => {
+    expect([lireCoordonnees('5.359952, -3.987654'), lireCoordonnees('https://www.google.com/maps/place/X/@5.3,-3.9,17z/data=!3d5.3601!4d-3.9801'), lireCoordonnees('Cocody'), lireCoordonnees('95.1234, 3.1234')]).toEqual([[5.359952, -3.987654], [5.3601, -3.9801], null, null])
   })
 })

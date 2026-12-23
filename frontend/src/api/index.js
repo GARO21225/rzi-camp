@@ -504,6 +504,7 @@ export const guesthouseAPI = {
   },
   sorties: { ...ghCrud('sorties'),
     itineraire: (de, vers) => api.get('/api/guesthouse/sorties/itineraire/', { params: { de: de.join(','), vers: vers.join(',') } }),
+    autour: (de) => api.post('/api/guesthouse/sorties/autour/', { de: de.join(',') }, { timeout: 70000 }),
     actualiser: () => api.post('/api/guesthouse/sorties/actualiser/', {}, { timeout: 120000 }),
   },
   occupations: { ...ghCrud('occupations'),

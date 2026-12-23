@@ -18,6 +18,7 @@ import { etatChambre, jourLocal } from '../utils/occupationGH'
 const Vue3D = lazy(() => import('../components/guesthouse/Vue3DGuestHouse'))
 const MaquetteGH = lazy(() => import('../components/guesthouse/MaquetteGuestHouse'))
 const PlanEditeur = lazy(() => import('../components/guesthouse/PlanEditeur'))
+const GuestHouses = lazy(() => import('../components/guesthouse/GuestHouses'))
 const CarteGuestHouse = lazy(() => import('../components/guesthouse/CarteGuestHouse'))
 
 const attente = <div role="status" style={{ padding: 40, textAlign: 'center', color: '#64748b' }}>⏳ Chargement…</div>
@@ -238,7 +239,7 @@ export function ParametrageGuestHouse({ section = 'admin' }) {
       )}
       {erreurChargement && <ErreurChargement texte={erreurChargement} onReessayer={chargerBatiments} />}
       {!erreurChargement && batiments === null && attente}
-      {section === 'admin' && batiments && !batiment && <CreationBatiment onCree={b => { chargerBatiments().then(() => setBId(b.id)) }} />}
+      {section === 'admin' && batiments && <Suspense fallback={attente}><GuestHouses actuel={bId} onChoisir={id => chargerBatiments().then(() => setBId(id))} onMaj={() => { chargerBatiments(); chargerMaquette() }} /></Suspense>}
       {section === 'modelisation' && batiments && !batiment && (
         <div style={{ ...carte, maxWidth: 560 }}>Aucun bâtiment enregistré : créez-le d'abord dans « Guest House · Administration ».</div>
       )}
@@ -304,27 +305,6 @@ function EnTete({ batiment, batiments, bId, setBId, maquette, surtitre = 'Héber
 }
 
 // ── Création du bâtiment (aucun bâtiment, aucun niveau n'est créé d'office) ───────────────────
-function CreationBatiment({ onCree }) {
-  const [f, setF] = useState({ code: '', nom: '', description: '', nb_niveaux_prevus: 6 })
-  const creer = async () => {
-    try { const r = await guesthouseAPI.batiments.create(f); toast.success('Bâtiment créé. Ajoutez maintenant ses niveaux.'); onCree(r.data) }
-    catch (e) { toast.error(erreur(e)) }
-  }
-  return (
-    <div style={{ ...carte, maxWidth: 560 }}>
-      <b>Aucun bâtiment Guest House enregistré.</b>
-      <p style={{ fontSize: 13, color: '#64748b' }}>Saisissez le bâtiment tel que décrit par le client ; ses niveaux, appartements et pièces s'ajoutent ensuite dans « Administration ».</p>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 8 }}>
-        <input placeholder="Identifiant (ex. GH)" value={f.code} onChange={e => setF({ ...f, code: e.target.value })} style={inp} />
-        <input placeholder="Nom" value={f.nom} onChange={e => setF({ ...f, nom: e.target.value })} style={inp} />
-        <label style={{ fontSize: 12, color: '#475569' }}>Nombre de niveaux<input type="number" min={1} max={60} value={f.nb_niveaux_prevus} onChange={e => setF({ ...f, nb_niveaux_prevus: e.target.value })} style={inp} /></label>
-      </div>
-      <textarea placeholder="Description (facultatif)" rows={2} value={f.description} onChange={e => setF({ ...f, description: e.target.value })} style={{ ...inp, marginTop: 8 }} />
-      <button type="button" onClick={creer} style={{ ...btn(), marginTop: 10 }} disabled={!f.code || !f.nom}>Créer le bâtiment</button>
-    </div>
-  )
-}
-
 // ── Bâtiment 3D ────────────────────────────────────────────────────────────────────────────────
 function Batiment3D({ maquette, entree, onFiche, onAdmin, onMaj }) {
   const [modele, setModele] = useState(false)

@@ -446,6 +446,16 @@ class EtapeDemandeStockGH(models.Model):
 # ── Sorties en ville (23/12/2026, Edgar : l'expatrié va au restaurant, au marché, au cinéma, au maquis… voit la
 # distance, l'itinéraire, et peut toujours rentrer à la Guest House). Lieux RÉELS repris d'OpenStreetMap autour de
 # la position du bâtiment (guesthouse/sorties.py) ou ajoutés à la main ; jamais inventés.
+class ZoneSortieGH(models.Model):
+    """Carré d'environ 11 km dont les lieux ont été chargés parce que quelqu'un s'y trouvait. Aucune position ni personne
+    n'est enregistrée : seulement le centre arrondi du carré."""
+    cle = models.CharField(max_length=40, unique=True)
+    vu_le = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Zone de sorties chargée"
+
+
 class LieuSortieGH(models.Model):
     CATEGORIES = [
         ("restaurant", "Restaurants"), ("maquis", "Maquis et bars"), ("cafe", "Cafés et pâtisseries"),

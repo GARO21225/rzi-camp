@@ -99,12 +99,15 @@ class BatimentGHViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         qs = BatimentGH.objects.all()
-        if self.request.query_params.get("tous") != "1":
+        if self.action == "list" and self.request.query_params.get("tous") != "1":
             qs = qs.filter(actif=True)
         return qs
 
     def destroy(self, request, *args, **kwargs):
         b = self.get_object()
+        loges = OccupationGH.objects.filter(appartement__niveau__batiment=b, statut__in=("prevue", "en_cours")).count()
+        if loges:
+            return Response({"error": f"{loges} séjour(s) en cours ou prévu(s) dans « {b.nom} » : terminez-les ou annulez-les d'abord."}, status=400)
         if b.niveaux.exists():
             b.actif = False
             b.save(update_fields=["actif"])

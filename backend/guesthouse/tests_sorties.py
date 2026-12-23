@@ -34,7 +34,7 @@ class SortiesTests(BaseGH):
         self.assertFalse(self.c.get("/api/auth/me/").json().get("profile", {}).get("acces_sorties"))
         self.c.force_authenticate(self.expat.user)
         r = self.c.get(URL).json()
-        self.assertEqual((r["guest_house"]["latitude"], r["admin"]), (5.35, False))
+        self.assertEqual((r["guest_houses"][0]["latitude"], r["admin"]), (5.35, False))
         for m, u in (("post", URL), ("post", URL + "actualiser/")):
             self.assertEqual(getattr(self.c, m)(u, {"nom": "X"}, format="json").status_code, 403)
 
@@ -104,6 +104,31 @@ class SortiesTests(BaseGH):
         BatimentGH.objects.update(latitude=None)
         self.assertEqual(sorties.actualiser_si_besoin(), 0)
 
+    def test_lieux_autour_de_la_personne_sans_guest_house(self):
+        BatimentGH.objects.update(latitude=None, longitude=None)
+        self.c.force_authenticate(self.expat.user)
+        autour = lambda de="5.3512,-3.9876": self.c.post(URL + "autour/", {"de": de}, format="json").json()
+        with self.osm(noeud(1, "Chez Awa", 5.36, -3.98, amenity="restaurant"), noeud(2, "Cocody", 5.35, -3.99, place="suburb")) as m:
+            r = autour()
+            self.assertEqual(([x["nom"] for x in r["lieux"]], r["etat"]), (["Chez Awa", "Cocody"], "ok"))
+            envoye = m.call_args_list[0][0][1].decode()
+            self.assertIn("5.400000%2C-4.000000", envoye)                      # centre arrondi du carré…
+            self.assertNotIn("5.3512", envoye)                                 # … jamais la position exacte
+            autour("5.3699,-4.01")
+            self.assertEqual(m.call_count, 1)                                  # même carré : déjà connu
+        with self.osm(noeud(3, "Bar du Camp", 8.11, -6.82, amenity="bar")):
+            self.assertEqual([x["nom"] for x in autour("8.111,-6.822")["lieux"]], ["Bar du Camp"])
+        self.assertEqual(LieuSortieGH.objects.count(), 3)                      # charger une zone n'efface pas les autres
+        self.assertEqual(self.c.get(URL).json()["lieux"], [])
+        with mock.patch.object(sorties, "_json", side_effect=OSError) as m:
+            self.assertEqual((autour("7.69,-5.03")["etat"], autour("7.69,-5.03")["etat"]), ("panne", "panne"))
+            self.assertEqual(m.call_count, 2)                                  # deux serveurs, puis on attend 2 minutes
+        cache.add("gh_zone_chargement", 1, 60)
+        self.assertEqual(autour("6.8,-5.3")["etat"], "en_cours")
+        self.assertEqual(self.c.post(URL + "autour/", {"de": "abc"}, format="json").status_code, 400)
+        self.c.force_authenticate(self.local_user)
+        self.assertEqual(self.c.post(URL + "autour/", {"de": "5.3,-4"}, format="json").status_code, 403)
+
     def test_itineraire_et_panne(self):
         self.c.force_authenticate(self.expat.user)
         route = {"routes": [{"distance": 2500.6, "duration": 420, "geometry": {"coordinates": [[-3.98, 5.35], [-3.97, 5.36]]}, "legs": [{"steps": [
@@ -125,9 +150,27 @@ class SortiesTests(BaseGH):
             self.assertEqual([self.c.get(URL + "itineraire/?de=5.35,-3.98&vers=5.36,-3.97").status_code for _ in range(32)][-1], 429)
 
     def test_retour_au_batiment_ou_l_on_loge(self):
-        self.assertEqual(sorties.guest_house(self.expat.user), self.b)
+        self.assertEqual(sorties.maisons(self.expat.user), ([self.b], None))
+        from django.utils import timezone
+        from guesthouse.models import AppartementGH, NiveauGH, OccupationGH
+        b2 = BatimentGH.objects.create(code="GH2", nom="Villa 2", latitude=5.30, longitude=-3.90)
+        a = AppartementGH.objects.create(niveau=NiveauGH.objects.create(batiment=b2, numero=0), code="V2")
+        OccupationGH.objects.create(appartement=a, personnel=self.expat, date_arrivee=timezone.localdate(), statut="en_cours")
+        self.c.force_authenticate(self.expat.user)
+        self.assertEqual([(m["nom"], m["mienne"]) for m in self.c.get(URL).json()["guest_houses"]], [("Guest House", False), ("Villa 2", True)])
+        with self.osm(noeud(1, "A", 5.31, -3.91, amenity="bar"), noeud(2, "B", 5.349, -3.979, amenity="bar")) as m:
+            sorties.actualiser_si_besoin(), sorties.actualiser_si_besoin()
+        self.assertEqual(sum("overpass" in c[0][0] for c in m.call_args_list), 2)          # une zone par maison
+        self.c.force_authenticate(self.gh)
+        G = "/api/guesthouse/batiments/"
+        self.assertIn("séjour", self.c.delete(f"{G}{b2.pk}/").json()["error"])               # quelqu'un y loge : on ne la retire pas
+        OccupationGH.objects.update(statut="terminee")
+        self.assertTrue(self.c.delete(f"{G}{b2.pk}/").json()["archive"])
+        self.assertEqual((len(self.c.get(G).json()), len(self.c.get(G + "?tous=1").json()), len(self.c.get(URL).json()["guest_houses"])), (1, 2, 1))
+        self.assertEqual(self.c.patch(f"{G}{b2.pk}/", {"actif": True}, format="json").status_code, 200)
+        self.assertEqual(len(self.c.get(URL).json()["guest_houses"]), 2)
         BatimentGH.objects.update(latitude=None, longitude=None)
         self.c.force_authenticate(self.expat.user)
-        self.assertIsNone(self.c.get(URL).json()["guest_house"])
+        self.assertEqual(self.c.get(URL).json()["guest_houses"], [])
         self.c.force_authenticate(self.gh)
         self.assertEqual(self.c.post(URL + "actualiser/").status_code, 400)

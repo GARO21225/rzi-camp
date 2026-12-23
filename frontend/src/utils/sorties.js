@@ -12,6 +12,17 @@ export function lienYango(de, vers) {
   return `https://yango.go.link/route?${p}`
 }
 
+/** Message WhatsApp prêt à envoyer : la personne choisit à qui, rien ne part tout seul. Le lien ouvre l'endroit sur une carte. */
+export const lienWhatsApp = (lignes, [lat, lng]) =>
+  `https://wa.me/?text=${encodeURIComponent([...lignes, `https://www.google.com/maps/search/?api=1&query=${Number(lat).toFixed(6)},${Number(lng).toFixed(6)}`].filter(Boolean).join('\n'))}`
+
+/** « 5.359952, -3.987654 » ou un lien Google Maps complet → [lat, lng], sinon null. */
+export function lireCoordonnees(t) {
+  const s = String(t || ''), m = /!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/.exec(s) || /(-?\d{1,2}\.\d{3,})\s*[,;\s]\s*(-?\d{1,3}\.\d{3,})/.exec(s)
+  const p = m && [Number(m[1]), Number(m[2])]
+  return p && Math.abs(p[0]) <= 90 && Math.abs(p[1]) <= 180 ? p : null
+}
+
 /** Autres applications de navigation (secondaires : le guidage se fait dans l'appli). */
 export const autresApplis = (de, v) => [
   ['Google Maps', `https://www.google.com/maps/dir/?api=1${de ? `&origin=${de.join(',')}` : ''}&destination=${v.join(',')}&travelmode=driving`],
@@ -77,11 +88,21 @@ export function phraseDite(e, dans, langue = 'fr') {
   return `${langue === 'en' ? 'In' : 'Dans'} ${langue === 'en' ? m : m.replace('.', ',')}${u}, ${p[0].toLowerCase()}${p.slice(1)}`
 }
 
+const simple = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+/** Nom coupé en trois autour du mot cherché, sans tenir compte des accents : ['Chez ', 'Awa', '']. */
+export function couper(nom, q) {
+  const m = simple((q || '').trim()), i = m ? simple(nom).indexOf(m) : -1
+  return i < 0 || simple(nom).length !== nom.length ? [nom, '', ''] : [nom.slice(0, i), nom.slice(i, i + m.length), nom.slice(i + m.length)]
+}
+
 /** Lieux à montrer (les quartiers seulement en recherche) : recherche, catégorie, puis les recommandés, puis du plus proche au plus loin. */
-export function trier(lieux, { q = '', cat = '' }, depart, guest) {
-  const n = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(), mot = n(q.trim())
+export function trier(lieux, { q = '', cat = '' }, depart, guest, maisons = []) {
+  const n = simple, mot = n(q.trim())
   const auGuest = depart && guest && distanceM(depart, guest) < 300
   return lieux.filter(l => l.actif && (l.categorie !== 'quartier' || mot) && (cat === 'recommande' ? l.recommande : !cat || l.categorie === cat) && (!mot || n(`${l.nom} ${l.adresse} ${l.note}`).includes(mot)))
-    .map(l => { const droit = depart ? distanceM(depart, [l.latitude, l.longitude]) : null; return { ...l, droit, parRoute: auGuest && l.distance_m != null } })
+    .map(l => { const droit = depart ? distanceM(depart, [l.latitude, l.longitude]) : null; 
+      // distance_m = par la route depuis la Guest House la plus proche du lieu : vrai seulement si c'est celle d'où l'on part
+      const ici = auGuest && l.distance_m != null, p = [l.latitude, l.longitude]
+      return { ...l, droit, parRoute: ici && maisons.every(m => distanceM(guest, p) <= distanceM([m.latitude, m.longitude], p) + 1) } })
     .sort((a, b) => (b.recommande - a.recommande) || ((a.droit ?? 0) - (b.droit ?? 0)))
 }
