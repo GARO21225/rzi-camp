@@ -48,4 +48,10 @@ describe('sorties', () => {
   it('coordonnées collées', () => {
     expect([lireCoordonnees('5.359952, -3.987654'), lireCoordonnees('https://www.google.com/maps/place/X/@5.3,-3.9,17z/data=!3d5.3601!4d-3.9801'), lireCoordonnees('Cocody'), lireCoordonnees('95.1234, 3.1234')]).toEqual([[5.359952, -3.987654], [5.3601, -3.9801], null, null])
   })
+  it('recherche : les lieux reconnus par le serveur malgré une faute sont gardés, dans son ordre', () => {
+    const l = (id, nom, latitude) => ({ id, nom, adresse: '', note: '', actif: true, recommande: false, categorie: 'supermarche', latitude, longitude: -4 })
+    const a = l(1, 'Hypermarché SOCOCE', 5.4), b = l(2, 'Sococe', 5.5), c = l(3, 'Autre', 5.35)
+    expect(trier([c, b, a], { q: 'soccoce' }, [5.35, -4], null)).toEqual([])
+    expect(trier([c, b, a], { q: 'soccoce' }, [5.35, -4], null, [], [b, a]).map(x => x.id)).toEqual([2, 1])
+  })
 })

@@ -212,6 +212,13 @@ class LieuxDuFichierTests(BaseGH):
             self.assertEqual((sorties.actualiser_si_besoin(), sorties.actualiser_si_besoin()), (1, 0))
         r = self.c.post("/api/guesthouse/sorties/autour/", {"de": "8.11,-6.85"}, format="json").json()
         self.assertIn("Maquis du Village", [x["nom"] for x in r["lieux"]])
+        # Edgar : « Je cherchais soccoce (hyper marché) et on dit impossible »
+        for q in ("soccoce", "Sococé", "hyper marche soccoce", "hypermarché sococe", "sokoce", "socosse"):
+            l = [x["nom"].lower() for x in self.c.post("/api/guesthouse/sorties/chercher/", {"q": q, "de": "5.35,-3.99"}, format="json").json()["lieux"]]
+            self.assertTrue(l and "sococ" in l[0].replace("é", "e"), (q, l[:5]))
+        l = self.c.post("/api/guesthouse/sorties/chercher/", {"q": "hyper marché", "de": "5.35,-3.99"}, format="json").json()["lieux"]
+        self.assertTrue(len(l) > 20 and l[0]["categorie"] == "supermarche")
+        self.assertEqual(self.c.post("/api/guesthouse/sorties/chercher/", {"q": "zzqxwv"}, format="json").json()["lieux"], [])
         self.c.force_authenticate(self.local_user)
         self.assertEqual(self.c.post("/api/guesthouse/sorties/chercher/", {"q": "cocody"}, format="json").status_code, 403)
 

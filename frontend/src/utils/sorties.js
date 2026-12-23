@@ -95,14 +95,16 @@ export function couper(nom, q) {
   return i < 0 || simple(nom).length !== nom.length ? [nom, '', ''] : [nom.slice(0, i), nom.slice(i, i + m.length), nom.slice(i + m.length)]
 }
 
-/** Lieux à montrer (les quartiers seulement en recherche) : le nom exact d'abord (« Cocody »), puis les recommandés, puis du plus proche au plus loin. */
-export function trier(lieux, { q = '', cat = '' }, depart, guest, maisons = []) {
+/** Lieux à montrer (les quartiers seulement en recherche) : le nom exact d'abord (« Cocody »), puis les recommandés, puis du plus proche au plus loin.
+ *  `trouves` : réponse du serveur à cette recherche, qui comprend le type (« hyper marché ») et les fautes de frappe (« soccoce ») : gardée telle quelle, dans son ordre. */
+export function trier(lieux, { q = '', cat = '' }, depart, guest, maisons = [], trouves = []) {
+  const rang = new Map(trouves.map((l, i) => [l.id, i])), place = l => rang.get(l.id) ?? 999
   const n = simple, mot = n(q.trim())
   const auGuest = depart && guest && distanceM(depart, guest) < 300
-  return lieux.filter(l => l.actif && (l.categorie !== 'quartier' || mot) && (cat === 'recommande' ? l.recommande : !cat || l.categorie === cat) && (!mot || n(`${l.nom} ${l.adresse} ${l.note}`).includes(mot)))
+  return lieux.filter(l => l.actif && (l.categorie !== 'quartier' || mot) && (cat === 'recommande' ? l.recommande : !cat || l.categorie === cat) && (!mot || rang.has(l.id) || n(`${l.nom} ${l.adresse} ${l.note}`).includes(mot)))
     .map(l => { const droit = depart ? distanceM(depart, [l.latitude, l.longitude]) : null; 
       // distance_m = par la route depuis la Guest House la plus proche du lieu : vrai seulement si c'est celle d'où l'on part
       const ici = auGuest && l.distance_m != null, p = [l.latitude, l.longitude]
       return { ...l, droit, parRoute: ici && maisons.every(m => distanceM(guest, p) <= distanceM([m.latitude, m.longitude], p) + 1) } })
-    .sort((a, b) => (mot ? (n(b.nom) === mot) - (n(a.nom) === mot) : 0) || (b.recommande - a.recommande) || ((a.droit ?? 0) - (b.droit ?? 0)))
+    .sort((a, b) => (mot ? (n(b.nom) === mot) - (n(a.nom) === mot) || place(a) - place(b) : 0) || (b.recommande - a.recommande) || ((a.droit ?? 0) - (b.droit ?? 0)))
 }

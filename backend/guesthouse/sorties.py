@@ -306,15 +306,74 @@ def lieux_autour(point):
     return pres_de(point, RAYON_M + 8000), etat
 
 
+# « hyper marché soccoce » : un mot de la recherche peut désigner le TYPE de lieu au lieu de son nom
+TYPES_CHERCHES = {"hyper": ("supermarche",), "super": ("supermarche",), "hypermarche": ("supermarche",), "supermarche": ("supermarche",), "superette": ("supermarche",), "magasin": ("supermarche",),
+                  "marche": ("marche", "supermarche"), "resto": ("restaurant", "maquis"), "restaurant": ("restaurant", "maquis"), "maquis": ("maquis",), "bar": ("maquis",), "boulangerie": ("cafe",),
+                  "patisserie": ("cafe",), "cafe": ("cafe",), "hotel": ("hotel",), "residence": ("hotel",), "cinema": ("loisir",), "pharmacie": ("sante",), "clinique": ("sante",), "hopital": ("sante",),
+                  "banque": ("banque",), "gab": ("banque",), "distributeur": ("banque",)}
+
+
+def _mots(texte):
+    """Sans accents ni ponctuation, lettres doublées réduites : « Soccocé » et « Sococé » s'écrivent pareil."""
+    return re.sub(r"([a-z])\1+", r"\1", re.sub(r"[^a-z0-9]+", " ", _plat(texte))).strip()
+
+
+def _fautes(a, b, maxi):
+    """Nombre de lettres à changer pour passer de a à b, arrêté au-delà de maxi."""
+    if abs(len(a) - len(b)) > maxi:
+        return maxi + 1
+    avant = list(range(len(b) + 1))
+    for i, x in enumerate(a, 1):
+        ligne = [i]
+        for k, y in enumerate(b, 1):
+            ligne.append(min(avant[k] + 1, ligne[k - 1] + 1, avant[k - 1] + (x != y)))
+        if min(ligne) > maxi:
+            return maxi + 1
+        avant = ligne
+    return avant[-1]
+
+
+def _ressemble(mot, nom):
+    maxi = 0 if len(mot) < 4 else 1 if len(mot) < 7 else 2
+    return maxi and any(_fautes(mot, m, maxi) <= maxi or _fautes(mot, m[:len(mot)], maxi) <= maxi for m in nom.split() if len(m) >= 4)
+
+
 def chercher(texte, point=None):
-    """Lieux et quartiers de tout le pays dont le nom ou l'adresse contient `texte`, du plus proche au plus loin."""
-    mot = _plat(texte)
-    if len(mot) < 2:
+    """Lieux et quartiers de tout le pays. Chaque mot doit être dans le nom ou l'adresse, ou désigner le type du lieu ; si rien ne
+    convient, on accepte une faute de frappe. Le nom exact d'abord, puis du plus proche au plus loin."""
+    recherche = _mots(texte)
+    if len(recherche) < 2:
         return []
-    l = [(pk, _plat(nom), (lat, lng)) for pk, nom, adresse, lat, lng in LieuSortieGH.objects.filter(actif=True).values_list("pk", "nom", "adresse", "latitude", "longitude")
-         if mot in _plat(f"{nom} {adresse}")]
-    l.sort(key=lambda x: (x[1] != mot, distance(point, x[2]) if point else 0, not x[1].startswith(mot), x[1]))
-    ordre = [x[0] for x in l[:60]]
+    colle, tous = recherche.replace(" ", ""), []
+    for pk, nom, adresse, cat, lat, lng in LieuSortieGH.objects.filter(actif=True).values_list("pk", "nom", "adresse", "categorie", "latitude", "longitude"):
+        n = _mots(nom)
+        tous.append((pk, n, f"{n} {_mots(adresse)}", cat, (lat, lng)))
+
+    def note(x, fautes):
+        """Points de pénalité, ou None : 0 = tout est dans le nom."""
+        _, n, partout, cat, _p = x
+        if len(colle) >= 4 and colle in n.replace(" ", ""):
+            return 0
+        total, nomme = 0, False
+        for m in recherche.split():
+            if m in partout:
+                total, nomme = total + (m not in n), True
+            elif cat in TYPES_CHERCHES.get(m, ()):
+                total += 1
+            elif fautes and _ressemble(m, n):
+                total, nomme = total + 3, True
+            else:
+                return None
+        # « hyper marché » seul : tous les supermarchés ; avec un nom, il faut que le nom soit reconnu
+        return total if nomme or all(m in TYPES_CHERCHES for m in recherche.split()) else None
+
+    for fautes in (False, True):
+        l = [(note(x, fautes), x) for x in tous]
+        l = [(k, x) for k, x in l if k is not None]
+        if l:
+            break
+    l.sort(key=lambda t: (t[1][1] != recherche, t[0], distance(point, t[1][4]) if point else 0, t[1][1]))
+    ordre = [x[0] for _, x in l[:60]]
     fiches = LieuSortieGH.objects.in_bulk(ordre)
     return [fiches[pk] for pk in ordre if pk in fiches]
 

@@ -122,7 +122,7 @@ export default function Sorties() {
   const attend = mot.length >= 2 && trouves.q !== mot
   const tous = useMemo(() => [...new Map([...(mot ? trouves.lieux : []), ...proches.lieux, ...(data?.lieux || [])].map(l => [l.id, l])).values()], [data, proches, trouves, mot])
   const ids = useMemo(() => new Set(proches.lieux.map(l => l.id)), [proches])
-  const lieux = useMemo(() => trier(loin && !mot ? tous.filter(l => (!prepare && ids.has(l.id)) || distanceM(base, [l.latitude, l.longitude]) < 40000) : tous, filtre, base, guest, maisons), [tous, filtre, base, guest, loin, prepare, ids, data])   // eslint-disable-line react-hooks/exhaustive-deps
+  const lieux = useMemo(() => trier(loin && !mot ? tous.filter(l => (!prepare && ids.has(l.id)) || distanceM(base, [l.latitude, l.longitude]) < 40000) : tous, filtre, base, guest, maisons, trouves.q === mot ? trouves.lieux : []), [tous, trouves, mot, filtre, base, guest, loin, prepare, ids, data])   // eslint-disable-line react-hooks/exhaustive-deps
   const categories = [['', 'Tout'], ...(tous.some(l => l.recommande) ? [['recommande', 'Recommandés']] : []), ...(data?.categories || []).filter(c => c.code !== 'quartier' && tous.some(l => l.categorie === c.code)).map(c => [c.code, c.libelle])]
   const eloignes = !mot && !!moi && !prepare && lieux.length > 0 && !lieux.some(l => l.droit < 20000)
   const vide = attend ? 'Recherche…' : proches.etat === 'recherche' && !prepare ? 'Recherche des lieux autour de vous…' : filtre.q || filtre.cat ? 'Aucun lieu trouvé. Essayez un autre mot, ou touchez la carte.' : "Aucun lieu connu ici. Touchez la carte à l'endroit où vous allez."
