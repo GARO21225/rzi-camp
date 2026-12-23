@@ -5,7 +5,7 @@ import { guesthouseAPI, incidents as incidentsAPI } from '../../api'
 import { toast } from '../../toast'
 import { ACTIONS, communes, compter, filtrer, GENRES, PASSE, TON_STATUT } from '../../utils/biens'
 import { enNombre, nouvelleCle } from '../../utils/entrepot'
-import { imprimerHtml } from '../../utils/impression'
+import { feuilleEtiquettes } from '../../utils/etiquettes'
 import { Badge, Btn, C, Champ, Fenetre, Ico, messageErreur, telechargerCsv, useEtroit, useTranche } from './ui'
 
 const W = guesthouseAPI.warehouse, B = W.biens, R = W.reformes
@@ -22,10 +22,7 @@ const DANGER = ['manquer', 'endommager', 'indisponible', 'reformer']
 
 const Statut = ({ b }) => <>{b.manquant_depuis ? <Badge ton="rouge">Manquant</Badge> : <Badge ton={TON_STATUT[b.statut]}>{b.statut_label}</Badge>}{b.reforme && <Badge ton="ambre">Réforme demandée</Badge>}</>
 
-export async function imprimerEtiquettes(biens) {
-  const l = (await B.etiquettes(biens.map(b => b.id))).data
-  imprimerHtml(`<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Étiquettes</title><style>body{font:11px Arial,sans-serif;margin:10mm;color:#000}.g{display:grid;grid-template-columns:repeat(4,1fr);gap:4mm}.e{border:1px solid #999;border-radius:2mm;padding:2mm;text-align:center;break-inside:avoid}.e img{width:26mm;height:26mm}.e b{display:block;font-size:13px}.e span{display:block;overflow-wrap:anywhere}</style></head><body><div class="g">${l.map(e => `<div class="e"><img src="data:image/png;base64,${e.qr}" alt=""><b>${html(e.code)}</b><span>${html(e.designation)}</span></div>`).join('')}</div></body></html>`)
-}
+const imprimerEtiquettes = async biens => feuilleEtiquettes((await B.etiquettes(biens.map(b => b.id))).data)
 
 function ChoixLieu({ lieux, genre, valeur, onChange, label, facultatif }) {
   const groupes = lieux.filter(g => genre === 'tout' || (genre === 'magasin') === (g.groupe === 'Warehouse'))

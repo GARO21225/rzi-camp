@@ -14,6 +14,7 @@ import { Badge, Btn, C, Champ, Fenetre, Ico, messageErreur, STYLE_GH, telecharge
 import { ChampsLot } from '../components/guesthouse/Lots'
 import { aFaire, Demandes, FicheDemande, FormDemande } from '../components/guesthouse/DemandesStock'
 import { imprimerHtml } from '../utils/impression'
+import { feuilleEtiquettes } from '../utils/etiquettes'
 import { aCommander, autonomie, convertir, courbeStock, dans, disponible, enConditionnement, enNombre, etatArticle, nouvelleCle, pourCible, quantiteValable, stockApres, unite, valeurStock } from '../utils/entrepot'
 
 const W = guesthouseAPI.warehouse
@@ -29,6 +30,7 @@ const TYPES = [['entree', 'Entrée', 'entree'], ['sortie', 'Sortie', 'sortie'], 
 const ETAT = { epuise: ['rouge', 'Épuisé'], bas: ['ambre', 'Stock bas'], ok: ['vert', 'En stock'], retire: ['gris', 'Retiré'] }
 // Achats (lot 2a) : chargés seulement quand on les ouvre
 const morceau = nom => lazy(() => import('../components/guesthouse/Achats').then(m => ({ default: m[nom] })))
+const Inventaires = lazy(() => import('../components/guesthouse/Inventaires')), Synthese = lazy(() => import('../components/guesthouse/SyntheseWarehouse')), LecteurQR = lazy(() => import('../components/guesthouse/LecteurQR'))
 const Chambres = lazy(() => import('../components/guesthouse/Chambres')), Lots = lazy(() => import('../components/guesthouse/Lots')), Biens = lazy(() => import('../components/guesthouse/Biens'))
 const Achats = morceau('default'), FormAchat = morceau('FormAchat'), FicheAchat = morceau('FicheAchat'), FicheCommande = morceau('FicheCommande')
 const NOUVEAU = { nom: '', categorie: '', unite: 'unité', fractionnable: false, reference: '', seuil_alerte: '', stock_initial: '', description: '', actif: true, conditionnements: [], emplacement: '', stock_cible: '', delai_appro: '', fournisseur_habituel: '', par_lot: false, alerte_peremption: '', conservation: '' }
@@ -46,6 +48,9 @@ const STYLE = `
 .wh-nom { border: 0; background: none; padding: 0; font: inherit; font-weight: 600; color: ${C.encre}; cursor: pointer; text-align: left; overflow-wrap: anywhere; }
 @media (hover: hover) and (pointer: fine) { .wh-nom:hover { color: ${C.marque}; text-decoration: underline; } }
 `
+
+/** Étiquettes QR à coller sur les étagères : 200 au plus par feuille d'impression. */
+const etiqueter = articles => W.etiquettesArticles(articles.slice(0, 200).map(a => a.id)).then(r => feuilleEtiquettes(r.data)).catch(e => toast.error(messageErreur(e)))
 
 /** Niveau : quantité, barre et repère du seuil. L'échelle va jusqu'à trois fois le seuil (ou au stock s'il est plus haut). */
 function Niveau({ a, large }) {
@@ -73,7 +78,8 @@ export default function WarehouseGuestHouse() {
   const { user } = useStore()
   const mobile = useEtroit(999), naviguer = useNavigate()
   const [params, setParams] = useSearchParams()
-  const [vue, setVue] = useState(() => (params.get('demande') ? 'demandes' : params.get('achat') || params.get('commande') ? 'achats' : params.get('reforme') || params.get('objet') ? 'objets' : params.get('vue') === 'lots' ? 'lots' : params.get('vue') === 'chambres' || params.get('preparation') ? 'chambres' : 'stock'))
+  const [vue, setVue] = useState(() => (params.get('demande') ? 'demandes' : params.get('achat') || params.get('commande') ? 'achats' : params.get('reforme') || params.get('objet') ? 'objets' : params.get('vue') === 'lots' ? 'lots' : params.get('vue') === 'chambres' || params.get('preparation') ? 'chambres' : params.get('vue') === 'inventaires' || params.get('inventaire') ? 'inventaires' : params.get('vue') === 'synthese' ? 'synthese' : 'stock'))
+  const [scan, setScan] = useState(false)
   const [demandes, setDemandes] = useState(null)  // demandes en cours
   const [demande, setDemande] = useState(null)    // demande en cours de saisie
   const [achats, setAchats] = useState(null), [achat, setAchat] = useState(null)   // demandes d'achat en cours ; celle en cours de saisie
@@ -103,17 +109,26 @@ export default function WarehouseGuestHouse() {
   useEffect(() => { if (achatOuvert || commandeOuverte) setVue('achats') }, [achatOuvert, commandeOuverte])
   const suivi = params.get('reforme') || params.get('objet')
   useEffect(() => { if (suivi) setVue('objets') }, [suivi])
+  const inventaire = Number(params.get('inventaire')) || null
+  useEffect(() => { if (inventaire) setVue('inventaires') }, [inventaire])
   useEffect(() => { if (autorise) charger() }, [autorise, charger])
   useEffect(() => { if (ouverte) setVue('demandes') }, [ouverte])
   if (!autorise) return <div style={{ padding: 24 }}>Votre compte n'a pas de fonction dans le warehouse de la Guest House.</div>
 
   const tous = articles || [], actifs = tous.filter(a => a.actif), manque = aCommander(actifs), valeur = valeurStock(tous)
   const ouvert = tous.find(a => a.id === fiche)
-  const onglets = [['stock', 'Stock'], ['demandes', 'Demandes', (demandes || []).filter(aFaire).length], ['achats', 'Achats', (achats || []).filter(d => d.actions.includes('valider') || d.actions.includes('commander')).length], ...(voitTout ? [['chambres', 'Chambres'], ['objets', 'Objets suivis'], ['lots', 'Péremptions'], ['commander', 'À commander', manque.length], ['mouvements', 'Mouvements']] : []), ...(droits.has('gerer') ? [['import', 'Importer des achats']] : [])]
+  const onglets = [['stock', 'Stock'], ...(voitTout ? [['synthese', 'Tableau de bord']] : []), ['demandes', 'Demandes', (demandes || []).filter(aFaire).length], ['achats', 'Achats', (achats || []).filter(d => d.actions.includes('valider') || d.actions.includes('commander')).length], ['inventaires', 'Inventaires'], ...(voitTout ? [['chambres', 'Chambres'], ['objets', 'Objets suivis'], ['lots', 'Péremptions'], ['commander', 'À commander', manque.length], ['mouvements', 'Mouvements']] : []), ...(droits.has('gerer') ? [['import', 'Importer des achats']] : [])]
   const demander = droits.has('demander') ? (genre, article) => setDemande({ genre, lignes: article ? [{ article }] : [] }) : null
   const acheter = droits.has('demander') ? lignes => setAchat({ lignes }) : null
   const entrer = droits.has('gerer') ? article => setMvt({ article }) : null, nouveau = droits.has('gerer') ? () => setForm(NOUVEAU) : null
   const deplacer = (droits.has('gerer') || droits.has('delivrer')) && lieux.length > 1 ? setTransfert : null
+  // Étiquette lue : un article ouvre sa fiche, un objet suivi à l'unité ouvre la sienne
+  const lu = async code => {
+    const c = code.toUpperCase(), a = tous.find(x => x.code?.toUpperCase() === c)
+    if (a) { setScan(false); setFiche(a.id); return null }
+    if (voitTout && /^(LG|EQ|MB)-\d+$/.test(c)) try { const b = (await W.biens.list()).data.biens.find(x => x.code === c); if (b) { setScan(false); ouvrir('objet', b.id); return null } } catch (e) { return { ok: false, message: messageErreur(e) } }
+    return { ok: false, message: `Code « ${code.slice(0, 40)} » inconnu dans le warehouse.` }
+  }
   const annulable = droits.has('valider') ? setAnnule : null
   const cases = [
     ['Articles au catalogue', nombre(actifs.length), nb(new Set(actifs.map(a => a.categorie).filter(Boolean)).size, 'catégorie')],
@@ -126,7 +141,7 @@ export default function WarehouseGuestHouse() {
       <style>{STYLE_GH + STYLE}</style>
       <header className="ghx-tete" style={{ marginBottom: 18 }}>
         <div style={{ flex: '1 1 220px' }}><h1>Warehouse</h1><div className="ghx-doux" style={{ marginTop: 3 }}>Entrepôt de la Guest House, séparé du bar du camp</div></div>
-        <div className="ghx-actions">{nouveau && <Btn ico="plus" onClick={nouveau}>Nouvel article</Btn>}{entrer && <Btn ico="entree" onClick={() => entrer('')} disabled={!actifs.length}>Entrée</Btn>}
+        <div className="ghx-actions"><Btn ico="chercher" onClick={() => setScan(true)} disabled={!articles}>Scanner</Btn>{nouveau && <Btn ico="plus" onClick={nouveau}>Nouvel article</Btn>}{entrer && <Btn ico="entree" onClick={() => entrer('')} disabled={!actifs.length}>Entrée</Btn>}
         {demander && <Btn genre="plein" ico="sortie" onClick={() => demander('sortie')} disabled={!actifs.length}>Demander une sortie</Btn>}</div>
       </header>
 
@@ -149,6 +164,9 @@ export default function WarehouseGuestHouse() {
       {vue === 'demandes' && <Demandes ouvertes={demandes} version={version} onOuvrir={ouvrirDemande} onNouvelle={demander && actifs.length ? () => demander('sortie') : null} />}
       {vue === 'achats' && <Suspense fallback={<div role="status" className="ghx-doux">Chargement…</div>}><Achats droits={droits} articles={actifs} demandes={achats} version={version} onChange={charger} onNouvelle={acheter && actifs.length ? () => acheter([]) : null} onAchat={id => ouvrir('achat', id)} onCommande={id => ouvrir('commande', id)} /></Suspense>}
       {vue === 'objets' && <Suspense fallback={<div role="status" className="ghx-doux">Chargement…</div>}><Biens droits={droits} articles={actifs} lieux={lieux} reforme={Number(params.get('reforme')) || null} objet={Number(params.get('objet')) || null} onOuvrir={id => ouvrir('objet', id)} onChange={charger} /></Suspense>}
+      {vue === 'synthese' && voitTout && <Suspense fallback={<div role="status" className="ghx-doux">Chargement…</div>}><Synthese version={version} onVue={setVue} onInventaire={id => ouvrir('inventaire', id)} /></Suspense>}
+      {vue === 'inventaires' && <Suspense fallback={<div role="status" className="ghx-doux">Chargement…</div>}><Inventaires droits={droits} articles={actifs} lieux={lieux} version={version} inventaire={inventaire} onOuvrir={id => ouvrir('inventaire', id)} onChange={charger} /></Suspense>}
+      {scan && <Suspense fallback={null}><LecteurQR sous="Article ou objet du warehouse" onCode={lu} onClose={() => setScan(false)} /></Suspense>}
       {vue === 'chambres' && <Suspense fallback={<div role="status" className="ghx-doux">Chargement…</div>}><Chambres droits={droits} articles={actifs} version={version} preparation={Number(params.get('preparation')) || null} onOuvrir={id => ouvrir('preparation', id)} onDemande={ouvrirDemande} onChange={charger} /></Suspense>}
       {vue === 'lots' && <Suspense fallback={<div role="status" className="ghx-doux">Chargement…</div>}><Lots droits={droits} articles={actifs} onChange={charger} onParametrer={() => naviguer('/parametrage?onglet=gh-warehouse')} onDetruire={demander ? l => setDemande({ genre: 'sortie', motif: 'perte', destination: 'Destruction', justification: `Lot ${l.code}, ${l.etat === 'perime' ? 'périmé' : l.raison || 'à détruire'}`, lignes: [{ article: l.article, lot: l.id, lot_code: l.code, quantite: l.quantite }] }) : null} /></Suspense>}
       {vue === 'commander' && <Commander onAcheter={acheter} articles={manque} pret={!!articles} mobile={mobile} onFiche={setFiche} />}
@@ -213,6 +231,7 @@ function Stock({ articles, categories, lieux, filtre, setFiltre, mobile, manque,
           <option value="">Tous les emplacements</option>{lieux.map(l => <option key={l.id} value={l.id}>{l.nom}</option>)}</select>}
         <select className="ghx-in" style={{ flex: mobile ? '1 1 140px' : '0 0 190px', width: 'auto' }} value={etat} onChange={e => maj('etat', e.target.value)} aria-label="État du stock">
           <option value="">Tous les niveaux</option><option value="manque">À commander ({manque.length})</option><option value="retire">Articles retirés</option></select>
+        <Btn ico="imprimer" disabled={!visibles.length} title="Étiquettes QR des articles affichés" onClick={() => etiqueter(visibles)}>Étiquettes{visibles.length > 200 ? ' (200 premières)' : ''}</Btn>
       </div>
       {!articles ? <div role="status" className="ghx-doux" style={{ padding: 20 }}>Chargement…</div>
         : !visibles.length ? <div style={{ padding: 24, textAlign: 'center', color: C.doux }}>Aucun article ne correspond.</div>
@@ -294,7 +313,7 @@ function FicheArticle({ a, version, lieux, deplacer, journal, onClose, entrer, d
     <Fenetre panneau titre={a.nom} sous={[a.code, a.categorie, a.reference].filter(Boolean).join(' · ')} onClose={onClose} largeur={480}
       pied={<>{demander && <Btn ico="sortie" genre="plein" disabled={!a.actif || a.stock <= 0} onClick={() => demander('sortie', a.id)} style={{ flex: '1 1 150px' }}>Demander une sortie</Btn>}
         {entrer && <Btn ico="entree" disabled={!a.actif} onClick={() => entrer(a.id)}>Entrée</Btn>}{demander && <Btn ico="compter" disabled={!a.actif} onClick={() => demander('correction', a.id)}>Écart</Btn>}
-        {onModifier && <Btn ico="crayon" onClick={onModifier} aria-label="Modifier l'article" style={{ width: 44, padding: 0 }} />}</>}>
+        <Btn ico="imprimer" onClick={() => etiqueter([a])}>Étiquette</Btn>{onModifier && <Btn ico="crayon" onClick={onModifier} aria-label="Modifier l'article" style={{ width: 44, padding: 0 }} />}</>}>
       <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}><div style={{ flex: 1 }}><Niveau a={a} large />{enConditionnement(a.stock, a) && <div className="ghx-doux ghx-num" style={{ marginTop: 6 }}>soit {enConditionnement(a.stock, a)}</div>}</div><Etat a={a} /></div>
       {lieux.length > 1 && a.emplacements.length > 0 && <><div className="ghx-tete" style={{ margin: '20px 0 4px' }}><h2 style={{ fontSize: 14, flex: 1 }}>Où il est rangé</h2>{deplacer && a.actif && <Btn petit onClick={() => deplacer(a)}>Transférer</Btn>}</div>
         {a.emplacements.map(l => <div key={l.id} className="ghx-num" style={{ display: 'flex', gap: 12, padding: '8px 0', borderTop: '1px solid #eceff6' }}><span style={{ flex: 1, overflowWrap: 'anywhere' }}>{l.nom}</span><b>{nombre(l.quantite)} {unite(l.quantite, a.unite)}</b></div>)}</>}

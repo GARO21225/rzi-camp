@@ -16,6 +16,7 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
+from .reglages import reglage
 from .models import OccupationGH, TransfertGH
 from .sejours import OUVERTS, SejourRefuse, _j, _nom
 
@@ -168,9 +169,9 @@ def suivre_sejour(sender, instance, created, raw=False, **kwargs):
 
 
 def rappeler_transferts(j):
-    """Avec le rappel de 8 h : trajets d'aujourd'hui et des 2 jours suivants que personne n'assure encore."""
+    """Avec le rappel de 8 h : trajets d'aujourd'hui et des prochains jours (délai réglable) que personne n'assure encore."""
     from .notifications import notifier_guesthouse
-    fin = j + datetime.timedelta(days=2)
+    fin = j + datetime.timedelta(days=reglage("gh_jours_rappel_transfert"))
     l = []
     for o in _qs().filter(statut__in=OUVERTS):
         for s in manquants(o):

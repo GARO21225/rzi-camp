@@ -447,6 +447,7 @@ const ghCrud = (res) => ({
   delete: (id) => api.delete(`/api/guesthouse/${res}/${id}/`),
 })
 export const guesthouseAPI = {
+  reglages: { get: () => api.get('/api/guesthouse/reglages/'), poser: (d) => api.post('/api/guesthouse/reglages/', d) },
   tableau: (p) => api.get('/api/guesthouse/tableau/', { params: p }),
   personnes: (q, expatries) => api.get('/api/guesthouse/personnes/', { params: { q, expatries: expatries ? 1 : undefined } }),
   attribuer: (demandeId, d) => api.post(`/api/guesthouse/demandes/${demandeId}/attribuer/`, d),
@@ -501,6 +502,17 @@ export const guesthouseAPI = {
     mouvements: (p) => api.get('/api/guesthouse/warehouse/mouvements/', { params: p }),
     annuler: (id, justification) => api.post(`/api/guesthouse/warehouse/mouvements/${id}/annuler/`, { justification }),
     emplacements: ghCrud('warehouse/emplacements'),   // lot 1c
+    // Lot 5 : inventaires, tableau de bord, exports, étiquettes des articles
+    inventaires: {
+      list: () => api.get('/api/guesthouse/warehouse/inventaires/'),
+      get: (id) => api.get(`/api/guesthouse/warehouse/inventaires/${id}/`),
+      candidats: () => api.get('/api/guesthouse/warehouse/inventaires/candidats/'),
+      creer: (d) => api.post('/api/guesthouse/warehouse/inventaires/', d),
+      agir: (id, action, d) => api.post(`/api/guesthouse/warehouse/inventaires/${id}/${action}/`, d || {}),
+    },
+    synthese: (p) => api.get('/api/guesthouse/warehouse/synthese/', { params: p }),
+    exporter: (nom, p) => api.get(`/api/guesthouse/warehouse/exports/${nom}/`, { params: p, responseType: 'blob' }),
+    etiquettesArticles: (articles) => api.post('/api/guesthouse/warehouse/articles/etiquettes/', { articles }),
     // Lot 4 : préparation des chambres, contrôle au départ
     modeles: { list: () => api.get('/api/guesthouse/warehouse/modeles/'), creer: (d) => api.post('/api/guesthouse/warehouse/modeles/', d), modifier: (id, d) => api.patch(`/api/guesthouse/warehouse/modeles/${id}/`, d), supprimer: (id) => api.delete(`/api/guesthouse/warehouse/modeles/${id}/`) },
     preparations: {

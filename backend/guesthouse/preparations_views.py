@@ -7,6 +7,7 @@ from rest_framework.decorators import action
 from rest_framework.response import Response
 
 from . import biens, preparations as P
+from .reglages import reglage
 from .biens_views import _faire
 from .droits_warehouse import droits_de, exiger
 from .models import ModelePreparationGH, OccupationGH, PreparationChambreGH
@@ -56,7 +57,7 @@ class PreparationViewSet(viewsets.ViewSet):
 
     def list(self, request):
         a_faire, en_cours, controle = P.travail()
-        return Response({"a_preparer": [_sejour(o) for o in a_faire], "en_cours": [_sejour(o) for o in en_cours], "a_controler": [_sejour(o) for o in controle], "agit": bool(droits_de(request.user) & {"gerer", "delivrer"})})
+        return Response({"a_preparer": [_sejour(o) for o in a_faire], "en_cours": [_sejour(o) for o in en_cours], "a_controler": [_sejour(o) for o in controle], "agit": bool(droits_de(request.user) & {"gerer", "delivrer"}), "jours": reglage("gh_jours_preparation")})
 
     def _detail(self, pk, request, status=200):
         p = PreparationChambreGH.objects.select_related("sejour__piece", "sejour__personnel", "demande").filter(pk=pk).first() if str(pk).isdigit() else None
