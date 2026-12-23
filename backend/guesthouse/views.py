@@ -955,7 +955,7 @@ class ArticleStockGHViewSet(viewsets.ModelViewSet):
 
     def get_permissions(self):
         from .droits_warehouse import CODES, exiger
-        return [exiger(*CODES)()] if self.action in ("list", "retrieve", "categories") else [exiger("gerer")()]
+        return [exiger(*CODES)()] if self.action in ("list", "retrieve", "categories", "unites") else [exiger("gerer", "delivrer")()] if self.action == "transfert" else [exiger("gerer")()]
 
     def get_serializer_context(self):
         from .demandes_stock import reserves
@@ -973,10 +973,11 @@ class ArticleStockGHViewSet(viewsets.ModelViewSet):
         # Prix = dernier prix d'achat SAISI (jamais estimé) ; sorties_30j = quantités sorties, en positif
         qs = ArticleStockGH.objects.annotate(
             nb_mouvements=Count("mouvements"), dernier_mouvement=Max("mouvements__date"),
-            dernier_prix=Subquery(achats.order_by("-date_reelle", "-id").values("prix_unitaire")[:1]),
+            dernier_prix=Subquery(achats.order_by("-date_reelle", "-id").values(
+                p=Coalesce(F("montant") / F("quantite"), F("prix_unitaire"), output_field=DecimalField(max_digits=20, decimal_places=6)))[:1]),
             dernier_fournisseur=Subquery(entrees.exclude(fournisseur="").order_by("-date_reelle", "-id").values("fournisseur")[:1]),
             sorties_30j=-Coalesce(Sum("mouvements__quantite", filter=Q(mouvements__type_mouvement="sortie", mouvements__annulation__isnull=True,
-                                                                       mouvements__date_reelle__gte=il_y_a_30j)), zero)).order_by("nom")
+                                                                       mouvements__date_reelle__gte=il_y_a_30j)), zero)).order_by("nom").prefetch_related("par_emplacement__emplacement", "conditionnements")
         p = self.request.query_params
         if p.get("q"):
             qs = qs.filter(Q(nom__icontains=p["q"]) | Q(reference__icontains=p["q"]))
@@ -995,7 +996,7 @@ class ArticleStockGHViewSet(viewsets.ModelViewSet):
             art = serializer.save()
             if initial not in (None, "", 0, "0"):
                 try:
-                    enregistrer(art.pk, "correction", initial, self.request.user, "inventaire", commentaire="Stock initial")
+                    enregistrer(art.pk, "correction", initial, self.request.user, "inventaire", commentaire="Stock initial", emplacement=self.request.data.get("emplacement"))
                 except MouvementRefuse as e:
                     raise serializers.ValidationError({"stock_initial": str(e)})
 
@@ -1022,11 +1023,31 @@ class ArticleStockGHViewSet(viewsets.ModelViewSet):
             m = enregistrer(art.pk, d.get("type"), d.get("quantite"), request.user, d.get("motif") or None,
                             prix_unitaire=d.get("prix_unitaire"), fournisseur=d.get("fournisseur"), reference=d.get("reference"),
                             destination=d.get("destination"), commentaire=d.get("commentaire"),
-                            date_reelle=d.get("date_reelle"), cle=d.get("cle"))
+                            date_reelle=d.get("date_reelle"), cle=d.get("cle"), emplacement=d.get("emplacement"),
+                            conditionnement=d.get("conditionnement"), coefficient=d.get("coefficient"), prix_conditionnement=d.get("prix_conditionnement"))
         except MouvementRefuse as e:
             return Response({"error": str(e)}, status=400)
         # Même saisie envoyée deux fois : on renvoie la ligne déjà enregistrée, sans rien recompter
         return Response(MouvementStockGHSerializer(m).data, status=200 if getattr(m, "deja", False) else 201)
+
+    @action(detail=True, methods=["post"])
+    def transfert(self, request, pk=None):
+        """{de, vers, quantite, commentaire?, date_reelle?, cle?} : deux lignes liées, stock total inchangé."""
+        from .serializers import MouvementStockGHSerializer
+        from .warehouse import MouvementRefuse, transferer
+        d = request.data
+        try:
+            m = transferer(self.get_object().pk, d.get("de"), d.get("vers"), d.get("quantite"), request.user, d.get("commentaire"), d.get("date_reelle"), d.get("cle"))
+        except MouvementRefuse as e:
+            return Response({"error": str(e)}, status=400)
+        return Response(MouvementStockGHSerializer(m).data, status=200 if getattr(m, "deja", False) else 201)
+
+    @action(detail=False, methods=["get"])
+    def unites(self, request):
+        from .models import ArticleStockGH, ConditionnementGH
+        from .warehouse import UNITES_PAR_DEFAUT
+        return Response({"unites": sorted({*UNITES_PAR_DEFAUT, *ArticleStockGH.objects.exclude(unite="").values_list("unite", flat=True).distinct()}, key=str.lower),
+                         "conditionnements": sorted({"carton", "pack", "caisse", "palette", *ConditionnementGH.objects.values_list("nom", flat=True).distinct()}, key=str.lower)})
 
     @action(detail=False, methods=["get"])
     def categories(self, request):
@@ -1048,6 +1069,34 @@ class ArticleStockGHViewSet(viewsets.ModelViewSet):
         return Response(res, status=201 if res["importe"] else 200)
 
 
+class EmplacementStockGHViewSet(viewsets.ModelViewSet):
+    """Emplacements du warehouse. Un emplacement qui a servi n'est pas effacé : il est retiré de la liste, une fois vide."""
+    from .serializers import EmplacementStockGHSerializer as serializer_class
+    pagination_class = None
+
+    def get_permissions(self):
+        from .droits_warehouse import CODES, exiger
+        return [exiger(*CODES)()] if self.action in ("list", "retrieve") else [exiger("gerer")()]
+
+    def get_queryset(self):
+        from django.db.models import Count
+        from .models import EmplacementStockGH
+        from .warehouse import emplacement_principal
+        emplacement_principal()
+        return EmplacementStockGH.objects.annotate(nb_articles=Count("stocks", filter=Q(stocks__quantite__gt=0))).order_by("-principal", "nom")
+
+    def destroy(self, request, *args, **kwargs):
+        from .models import DemandeStockGH
+        e = self.get_object()
+        if e.principal or e.mouvements.exists() or e.stocks.exists() or DemandeStockGH.objects.filter(emplacement=e).exists():
+            s = self.get_serializer(e, data={"actif": False}, partial=True)
+            s.is_valid(raise_exception=True)
+            s.save()
+            return Response({"archive": True, "message": f"« {e.nom} » est retiré de la liste (son historique est conservé)."})
+        e.delete()
+        return Response(status=204)
+
+
 class MouvementStockGHViewSet(viewsets.ReadOnlyModelViewSet):
     """Journal du warehouse : ?debut=&fin= (AAAA-MM-JJ, défaut 30 jours, date réelle), ?type=, ?motif=, ?article=.
     POST <id>/annuler/ {justification} = contre-mouvement. Totaux : les mouvements annulés ne comptent pas.
@@ -1065,7 +1114,11 @@ class MouvementStockGHViewSet(viewsets.ReadOnlyModelViewSet):
         j = timezone.localdate()
         debut = _date(p.get("debut")) or (j - datetime.timedelta(days=30))
         fin = _date(p.get("fin")) or j
-        qs = MouvementStockGH.objects.select_related("article", "annulation", "annule_de").filter(date_reelle__gte=debut, date_reelle__lte=fin).order_by("-date_reelle", "-id")
+        qs = MouvementStockGH.objects.select_related("article", "annulation", "annule_de", "emplacement", "transfert_de__emplacement", "transfert_vers__emplacement").filter(date_reelle__gte=debut, date_reelle__lte=fin).order_by("-date_reelle", "-id")
+        if (p.get("emplacement") or "").isdigit():
+            from .warehouse import emplacement_principal
+            ancien = Q(emplacement__isnull=True) if int(p["emplacement"]) == emplacement_principal().pk else Q(pk__in=[])
+            qs = qs.filter(Q(emplacement=p["emplacement"]) | ancien)
         for cle, champ in (("type", "type_mouvement"), ("motif", "motif"), ("article", "article_id")):
             if p.get(cle):
                 qs = qs.filter(**{champ: p[cle]})
@@ -1073,7 +1126,8 @@ class MouvementStockGHViewSet(viewsets.ReadOnlyModelViewSet):
 
     def list(self, request, *args, **kwargs):
         qs = self.get_queryset()
-        from django.db.models import Count, F, Sum
+        from django.db.models import Count, DecimalField, F, Sum
+        from django.db.models.functions import Coalesce
         from .warehouse import nombre
         bons = qs.filter(annulation__isnull=True).exclude(type_mouvement="annulation").order_by()
         # « quantite » d'une correction : somme des écarts en valeur absolue
@@ -1081,7 +1135,7 @@ class MouvementStockGHViewSet(viewsets.ReadOnlyModelViewSet):
         for t, n, plus, moins in bons.values_list("type_mouvement").annotate(
                 n=Count("id"), plus=Sum("quantite", filter=Q(quantite__gt=0)), moins=Sum("quantite", filter=Q(quantite__lt=0))):
             totaux[t] = {"quantite": nombre((plus or 0) - (moins or 0)), "lignes": n}
-        valeur = bons.filter(type_mouvement="entree", prix_unitaire__isnull=False).aggregate(v=Sum(F("prix_unitaire") * F("quantite")))["v"]
+        valeur = bons.filter(type_mouvement="entree", prix_unitaire__isnull=False).aggregate(v=Sum(Coalesce(F("montant"), F("prix_unitaire") * F("quantite"), output_field=DecimalField(max_digits=20, decimal_places=5))))["v"]
         return Response({"lignes": self.get_serializer(qs[:2000], many=True).data, "totaux": totaux,
                          "valeur_achats": round(valeur or 0), "nb": qs.count()})
 

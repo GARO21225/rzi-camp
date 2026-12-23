@@ -192,7 +192,48 @@ class Nombre(serializers.DecimalField):
         return nombre(value)
 
 
+def par_emplacement(article):
+    from .warehouse import nombre
+    return [{"id": x.emplacement_id, "nom": x.emplacement.nom, "quantite": nombre(x.quantite)} for x in article.par_emplacement.all() if x.quantite]
+
+
+class EmplacementStockGHSerializer(serializers.ModelSerializer):
+    nb_articles = serializers.IntegerField(read_only=True, default=0)
+
+    class Meta:
+        from .models import EmplacementStockGH
+        model = EmplacementStockGH
+        fields = ["id", "nom", "description", "principal", "actif", "nb_articles"]
+        read_only_fields = ["principal"]
+
+    def validate_nom(self, v):
+        from .import_tableau import normaliser
+        for x in self.Meta.model.objects.exclude(pk=getattr(self.instance, "pk", None)):
+            if normaliser(x.nom) == normaliser(v):
+                raise serializers.ValidationError(f"« {x.nom} » existe déjà{'' if x.actif else ', retiré de la liste : remettez-le plutôt'}.")
+        return v
+
+    def validate_actif(self, v):
+        if not v and self.instance:
+            if self.instance.principal:
+                raise serializers.ValidationError("L'emplacement principal ne se retire pas. Vous pouvez le renommer.")
+            if self.instance.stocks.filter(quantite__gt=0).exists():
+                raise serializers.ValidationError("Il reste du stock ici : transférez-le d'abord vers un autre emplacement.")
+        return v
+
+
+class ConditionnementGHSerializer(serializers.ModelSerializer):
+    quantite = Nombre(min_value=0)
+
+    class Meta:
+        from .models import ConditionnementGH
+        model = ConditionnementGH
+        fields = ["id", "nom", "quantite"]
+
+
 class ArticleStockGHSerializer(serializers.ModelSerializer):
+    conditionnements = ConditionnementGHSerializer(many=True, required=False)
+    emplacements = serializers.SerializerMethodField()
     seuil_alerte = Nombre(min_value=0, max_value=1_000_000, required=False)
     stock = Nombre(read_only=True)
     stock_bas = serializers.BooleanField(read_only=True)
@@ -207,7 +248,8 @@ class ArticleStockGHSerializer(serializers.ModelSerializer):
         from .models import ArticleStockGH
         model = ArticleStockGH
         fields = ["id", "code", "nom", "categorie", "unite", "fractionnable", "reference", "seuil_alerte", "stock", "stock_bas", "description",
-                  "actif", "date_creation", "nb_mouvements", "dernier_mouvement", "dernier_prix", "dernier_fournisseur", "sorties_30j", "reserve"]
+                  "actif", "date_creation", "nb_mouvements", "dernier_mouvement", "dernier_prix", "dernier_fournisseur", "sorties_30j", "reserve",
+                  "emplacement", "emplacements", "conditionnements"]
         # le stock ne change QUE par un mouvement (guesthouse/warehouse.py) ; stock initial : voir la vue
         read_only_fields = ["code", "date_creation"]
 
@@ -215,6 +257,46 @@ class ArticleStockGHSerializer(serializers.ModelSerializer):
         """Validé pas encore remis (demandes_stock.reserves), calculé une fois par la vue."""
         from .warehouse import nombre
         return nombre(self.context.get("reserves", {}).get(a.pk, 0))
+
+    def get_emplacements(self, a):
+        return par_emplacement(a)
+
+    def validate_unite(self, v):
+        """« Bouteilles » saisi alors que « bouteille » existe : on garde l'écriture existante (sinon les listes se dédoublent)."""
+        from .warehouse import UNITES_PAR_DEFAUT, meme_unite
+        v = (v or "").strip() or "unité"
+        if self.instance and meme_unite(v, self.instance.unite):
+            return self.instance.unite
+        connues = [*self.Meta.model.objects.order_by().values_list("unite", flat=True).distinct(), *UNITES_PAR_DEFAUT]
+        return next((u for u in connues if u and meme_unite(u, v, strict=True)), v)
+
+    def _poser_conditionnements(self, art, lignes):
+        from .models import ConditionnementGH
+        ids = {x.get("id") for x in self.initial_data.get("conditionnements") or [] if isinstance(x, dict)}
+        actuels = {c.pk: c for c in art.conditionnements.all()}
+        for pk, c in actuels.items():
+            if pk not in ids:
+                c.delete()
+        for brut, l in zip(self.initial_data["conditionnements"], lignes):
+            c = actuels.get(brut.get("id")) or ConditionnementGH(article=art)
+            if (c.nom, c.quantite) != (l["nom"], l["quantite"]):
+                c.nom, c.quantite = l["nom"], l["quantite"]
+                c.save()
+
+    def create(self, d):
+        lignes = d.pop("conditionnements", None)
+        art = super().create(d)
+        if lignes:
+            self._poser_conditionnements(art, lignes)
+        return art
+
+    def update(self, art, d):
+        lignes = d.pop("conditionnements", None)
+        art = super().update(art, d)
+        if lignes is not None:
+            self._poser_conditionnements(art, lignes)
+            art = type(art).objects.get(pk=art.pk)
+        return art
 
     def validate_nom(self, v):
         v = (v or "").strip()
@@ -228,6 +310,20 @@ class ArticleStockGHSerializer(serializers.ModelSerializer):
         from difflib import SequenceMatcher
         from .import_tableau import normaliser
         a, autres = self.instance, self.Meta.model.objects.all()
+        from .warehouse import meme_unite
+        unite, fractionnable, vus = d.get("unite", a.unite if a else "unité"), d.get("fractionnable", a.fractionnable if a else False), []
+        for c in d.get("conditionnements") or []:
+            c["nom"] = c["nom"].strip()
+            if c["quantite"] <= 0 or c["quantite"] == 1:
+                raise serializers.ValidationError({"conditionnements": f"Indiquez combien de « {unite} » contient 1 {c['nom']}."})
+            if c["quantite"] != int(c["quantite"]) and not fractionnable:
+                raise serializers.ValidationError({"conditionnements": f"1 {c['nom']} doit contenir un nombre entier de « {unite} »."})
+            if meme_unite(c["nom"], unite, strict=True) or any(meme_unite(c["nom"], v, strict=True) for v in vus):
+                raise serializers.ValidationError({"conditionnements": f"« {c['nom']} » est déjà utilisé pour cet article."})
+            vus.append(c["nom"])
+        e = d.get("emplacement")
+        if e and not e.actif and (not a or a.emplacement_id != e.pk):
+            raise serializers.ValidationError({"emplacement": f"« {e.nom} » n'est plus utilisé."})
         if a:
             autres = autres.exclude(pk=a.pk)
             if "unite" in d and d["unite"] != a.unite and a.mouvements.exists():
@@ -265,6 +361,16 @@ class MouvementStockGHSerializer(serializers.ModelSerializer):
     annule = serializers.SerializerMethodField()
     annule_de = serializers.CharField(source="annule_de.numero", read_only=True, default=None)
 
+    emplacement_nom = serializers.CharField(source="emplacement.nom", read_only=True, default="")
+    emplacement_apres, conditionnement_nb, conditionnement_quantite, montant = (Nombre(n, read_only=True) for n in (3, 3, 3, 2))
+    vers = serializers.SerializerMethodField(help_text="Transfert : l'autre emplacement")
+
+    def get_vers(self, m):
+        if m.type_mouvement != "transfert":
+            return None
+        autre = m.transfert_de if m.transfert_de_id else getattr(m, "transfert_vers", None)
+        return autre.emplacement.nom if autre else None
+
     def get_annule(self, m):
         return hasattr(m, "annulation")
 
@@ -273,4 +379,5 @@ class MouvementStockGHSerializer(serializers.ModelSerializer):
         model = MouvementStockGH
         fields = ["id", "article", "article_nom", "article_unite", "type_mouvement", "type_label", "motif", "motif_label",
                   "quantite", "stock_avant", "stock_apres", "prix_unitaire", "fournisseur", "reference", "destination",
+                  "emplacement", "emplacement_nom", "emplacement_apres", "vers", "conditionnement", "conditionnement_nb", "conditionnement_quantite", "montant",
                   "commentaire", "date", "date_reelle", "date_reprise", "numero", "annule", "annule_de", "par_nom"]

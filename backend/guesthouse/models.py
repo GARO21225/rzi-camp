@@ -220,6 +220,23 @@ class HebergementExterneGH(models.Model):
 # camp » → entrepôt de stock SÉPARÉ : son catalogue, ses catégories, ses unités, ses seuils ; entrées / sorties /
 # inventaire ; ni caisse, ni bons de caisse). Le stock ne se modifie QUE par un mouvement (warehouse.py), en
 # mise à jour atomique côté base (F()), jamais par un save() de l'article.
+class EmplacementStockGH(models.Model):
+    """Où l'on range le stock (lot 1c) : magasin principal, réserve, local technique… Liste réglable ; un seul principal."""
+    nom = models.CharField(max_length=80, unique=True)
+    description = models.CharField(max_length=200, blank=True, default="")
+    principal = models.BooleanField(default=False, editable=False)
+    actif = models.BooleanField(default=True)
+    history = HistoricalRecords()
+
+    class Meta:
+        ordering = ["-principal", "nom"]
+        verbose_name = "Emplacement du warehouse Guest House"
+        constraints = [models.UniqueConstraint(fields=["principal"], condition=models.Q(principal=True), name="gh_un_seul_emplacement_principal")]
+
+    def __str__(self):
+        return self.nom
+
+
 class ArticleStockGH(models.Model):
     code = models.CharField(max_length=20, unique=True, null=True, blank=True, editable=False, help_text="Code permanent, attribué par le système")
     nom = models.CharField(max_length=150)
@@ -229,6 +246,7 @@ class ArticleStockGH(models.Model):
     fractionnable = models.BooleanField(default=False, help_text="Se mesure (2,5 kg, 0,5 litre) au lieu de se compter")
     seuil_alerte = models.DecimalField(max_digits=12, decimal_places=3, default=0, help_text="Alerte « stock bas » à ce niveau ou en dessous (0 = aucune)")
     stock = models.DecimalField(max_digits=12, decimal_places=3, default=0)
+    emplacement = models.ForeignKey(EmplacementStockGH, on_delete=models.SET_NULL, null=True, blank=True, related_name="+", help_text="Emplacement habituel (vide = magasin principal)")
     description = models.TextField(blank=True, default="")
     actif = models.BooleanField(default=True, db_index=True)
     date_creation = models.DateTimeField(auto_now_add=True)
@@ -252,6 +270,33 @@ class ArticleStockGH(models.Model):
         return self.nom
 
 
+class ConditionnementGH(models.Model):
+    """« 1 carton = 24 bouteilles » (lot 1c). Le stock est TOUJOURS dans l'unité de l'article ; le mouvement garde une copie
+    du conditionnement utilisé, donc changer ou retirer un conditionnement ne change pas l'historique."""
+    article = models.ForeignKey(ArticleStockGH, on_delete=models.CASCADE, related_name="conditionnements")
+    nom = models.CharField(max_length=30)
+    quantite = models.DecimalField(max_digits=10, decimal_places=3, help_text="Nombre d'unités de stock dans un conditionnement")
+    history = HistoricalRecords()
+
+    class Meta:
+        ordering = ["quantite", "id"]
+        verbose_name = "Conditionnement du warehouse Guest House"
+        constraints = [models.UniqueConstraint(fields=["article", "nom"], name="gh_conditionnement_unique")]
+
+
+class StockEmplacementGH(models.Model):
+    """Quantité d'un article dans un emplacement : total gardé en mémoire, écrit par warehouse.py seulement. La somme
+    par article est toujours égale à ArticleStockGH.stock."""
+    article = models.ForeignKey(ArticleStockGH, on_delete=models.CASCADE, related_name="par_emplacement")
+    emplacement = models.ForeignKey(EmplacementStockGH, on_delete=models.PROTECT, related_name="stocks")
+    quantite = models.DecimalField(max_digits=12, decimal_places=3, default=0)
+
+    class Meta:
+        ordering = ["-emplacement__principal", "emplacement__nom"]
+        constraints = [models.UniqueConstraint(fields=["article", "emplacement"], name="gh_stock_emplacement_unique"),
+                       models.CheckConstraint(check=models.Q(quantite__gte=0), name="gh_stock_emplacement_positif")]
+
+
 class ImportAchatGH(models.Model):
     """Un fichier d'achats importé. L'empreinte (contenu exact) empêche de compter deux fois le même fichier ;
     elle est libérée si TOUS les mouvements de l'import ont été annulés."""
@@ -273,10 +318,12 @@ class MouvementStockGH(models.Model):
         ("sortie", "Sortie"),
         ("correction", "Correction d'inventaire"),
         ("annulation", "Annulation"),
+        ("transfert", "Transfert"),   # entre deux emplacements : deux lignes liées, stock total inchangé
     ]
     # Motif précis (choisi à la saisie) ; « achat » pour les entrées importées
     MOTIFS = [
         ("achat", "Achat"),
+        ("don", "Don ou dotation"),
         ("retour", "Retour en stock"),
         ("consommation", "Consommation / utilisation"),
         ("perte", "Perte / casse / péremption"),
@@ -304,6 +351,15 @@ class MouvementStockGH(models.Model):
     cle = models.CharField(max_length=64, unique=True, null=True, blank=True)
     annule_de = models.OneToOneField("self", on_delete=models.PROTECT, null=True, blank=True, related_name="annulation",
                                      help_text="Mouvement d'origine annulé par ce contre-mouvement")
+    # Lot 1c. Vide = mouvement d'avant les emplacements, compté au magasin principal
+    emplacement = models.ForeignKey(EmplacementStockGH, on_delete=models.PROTECT, null=True, blank=True, related_name="mouvements")
+    emplacement_apres = models.DecimalField(max_digits=12, decimal_places=3, null=True, blank=True, help_text="Quantité dans l'emplacement après ce mouvement")
+    transfert_de = models.OneToOneField("self", on_delete=models.PROTECT, null=True, blank=True, related_name="transfert_vers",
+                                        help_text="Arrivée d'un transfert → sa ligne de départ")
+    conditionnement = models.CharField(max_length=30, blank=True, default="", help_text="Saisi en cartons, packs… : nom, nombre et contenu au moment de la saisie")
+    conditionnement_nb = models.DecimalField(max_digits=12, decimal_places=3, null=True, blank=True)
+    conditionnement_quantite = models.DecimalField(max_digits=10, decimal_places=3, null=True, blank=True)
+    montant = models.DecimalField(max_digits=16, decimal_places=2, null=True, blank=True, help_text="Prix total exact quand le prix est saisi par conditionnement")
     ligne_demande = models.ForeignKey("LigneDemandeStockGH", on_delete=models.PROTECT, null=True, blank=True, related_name="mouvements")
     import_achat = models.ForeignKey(ImportAchatGH, on_delete=models.PROTECT, null=True, blank=True, related_name="mouvements")
     par = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
@@ -345,6 +401,7 @@ class DemandeStockGH(models.Model):
     motif = models.CharField(max_length=15, choices=MouvementStockGH.MOTIFS, default="consommation")
     destination = models.CharField(max_length=80, blank=True, default="", help_text="Chambre, appartement ou service")
     justification = models.CharField(max_length=250, blank=True, default="")
+    emplacement = models.ForeignKey(EmplacementStockGH, on_delete=models.PROTECT, null=True, blank=True, related_name="+", help_text="Correction : emplacement compté")
     demandeur = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, related_name="demandes_stock_gh")
     demandeur_nom = models.CharField(max_length=150, blank=True, default="")
     cle = models.CharField(max_length=64, unique=True, null=True, blank=True)
@@ -364,6 +421,7 @@ class LigneDemandeStockGH(models.Model):
     demande = models.ForeignKey(DemandeStockGH, on_delete=models.CASCADE, related_name="lignes")
     article = models.ForeignKey(ArticleStockGH, on_delete=models.PROTECT, related_name="lignes_demandes")
     quantite = models.DecimalField(max_digits=12, decimal_places=3, help_text="Demandée ; correction : quantité comptée")
+    theorique = models.DecimalField(max_digits=12, decimal_places=3, null=True, blank=True, help_text="Correction : quantité affichée au moment du comptage")
     validee = models.DecimalField(max_digits=12, decimal_places=3, null=True, blank=True)
     delivree = models.DecimalField(max_digits=12, decimal_places=3, default=0)
 

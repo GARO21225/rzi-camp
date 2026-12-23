@@ -166,4 +166,10 @@ Guest House va à une autre personne ayant « Valider », sinon au Super Admin).
 **Lot 1b livré** : `droits_warehouse.py` (fonctions), `demandes_stock.py` (seul endroit qui change le statut d'une demande),
 `demandes_views.py`, écran `components/guesthouse/DemandesStock.jsx`, réglage `ParametrageWarehouse.jsx`, tests `tests_demandes.py`.
 
+**Lot 1c livré** : `EmplacementStockGH`, `StockEmplacementGH`, `ConditionnementGH`, `warehouse.transferer()`, tests
+`tests_emplacements.py`. Le stock existant est au « Magasin principal » ; les autres emplacements sont créés par l'Admin Guest
+House, jamais d'office. Un transfert ne passe pas par la double validation (il ne change pas le stock) : il est réservé à « Gérer »
+et « Délivrer », et journalisé. Une correction porte sur UN emplacement et applique l'écart constaté au comptage. Restent à
+faire avec le lot 2a : stock cible, délai et fournisseur habituel, familles et catégories en fiches.
+
 Q1 à Q3 sont nécessaires pour le lot 1b. Le lot 1a peut commencer dès la validation de ce document. Q5 et Q6 peuvent attendre la phase 3.

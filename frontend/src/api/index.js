@@ -482,11 +482,14 @@ export const guesthouseAPI = {
   warehouse: {
     articles: { ...ghCrud('warehouse/articles'),
       mouvement: (id, d) => api.post(`/api/guesthouse/warehouse/articles/${id}/mouvement/`, d),
+      transfert: (id, d) => api.post(`/api/guesthouse/warehouse/articles/${id}/transfert/`, d),
+      unites: () => api.get('/api/guesthouse/warehouse/articles/unites/'),
       categories: () => api.get('/api/guesthouse/warehouse/articles/categories/'),
       importAchats: (fichier, confirmer) => { const f = new FormData(); f.append('fichier', fichier); f.append('confirmer', confirmer ? '1' : '0'); return api.post('/api/guesthouse/warehouse/articles/import-achats/', f) },
     },
     mouvements: (p) => api.get('/api/guesthouse/warehouse/mouvements/', { params: p }),
     annuler: (id, justification) => api.post(`/api/guesthouse/warehouse/mouvements/${id}/annuler/`, { justification }),
+    emplacements: ghCrud('warehouse/emplacements'),   // lot 1c
     // Lot 1b : demandes de sortie et de correction, fonctions de chacun
     demandes: {
       list: (p) => api.get('/api/guesthouse/warehouse/demandes/', { params: p }),

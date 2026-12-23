@@ -13,6 +13,7 @@ router.register("occupations", views.OccupationGHViewSet, basename="gh-occupatio
 router.register("sorties", sorties_views.LieuSortieViewSet, basename="gh-sortie")
 router.register("warehouse/demandes", demandes_views.DemandeStockViewSet, basename="gh-stock-demande")
 router.register("warehouse/articles", views.ArticleStockGHViewSet, basename="gh-stock-article")
+router.register("warehouse/emplacements", views.EmplacementStockGHViewSet, basename="gh-stock-emplacement")
 router.register("warehouse/mouvements", views.MouvementStockGHViewSet, basename="gh-stock-mouvement")
 
 urlpatterns = [

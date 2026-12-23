@@ -10,6 +10,7 @@ from accounts.perimetres import comptes_admin_guesthouse, est_super_admin
 from .demandes_stock import ACTIONS, PasLeDroit, actions_possibles, creer, reserves
 from .droits_warehouse import CODES, FONCTIONS, droits_de, exiger
 from .models import DemandeStockGH, FonctionWarehouseGH
+from .serializers import par_emplacement
 from .views import AccesGuestHouse
 from .warehouse import MouvementRefuse, nombre
 
@@ -17,11 +18,11 @@ from .warehouse import MouvementRefuse, nombre
 def _json(d, user, droits, detail=False, pris=None):
     lignes = list(d.lignes.all())
     out = {"id": d.id, "numero": d.numero, "genre": d.genre, "statut": d.statut, "statut_label": d.get_statut_display(), "motif": d.motif,
-           "motif_label": d.get_motif_display(), "destination": d.destination, "justification": d.justification, "demandeur": d.demandeur_nom,
+           "motif_label": d.get_motif_display(), "destination": d.destination, "justification": d.justification, "emplacement": d.emplacement_id, "emplacement_nom": d.emplacement.nom if d.emplacement else "", "demandeur": d.demandeur_nom,
            "a_moi": d.demandeur_id == user.pk, "date": d.date_creation, "recue_le": d.recue_le, "actions": actions_possibles(d, user, droits),
            "lignes": [{"id": l.id, "article": l.article_id, "nom": l.article.nom, "unite": l.article.unite, "fractionnable": l.article.fractionnable,
-                       "stock": nombre(l.article.stock), "quantite": nombre(l.quantite), "validee": nombre(l.validee), "delivree": nombre(l.delivree),
-                       **({"disponible": nombre(l.article.stock - pris.get(l.article_id, 0))} if pris is not None else {})} for l in lignes]}
+                       "stock": nombre(l.article.stock), "quantite": nombre(l.quantite), "theorique": nombre(l.theorique), "validee": nombre(l.validee), "delivree": nombre(l.delivree),
+                       **({"disponible": nombre(l.article.stock - pris.get(l.article_id, 0)), "emplacements": par_emplacement(l.article)} if pris is not None else {})} for l in lignes]}
     if detail:
         out["etapes"] = [{"id": e.id, "action": e.action, "par": e.par_nom, "le": e.le,
                           "detail": e.detail.split("] ", 1)[1] if e.detail.startswith("[") and "] " in e.detail else e.detail} for e in d.etapes.all()]
@@ -33,7 +34,7 @@ class DemandeStockViewSet(viewsets.ViewSet):
     permission_classes = [exiger(*CODES)]
 
     def _qs(self, user, droits):
-        qs = DemandeStockGH.objects.prefetch_related("lignes__article", "etapes")
+        qs = DemandeStockGH.objects.select_related("emplacement").prefetch_related("lignes__article__par_emplacement__emplacement", "etapes")
         return qs if droits - {"demander"} else qs.filter(demandeur=user)
 
     def _reponse(self, pk, request, status=200):

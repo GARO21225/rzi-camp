@@ -6,19 +6,23 @@ Unité). Chaque ligne = une ENTRÉE « achat » (warehouse.enregistrer). Un arti
 est créé (catégorie / unité du fichier). Tout ou rien : la moindre ligne en erreur bloque l'import.
 
 Jamais deux fois (23/12/2026) : le même fichier est refusé, et une ligne déjà enregistrée (même article, date,
-quantité, prix et référence) est laissée de côté. Le mouvement porte la date d'achat du fichier."""
+quantité, prix et référence) est laissée de côté. Le mouvement porte la date d'achat du fichier.
+
+Unité du fichier différente de celle de l'article (lot 1c) : convertie si c'est un de ses conditionnements (« 10 cartons »
+= 240 bouteilles), refusée sinon. Jamais 10 cartons comptés comme 10 bouteilles."""
 import datetime
 import hashlib
 import re
 from collections import Counter
+from decimal import Decimal
 from difflib import get_close_matches
 
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from .import_tableau import lire_tableau, normaliser
-from .models import ArticleStockGH, ImportAchatGH, MouvementStockGH
-from .warehouse import MAXIMUM, _nom, en_decimal, enregistrer, nombre
+from .models import ArticleStockGH, EmplacementStockGH, ImportAchatGH, MouvementStockGH
+from .warehouse import MAXIMUM, _nom, en_decimal, enregistrer, meme_unite, nombre, texte
 
 COLONNES = {
     "article": ("article", "articles", "designation", "produit", "libelle", "nom", "nom article", "description"),
@@ -29,6 +33,7 @@ COLONNES = {
     "reference": ("reference", "ref", "facture", "n facture", "bon", "bon de commande", "bon de livraison"),
     "categorie": ("categorie", "famille", "type"),
     "unite": ("unite", "conditionnement", "format"),
+    "emplacement": ("emplacement", "lieu", "lieu de stockage", "magasin de stockage", "rangement"),
 }
 OBLIGATOIRES = ("article", "quantite")
 
@@ -84,13 +89,14 @@ def importer(fichier, user, confirmer=False):
     if manquantes:
         return {"manquantes": manquantes, "erreurs": [], "lignes": [], "resume": {}, "importe": False}
     catalogue, homonymes = {}, set()
-    for a in ArticleStockGH.objects.order_by("actif", "id"):
+    for a in ArticleStockGH.objects.order_by("actif", "id").prefetch_related("conditionnements"):
         cle = normaliser(a.nom)
         if cle in catalogue and catalogue[cle].actif and a.actif:
             homonymes.add(cle)
         catalogue[cle] = a
     connus, aujourdhui = _deja_importes(), timezone.localdate()
     erreurs, apercu, nouveaux = [], [], {}
+    lieux = {normaliser(e.nom): e for e in EmplacementStockGH.objects.filter(actif=True)}
     for l in lignes:
         n, nom = l["_ligne"], (l.get("article") or "").strip()
 
@@ -122,6 +128,24 @@ def importer(fichier, user, confirmer=False):
         if art and not art.actif:
             erreur(f"« {art.nom} » est retiré du catalogue : remettez-le au catalogue avant l'import.")
             continue
+        lieu = lieux.get(normaliser(l.get("emplacement"))) if l.get("emplacement") else None
+        if l.get("emplacement") and not lieu:
+            erreur(f"Emplacement « {l['emplacement']} » inconnu. Emplacements : {', '.join(e.nom for e in lieux.values())}.")
+            continue
+        u, cond, nb, prix_cond = (l.get("unite") or "").strip(), None, None, None
+        if art and u and not meme_unite(u, art.unite):
+            cond = next((c for c in art.conditionnements.all() if meme_unite(u, c.nom, strict=True)), None)
+            if not cond:
+                erreur(f"« {art.nom} » est compté en « {art.unite} », pas en « {u} ». Ajoutez ce conditionnement dans sa fiche (1 {u} = combien de {art.unite} ?) ou corrigez le fichier.")
+                continue
+            nb, prix_cond, q = q, prix, q * cond.quantite
+            prix = (prix / cond.quantite).quantize(Decimal("0.01")) if prix else None
+            if q > MAXIMUM or q != q.quantize(Decimal("0.001")):
+                erreur(f"Quantité « {l['quantite']} » invalide.")
+                continue
+        if not art and cle in nouveaux and u and not meme_unite(u, nouveaux[cle]["unite"]):
+            erreur(f"« {nom} » est donné en « {nouveaux[cle]['unite']} » puis en « {u} » : gardez une seule unité pour un nouvel article.")
+            continue
         if art and q != int(q) and not art.fractionnable:
             erreur(f"« {art.nom} » se compte en nombres entiers (quantité {l['quantite']}). Si cet article se pèse ou se mesure, indiquez-le dans sa fiche.")
             continue
@@ -139,10 +163,11 @@ def importer(fichier, user, confirmer=False):
             connus[signature] -= 1
         apercu.append({"ligne": n, "article": art.nom if art else nom, "nouveau": not art, "proche": proche, "deja": deja, "quantite": nombre(q),
                        "prix_achat": nombre(prix), "fournisseur": l.get("fournisseur", ""),
-                       "date": date.isoformat() if date else "", "reference": reference, "_q": q, "_prix": prix})
+                       "date": date.isoformat() if date else "", "reference": reference, "_q": q, "_prix": prix,
+                       "emplacement": lieu.nom if lieu else "", "conversion": f"{texte(nb)} {cond.nom} × {texte(cond.quantite)}" if cond else "", "_lieu": lieu, "_cond": cond, "_nb": nb, "_prix_cond": prix_cond})
     neufs = [x for x in apercu if not x["deja"]]
     resume = {"achats": len(neufs), "unites": nombre(sum(x["_q"] for x in neufs)), "articles_crees": len(nouveaux),
-              "valeur": round(sum((x["_prix"] or 0) * x["_q"] for x in neufs)), "deja": len(apercu) - len(neufs)}
+              "valeur": round(sum(x["_prix_cond"] * x["_nb"] if x["_prix_cond"] else (x["_prix"] or 0) * x["_q"] for x in neufs)), "deja": len(apercu) - len(neufs)}
     visibles = [{k: v for k, v in x.items() if k[0] != "_"} for x in apercu[:500]]
     if not confirmer or erreurs or not neufs:
         return {"manquantes": [], "erreurs": erreurs, "lignes": visibles, "resume": resume, "importe": False}
@@ -152,8 +177,12 @@ def importer(fichier, user, confirmer=False):
                                                par=user if _nom(user) else None, par_nom=_nom(user))
             for cle, d in nouveaux.items():
                 catalogue[cle] = ArticleStockGH.objects.create(**d)
+            # Toujours verrouiller les articles dans le même ordre qu'une remise ou une autre importation
+            list(ArticleStockGH.objects.select_for_update().filter(pk__in={catalogue[normaliser(x["article"])].pk for x in neufs}).order_by("pk"))
             for x in neufs:
-                enregistrer(catalogue[normaliser(x["article"])].pk, "entree", x["_q"], user, "achat", prix_unitaire=x["_prix"],
+                c = x["_cond"]
+                enregistrer(catalogue[normaliser(x["article"])].pk, "entree", x["_nb"] if c else x["_q"], user, "achat", prix_unitaire=None if c else x["_prix"],
+                            emplacement=x["_lieu"], **({"conditionnement": c.pk, "coefficient": c.quantite, "prix_conditionnement": x["_prix_cond"]} if c else {}),
                             fournisseur=x["fournisseur"], reference=x["reference"], date_reelle=x["date"], import_achat=imp,
                             commentaire="Import de la liste des achats")
     except IntegrityError:

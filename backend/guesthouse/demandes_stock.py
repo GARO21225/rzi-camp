@@ -7,6 +7,8 @@ Correction d'inventaire : brouillon → en attente → délivrée (appliquée d�
 - Le stock ne bouge qu'à la délivrance, par warehouse.enregistrer().
 - Disponible = stock − quantités validées pas encore remises : deux demandes ne se promettent pas le même article.
 - Modifier une demande validée annule sa validation.
+- Correction : on compte UN emplacement. À la validation on applique l'ÉCART constaté au comptage : ce qui est entré ou
+  sorti entre le comptage et la validation n'est pas perdu.
 Verrous toujours pris dans le même ordre : la demande, puis les articles par identifiant."""
 from decimal import Decimal
 
@@ -15,8 +17,8 @@ from django.db.models import F, Sum
 from django.utils import timezone
 
 from .droits_warehouse import comptes_ayant, droits_de
-from .models import ArticleStockGH, DemandeStockGH, EtapeDemandeStockGH, LigneDemandeStockGH
-from .warehouse import MOTIFS_PAR_TYPE, MouvementRefuse, _nom, _quantite, enregistrer, texte
+from .models import ArticleStockGH, DemandeStockGH, EmplacementStockGH, EtapeDemandeStockGH, LigneDemandeStockGH, StockEmplacementGH
+from .warehouse import MOTIFS_PAR_TYPE, MouvementRefuse, _nom, _quantite, emplacement_principal, enregistrer, texte, trouver_emplacement
 
 RESERVENT = ("validee", "en_preparation", "partielle")
 
@@ -99,15 +101,26 @@ def _ecrire_lignes(d, lignes):
         if art.pk in vus:
             raise MouvementRefuse(f"« {art.nom} » figure deux fois dans la demande.")
         vus.add(art.pk)
-        a_creer.append(LigneDemandeStockGH(demande=d, article=art, quantite=_quantite(art, d.genre, l.get("quantite"))))
+        a_creer.append(LigneDemandeStockGH(demande=d, article=art, quantite=_quantite(art, d.genre, l.get("quantite")),
+                                           theorique=_dans(art.pk, d.emplacement_id) if d.genre == "correction" else None))
     d.lignes.all().delete()
     LigneDemandeStockGH.objects.bulk_create(a_creer)
+
+
+def _dans(article_id, emplacement_id):
+    return StockEmplacementGH.objects.filter(article=article_id, emplacement=emplacement_id).values_list("quantite", flat=True).first() or Decimal(0)
 
 
 def _entete(d, donnees):
     d.motif = donnees.get("motif") or d.motif
     if d.genre == "correction":
         d.motif = "inventaire"
+        if donnees.get("emplacement") not in (None, ""):
+            d.emplacement = trouver_emplacement(donnees["emplacement"])
+        elif not d.emplacement:
+            if EmplacementStockGH.objects.filter(actif=True, principal=False).exists():
+                raise MouvementRefuse("Indiquez l'emplacement que vous avez compté.")
+            d.emplacement = emplacement_principal()
     if d.motif not in MOTIFS_PAR_TYPE[d.genre]:
         raise MouvementRefuse("Motif incompatible.")
     d.destination = str(donnees.get("destination", d.destination) or "").strip()[:80]
@@ -186,8 +199,12 @@ def valider(pk, donnees, user):
     arts = {a.pk: a for a in ArticleStockGH.objects.select_for_update().filter(pk__in=[l.article_id for l in lignes]).order_by("pk")}
     if d.genre == "correction":
         for l in lignes:
-            enregistrer(l.article_id, "correction", l.quantite, user, "inventaire", cle=f"ds{l.pk}-c",
-                        commentaire=f"{d.justification} ({d.numero}, comptage de {d.demandeur_nom})", ligne_demande=l)
+            ou = d.emplacement or emplacement_principal()
+            cible = l.quantite if l.theorique is None else _dans(l.article_id, ou.pk) + l.quantite - l.theorique
+            if cible < 0:
+                raise MouvementRefuse(f"« {arts[l.article_id].nom} » : le stock de « {ou.nom} » a trop changé depuis le comptage. Rejetez la demande et refaites compter.")
+            enregistrer(l.article_id, "correction", cible, user, "inventaire", cle=f"ds{l.pk}-c",
+                        commentaire=f"{d.justification} ({d.numero}, comptage de {d.demandeur_nom})", ligne_demande=l, emplacement=ou)
             LigneDemandeStockGH.objects.filter(pk=l.pk).update(validee=l.quantite, delivree=l.quantite)
         d.statut = "delivree"
         detail = "Stock corrigé"
@@ -251,7 +268,8 @@ def delivrer(pk, donnees, user):
         return d   # même envoi répété
     d = _ouvrir(pk, user, "delivrer")
     choix = donnees.get("quantites") or {}
-    if not isinstance(choix, dict):
+    ou = donnees.get("emplacements") or {}
+    if not isinstance(choix, dict) or not isinstance(ou, dict):
         raise MouvementRefuse("Quantités invalides.")
     remis = []
     for l in d.lignes.select_related("article").order_by("article_id"):
@@ -263,7 +281,7 @@ def delivrer(pk, donnees, user):
         if q > reste:
             raise MouvementRefuse(f"« {l.article.nom} » : il ne reste que {texte(reste)} à délivrer.")
         enregistrer(l.article_id, "sortie", q, user, d.motif, destination=d.destination, reference=d.numero,
-                    commentaire=d.justification, ligne_demande=l)
+                    commentaire=d.justification, ligne_demande=l, emplacement=ou.get(str(l.pk)))
         LigneDemandeStockGH.objects.filter(pk=l.pk).update(delivree=F("delivree") + q)
         remis.append(f"{l.article.nom} : {texte(q)}")
     if not remis:
