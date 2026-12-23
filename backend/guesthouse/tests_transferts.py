@@ -159,6 +159,15 @@ class TransfertsTests(BaseSejours):
         Voyage.objects.create(personnel=self.expat, origine="Abidjan", destination="Camp Roxgold Sango", date_depart=self.d(5), date_retour_prevue=self.d(5))
         self.assertEqual((etats(), self.etapes()["guest_arrivee"]["sejour"]), ([("guest_arrivee", "en_cours"), ("vers_camp", "prevu"), ("camp", "prevu")], n.id))
 
+    def test_sans_passer_par_le_camp(self):
+        """Tout le monde ne passe pas par le camp : aucune étape du camp affichée."""
+        o = self.sejour("John", 1, 3, "prevue", personnel=self.expat, provenance="aeroport", vers="aeroport")
+        self.assertEqual(list(self.etapes()), ["vol_arrivee", "transfert_arrivee", "guest_arrivee", "transfert_depart", "vol_depart"])
+        OccupationGH.objects.filter(pk=o.pk).update(vers="autre")
+        self.assertEqual(list(self.etapes()), ["vol_arrivee", "transfert_arrivee", "guest_arrivee"])
+        OccupationGH.objects.filter(pk=o.pk).update(vers="camp")
+        self.assertEqual(len(self.etapes()), 9)
+
     def test_nombre_de_requetes_constant(self):
         def mesure():
             from django.db import connection

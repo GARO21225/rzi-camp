@@ -18,7 +18,7 @@ export const STYLE_PARCOURS = `
 .pc-fil { list-style: none; margin: 0; padding: 0; display: grid; }
 .pc-fil li { position: relative; min-width: 0; }
 .pc-rond { width: 34px; height: 34px; border-radius: 50%; border: 1.5px solid; display: grid; place-items: center; flex-shrink: 0; position: relative; z-index: 1; }
-.pc-fil[data-sens=h] { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+.pc-fil[data-sens=h] { grid-auto-flow: column; grid-auto-columns: minmax(0, 200px); }
 .pc-fil[data-sens=h] li { padding-right: 8px; }
 .pc-fil[data-sens=h] li:not(:last-child)::before { content: ''; position: absolute; left: 34px; right: 0; top: 16px; height: 2px; background: ${C.filet}; }
 .pc-fil[data-sens=h] li[data-etat=fait]:not(:last-child)::before { background: ${C.marque}; }

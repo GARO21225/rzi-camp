@@ -480,6 +480,9 @@ def parcours(personnes):
         if resident:
             if b.get("depuis_camp") and not b.get("guest_depart"):      # sa chambre a été libérée au départ
                 etapes[6].update(etat="a_organiser", date=b["depuis_camp"].date_depart, action="chambre")
+        # Tout le monde ne passe pas par le camp (Edgar, 23/12/2026) : la boucle entière seulement pour un transitaire qui y va,
+        # sinon ses étapes à lui (ex. aéroport → Guest House → aéroport), jamais un « camp : non prévu »
+        if resident or all(e["etat"] == "vide" for e in etapes[3:6]):
             etapes = [e for e in etapes if e["etat"] != "vide"]
         out[p.pk] = _fiche(p, "resident" if resident else "transit", etapes)
     return out

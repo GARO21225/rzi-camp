@@ -1,5 +1,5 @@
 // Parcours (Admin Guest House, 23/12/2026) : les trajets aéroport à assurer, puis où en est chaque personne sur la boucle
-// pays → aéroport → Guest House → camp → Guest House → aéroport → pays, avec ce qui manque pour la suite.
+// pays → aéroport → Guest House → camp → Guest House → aéroport → pays (sans le camp pour ceux qui n'y vont pas), avec ce qui manque.
 import React, { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { guesthouseAPI } from '../api'
@@ -32,7 +32,7 @@ export default function Parcours() {
   const vus = (p || []).filter(x => (filtre === 'tous' || (filtre === 'a_faire' ? x.a_faire : x.genre === filtre)) && (!cherche || `${x.nom} ${x.societe} ${x.pays}`.toLowerCase().includes(cherche)))
   return (
     <div className="ghx"><style>{STYLE_GH + STYLE_PARCOURS}</style>
-      <header style={{ marginBottom: 18 }}><h1>Parcours</h1><div className="ghx-doux" style={{ marginTop: 3 }}>Du pays au camp et retour, en passant par la Guest House</div></header>
+      <header style={{ marginBottom: 18 }}><h1>Parcours</h1><div className="ghx-doux" style={{ marginTop: 3 }}>Chaque personne, de l'aéroport à la Guest House, au camp si elle y va, jusqu'à son départ</div></header>
       {panne && <div role="alert" className="ghx-carte ghx-tete" style={{ background: C.rougeClair, borderColor: '#f0c4bf', marginBottom: 16 }}><span style={{ flex: 1, color: C.rouge, fontWeight: 600 }}>Les parcours n'ont pas pu être chargés.</span><Btn petit onClick={charger}>Réessayer</Btn></div>}
 
       <section className="ghx-carte" aria-labelledby="pc-tr" style={{ marginBottom: 16 }}>
