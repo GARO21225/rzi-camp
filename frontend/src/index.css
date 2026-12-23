@@ -1008,3 +1008,35 @@ input:focus, select:focus, textarea:focus {
 body:has(.bottom-tab-bar) .pwa-invite { bottom: calc(92px + var(--zone-bas)) !important; }
 /* Libellé de l'onglet central : jamais tronqué (« Résidences », « Conduite ») */
 .tb-centre .tb-label { overflow: visible; max-width: none; letter-spacing: 0; }
+
+/* ── Espace Camp / Guest House (23/12/2026) : le Super Admin voit tout de suite où il est. Le camp garde le bleu nuit
+   et l'or ; la Guest House a son vert et son sable, en-tête, menu et barre du bas compris (components/ChoixEspace.jsx). */
+:root[data-espace="guesthouse"] :is(.entete-app, .menu-app) {
+  --rzc-navy-dark: #0b322e; --rzc-ore-gold: #5fbfa8; --rzc-bright-gold: #e6c58f;
+  --accent-menu: #5fbfa8; --fond-actif: rgba(95,191,168,.2); --filet-menu: rgba(95,191,168,.28);
+}
+:root[data-espace="guesthouse"] .mh { background: #0b322e; }
+:root[data-espace="guesthouse"] .mh::before { background: linear-gradient(180deg, #124a43, #0b322e); }
+:root[data-espace="guesthouse"] .mh::after { background: linear-gradient(90deg, transparent, rgba(95,191,168,.6), transparent); }
+:root[data-espace="guesthouse"] .mh-titre-site { color: #8fd6c4; }
+:root[data-espace="guesthouse"] .bottom-tab-bar { background: rgba(11,50,46,.94); border-color: rgba(143,214,196,.22); }
+:root[data-espace="guesthouse"] .tb-item[data-active] { color: #a6e3d4; }
+:root[data-espace="guesthouse"] .tb-pastille > span { background: rgba(95,191,168,.2); border-color: rgba(95,191,168,.4); }
+:root[data-espace="guesthouse"] .tb-centre { color: #a6e3d4; }
+:root[data-espace="guesthouse"] .tb-centre-bouton { background: linear-gradient(160deg, #8fd6c4, #2f8f7b); color: #06211e; box-shadow: 0 8px 20px rgba(47,143,123,.45); }
+:root[data-espace="guesthouse"] .md-profil { background: radial-gradient(120% 120% at 90% 0%, #14594f, #0b322e 65%); }
+:root[data-espace="guesthouse"] .md-role { color: #8fd6c4; }
+:root[data-espace="guesthouse"] .md-groupe span { background: #5fbfa8; }
+:root[data-espace="guesthouse"] .md-tuile.active .md-tuile-ico { background: rgba(95,191,168,.2); color: #a6e3d4; }
+
+.choix-espace { display: inline-flex; gap: 3px; padding: 3px; border-radius: 10px; background: rgba(0,0,0,.28); border: 1px solid rgba(255,255,255,.14); flex-shrink: 0; }
+.choix-espace button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 32px; padding: 0 12px; border: 0; border-radius: 7px;
+  background: transparent; color: #d5dee9; font: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer; white-space: nowrap; transition: background-color .15s ease-out, color .15s ease-out; }
+.choix-espace button[aria-pressed="true"] { background: #fff; color: #0b2350; }
+:root[data-espace="guesthouse"] .choix-espace button[aria-pressed="true"] { color: #0b4a42; }
+.choix-espace button:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
+.choix-espace[data-large] { display: flex; }
+.choix-espace[data-large] button { flex: 1; min-height: 44px; font-size: 14px; }
+.bande-espace { padding: 10px 12px; background: #06142e; }
+:root[data-espace="guesthouse"] .bande-espace { background: #0b322e; }
+@media (hover: hover) and (pointer: fine) { .choix-espace button[aria-pressed="false"]:hover { background: rgba(255,255,255,.1); } }

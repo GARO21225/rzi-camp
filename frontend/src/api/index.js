@@ -1,6 +1,7 @@
 import axios from 'axios'
 import { useStore } from '../store'
 import { toast } from '../toast'
+import { enteteEspace } from '../utils/espace'
 // URL auto-détectée: VITE_API_URL → hostname replace → localhost
 const BASE = (() => {
   if (import.meta.env.VITE_API_URL) return import.meta.env.VITE_API_URL.replace(/\/+$/, '')
@@ -33,6 +34,7 @@ const withToken = (url) => {
 api.interceptors.request.use(cfg => {
   const token = localStorage.getItem('access_token')
   if (token) cfg.headers.Authorization = `Bearer ${token}`
+  Object.assign(cfg.headers, enteteEspace())   // Super Admin : Camp ou Guest House
   return cfg
 })
 // Garde partagee : evite que PLUSIEURS requetes paralleles en echec 401

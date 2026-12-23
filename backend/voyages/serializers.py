@@ -1,5 +1,6 @@
 import datetime
 from rest_framework import serializers
+from rzi_camp.allegement import Libelle, SansPhotosEnListe
 from .models import Voyage, EtapeVoyage, VehiculeFlotte, TypeVehicule, ItineraireModele, EtapeItineraireModele
 
 STATUT_MAP = {
@@ -8,8 +9,8 @@ STATUT_MAP = {
 }
 
 class EtapeVoyageSerializer(serializers.ModelSerializer):
-    mode_transport_label = serializers.CharField(source="get_mode_transport_display", read_only=True)
-    sens_label            = serializers.CharField(source="get_sens_display", read_only=True)
+    mode_transport_label = Libelle("mode_transport")
+    sens_label            = Libelle("sens")
     vehicule_matricule    = serializers.CharField(source="vehicule_flotte.matricule", read_only=True, default="")
     vehicule_photo        = serializers.CharField(source="vehicule_flotte.photo", read_only=True, default="")
     vehicule_nom          = serializers.CharField(source="vehicule_flotte.nom", read_only=True, default="")
@@ -40,7 +41,6 @@ class EtapeVoyageSerializer(serializers.ModelSerializer):
                 data[champ] = None
         return super().to_internal_value(data)
 
-from rzi_camp.allegement import SansPhotosEnListe
 
 
 class VoyageSerializer(SansPhotosEnListe, serializers.ModelSerializer):
@@ -49,12 +49,12 @@ class VoyageSerializer(SansPhotosEnListe, serializers.ModelSerializer):
     personnel_societe  = serializers.SerializerMethodField()
     personnel_departement = serializers.SerializerMethodField()
     a_un_vol = serializers.SerializerMethodField()
-    niveau_alerte_label = serializers.CharField(source="get_niveau_alerte_display", read_only=True)
+    niveau_alerte_label = Libelle("niveau_alerte")
     personnel_telephone = serializers.SerializerMethodField()
     personnel_profil   = serializers.SerializerMethodField()
     batiment_nom       = serializers.SerializerMethodField()
     statut_label       = serializers.SerializerMethodField()
-    statut_validation_label = serializers.CharField(source="get_statut_validation_display", read_only=True)
+    statut_validation_label = Libelle("statut_validation")
     valide_par_nom     = serializers.SerializerMethodField()
     etapes             = EtapeVoyageSerializer(many=True, read_only=True)
     # Infos rotation groupe

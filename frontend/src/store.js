@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { CLE_ESPACE, lireEspace } from './utils/espace'
 
 // Dernier profil connu, mémorisé sur l'appareil : l'interface s'affiche
 // immédiatement au lancement au lieu d'attendre /api/auth/me/ (qui le
@@ -29,6 +30,13 @@ export const useStore = create((set, get) => ({
     set({ token })
   },
 
+  // Espace choisi par le Super Admin (utils/espace.js) — sans effet pour les autres comptes
+  espace: lireEspace(),
+  setEspace: (espace) => {
+    try { localStorage.setItem(CLE_ESPACE, espace) } catch { /* navigation privée */ }
+    set({ espace })
+  },
+
   setLogoUrl: (logoUrl) => set({ logoUrl }),
 
   logout: () => {
@@ -39,7 +47,7 @@ export const useStore = create((set, get) => ({
     localStorage.clear()
     if (verrou) try { localStorage.setItem('rzc_verrou_bio', verrou) } catch { /* ignore */ }
     sessionStorage.clear()
-    set({ user: null, token: null, role: null })
+    set({ user: null, token: null, role: null, espace: 'camp' })
   },
 
   // Helper: vérifier si l'user courant est admin

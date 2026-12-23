@@ -53,6 +53,35 @@ def est_admin_guesthouse_seul(user):
                 and role_de(user) == ROLE_ADMIN_GUESTHOUSE)
 
 
+# ── Espace de travail du Super Admin (23/12/2026, Edgar : « je n'arrive pas à faire la différence entre le camp
+# et la guest ») : l'appli envoie X-Espace: camp | guesthouse (interrupteur en haut de l'écran). Ses LISTES et
+# compteurs sont alors ceux de l'Admin Camp ou de l'Admin Guest House. Simple tri : ses DROITS ne changent pas,
+# et une fiche ouverte directement (lien, notification) reste accessible. Sans en-tête : tout, comme avant.
+ESPACES = ("camp", "guesthouse")
+
+
+def poser_espace(request, user):
+    """Appelé à l'authentification (accounts/jetons.py). Ignoré pour tout autre compte qu'un Super Admin."""
+    espace = request.META.get("HTTP_X_ESPACE", "")
+    if espace in ESPACES and est_super_admin(user):
+        user.espace = espace
+
+
+def espace_de(user):
+    return getattr(user, "espace", None)
+
+
+def liste_guesthouse(user):
+    """La liste demandée se limite au périmètre Guest House (Admin GH, ou Super Admin dans cet espace)."""
+    return est_admin_guesthouse_seul(user) or espace_de(user) == "guesthouse"
+
+
+def q_demandes_guesthouse():
+    """Voyages des expatriés + leurs demandes d'hébergement à la Guest House."""
+    return Q(demandeur__personnel__est_expatrie=True) & (
+        Q(type_demande="voyage") | Q(type_demande="reservation_residence", donnees__hebergement="guesthouse"))
+
+
 def q_personnel_guesthouse(champ=""):
     """Filtre « personne du périmètre Guest House » sur un champ qui pointe vers Personnel : expatrié, ou logé
     (ou attendu) à la Guest House. Ex. q_personnel_guesthouse("occupant") pour les plaintes."""
@@ -118,9 +147,11 @@ def codes_guesthouse():
     return list(AppartementGH.objects.values_list("code", flat=True)) + list(PieceGH.objects.values_list("code", flat=True))
 
 
-def perimetre_maintenance(user):
+def perimetre_maintenance(user, fiche=False):
     """'tout' (Super Admin), 'camp' (Admin Camp, sans la Guest House), 'guesthouse' (Admin GH) ou None
     (autre compte : seulement ses propres incidents, règle existante)."""
+    if espace_de(user) and not fiche:      # listes et compteurs du Super Admin dans un espace
+        return espace_de(user)
     if est_admin(user):
         return "camp" if (role_de(user) == ROLE_ADMIN_CAMP and not user.is_superuser) else "tout"
     if user and user.is_authenticated and role_de(user) == ROLE_ADMIN_GUESTHOUSE:
@@ -128,9 +159,14 @@ def perimetre_maintenance(user):
     return None
 
 
+def ses_incidents_aussi(user):
+    """L'Admin GH garde à l'écran ce qu'il a déclaré ailleurs ; le Super Admin dans l'espace Guest House, non."""
+    return espace_de(user) != "guesthouse"
+
+
 def administre_incident(user, residence):
     """Peut agir en administrateur sur un incident de cette résidence (assigner, modifier, annuler…)."""
-    p = perimetre_maintenance(user)
+    p = perimetre_maintenance(user, fiche=True)
     if p == "tout":
         return True
     est_gh = (residence or "") in set(codes_guesthouse())

@@ -910,9 +910,18 @@ class ArticleStockGHViewSet(viewsets.ModelViewSet):
     pagination_class = None
 
     def get_queryset(self):
-        from django.db.models import Count, F
-        from .models import ArticleStockGH
-        qs = ArticleStockGH.objects.annotate(nb_mouvements=Count("mouvements"))
+        from django.db.models import Count, F, Max, OuterRef, Subquery, Sum
+        from django.db.models.functions import Coalesce
+        from .models import ArticleStockGH, MouvementStockGH
+        achats = MouvementStockGH.objects.filter(article=OuterRef("pk"), type_mouvement="entree", prix_unitaire__isnull=False)
+        il_y_a_30j = timezone.now() - datetime.timedelta(days=30)
+        # Prix = dernier prix d'achat SAISI (jamais estimé) ; sorties_30j = quantités sorties, en positif
+        qs = ArticleStockGH.objects.annotate(
+            nb_mouvements=Count("mouvements"), dernier_mouvement=Max("mouvements__date"),
+            dernier_prix=Subquery(achats.order_by("-date", "-id").values("prix_unitaire")[:1]),
+            dernier_fournisseur=Subquery(MouvementStockGH.objects.filter(article=OuterRef("pk"), type_mouvement="entree").exclude(
+                fournisseur="").order_by("-date", "-id").values("fournisseur")[:1]),
+            sorties_30j=-Coalesce(Sum("mouvements__quantite", filter=Q(mouvements__type_mouvement="sortie", mouvements__date__gte=il_y_a_30j)), 0)).order_by("nom")
         p = self.request.query_params
         if p.get("q"):
             qs = qs.filter(Q(nom__icontains=p["q"]) | Q(reference__icontains=p["q"]))

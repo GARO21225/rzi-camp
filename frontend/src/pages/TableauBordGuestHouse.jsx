@@ -1,0 +1,289 @@
+// Tableau de bord de la Guest House (refait le 23/12/2026, Edgar : « rien ne me plaît dans le dashboard »).
+// Trois questions, dans l'ordre : qui est où (plan des chambres), que dois-je faire (une seule file, du plus urgent
+// au moins urgent, action directe), que se passe-t-il ensuite (occupation des prochains jours). Données réelles
+// uniquement : maquette, séjours, demandes, maintenance, entrepôt.
+import React, { useCallback, useEffect, useMemo, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { guesthouseAPI, incidents as incidentsAPI } from '../api'
+import { toast } from '../toast'
+import FicheEspace from '../components/guesthouse/FicheEspace'
+import { FenetreLoger, FenetreRefus } from '../components/guesthouse/TraiterDemande'
+import { Badge, Btn, C, Ico, messageErreur, STYLE_GH, useEtroit } from '../components/guesthouse/ui'
+import { unite } from '../utils/entrepot'
+import { aFaire, departInconnu, previsions } from '../utils/occupationGH'
+import { ResidentsDeparts, STYLES_PAGE, syntheseChambres } from './GuestHouse'
+
+const jourLong = d => new Date(`${d}T12:00:00`).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })
+const jourCourt = d => (d ? new Date(`${d}T12:00:00`).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' }) : 'sans date')
+const local = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10) }
+const pluriel = (n, un, des) => `${n} ${n > 1 ? des : un}`
+
+// États d'une chambre : couleur + mot (jamais la couleur seule)
+const ETATS = {
+  occupe: ['Occupée', C.vert, '#fff', C.vert], reserve: ['Réservée', C.ambreClair, C.ambre, '#e3c48b'],
+  verifier: ['Départ dépassé', C.rougeClair, C.rouge, '#e2a49e'],
+  disponible: ['Libre', '#fff', C.texte, '#c3d0cc'], indisponible: ['Indisponible', '#eceff1', '#55606b', '#cfd6da'],
+}
+// Quelqu'un y dort = occupée, même en panne ; départ dépassé = à vérifier (le serveur la compte déjà comme libre)
+const cleEtat = (p, depasses) => (depasses[p.code] ? 'verifier' : p.occupants?.some(o => o.statut === 'en_cours') ? 'occupe' : ETATS[p.etat_affiche] ? p.etat_affiche : 'indisponible')
+
+const STYLE = `
+.tb-haut { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; margin-bottom: 16px; }
+@media (min-width: 1100px) { .tb-haut { grid-template-columns: minmax(0, 1.55fr) minmax(360px, 1fr); } }
+.tb-etage { display: grid; grid-template-columns: 74px minmax(0, 1fr); gap: 10px; padding: 9px 0; border-top: 1px solid #edf2f0; align-items: start; }
+.tb-chambres { display: grid; grid-template-columns: repeat(auto-fill, minmax(98px, 1fr)); gap: 6px; }
+.tb-ch { text-align: left; border-radius: 8px; border: 1px solid; padding: 7px 9px; min-height: 48px; font: inherit; cursor: pointer; min-width: 0; transition: transform .12s ease-out, box-shadow .15s ease-out; }
+.tb-ch b, .tb-ch span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tb-ch b { font-size: 13px; } .tb-ch span { font-size: 12px; }
+.tb-ch:active { transform: scale(.97); }
+@media (hover: hover) and (pointer: fine) { .tb-ch:hover { box-shadow: 0 3px 10px rgba(19,33,31,.16); } }
+@media (max-width: 767px) { .tb-etage { grid-template-columns: minmax(0, 1fr); gap: 5px; } .tb-chambres { grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); } }
+.tb-jours { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 3px; }
+.tb-jour { display: flex; flex-direction: column; align-items: stretch; border: 0; background: transparent; padding: 4px 1px 6px; border-radius: 8px; font: inherit; color: inherit; cursor: pointer; min-width: 0; }
+.tb-jour[aria-pressed=true] { background: ${C.vertClair}; }
+@media (hover: hover) and (pointer: fine) { .tb-jour:hover { background: ${C.fond}; } .tb-jour[aria-pressed=true]:hover { background: ${C.vertClair}; } }
+.tb-bas { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 16px; }
+`
+
+export default function TableauBordGuestHouse() {
+  const navigate = useNavigate()
+  const [d, setD] = useState({})
+  const [panne, setPanne] = useState(false)
+  const [fiche, setFiche] = useState(null)
+  const [loger, setLoger] = useState(null)
+  const [refus, setRefus] = useState(null)
+  const [version, setVersion] = useState(0)          // recharge la liste des résidents après une action
+  const charger = useCallback(async () => {
+    const poser = (k, p) => p.then(v => setD(x => ({ ...x, [k]: v }))).catch(() => setD(x => ({ ...x, [k]: x[k] || false })))
+    poser('tableau', guesthouseAPI.tableau().then(r => r.data))
+    poser('residents', guesthouseAPI.residents().then(r => r.data))
+    poser('maintenance', incidentsAPI.stats().then(r => r.data))
+    poser('stock', guesthouseAPI.warehouse.articles.list({ actifs: 1 }).then(r => r.data.results || r.data || []))
+    try {
+      const l = await guesthouseAPI.batiments.list().then(r => r.data.results || r.data)
+      const maquettes = await Promise.all(l.map(b => guesthouseAPI.batiments.maquette(b.id).then(r => r.data)))
+      setD(x => ({ ...x, batiments: l, maquettes })); setPanne(false)
+    } catch { setPanne(true) }
+  }, [])
+  useEffect(() => {
+    charger()
+    const i = setInterval(() => { if (!document.hidden) charger() }, 60000)
+    return () => clearInterval(i)
+  }, [charger])
+  const apresAction = () => { setLoger(null); setRefus(null); setVersion(v => v + 1); charger() }
+
+  const aujourdhui = d.residents?.date || local()
+  const residents = d.residents?.residents || []
+  const file = useMemo(() => aFaire(d.tableau, d.residents?.residents || [], aujourdhui), [d.tableau, d.residents, aujourdhui])
+  const prete = async o => {
+    try { await guesthouseAPI.occupations.preparee(o.id, true); toast.success(`${o.piece_code || o.appartement_code} est prête.`); charger() } catch (e) { toast.error(messageErreur(e)) }
+  }
+
+  return (
+    <div className="ghx gh-page">
+      <style>{STYLES_PAGE + STYLE_GH + STYLE}</style>
+      <header className="ghx-tete" style={{ marginBottom: 18 }}>
+        <div style={{ flex: '1 1 240px', minWidth: 0 }}>
+          <h1>{d.batiments?.length === 1 ? d.batiments[0].nom : 'Guest House'}</h1>
+          <div className="ghx-doux" style={{ marginTop: 3 }}>{jourLong(aujourdhui).replace(/^./, c => c.toUpperCase())}</div>
+        </div>
+        <div className="ghx-actions"><Btn ico="lit" onClick={() => navigate('/residences')}>Chambres</Btn>
+          <Btn ico="valise" onClick={() => navigate('/demandes')}>Demandes</Btn></div>
+      </header>
+      {panne && (
+        <div role="alert" className="ghx-carte ghx-tete" style={{ background: C.rougeClair, borderColor: '#f0c4bf', marginBottom: 16 }}>
+          <span style={{ flex: 1, color: C.rouge, fontWeight: 600 }}>Le plan des chambres n'a pas pu être chargé.</span><Btn petit onClick={charger}>Réessayer</Btn>
+        </div>
+      )}
+      <div className="tb-haut">
+        <PlanChambres maquettes={d.maquettes} residents={residents} aujourdhui={aujourdhui} onOuvrir={id => setFiche({ type: 'piece', id })} onAdmin={() => navigate('/parametrage?onglet=gh-admin')} />
+        <AFaire file={file} pret={d.tableau !== undefined && d.residents !== undefined} indisponible={d.tableau === false}
+          onLoger={setLoger} onRefuser={setRefus} onPrete={prete} onVoyage={() => navigate('/demandes')}
+          onResident={() => document.getElementById('gh-residents-titre')?.scrollIntoView({ behavior: 'smooth', block: 'start' })} />
+      </div>
+      <ProchainsJours residents={residents} pret={!!d.residents} aujourdhui={aujourdhui} capacite={(d.maquettes || []).reduce((n, m) => n + syntheseChambres(m).total, 0)} />
+      <div style={{ margin: '16px 0' }}><ResidentsDeparts key={version} /></div>
+      <div className="tb-bas">
+        <Maintenance m={d.maintenance} onOuvrir={() => navigate('/maintenance')} />
+        <Entrepot articles={d.stock} onOuvrir={() => navigate('/warehouse')} />
+        <Modifications t={d.tableau} />
+      </div>
+      {fiche && <FicheEspace type={fiche.type} id={fiche.id} onClose={() => setFiche(null)} onOuvrir={(type, id) => setFiche({ type, id })} onChange={charger} onEntrer={() => { setFiche(null); navigate('/guesthouse') }} />}
+      {loger && <FenetreLoger demande={loger} onClose={() => setLoger(null)} onFait={apresAction} />}
+      {refus && <FenetreRefus demande={refus} onClose={() => setRefus(null)} onFait={apresAction} />}
+    </div>
+  )
+}
+
+function PlanChambres({ maquettes, residents, aujourdhui, onOuvrir, onAdmin }) {
+  const depasses = Object.fromEntries(residents.filter(r => r.date_depart && r.date_depart < aujourdhui && r.statut === 'en_cours').map(r => [r.chambre, r.occupant]))
+  const etages = (maquettes || []).flatMap(m => [...m.niveaux].sort((a, b) => b.numero - a.numero).map(n => ({
+    cle: `${m.batiment?.id}-${n.id}`, nom: n.nom || (n.numero ? `Niveau ${n.numero}` : 'Rez-de-chaussée'), batiment: maquettes.length > 1 ? m.batiment?.nom : '',
+    chambres: n.appartements.flatMap(a => (a.pieces || []).filter(p => p.est_chambre)),
+  }))).filter(e => e.chambres.length)
+  const c = { total: 0 }
+  etages.forEach(e => e.chambres.forEach(p => { const k = cleEtat(p, depasses); c.total += 1; c[k] = (c[k] || 0) + 1 }))
+  return (
+    <section className="ghx-carte" aria-labelledby="tb-plan">
+      <h2 id="tb-plan" style={{ marginBottom: 12 }}>Chambres</h2>
+      {!maquettes ? <div role="status" className="ghx-doux">Chargement…</div> : !c.total ? (
+        <div><p style={{ margin: '0 0 12px', color: C.texte }}>Aucune chambre enregistrée. Ajoutez-les une par une ou importez la liste.</p><Btn genre="plein" onClick={onAdmin}>Ajouter les chambres</Btn></div>
+      ) : (
+        <>
+          <div className="ghx-tete" style={{ marginBottom: 14, gap: '8px 22px' }}>
+            <div className="ghx-num" style={{ fontSize: 34, fontWeight: 700, lineHeight: 1, letterSpacing: '-.02em' }}>{(c.occupe || 0) + (c.verifier || 0)}<span style={{ fontSize: 18, color: C.doux, fontWeight: 500 }}> / {c.total} occupées</span></div>
+            <ul style={{ display: 'flex', gap: '4px 16px', flexWrap: 'wrap', listStyle: 'none', margin: 0, padding: 0, fontSize: 13 }}>
+              {Object.entries(ETATS).map(([k, [l, fond, , bord]]) => (['indisponible', 'verifier'].includes(k) && !c[k] ? null : (
+                <li key={k} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><span aria-hidden="true" style={{ width: 12, height: 12, borderRadius: 4, background: fond, border: `1px solid ${bord}` }} />{l} <b className="ghx-num">{c[k] || 0}</b></li>)))}
+            </ul>
+          </div>
+          {etages.map(e => (
+            <div key={e.cle} className="tb-etage">
+              <div style={{ fontSize: 13, fontWeight: 600, color: C.doux, paddingTop: 6 }}>{e.nom}{e.batiment && <div style={{ fontWeight: 400, fontSize: 12 }}>{e.batiment}</div>}</div>
+              <div className="tb-chambres">
+                {e.chambres.map(p => {
+                  const [l, fond, texte, bord] = ETATS[cleEtat(p, depasses)], qui = depasses[p.code] || p.occupants?.[0]?.occupant_nom
+                  return (
+                    <button key={p.id} type="button" className="tb-ch" onClick={() => onOuvrir(p.id)} style={{ background: fond, color: texte, borderColor: bord }}
+                      title={`${p.code} · ${l}${qui ? ` · ${qui}` : ''}`} aria-label={`Chambre ${p.code}, ${l}${qui ? `, ${qui}` : ''}${p.incidents_ouverts ? `, ${p.incidents_ouverts} panne en cours` : ''}`}>
+                      <b>{p.code}</b><span>{p.incidents_ouverts > 0 && <Ico n="outil" t={11} />}{p.incidents_ouverts > 0 ? ' ' : ''}{qui || l}</span>
+                    </button>)
+                })}
+              </div>
+            </div>
+          ))}
+        </>
+      )}
+    </section>
+  )
+}
+
+const GENRES = {
+  depasse: ['rouge', 'horloge', x => `Départ dépassé · ${x.lieu || 'chambre ?'}`], preparer: ['ambre', 'lit', x => `Préparer ${x.lieu}`],
+  loger: ['bleu', 'lit', x => (x.ref.transit ? 'À loger pendant son voyage' : 'À loger')], voyage: ['vert', 'valise', x => `Demande de voyage${x.lieu ? ` · ${x.lieu}` : ''}`],
+}
+const COULEUR_TON = { rouge: [C.rouge, C.rougeClair], ambre: [C.ambre, C.ambreClair], bleu: [C.bleu, C.bleuClair], vert: [C.vert, C.vertClair] }
+
+function AFaire({ file, pret, indisponible, onLoger, onRefuser, onPrete, onVoyage, onResident }) {
+  const [tout, setTout] = useState(false)
+  const l = tout ? file : file.slice(0, 7)
+  return (
+    <section className="ghx-carte" aria-labelledby="tb-faire">
+      <div className="ghx-tete" style={{ marginBottom: 6 }}><h2 id="tb-faire" style={{ flex: 1 }}>À faire</h2>{file.length > 0 && <Badge ton={file.some(x => x.genre === 'depasse') ? 'rouge' : 'gris'}>{file.length}</Badge>}</div>
+      {!pret ? <div role="status" className="ghx-doux">Chargement…</div> : indisponible ? <div style={{ color: C.rouge }}>Liste indisponible pour le moment.</div> : !file.length ? (
+        <div style={{ padding: '26px 0', textAlign: 'center', color: C.doux }}><span style={{ color: C.vert, display: 'inline-block' }}><Ico n="coche" t={26} /></span><div style={{ marginTop: 4 }}>Rien en attente.</div></div>
+      ) : (
+        <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>
+          {l.map(x => {
+            const [ton, ico, texte] = GENRES[x.genre], [coul, fond] = COULEUR_TON[ton]
+            return (
+              <li key={x.cle} style={{ display: 'flex', alignItems: 'center', gap: '8px 11px', padding: '10px 0', borderTop: '1px solid #edf2f0', flexWrap: 'wrap' }}>
+                <span style={{ width: 34, height: 34, borderRadius: 9, background: fond, color: coul, display: 'grid', placeItems: 'center', flexShrink: 0 }}><Ico n={ico} /></span>
+                <div style={{ flex: '1 1 150px', minWidth: 0 }}>
+                  <div style={{ fontWeight: 600, overflowWrap: 'anywhere' }}>{x.nom || 'Sans nom'}</div>
+                  <div style={{ fontSize: 13, color: x.genre === 'depasse' ? C.rouge : C.doux }}>{texte(x)} · {jourCourt(x.date)}{x.fin ? ` au ${jourCourt(x.fin)}` : ''}</div>
+                </div>
+                <div style={{ display: 'flex', gap: 6 }}>
+                  {x.genre === 'depasse' && <Btn petit onClick={onResident}>Corriger</Btn>}
+                  {x.genre === 'preparer' && <Btn petit ico="coche" onClick={() => onPrete(x.ref)}>Prête</Btn>}
+                  {x.genre === 'voyage' && <Btn petit onClick={onVoyage}>Voir</Btn>}
+                  {x.genre === 'loger' && <>{['en_attente', 'proposition'].includes(x.ref.statut) && <Btn petit genre="danger" onClick={() => onRefuser(x.ref)}>Refuser</Btn>}<Btn petit genre="plein" onClick={() => onLoger(x.ref)}>Loger</Btn></>}
+                </div>
+              </li>)
+          })}
+        </ul>
+      )}
+      {file.length > 7 && <Btn genre="lien" petit onClick={() => setTout(v => !v)} style={{ marginTop: 6 }}>{tout ? 'Réduire' : `Tout afficher (${file.length})`}</Btn>}
+    </section>
+  )
+}
+
+function ProchainsJours({ residents, pret, aujourdhui, capacite }) {
+  const mobile = useEtroit(999)
+  const nb = mobile ? 14 : 21
+  const p = useMemo(() => previsions(residents, aujourdhui, nb), [residents, aujourdhui, nb])
+  const [choix, setChoix] = useState(0)
+  const sel = p[Math.min(choix, nb - 1)]
+  const max = Math.max(capacite, ...p.map(x => x.loges), 1)
+  const inconnus = residents.filter(r => departInconnu(r, aujourdhui)).length
+  const listes = [['Arrivées', 'arrivee', sel.arrivees], ['Départs', 'depart', sel.departs]]
+  return (
+    <section className="ghx-carte" aria-labelledby="tb-jours">
+      <div className="ghx-tete" style={{ marginBottom: 14 }}>
+        <h2 id="tb-jours" style={{ flex: 1, minWidth: 200 }}>Les {nb} prochains jours</h2>
+        <span className="ghx-doux">Personnes logées chaque nuit{capacite ? ` · ${pluriel(capacite, 'chambre', 'chambres')}` : ''}</span>
+      </div>
+      {!pret ? <div role="status" className="ghx-doux">Chargement…</div> : (
+        <div style={{ display: 'grid', gridTemplateColumns: mobile ? 'minmax(0,1fr)' : 'minmax(0,1fr) 250px', gap: mobile ? 14 : 24 }}>
+          <div className="tb-jours" role="group" aria-label="Choisir un jour">
+            {p.map((x, i) => {
+              const dt = new Date(`${x.jour}T12:00:00`), we = [0, 6].includes(dt.getDay())
+              return (
+                <button key={x.jour} type="button" className="tb-jour" aria-pressed={i === choix} onClick={() => setChoix(i)} onFocus={() => setChoix(i)}
+                  aria-label={`${jourLong(x.jour)} : ${pluriel(x.loges, 'personne logée', 'personnes logées')}, ${pluriel(x.arrivees.length, 'arrivée', 'arrivées')}, ${pluriel(x.departs.length, 'départ', 'départs')}`}>
+                  <span className="ghx-num" style={{ fontSize: 12, fontWeight: 600, textAlign: 'center', color: C.texte }}>{x.loges}</span>
+                  <span aria-hidden="true" style={{ height: 96, display: 'flex', alignItems: 'flex-end', background: '#f0f5f3', borderRadius: 5, overflow: 'hidden', margin: '3px 0 5px' }}>
+                    <span style={{ width: '100%', height: '100%', transformOrigin: 'bottom', transform: `scaleY(${x.loges / max})`, background: capacite && x.loges >= capacite ? C.ambre : C.vert, transition: 'transform .3s cubic-bezier(.23,1,.32,1)' }} />
+                  </span>
+                  <span className="ghx-num" style={{ fontSize: 11.5, textAlign: 'center', fontWeight: 600, color: C.vert, minHeight: 16, lineHeight: '16px' }}>{x.arrivees.length ? `+${x.arrivees.length}` : ''}</span>
+                  <span className="ghx-num" style={{ fontSize: 11.5, textAlign: 'center', fontWeight: 600, color: C.ambre, minHeight: 16, lineHeight: '16px' }}>{x.departs.length ? `−${x.departs.length}` : ''}</span>
+                  <span style={{ fontSize: 12, textAlign: 'center', fontWeight: i === 0 ? 700 : 500, color: we ? '#7b8a86' : C.encre }}>{dt.getDate()}</span>
+                </button>)
+            })}
+          </div>
+          <div aria-live="polite">
+            <div style={{ fontWeight: 700, marginBottom: 8 }}>{choix === 0 ? "Aujourd'hui" : jourLong(sel.jour).replace(/^./, c => c.toUpperCase())}</div>
+            {listes.map(([titre, ico, l]) => (
+              <div key={titre} style={{ marginBottom: 10 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 600, color: ico === 'arrivee' ? C.vert : C.ambre }}><Ico n={ico} t={14} />{titre} ({l.length})</div>
+                {l.length ? <ul style={{ listStyle: 'none', margin: '3px 0 0', padding: 0 }}>{l.slice(0, 6).map(r => <li key={r.id} style={{ fontSize: 13.5, padding: '2px 0', overflowWrap: 'anywhere' }}>{r.occupant || '—'} <span className="ghx-doux">{r.chambre || r.appartement}</span></li>)}
+                  {l.length > 6 && <li className="ghx-doux">et {l.length - 6} de plus</li>}</ul> : <div className="ghx-doux">Aucune personne</div>}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+      {inconnus > 0 && pret && <div className="ghx-doux" style={{ marginTop: 10 }}>{pluriel(inconnus, 'séjour sans date de départ valable est compté', 'séjours sans date de départ valable sont comptés')} comme présent{inconnus > 1 ? 's' : ''} chaque nuit.</div>}
+    </section>
+  )
+}
+
+function Resume({ titre, onOuvrir, lien, children }) {
+  return (
+    <section className="ghx-carte" aria-label={titre}>
+      <div className="ghx-tete" style={{ marginBottom: 10 }}><h2 style={{ flex: 1 }}>{titre}</h2>{onOuvrir && <Btn genre="lien" petit onClick={onOuvrir}>{lien}<Ico n="chevron" t={14} /></Btn>}</div>
+      {children}
+    </section>
+  )
+}
+const Lignes = ({ lignes }) => (
+  <dl style={{ margin: 0 }}>{lignes.map(([l, n, ton]) => (
+    <div key={l} style={{ display: 'flex', alignItems: 'baseline', padding: '8px 0', borderTop: '1px solid #edf2f0' }}>
+      <dt style={{ flex: 1, color: C.texte }}>{l}</dt><dd className="ghx-num" style={{ margin: 0, fontWeight: 700, fontSize: 17, color: n && ton ? ton : C.encre }}>{n}</dd></div>))}</dl>
+)
+const etatCharge = (v, f) => (v === undefined ? <div role="status" className="ghx-doux">Chargement…</div> : v === false ? <div className="ghx-doux">Indisponible pour le moment.</div> : f(v))
+
+const Maintenance = ({ m, onOuvrir }) => (
+  <Resume titre="Maintenance" lien="Ouvrir" onOuvrir={onOuvrir}>{etatCharge(m, x => <Lignes lignes={[['Pannes en cours', x.ouverts ?? 0], ['Délai dépassé', x.sla_depasse ?? 0, C.rouge], ['Critiques', x.critique ?? 0, C.rouge]]} />)}</Resume>
+)
+function Entrepot({ articles, onOuvrir }) {
+  return (
+    <Resume titre="Warehouse" lien="Ouvrir" onOuvrir={onOuvrir}>{etatCharge(articles, l => {
+      const manque = l.filter(a => a.stock <= 0 || a.stock_bas).sort((a, b) => a.stock - b.stock)
+      if (!l.length) return <div className="ghx-doux">Aucun article enregistré.</div>
+      if (!manque.length) return <div style={{ color: C.texte }}>Les {l.length} articles sont au-dessus de leur seuil.</div>
+      return <><div className="ghx-doux" style={{ marginBottom: 4 }}>{pluriel(manque.length, 'article à commander', 'articles à commander')} sur {l.length}</div>
+        {manque.slice(0, 4).map(a => (
+          <div key={a.id} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 0', borderTop: '1px solid #edf2f0' }}><span style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>{a.nom}</span>
+            <Badge ton={a.stock <= 0 ? 'rouge' : 'ambre'}>{a.stock <= 0 ? 'Épuisé' : `${a.stock} ${unite(a.stock, a.unite)}`}</Badge></div>))}</>
+    })}</Resume>
+  )
+}
+const Modifications = ({ t }) => (
+  <Resume titre="Changements récents">{etatCharge(t, x => (!x.modifications.length ? <div className="ghx-doux">Aucun changement de voyage ou d'hébergement en 30 jours.</div> : (
+    <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>{x.modifications.slice(0, 5).map((m, i) => (
+      <li key={i} style={{ padding: '8px 0', borderTop: '1px solid #edf2f0' }}>
+        <div style={{ fontWeight: 600 }}>{m.nom || '—'} <span className="ghx-doux" style={{ fontWeight: 400 }}>{new Date(m.date).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })}, par {m.par}</span></div>
+        {m.changements.slice(0, 2).map((c, k) => <div key={k} style={{ fontSize: 13, color: C.texte, overflowWrap: 'anywhere' }}>{c.champ} : {String(c.avant ?? '—')} → <b>{String(c.apres ?? '—')}</b></div>)}
+      </li>))}</ul>)))}</Resume>
+)

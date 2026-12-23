@@ -78,7 +78,7 @@ WSGI_APPLICATION = "rzi_camp.wsgi.application"
 # DATABASE — Render PostgreSQL auto ou SQLite en local
 DATABASE_URL = os.environ.get("DATABASE_URL", "")
 if DATABASE_URL:
-    DATABASES = {"default": dj_database_url.parse(DATABASE_URL, conn_max_age=0)}   # voir plus bas (ASGI)
+    DATABASES = {"default": dj_database_url.parse(DATABASE_URL, conn_max_age=60)}   # voir plus bas
 else:
     DATABASES = {"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": BASE_DIR / "db.sqlite3"}}
 
@@ -133,7 +133,7 @@ CORS_ALLOW_METHODS = [
 CORS_ALLOW_HEADERS = [
     'accept', 'accept-encoding', 'authorization',
     'content-type', 'dnt', 'origin', 'user-agent',
-    'x-csrftoken', 'x-requested-with', 'cache-control',
+    'x-csrftoken', 'x-requested-with', 'cache-control', 'x-espace',
 ]
 CORS_EXPOSE_HEADERS = ['content-type', 'authorization']
 CORS_PREFLIGHT_MAX_AGE = 86400
@@ -180,6 +180,8 @@ if os.environ.get("REDIS_URL"):
         "BACKEND": "django.core.cache.backends.redis.RedisCache",
         "LOCATION": os.environ["REDIS_URL"],
         "KEY_PREFIX": "rzi",
+        # Redis figé : erreur au bout de 2 s au lieu d'une appli suspendue
+        "OPTIONS": {"socket_timeout": 2, "socket_connect_timeout": 2},
     }}
 
 # ── Database connection pooling ──
@@ -189,12 +191,12 @@ if _db_url:
     DATABASES = {
         'default': _dj_db_url.config(
             default=_db_url,
-            # 0 = connexion fermée à la fin de chaque requête. OBLIGATOIRE en ASGI (gunicorn + uvicorn) :
-            # avec une durée > 0, chaque fil d'exécution gardait SA connexion ouverte sans jamais la
-            # rendre → fuite ; au test de charge (02/12/2026, 200 utilisateurs simultanés), PostgreSQL
-            # saturait (« too many clients ») et ~50 % des requêtes tombaient en erreur 500.
-            # (Recommandation de la documentation Django pour ASGI.)
-            conn_max_age=0,
+            # Connexion gardée par chaque fil : sûr UNIQUEMENT parce que rzi_camp/fils_fixes.py réutilise un
+            # nombre fixe de fils (FILS_DJANGO × WEB_CONCURRENCY < max_connections). Avec l'adaptateur ASGI
+            # d'origine de Django (un fil neuf par requête), remettre 0 : sinon fuite et « too many clients »
+            # (02/12/2026). À 0, chaque requête payait une ouverture de connexion (test 500 utilisateurs, 23/12/2026).
+            conn_max_age=60,
+            conn_health_checks=True,   # base redémarrée : reconnexion au lieu d'une erreur 500
         )
     }
     # Connection pooling limits

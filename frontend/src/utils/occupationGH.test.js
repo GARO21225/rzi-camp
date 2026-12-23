@@ -1,0 +1,26 @@
+import { describe, it, expect } from 'vitest'
+import { ajouterJours, aFaire, previsions } from './occupationGH'
+
+const J = '2026-12-23'
+const R = [
+  { id: 1, occupant: 'A', statut: 'en_cours', date_arrivee: '2026-12-10', date_depart: '2026-12-25' },
+  { id: 2, occupant: 'B', statut: 'en_cours', date_arrivee: '2026-12-10', date_depart: null },
+  { id: 3, occupant: 'C', statut: 'en_cours', date_arrivee: '2026-12-01', date_depart: '2026-12-20' },   // encore là
+  { id: 4, occupant: 'D', statut: 'prevue', date_arrivee: '2026-12-25', date_depart: '2026-12-26' },
+]
+describe('occupation de la Guest House', () => {
+  it('passe les mois et les années', () => { expect(ajouterJours('2026-12-31', 1)).toBe('2027-01-01') })
+  it('compte les nuits, le jour du départ n\'est plus occupé', () => {
+    const p = previsions(R, J, 4)
+    expect(p.map(x => x.loges)).toEqual([3, 3, 3, 2])
+    expect(p[2].arrivees.map(r => r.occupant)).toEqual(['D'])
+    expect(p[2].departs.map(r => r.occupant)).toEqual(['A'])
+  })
+  it('classe l\'urgent en premier', () => {
+    const t = { a_preparer: [{ id: 5, date_arrivee: '2026-12-25', occupant_nom: 'D', piece_code: 'A1-1' }],
+      demandes_hebergement: [{ id: 6, nom: 'E', date_debut: '2026-12-24', attribuee: false }, { id: 7, nom: 'F', date_debut: '2026-12-23', attribuee: true }],
+      nouvelles_demandes: [{ id: 8, type_demande: 'voyage', nom: 'G', date_debut: null }, { id: 6, type_demande: 'reservation_residence', nom: 'E' }] }
+    expect(aFaire(t, R, J).map(x => `${x.genre}:${x.nom}`)).toEqual(['depasse:C', 'loger:E', 'preparer:D', 'voyage:G'])
+    expect(aFaire(null, [], J)).toEqual([])
+  })
+})

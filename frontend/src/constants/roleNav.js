@@ -218,8 +218,9 @@ export function menuAdminGuestHouse(menuPages) {
 // corrigé côté serveur) : chacun avait donc le menu résident. Maintenant
 // que le vrai rôle arrive, un technicien ne doit pas PERDRE ses pages de
 // résident pour autant.
-export function buildNav(role, isAdmin, roleMenuOverride, agentMenuOverride) {
-  if (isAdmin) return ROLE_NAV.admin
+export function buildNav(role, isAdmin, roleMenuOverride, agentMenuOverride, espace = 'camp') {
+  // Super Admin : chaque espace a SON menu (23/12/2026) ; les pages Guest House ne sont plus mêlées à celles du camp
+  if (isAdmin) return espace === 'guesthouse' ? menuAdminGuestHouse(null) : ROLE_NAV.admin.filter(i => !['/guesthouse', '/warehouse'].includes(i.to))
   // Admin Guest House = un ADMINISTRATEUR (16/12/2026) : son menu d'admin + ses pages personnelles,
   // pas le menu résident (Mes demandes, Repas, Mon bar…) qui lui donnait un accueil d'agent.
   if (role === 'admin_guesthouse') return menuAdminGuestHouse(roleMenuOverride)

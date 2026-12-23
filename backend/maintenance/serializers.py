@@ -1,13 +1,13 @@
 from rest_framework import serializers
+from rzi_camp.allegement import Libelle, SansPhotosEnListe
 from .models import Incident, CommentaireIncident
 from django.contrib.auth.models import User
 
-from rzi_camp.allegement import SansPhotosEnListe
 
 class CommentaireSerializer(SansPhotosEnListe, serializers.ModelSerializer):
     CHAMPS_LOURDS = ("photo_base64",)
     auteur_nom  = serializers.SerializerMethodField()
-    type_label  = serializers.CharField(source='get_type_comment_display', read_only=True)
+    type_label  = Libelle("type_comment")
     photo_base64 = serializers.CharField(default='', allow_blank=True)
 
     def get_auteur_nom(self, obj):
@@ -26,8 +26,8 @@ class IncidentSerializer(SansPhotosEnListe, serializers.ModelSerializer):
     CHAMPS_LOURDS = ("photo_base64", "photo_resolution_base64")
     auteur_nom     = serializers.SerializerMethodField()
     assigne_nom    = serializers.SerializerMethodField()
-    statut_label   = serializers.CharField(source="get_statut_display",   read_only=True)
-    priorite_label = serializers.CharField(source="get_priorite_display", read_only=True)
+    statut_label   = Libelle("statut")
+    priorite_label = Libelle("priorite")
     commentaires   = CommentaireSerializer(many=True, read_only=True)
     sla_restant_h  = serializers.SerializerMethodField()
     temps_ecoule_h = serializers.SerializerMethodField()

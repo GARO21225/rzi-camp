@@ -1,0 +1,37 @@
+// Prévision d'occupation de la Guest House, calculée UNIQUEMENT sur les séjours enregistrés (23/12/2026).
+// Dates en « AAAA-MM-JJ » : comparées comme du texte, sans fuseau horaire.
+export const ajouterJours = (jour, n) => {
+  const d = new Date(`${jour}T12:00:00Z`)
+  d.setUTCDate(d.getUTCDate() + n)
+  return d.toISOString().slice(0, 10)
+}
+
+/** Séjour sans date de départ, ou dont la date est passée alors que la personne est encore là. */
+export const departInconnu = (r, aujourdhui) => !r.date_depart || (r.statut === 'en_cours' && r.date_depart < aujourdhui)
+
+/** Pour chaque jour : personnes logées la nuit, arrivées et départs du jour. */
+export function previsions(residents, aujourdhui, nbJours) {
+  return Array.from({ length: nbJours }, (_, i) => {
+    const jour = ajouterJours(aujourdhui, i)
+    return {
+      jour,
+      loges: residents.filter(r => r.date_arrivee <= jour && (departInconnu(r, aujourdhui) || jour < r.date_depart)).length,
+      arrivees: residents.filter(r => r.date_arrivee === jour),
+      departs: residents.filter(r => r.date_depart === jour),
+    }
+  })
+}
+
+const ORDRE = { depasse: 0, preparer: 1, loger: 2, voyage: 3 }
+
+/** File « À faire », du plus urgent au moins urgent : départs dépassés, puis par date. */
+export function aFaire(tableau, residents, aujourdhui) {
+  const l = [
+    ...residents.filter(r => r.date_depart && r.date_depart < aujourdhui).map(r => ({ cle: `x${r.id}`, genre: 'depasse', date: r.date_depart, nom: r.occupant, lieu: r.chambre || r.appartement, ref: r })),
+    ...(tableau?.a_preparer || []).map(o => ({ cle: `p${o.id}`, genre: 'preparer', date: o.date_arrivee, nom: o.occupant_nom, lieu: o.piece_code || o.appartement_code, ref: o })),
+    ...(tableau?.demandes_hebergement || []).filter(d => !d.attribuee).map(d => ({ cle: `h${d.id}`, genre: 'loger', date: d.date_debut, fin: d.date_fin, nom: d.nom, ref: d })),
+    ...(tableau?.nouvelles_demandes || []).filter(d => d.type_demande === 'voyage').map(d => ({ cle: `v${d.id}`, genre: 'voyage', date: d.date_debut, nom: d.nom, lieu: [d.origine, d.destination].filter(Boolean).join(' → '), ref: d })),
+  ]
+  const rang = x => (x.genre === 'depasse' ? '0' : x.date || '9')
+  return l.sort((a, b) => rang(a).localeCompare(rang(b)) || ORDRE[a.genre] - ORDRE[b.genre] || (a.nom || '').localeCompare(b.nom || ''))
+}

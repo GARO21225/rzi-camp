@@ -1,5 +1,6 @@
 
 from rest_framework import viewsets, filters, status
+from rzi_camp.allegement import sans_photos
 from rest_framework.decorators import action, api_view, permission_classes
 from rest_framework.response import Response
 from rest_framework.permissions import AllowAny, IsAuthenticated
@@ -41,7 +42,7 @@ class PersonnelViewSet(viewsets.ModelViewSet):
         # obj.user.profile.role, obj.user.is_active et obj.user.username
         # pour CHAQUE personnel de la liste - sans ca, une liste de 200
         # personnes generait ~200-400 requetes supplementaires (N+1).
-        qs = Personnel.objects.select_related("user", "user__profile", "induction").all()
+        qs = sans_photos(Personnel.objects.select_related("user", "user__profile", "induction"), self, "qr_code_data")
         t = self.request.query_params.get("type_personnel")
         if t: qs = qs.filter(type_personnel=t)
         actif = self.request.query_params.get("actif")
@@ -1196,7 +1197,7 @@ def conflit_residence_principale(batiment, personnel_obj, date_arrivee=None, dat
 
 class BatimentViewSet(viewsets.ModelViewSet):
     # IMPORTANT: keep queryset as QuerySet for get_object() to work
-    queryset = Batiment.objects.select_related("personnel__user__profile").all()
+    queryset = Batiment.objects.select_related("personnel__user__profile").defer("personnel__qr_code_data").all()
     serializer_class = BatimentSerializer
     filter_backends = []  # disable DRF filters, we do it manually
 
@@ -1214,7 +1215,7 @@ class BatimentViewSet(viewsets.ModelViewSet):
 
     def _build_qs(self, request=None):
         """Build filtered QuerySet — always returns a real QuerySet"""
-        qs = Batiment.objects.select_related("personnel__user__profile").all()
+        qs = Batiment.objects.select_related("personnel__user__profile").defer("personnel__qr_code_data").all()
         req = request or self.request
         params = req.query_params
         u = req.user
@@ -1223,7 +1224,7 @@ class BatimentViewSet(viewsets.ModelViewSet):
         # « mon_residence=1 » = MA chambre, admin compris (04/12/2026) : pour un admin le paramètre était
         # ignoré → les ~300 chambres du camp (158 Ko) renvoyées à chaque ouverture de Maintenance.
         if str(params.get("mon_residence", "")).lower() in ("1", "true"):
-            return Batiment.objects.select_related("personnel__user__profile").filter(personnel__user=u)
+            return Batiment.objects.select_related("personnel__user__profile").defer("personnel__qr_code_data").filter(personnel__user=u)
         # Un non-admin ne doit voir QUE sa propre chambre/bâtiment - pas la
         # liste complète du camp (avant ce correctif, "mon_residence=1" était
         # un simple filtre optionnel que seul le frontend appliquait ; un
@@ -1234,7 +1235,7 @@ class BatimentViewSet(viewsets.ModelViewSet):
             from residences.models import Personnel
             pers = Personnel.objects.filter(user=u).first()
             if pers:
-                return Batiment.objects.select_related("personnel__user__profile").filter(personnel=pers)
+                return Batiment.objects.select_related("personnel__user__profile").defer("personnel__qr_code_data").filter(personnel=pers)
             return Batiment.objects.none()
         statut = params.get("statut")
         bloc = params.get("bloc")
@@ -1263,9 +1264,9 @@ class BatimentViewSet(viewsets.ModelViewSet):
             from residences.models import Personnel
             pers = Personnel.objects.filter(user=u).first()
             if pers:
-                return Batiment.objects.select_related("personnel__user__profile").filter(personnel=pers)
+                return Batiment.objects.select_related("personnel__user__profile").defer("personnel__qr_code_data").filter(personnel=pers)
             return Batiment.objects.none()
-        return Batiment.objects.select_related("personnel__user__profile").all()
+        return Batiment.objects.select_related("personnel__user__profile").defer("personnel__qr_code_data").all()
 
     def list(self, request, *args, **kwargs):
         qs = self._build_qs(request)
@@ -2320,18 +2321,20 @@ class PlainteViewSet(viewsets.ModelViewSet):
 
     @staticmethod
     def _perimetre(u, qs):
-        from accounts.perimetres import est_admin_guesthouse_seul, q_personnel_guesthouse
-        return qs.filter(q_personnel_guesthouse("occupant")) if est_admin_guesthouse_seul(u) else qs
+        from accounts.perimetres import liste_guesthouse, q_personnel_guesthouse
+        return qs.filter(q_personnel_guesthouse("occupant")) if liste_guesthouse(u) else qs
 
     def _peut_traiter(self, u, p):
         """Superviseur/admin, ou la personne (ex. technicien) à qui CETTE plainte est affectée."""
         return self._habilite(u) or (p.affecte_a_id is not None and p.affecte_a_id == u.id)
 
     def get_queryset(self):
-        qs = super().get_queryset()
+        qs = sans_photos(super().get_queryset(), self, "photo_base64", "photo_resolution_base64").defer("occupant__qr_code_data")
         u = self.request.user
         if self._habilite(u):
-            qs = self._perimetre(u, qs)
+            from accounts.perimetres import est_admin_guesthouse_seul
+            if self.action == "list" or est_admin_guesthouse_seul(u):
+                qs = self._perimetre(u, qs)
             statut = self.request.query_params.get("statut")
             categorie = self.request.query_params.get("categorie")
             priorite = self.request.query_params.get("priorite")
@@ -3306,19 +3309,17 @@ class DemandeViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         user = self.request.user
         is_admin = user.is_staff or user.is_superuser
-        from accounts.perimetres import role_de, ROLE_ADMIN_GUESTHOUSE
+        from accounts.perimetres import espace_de, q_demandes_guesthouse, role_de, ROLE_ADMIN_GUESTHOUSE
         if is_admin:
             qs = Demande.objects.select_related("demandeur","traite_par").all()
+            if self.action == "list" and espace_de(user) == "guesthouse":
+                qs = qs.filter(q_demandes_guesthouse())
         elif role_de(user) == ROLE_ADMIN_GUESTHOUSE:
             # Admin Guest House (16/12/2026, Edgar : « ne voir que les voyages des expatriés et les demandes
             # de la Guest House ») : voyages des expatriés + leurs demandes d'hébergement à la Guest House
             # (+ les siennes). Les demandes d'hébergement au CAMP restent à l'admin du camp.
             from django.db.models import Q
-            expat = Q(demandeur__personnel__est_expatrie=True)
-            qs = Demande.objects.select_related("demandeur","traite_par").filter(
-                (expat & Q(type_demande="voyage"))
-                | (expat & Q(type_demande="reservation_residence", donnees__hebergement="guesthouse"))
-                | Q(demandeur=user))
+            qs = Demande.objects.select_related("demandeur","traite_par").filter(q_demandes_guesthouse() | Q(demandeur=user))
         else:
             qs = Demande.objects.select_related("demandeur","traite_par").filter(demandeur=user)
 

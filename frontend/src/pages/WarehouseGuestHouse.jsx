@@ -1,204 +1,129 @@
-// 🏬 Warehouse de la Guest House (18/12/2026, Edgar : « le warehouse n'a pas la même configuration que le bar du
-// camp ») — entrepôt de stock SÉPARÉ : son catalogue (catégories, unités, seuils d'alerte), entrées (achats),
-// sorties (consommation, perte…), inventaire, journal, import de la liste des achats. Ni caisse, ni bons de caisse.
-// Le stock ne change que par un mouvement (serveur : guesthouse/warehouse.py).
+// Entrepôt de la Guest House (refait le 23/12/2026, Edgar : « le warehouse ne ressemble pas à quelque chose de
+// professionnel »). Stock SÉPARÉ du bar du camp : catalogue avec niveau et seuil, liste à commander imprimable, fiche
+// article avec courbe de stock, journal, import des achats. Le stock ne change que par un mouvement
+// (serveur : guesthouse/warehouse.py). Valeurs au dernier prix d'achat saisi, jamais estimées.
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { useStore } from '../store'
 import { accesGuestHouse } from '../constants/roleNav'
 import { guesthouseAPI } from '../api'
 import { toast, confirmDialog } from '../toast'
-import { useIsMobile } from '../hooks/useIsMobile'
 import ImportTableau from '../components/ImportTableau'
+import { Badge, Btn, C, Champ, Fenetre, Ico, messageErreur, STYLE_GH, telechargerCsv, useEtroit } from '../components/guesthouse/ui'
+import { imprimerHtml } from '../utils/impression'
+import { aCommander, autonomie, courbeStock, etatArticle, stockApres, unite, valeurStock } from '../utils/entrepot'
 
 const W = guesthouseAPI.warehouse
-const carte = { background: '#fff', border: '1px solid #e2e8f0', borderRadius: 14, padding: 16 }
-const inp = { minHeight: 44, padding: '0 12px', border: '1px solid #cbd5e1', borderRadius: 10, fontSize: 15, width: '100%', boxSizing: 'border-box', background: '#fff', color: '#0f172a' }
-const btn = (fond = '#1e3a8a', texte = '#fff') => ({ minHeight: 44, padding: '0 14px', borderRadius: 10, border: fond === '#fff' ? '1px solid #cbd5e1' : 'none', background: fond,
-  color: texte, fontWeight: 700, fontSize: 13.5, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6,
-  transition: 'background-color .15s ease-out, opacity .15s ease-out' })
-const fcfa = n => `${Number(n || 0).toLocaleString('fr-FR')} FCFA`
-const jour = d => d.toISOString().slice(0, 10)
-const erreur = e => e?.response?.data?.error || e?.response?.data?.detail || Object.values(e?.response?.data || {}).flat()[0] || 'Action impossible.'
+const nombre = n => Number(n || 0).toLocaleString('fr-FR')
+const fcfa = n => `${nombre(n)} FCFA`
+const nb = (n, mot) => `${nombre(n)} ${mot}${n > 1 ? 's' : ''}`
+const jour = d => new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10)
+const quand = d => new Date(d).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+const date = d => (d ? new Date(d).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }) : '—')
+const html = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
 const MOTIFS = {
   entree: [['achat', 'Achat'], ['retour', 'Retour en stock'], ['transfert', 'Transfert'], ['autre', 'Autre']],
-  sortie: [['consommation', 'Consommation / utilisation'], ['perte', 'Perte / casse / péremption'], ['transfert', 'Transfert'], ['autre', 'Autre']],
+  sortie: [['consommation', 'Utilisation'], ['perte', 'Perte, casse ou péremption'], ['transfert', 'Transfert'], ['autre', 'Autre']],
   correction: [['inventaire', 'Inventaire']],
 }
-const TITRES_MVT = { entree: '➕ Entrée en stock', sortie: '➖ Sortie de stock', correction: '🧮 Inventaire (stock compté)' }
+const TYPES = [['entree', 'Entrée', 'entree'], ['sortie', 'Sortie', 'sortie'], ['correction', 'Inventaire', 'compter']]
+const ETAT = { epuise: ['rouge', 'Épuisé'], bas: ['ambre', 'Stock bas'], ok: ['vert', 'En stock'], retire: ['gris', 'Retiré'] }
+const NOUVEAU = { nom: '', categorie: '', unite: 'unité', reference: '', seuil_alerte: '', stock_initial: '', description: '', actif: true }
 
-function Fenetre({ titre, onClose, children }) {
-  useEffect(() => {
-    const k = e => { if (e.key === 'Escape') onClose() }
-    window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k)
-  }, [onClose])
+const STYLE = `
+.wh-chiffres { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 0; margin-bottom: 16px; }
+.wh-chiffres > div { padding: 15px 18px; border-left: 1px solid ${C.filet}; min-width: 0; }
+.wh-chiffres > div:first-child { border-left: 0; }
+@media (max-width: 899px) { .wh-chiffres { grid-template-columns: repeat(2, minmax(0, 1fr)); } .wh-chiffres > div:nth-child(odd) { border-left: 0; } .wh-chiffres > div:nth-child(n+3) { border-top: 1px solid ${C.filet}; } }
+.wh-onglets { display: flex; gap: 22px; border-bottom: 1px solid ${C.filet}; margin-bottom: 16px; overflow-x: auto; scrollbar-width: none; }
+.wh-onglets button { flex-shrink: 0; display: inline-flex; align-items: center; gap: 7px; min-height: 44px; padding: 0 2px; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; background: none; color: ${C.doux};
+  font: inherit; font-weight: 600; cursor: pointer; white-space: nowrap; transition: color .15s ease-out, border-color .15s ease-out; }
+.wh-onglets button[aria-selected=true] { color: ${C.vert}; border-color: ${C.vert}; }
+.wh-filtres { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; padding: 14px 16px; border-bottom: 1px solid ${C.filet}; }
+.wh-nom { border: 0; background: none; padding: 0; font: inherit; font-weight: 600; color: ${C.encre}; cursor: pointer; text-align: left; overflow-wrap: anywhere; }
+@media (hover: hover) and (pointer: fine) { .wh-nom:hover { color: ${C.vert}; text-decoration: underline; } }
+`
+
+/** Niveau : quantité, barre et repère du seuil. L'échelle va jusqu'à trois fois le seuil (ou au stock s'il est plus haut). */
+function Niveau({ a, large }) {
+  const e = etatArticle(a), couleur = e === 'epuise' ? C.rouge : e === 'bas' ? '#c67a00' : C.vert
+  const max = Math.max(a.stock, a.seuil_alerte * 3, 1)
   return (
-    <div onClick={e => e.target === e.currentTarget && onClose()} style={{ position: 'fixed', inset: 0, zIndex: 3000, background: 'rgba(15,23,42,.6)', backdropFilter: 'blur(4px)',
-      display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
-      <div role="dialog" aria-modal="true" aria-label={titre} style={{ background: '#fff', borderRadius: 16, width: '100%', maxWidth: 460, maxHeight: '90vh', overflowY: 'auto', padding: 18, boxSizing: 'border-box' }}>
-        <div style={{ display: 'flex', alignItems: 'center', marginBottom: 12 }}>
-          <h2 style={{ margin: 0, flex: 1, fontSize: 16, fontWeight: 800, color: '#0f172a' }}>{titre}</h2>
-          <button type="button" onClick={onClose} aria-label="Fermer" style={{ ...btn('#fff', '#0f172a'), width: 44, padding: 0 }}>✕</button>
-        </div>
-        {children}
-      </div>
+    <div style={{ minWidth: large ? 0 : 130 }}>
+      <div className="ghx-num"><b style={{ fontSize: large ? 28 : 15, color: e === 'epuise' ? C.rouge : C.encre }}>{nombre(a.stock)}</b> <span className="ghx-doux">{unite(a.stock, a.unite)}</span></div>
+      {a.seuil_alerte > 0 && (
+        <div role="img" aria-label={`Stock ${a.stock}, seuil d'alerte ${a.seuil_alerte}`} style={{ position: 'relative', height: large ? 8 : 5, borderRadius: 99, background: '#e8efec', marginTop: 5 }}>
+          <div style={{ position: 'absolute', inset: 0, borderRadius: 99, background: couleur, clipPath: `inset(0 ${100 - Math.max(0, Math.min(100, (a.stock / max) * 100))}% 0 0 round 99px)` }} />
+          <div style={{ position: 'absolute', top: -3, bottom: -3, left: `${(a.seuil_alerte / max) * 100}%`, width: 2, background: C.encre, borderRadius: 2 }} />
+        </div>)}
     </div>
   )
 }
-
-const Champ = ({ label, children }) => <label style={{ display: 'grid', gap: 4, fontSize: 12.5, fontWeight: 600, color: '#334155' }}>{label}{children}</label>
+const Etat = ({ a }) => { const [ton, l] = ETAT[etatArticle(a)]; return <Badge ton={ton}>{l}</Badge> }
 
 export default function WarehouseGuestHouse() {
   const { user } = useStore()
-  const mobile = useIsMobile()
+  const mobile = useEtroit(999)
   const [vue, setVue] = useState('stock')
   const [articles, setArticles] = useState(null)
   const [categories, setCategories] = useState([])
-  const [q, setQ] = useState('')
-  const [cat, setCat] = useState('')
-  const [basSeul, setBasSeul] = useState(false)
-  const [voirRetires, setVoirRetires] = useState(false)
-  const [formArt, setFormArt] = useState(null)
+  const [filtre, setFiltre] = useState({ q: '', cat: '', etat: '' })
+  const [form, setForm] = useState(null)
   const [mvt, setMvt] = useState(null)
-  const [occupe, setOccupe] = useState(false)
+  const [fiche, setFiche] = useState(null)        // id de l'article ouvert
+  const [version, setVersion] = useState(0)
 
   const charger = useCallback(() => {
-    W.articles.list().then(r => setArticles(r.data)).catch(e => { setArticles([]); toast.error(erreur(e)) })
+    W.articles.list().then(r => setArticles(r.data)).catch(e => { setArticles(a => a || []); toast.error(messageErreur(e)) })
     W.articles.categories().then(r => setCategories(r.data)).catch(() => {})
+    setVersion(v => v + 1)
   }, [])
-  useEffect(() => { charger() }, [charger])
+  const autorise = accesGuestHouse(user)
+  useEffect(() => { if (autorise) charger() }, [autorise, charger])
+  if (!autorise) return <div style={{ padding: 24 }}>Réservé au Super Admin et à l'Admin Guest House.</div>
 
-  const visibles = useMemo(() => (articles || []).filter(a => (voirRetires || a.actif)
-    && (!cat || a.categorie === cat) && (!basSeul || a.stock_bas || a.stock <= 0)
-    && (!q || `${a.nom} ${a.reference}`.toLowerCase().includes(q.toLowerCase()))), [articles, q, cat, basSeul, voirRetires])
-  const actifs = (articles || []).filter(a => a.actif)
-  const nbBas = actifs.filter(a => a.stock_bas && a.stock > 0).length
-  const nbEpuises = actifs.filter(a => a.stock <= 0).length
-
-  if (!accesGuestHouse(user)) return <div style={{ padding: 24 }}><div style={carte}>🔒 Réservé au Super Admin et à l'Admin Guest House.</div></div>
-
-  const enregistrerArticle = async () => {
-    if (!formArt.nom?.trim()) { toast.error("Nom de l'article obligatoire."); return }
-    setOccupe(true)
-    try {
-      const d = { nom: formArt.nom, categorie: formArt.categorie || '', unite: formArt.unite || 'unité', reference: formArt.reference || '',
-        seuil_alerte: Number(formArt.seuil_alerte) || 0, description: formArt.description || '', actif: formArt.actif !== false }
-      if (formArt.id) await W.articles.update(formArt.id, d)
-      else await W.articles.create({ ...d, stock_initial: Number(formArt.stock_initial) || 0 })
-      toast.success(formArt.id ? 'Article modifié.' : 'Article ajouté au warehouse.')
-      setFormArt(null); charger()
-    } catch (e) { toast.error(erreur(e)) } finally { setOccupe(false) }
-  }
-  const retirer = async a => {
-    if (!(await confirmDialog(`Retirer « ${a.nom} » du catalogue ?`))) return
-    try { const r = await W.articles.delete(a.id); toast.success(r.data?.message || 'Article supprimé.'); setFormArt(null); charger() } catch (e) { toast.error(erreur(e)) }
-  }
-  const enregistrerMvt = async () => {
-    setOccupe(true)
-    try {
-      await W.articles.mouvement(mvt.article.id, { type: mvt.type, quantite: mvt.quantite, motif: mvt.motif, prix_unitaire: mvt.prix_unitaire,
-        fournisseur: mvt.fournisseur, reference: mvt.reference, destination: mvt.destination, commentaire: mvt.commentaire })
-      toast.success('Mouvement enregistré.'); setMvt(null); charger()
-    } catch (e) { toast.error(erreur(e)) } finally { setOccupe(false) }
-  }
-  const ouvrirMvt = (a, type) => setMvt({ article: a, type, quantite: type === 'correction' ? String(a.stock) : '', motif: MOTIFS[type][0][0],
-    prix_unitaire: '', fournisseur: '', reference: '', destination: '', commentaire: '' })
-
-  const etatStock = a => (a.stock <= 0 ? ['Épuisé', '#b91c1c', '#fef2f2'] : a.stock_bas ? ['Stock bas', '#b45309', '#fffbeb'] : null)
-  const actionsArticle = a => (
-    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-      <button type="button" disabled={!a.actif} onClick={() => ouvrirMvt(a, 'entree')} style={btn('#ecfdf5', '#047857')} aria-label={`Entrée en stock : ${a.nom}`}>➕ Entrée</button>
-      <button type="button" disabled={!a.actif || a.stock <= 0} onClick={() => ouvrirMvt(a, 'sortie')} style={{ ...btn('#fff7ed', '#b45309'), opacity: a.actif && a.stock > 0 ? 1 : 0.45 }} aria-label={`Sortie de stock : ${a.nom}`}>➖ Sortie</button>
-      <button type="button" disabled={!a.actif} onClick={() => ouvrirMvt(a, 'correction')} style={btn('#fff', '#334155')} aria-label={`Inventaire : ${a.nom}`}>🧮</button>
-      <button type="button" onClick={() => setFormArt({ ...a })} style={btn('#fff', '#1e3a8a')} aria-label={`Modifier : ${a.nom}`}>✏️</button>
-    </div>
-  )
-
+  const tous = articles || [], actifs = tous.filter(a => a.actif), manque = aCommander(actifs), valeur = valeurStock(tous)
+  const ouvert = tous.find(a => a.id === fiche)
+  const onglets = [['stock', 'Stock'], ['commander', 'À commander', manque.length], ['mouvements', 'Mouvements'], ['import', 'Importer des achats']]
+  const cases = [
+    ['Articles au catalogue', nombre(actifs.length), nb(new Set(actifs.map(a => a.categorie).filter(Boolean)).size, 'catégorie')],
+    ['À commander', nombre(manque.length), manque.length ? `dont ${nb(manque.filter(a => a.stock <= 0).length, 'épuisé')}` : 'aucun article sous son seuil', manque.length ? C.rouge : null],
+    ['Valeur du stock', fcfa(valeur.total), valeur.sansPrix ? `${nb(valeur.sansPrix, 'article')} sans prix, non compté${valeur.sansPrix > 1 ? 's' : ''}` : "au dernier prix d'achat"],
+    ['Articles sortis sur 30 jours', nombre(actifs.filter(a => a.sorties_30j > 0).length), `sur ${nombre(actifs.length)}`],
+  ]
   return (
-    <div style={{ padding: '16px 16px 40px', maxWidth: 1300, margin: '0 auto' }}>
-      <header style={{ background: 'linear-gradient(135deg,#0f172a,#1e3a8a)', color: '#fff', borderRadius: 16, padding: '16px 18px', marginBottom: 14 }}>
-        <div style={{ fontSize: 11.5, letterSpacing: '.08em', textTransform: 'uppercase', color: '#cbd5e1', fontWeight: 700 }}>Guest House · Entrepôt</div>
-        <h1 style={{ margin: '2px 0 10px', fontSize: 21, fontWeight: 800, color: '#fff' }}>🏬 Warehouse</h1>
-        <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap' }}>
-          {[['Articles', actifs.length, '#fff'], ['Stock bas', nbBas, nbBas ? '#fcd34d' : '#fff'], ['Épuisés', nbEpuises, nbEpuises ? '#fca5a5' : '#fff']].map(([l, n, c]) => (
-            <div key={l}><div style={{ fontSize: 24, fontWeight: 800, color: c, fontVariantNumeric: 'tabular-nums', lineHeight: 1.1 }}>{articles ? n : '…'}</div>
-              <div style={{ fontSize: 12, color: '#cbd5e1', fontWeight: 600 }}>{l}</div></div>
-          ))}
-        </div>
+    <div className="ghx">
+      <style>{STYLE_GH + STYLE}</style>
+      <header className="ghx-tete" style={{ marginBottom: 18 }}>
+        <div style={{ flex: '1 1 220px' }}><h1>Warehouse</h1><div className="ghx-doux" style={{ marginTop: 3 }}>Entrepôt de la Guest House, séparé du bar du camp</div></div>
+        <div className="ghx-actions"><Btn ico="entree" onClick={() => setMvt({ type: 'entree' })} disabled={!actifs.length}>Entrée</Btn>
+        <Btn ico="sortie" onClick={() => setMvt({ type: 'sortie' })} disabled={!actifs.some(a => a.stock > 0)}>Sortie</Btn>
+        <Btn genre="plein" ico="plus" onClick={() => setForm(NOUVEAU)}>Nouvel article</Btn></div>
       </header>
 
-      <div role="tablist" aria-label="Sections du warehouse" style={{ display: 'flex', gap: 4, padding: 4, marginBottom: 14, background: '#f1f5f9', border: '1px solid #e2e8f0', borderRadius: 12, overflowX: 'auto' }}>
-        {[['stock', '📦 Stock'], ['mouvements', '🔁 Mouvements'], ['import', '📥 Importer des achats']].map(([k, l]) => (
-          <button key={k} type="button" role="tab" aria-selected={vue === k} onClick={() => setVue(k)}
-            style={{ flex: '1 0 auto', minHeight: 44, padding: '0 14px', border: 'none', borderRadius: 9, fontWeight: 700, fontSize: 13.5, cursor: 'pointer', whiteSpace: 'nowrap',
-              background: vue === k ? '#fff' : 'transparent', color: vue === k ? '#1e3a8a' : '#475569', boxShadow: vue === k ? '0 1px 3px rgba(15,23,42,.12)' : 'none',
-              transition: 'background-color .15s ease-out, color .15s ease-out' }}>{l}</button>
-        ))}
+      <section className="ghx-carte wh-chiffres" aria-label="Résumé du stock">
+        {cases.map(([l, v, s, c]) => (
+          <div key={l}><div style={{ fontSize: 13, color: C.doux, fontWeight: 600 }}>{l}</div>
+            <div className="ghx-num" style={{ fontSize: mobile ? 19 : 24, fontWeight: 700, lineHeight: 1.35, letterSpacing: '-.01em', color: c || C.encre, overflowWrap: 'anywhere' }}>{articles ? v : '…'}</div>
+            <div className="ghx-doux" style={{ fontSize: 12.5 }}>{articles ? s : ''}</div></div>))}
+      </section>
+
+      <div role="tablist" aria-label="Sections du warehouse" className="wh-onglets" onKeyDown={e => {
+        const pas = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (!pas) return
+        const i = (onglets.findIndex(o => o[0] === vue) + pas + onglets.length) % onglets.length
+        setVue(onglets[i][0]); e.currentTarget.children[i].focus()
+      }}>
+        {onglets.map(([k, l, n]) => <button key={k} type="button" role="tab" aria-selected={vue === k} tabIndex={vue === k ? 0 : -1} onClick={() => setVue(k)}>{l}{n > 0 && <Badge ton="rouge">{n}</Badge>}</button>)}
       </div>
 
-      {vue === 'stock' && (
-        <section style={carte} aria-label="Stock du warehouse">
-          <div style={{ display: 'grid', gridTemplateColumns: mobile ? '1fr' : 'minmax(200px,2fr) minmax(160px,1fr) auto auto', gap: 8, marginBottom: 12, alignItems: 'center' }}>
-            <input type="search" value={q} onChange={e => setQ(e.target.value)} placeholder="Rechercher un article ou une référence" aria-label="Rechercher" style={inp} />
-            <select value={cat} onChange={e => setCat(e.target.value)} aria-label="Catégorie" style={inp}>
-              <option value="">Toutes les catégories</option>
-              {categories.map(c => <option key={c} value={c}>{c}</option>)}
-            </select>
-            <button type="button" aria-pressed={basSeul} onClick={() => setBasSeul(v => !v)} style={btn(basSeul ? '#b45309' : '#fff', basSeul ? '#fff' : '#b45309')}>⚠️ Stock bas{nbBas + nbEpuises ? ` (${nbBas + nbEpuises})` : ''}</button>
-            <button type="button" onClick={() => setFormArt({ nom: '', categorie: '', unite: 'unité', reference: '', seuil_alerte: 0, stock_initial: 0, actif: true })} style={btn()}>＋ Article</button>
-          </div>
-          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 13, color: '#475569', marginBottom: 10, minHeight: 32 }}>
-            <input type="checkbox" checked={voirRetires} onChange={e => setVoirRetires(e.target.checked)} /> Afficher les articles retirés
-          </label>
-          {articles === null ? <div role="status" style={{ padding: 20, color: '#475569' }}>⏳ Chargement…</div>
-            : !visibles.length ? (
-              <div style={{ padding: '20px 4px', color: '#475569', fontSize: 14 }}>
-                {articles.length ? 'Aucun article ne correspond.' : <>Le warehouse est vide. Ajoutez les articles un par un (« ＋ Article ») ou importez la liste des achats (onglet « 📥 Importer des achats »).</>}
-              </div>
-            ) : mobile ? (
-              <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 8 }}>
-                {visibles.map(a => { const e = etatStock(a); return (
-                  <li key={a.id} style={{ border: '1px solid #e2e8f0', borderRadius: 12, padding: 12, opacity: a.actif ? 1 : 0.6 }}>
-                    <div style={{ display: 'flex', gap: 8, alignItems: 'baseline' }}>
-                      <b style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>{a.nom}</b>
-                      <span style={{ fontSize: 18, fontWeight: 800, fontVariantNumeric: 'tabular-nums', color: e ? e[1] : '#0f172a' }}>{a.stock}</span>
-                      <span style={{ fontSize: 12, color: '#475569' }}>{a.unite}</span>
-                    </div>
-                    <div style={{ fontSize: 12.5, color: '#475569', margin: '2px 0 8px' }}>{a.categorie || 'Sans catégorie'}{a.reference ? ` · ${a.reference}` : ''}{a.seuil_alerte ? ` · alerte ≤ ${a.seuil_alerte}` : ''}
-                      {e ? <b style={{ color: e[1] }}> · {e[0]}</b> : null}{!a.actif ? ' · retiré' : ''}</div>
-                    {actionsArticle(a)}
-                  </li>) })}
-              </ul>
-            ) : (
-              <div style={{ overflowX: 'auto' }}>
-                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13.5 }}>
-                  <thead><tr>{['Article', 'Catégorie', 'Stock', 'Seuil', 'État', ''].map(h => <th key={h} scope="col" style={{ textAlign: h === 'Stock' || h === 'Seuil' ? 'right' : 'left', padding: '8px 10px', color: '#334155', borderBottom: '1px solid #e2e8f0', whiteSpace: 'nowrap' }}>{h}</th>)}</tr></thead>
-                  <tbody>
-                    {visibles.map(a => { const e = etatStock(a); return (
-                      <tr key={a.id} style={{ opacity: a.actif ? 1 : 0.6 }}>
-                        <td style={{ padding: '8px 10px', borderBottom: '1px solid #f1f5f9' }}><b>{a.nom}</b>{a.reference ? <div style={{ fontSize: 12, color: '#475569' }}>{a.reference}</div> : null}</td>
-                        <td style={{ padding: '8px 10px', borderBottom: '1px solid #f1f5f9', color: '#334155' }}>{a.categorie || '—'}</td>
-                        <td style={{ padding: '8px 10px', borderBottom: '1px solid #f1f5f9', textAlign: 'right', fontWeight: 800, fontVariantNumeric: 'tabular-nums', color: e ? e[1] : '#0f172a', whiteSpace: 'nowrap' }}>{a.stock} <span style={{ fontWeight: 500, color: '#475569', fontSize: 12 }}>{a.unite}</span></td>
-                        <td style={{ padding: '8px 10px', borderBottom: '1px solid #f1f5f9', textAlign: 'right', color: '#475569', fontVariantNumeric: 'tabular-nums' }}>{a.seuil_alerte || '—'}</td>
-                        <td style={{ padding: '8px 10px', borderBottom: '1px solid #f1f5f9' }}>{!a.actif ? <span style={{ color: '#475569' }}>Retiré</span> : e ? <span style={{ background: e[2], color: e[1], fontWeight: 700, fontSize: 12, padding: '3px 8px', borderRadius: 999 }}>{e[0]}</span> : <span style={{ color: '#047857', fontWeight: 600 }}>OK</span>}</td>
-                        <td style={{ padding: '6px 10px', borderBottom: '1px solid #f1f5f9' }}>{actionsArticle(a)}</td>
-                      </tr>) })}
-                  </tbody>
-                </table>
-              </div>
-            )}
-        </section>
-      )}
-
-      {vue === 'mouvements' && <Journal articles={articles || []} mobile={mobile} />}
-
+      {vue === 'stock' && <Stock {...{ articles, categories, filtre, setFiltre, mobile, manque, onFiche: setFiche, onMvt: setMvt, onNouveau: () => setForm(NOUVEAU), onImporter: () => setVue('import') }} />}
+      {vue === 'commander' && <Commander articles={manque} pret={!!articles} mobile={mobile} onFiche={setFiche} />}
+      {vue === 'mouvements' && <Journal articles={tous} mobile={mobile} version={version} />}
       {vue === 'import' && (
-        <ImportTableau titre="📥 Importer la liste des achats"
-          aide={<>Une ligne par achat : <b>Article</b> et <b>Quantité</b>, et si vous les avez : Prix d'achat, Fournisseur, Date, Référence,
-            Catégorie, Unité. Chaque ligne devient une <b>entrée « achat »</b> du warehouse de la Guest House (le bar du camp n'est pas touché).
-            Un article qui n'existe pas encore est créé avec la catégorie et l'unité du fichier.</>}
-          modele={{ nom: 'modele_achats_warehouse_guest_house.csv', lignes: [['Article', 'Quantité', "Prix d'achat", 'Fournisseur', 'Date', 'Référence', 'Catégorie', 'Unité'],
-            ['Savon liquide 1 L', '10', '1500', '', '', '', 'Hygiène', 'bouteille']] }}
-          colonnes={[{ cle: 'article', label: 'Article', rendu: l => <>{l.article}{l.nouveau ? <b style={{ color: '#1d4ed8' }}> · nouvel article</b> : null}</> },
+        <ImportTableau titre="Importer la liste des achats"
+          aide={<>Une ligne par achat : <b>Article</b> et <b>Quantité</b>, et si vous les avez : Prix d'achat, Fournisseur, Date, Référence, Catégorie, Unité.
+            Chaque ligne devient une entrée en stock. Un article inconnu est ajouté au catalogue. Le bar du camp n'est pas touché.</>}
+          modele={{ nom: 'modele_achats_entrepot_guest_house.csv', lignes: [['Article', 'Quantité', "Prix d'achat", 'Fournisseur', 'Date', 'Référence', 'Catégorie', 'Unité'], ['Savon liquide 1 L', '10', '1500', '', '', '', 'Hygiène', 'bouteille']] }}
+          colonnes={[{ cle: 'article', label: 'Article', rendu: l => <>{l.article}{l.nouveau ? <b style={{ color: C.vert }}> · nouvel article</b> : null}</> },
             { cle: 'quantite', label: 'Quantité' }, { cle: 'prix_achat', label: "Prix d'achat", rendu: l => (l.prix_achat != null ? fcfa(l.prix_achat) : '—') },
             { cle: 'fournisseur', label: 'Fournisseur' }, { cle: 'date', label: 'Date' }, { cle: 'reference', label: 'Référence' }]}
           envoyer={(f, confirmer) => W.articles.importAchats(f, confirmer)}
@@ -206,111 +131,264 @@ export default function WarehouseGuestHouse() {
           onImporte={charger} />
       )}
 
-      {formArt && (
-        <Fenetre titre={formArt.id ? `Modifier « ${formArt.nom} »` : 'Nouvel article'} onClose={() => setFormArt(null)}>
-          <div style={{ display: 'grid', gap: 10 }}>
-            <Champ label="Nom *"><input value={formArt.nom} onChange={e => setFormArt({ ...formArt, nom: e.target.value })} style={inp} autoFocus /></Champ>
-            <Champ label="Catégorie">
-              <input list="wh-categories" value={formArt.categorie} onChange={e => setFormArt({ ...formArt, categorie: e.target.value })} style={inp} placeholder="Choisir ou saisir" />
-              <datalist id="wh-categories">{categories.map(c => <option key={c} value={c} />)}</datalist>
-            </Champ>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px,1fr))', gap: 10 }}>
-              <Champ label="Unité"><input value={formArt.unite} onChange={e => setFormArt({ ...formArt, unite: e.target.value })} style={inp} placeholder="pièce, carton, litre…" /></Champ>
-              <Champ label="Alerte si stock ≤"><input type="number" inputMode="numeric" min="0" value={formArt.seuil_alerte} onChange={e => setFormArt({ ...formArt, seuil_alerte: e.target.value })} style={inp} /></Champ>
-              {!formArt.id && <Champ label="Stock actuel"><input type="number" inputMode="numeric" min="0" value={formArt.stock_initial} onChange={e => setFormArt({ ...formArt, stock_initial: e.target.value })} style={inp} /></Champ>}
-              <Champ label="Référence"><input value={formArt.reference} onChange={e => setFormArt({ ...formArt, reference: e.target.value })} style={inp} /></Champ>
-            </div>
-            {formArt.id && <div style={{ fontSize: 12.5, color: '#475569' }}>Stock actuel : <b>{formArt.stock} {formArt.unite}</b> — il change par les boutons Entrée / Sortie / Inventaire.</div>}
-            {formArt.id && !formArt.actif && <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13 }}><input type="checkbox" checked={!!formArt.actif} onChange={e => setFormArt({ ...formArt, actif: e.target.checked })} /> Remettre au catalogue</label>}
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 4 }}>
-              <button type="button" disabled={occupe} onClick={enregistrerArticle} style={{ ...btn(), flex: 1, opacity: occupe ? 0.6 : 1 }}>💾 Enregistrer</button>
-              {formArt.id && formArt.actif && <button type="button" onClick={() => retirer(formArt)} style={btn('#fff', '#b91c1c')}>Retirer</button>}
-            </div>
-          </div>
-        </Fenetre>
-      )}
-
-      {mvt && (
-        <Fenetre titre={TITRES_MVT[mvt.type]} onClose={() => setMvt(null)}>
-          <div style={{ fontSize: 13.5, color: '#334155', marginBottom: 10 }}><b>{mvt.article.nom}</b> · en stock : <b>{mvt.article.stock} {mvt.article.unite}</b></div>
-          <div style={{ display: 'grid', gap: 10 }}>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px,1fr))', gap: 10 }}>
-              <Champ label={mvt.type === 'correction' ? `Stock compté (${mvt.article.unite}) *` : `Quantité (${mvt.article.unite}) *`}>
-                <input type="number" inputMode="numeric" min={mvt.type === 'correction' ? 0 : 1} value={mvt.quantite} onChange={e => setMvt({ ...mvt, quantite: e.target.value })} style={inp} autoFocus /></Champ>
-              <Champ label="Motif"><select value={mvt.motif} onChange={e => setMvt({ ...mvt, motif: e.target.value })} style={inp}>{MOTIFS[mvt.type].map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Champ>
-            </div>
-            {mvt.type === 'entree' && (
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px,1fr))', gap: 10 }}>
-                <Champ label="Prix d'achat unitaire (FCFA)"><input type="number" inputMode="numeric" min="0" value={mvt.prix_unitaire} onChange={e => setMvt({ ...mvt, prix_unitaire: e.target.value })} style={inp} /></Champ>
-                <Champ label="Fournisseur"><input value={mvt.fournisseur} onChange={e => setMvt({ ...mvt, fournisseur: e.target.value })} style={inp} /></Champ>
-                <Champ label="Référence (facture, BL…)"><input value={mvt.reference} onChange={e => setMvt({ ...mvt, reference: e.target.value })} style={inp} /></Champ>
-              </div>
-            )}
-            {mvt.type === 'sortie' && <Champ label="Destination (appartement, chambre, service…)"><input value={mvt.destination} onChange={e => setMvt({ ...mvt, destination: e.target.value })} style={inp} /></Champ>}
-            <Champ label="Commentaire"><input value={mvt.commentaire} onChange={e => setMvt({ ...mvt, commentaire: e.target.value })} style={inp} /></Champ>
-            <button type="button" disabled={occupe || mvt.quantite === ''} onClick={enregistrerMvt} style={{ ...btn(mvt.type === 'sortie' ? '#b45309' : mvt.type === 'entree' ? '#047857' : '#1e3a8a'), opacity: occupe || mvt.quantite === '' ? 0.6 : 1 }}>Enregistrer</button>
-          </div>
-        </Fenetre>
-      )}
+      {ouvert && <FicheArticle a={ouvert} version={version} onClose={() => setFiche(null)} onMvt={setMvt} onModifier={() => setForm({ ...ouvert })} />}
+      {form && <FormArticle initial={form} categories={categories} onClose={() => setForm(null)} onFait={retire => { setForm(null); if (retire) setFiche(null); charger() }} />}
+      {mvt && <FormMouvement initial={mvt} articles={actifs} onClose={() => setMvt(null)} onFait={() => { setMvt(null); charger() }} />}
     </div>
   )
 }
 
-function Journal({ articles, mobile }) {
-  const [debut, setDebut] = useState(() => jour(new Date(Date.now() - 30 * 86400000)))
-  const [fin, setFin] = useState(() => jour(new Date()))
-  const [type, setType] = useState('')
-  const [article, setArticle] = useState('')
+function Stock({ articles, categories, filtre, setFiltre, mobile, manque, onFiche, onMvt, onNouveau, onImporter }) {
+  const { q, cat, etat } = filtre
+  const serre = useEtroit(1320)
+  const visibles = useMemo(() => (articles || []).filter(a => (etat === 'retire' ? !a.actif : a.actif) && (!cat || a.categorie === cat)
+    && (etat !== 'manque' || ['epuise', 'bas'].includes(etatArticle(a))) && (!q || `${a.nom} ${a.reference}`.toLowerCase().includes(q.toLowerCase().trim()))), [articles, q, cat, etat])
+  const maj = (k, v) => setFiltre(f => ({ ...f, [k]: v }))
+  const boutons = a => (
+    <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
+      <Btn petit ico="entree" disabled={!a.actif} onClick={() => onMvt({ type: 'entree', article: a.id })} aria-label={`Entrée en stock de ${a.nom}`}>Entrée</Btn>
+      <Btn petit ico="sortie" disabled={!a.actif || a.stock <= 0} onClick={() => onMvt({ type: 'sortie', article: a.id })} aria-label={`Sortie de stock de ${a.nom}`}>Sortie</Btn>
+    </div>)
+  if (articles && !articles.length) {
+    return (
+      <section className="ghx-carte" style={{ padding: '44px 20px', textAlign: 'center' }}>
+        <h2 style={{ fontSize: 17 }}>Le warehouse est vide</h2>
+        <p style={{ color: C.texte, margin: '6px auto 16px', maxWidth: 440 }}>Importez votre liste d'achats (Excel ou CSV) pour créer tous les articles d'un coup, ou ajoutez-les un par un.</p>
+        <div style={{ display: 'flex', gap: 8, justifyContent: 'center', flexWrap: 'wrap' }}><Btn genre="plein" ico="importer" onClick={onImporter}>Importer des achats</Btn><Btn ico="plus" onClick={onNouveau}>Nouvel article</Btn></div>
+      </section>)
+  }
+  return (
+    <section className="ghx-carte" style={{ padding: 0 }} aria-label="Stock">
+      <div className="wh-filtres">
+        <input type="search" className="ghx-in" style={{ flex: '1 1 220px', width: 'auto' }} value={q} onChange={e => maj('q', e.target.value)} placeholder="Chercher un article ou une référence" aria-label="Chercher" />
+        <select className="ghx-in" style={{ flex: mobile ? '1 1 140px' : '0 0 190px', width: 'auto' }} value={cat} onChange={e => maj('cat', e.target.value)} aria-label="Catégorie">
+          <option value="">Toutes les catégories</option>{categories.map(c => <option key={c} value={c}>{c}</option>)}</select>
+        <select className="ghx-in" style={{ flex: mobile ? '1 1 140px' : '0 0 190px', width: 'auto' }} value={etat} onChange={e => maj('etat', e.target.value)} aria-label="État du stock">
+          <option value="">Tous les niveaux</option><option value="manque">À commander ({manque.length})</option><option value="retire">Articles retirés</option></select>
+      </div>
+      {!articles ? <div role="status" className="ghx-doux" style={{ padding: 20 }}>Chargement…</div>
+        : !visibles.length ? <div style={{ padding: 24, textAlign: 'center', color: C.doux }}>Aucun article ne correspond.</div>
+          : mobile ? (
+            <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>{visibles.map(a => (
+              <li key={a.id} style={{ padding: 14, borderTop: '1px solid #edf2f0', display: 'grid', gap: 10 }}>
+                <div style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}><div style={{ flex: 1, minWidth: 0 }}><button type="button" className="wh-nom" onClick={() => onFiche(a.id)} style={{ minHeight: 28 }}>{a.nom}</button>
+                  <div className="ghx-doux">{[a.categorie, a.reference].filter(Boolean).join(' · ') || 'Sans catégorie'}</div></div><Etat a={a} /></div>
+                <Niveau a={a} />{boutons(a)}
+              </li>))}</ul>
+          ) : (
+            <div style={{ overflowX: 'auto' }}><table className="ghx-table">
+              <thead><tr><th scope="col">Article</th>{!serre && <th scope="col">Catégorie</th>}<th scope="col">Niveau</th><th scope="col">État</th>{!serre && <th scope="col" className="d">Sorties 30 j</th>}<th scope="col" className="d">Valeur</th>{!serre && <th scope="col">Dernier mouvement</th>}<th scope="col" aria-label="Actions" /></tr></thead>
+              <tbody>{visibles.map(a => (
+                <tr key={a.id} className="ghx-ligne">
+                  <td><button type="button" className="wh-nom" onClick={() => onFiche(a.id)}>{a.nom}</button><div className="ghx-doux">{[serre && a.categorie, a.reference].filter(Boolean).join(' · ')}</div></td>
+                  {!serre && <td style={{ color: C.texte }}>{a.categorie || '—'}</td>}<td><Niveau a={a} /></td><td><Etat a={a} /></td>
+                  {!serre && <td className="d ghx-num">{a.sorties_30j ? nombre(a.sorties_30j) : '—'}</td>}
+                  <td className="d ghx-num" style={{ whiteSpace: 'nowrap' }}>{a.dernier_prix != null ? fcfa(a.dernier_prix * Math.max(0, a.stock)) : '—'}</td>
+                  {!serre && <td className="ghx-doux" style={{ whiteSpace: 'nowrap' }}>{date(a.dernier_mouvement)}</td>}<td>{boutons(a)}</td>
+                </tr>))}</tbody>
+            </table></div>
+          )}
+      {articles && visibles.length > 0 && <div className="ghx-doux" style={{ padding: '10px 16px', borderTop: `1px solid ${C.filet}` }}>{visibles.length} article{visibles.length > 1 ? 's' : ''}{visibles.some(a => a.seuil_alerte > 0) ? '. Le trait noir marque le seuil d\'alerte.' : ''}</div>}
+    </section>
+  )
+}
+
+// Liste d'achats : les quantités sont SAISIES (rien n'est proposé d'office), puis imprimées ou exportées.
+function Commander({ articles, pret, mobile, onFiche }) {
+  const [q, setQ] = useState({})
+  const l = useMemo(() => [...articles].sort((a, b) => (a.dernier_fournisseur || '~').localeCompare(b.dernier_fournisseur || '~') || a.nom.localeCompare(b.nom)), [articles])
+  const total = l.reduce((n, a) => n + (Number(q[a.id]) || 0) * (a.dernier_prix || 0), 0)
+  const choisis = l.filter(a => Number(q[a.id]) > 0), liste = choisis.length ? choisis : l
+  const imprimer = () => imprimerHtml(`<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Liste d'achats</title><style>body{font:13px Arial,sans-serif;color:#111;margin:24px}h1{font-size:19px;margin:0 0 4px}table{width:100%;border-collapse:collapse;margin-top:14px}th,td{border:1px solid #bbb;padding:7px 9px;text-align:left}th{background:#eee}.d{text-align:right}</style></head><body>
+    <h1>Liste d'achats, Guest House</h1><div>${html(new Date().toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }))}</div>
+    <table><thead><tr><th>Article</th><th>Référence</th><th>Dernier fournisseur</th><th class="d">En stock</th><th class="d">Quantité à commander</th><th class="d">Dernier prix</th></tr></thead><tbody>
+    ${liste.map(a => `<tr><td>${html(a.nom)}</td><td>${html(a.reference)}</td><td>${html(a.dernier_fournisseur)}</td><td class="d">${a.stock} ${html(unite(a.stock, a.unite))}</td><td class="d">${html(q[a.id] || '')}</td><td class="d">${a.dernier_prix != null ? fcfa(a.dernier_prix) : ''}</td></tr>`).join('')}
+    </tbody></table>${total ? `<p><b>Total estimé au dernier prix : ${fcfa(total)}</b></p>` : ''}</body></html>`)
+  const exporter = () => telechargerCsv(`liste_achats_guest_house_${jour(new Date())}.csv`, [['Article', 'Référence', 'Dernier fournisseur', 'En stock', 'Unité', "Seuil d'alerte", 'Quantité à commander', 'Dernier prix'],
+    ...liste.map(a => [a.nom, a.reference, a.dernier_fournisseur, a.stock, a.unite, a.seuil_alerte, q[a.id] || '', a.dernier_prix ?? ''])])
+  if (!pret) return <div role="status" className="ghx-doux">Chargement…</div>
+  if (!l.length) return <section className="ghx-carte" style={{ textAlign: 'center', padding: '40px 20px' }}><h2>Rien à commander</h2><p style={{ color: C.texte, margin: '6px 0 0' }}>Tous les articles sont au-dessus de leur seuil d'alerte.</p></section>
+  const saisie = a => <input type="number" inputMode="numeric" min="0" className="ghx-in ghx-num" style={{ width: mobile ? '100%' : 110, textAlign: 'right' }} value={q[a.id] || ''} onChange={e => setQ({ ...q, [a.id]: e.target.value })} aria-label={`Quantité à commander de ${a.nom}`} />
+  const reste = a => { const j = autonomie(a); return a.stock <= 0 ? 'épuisé' : j == null ? '—' : `environ ${j} j` }
+  return (
+    <section className="ghx-carte" style={{ padding: 0 }} aria-label="Articles à commander">
+      <div className="wh-filtres"><div style={{ flex: '1 1 240px', color: C.texte }}>Indiquez les quantités voulues, puis imprimez la liste d'achats.</div>
+        <Btn ico="export" onClick={exporter}>Exporter</Btn><Btn genre="plein" ico="imprimer" onClick={imprimer}>Imprimer la liste</Btn></div>
+      {mobile ? <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>{l.map(a => (
+        <li key={a.id} style={{ padding: 14, borderTop: '1px solid #edf2f0', display: 'grid', gap: 8 }}>
+          <div style={{ display: 'flex', gap: 10 }}><button type="button" className="wh-nom" style={{ flex: 1 }} onClick={() => onFiche(a.id)}>{a.nom}</button><Etat a={a} /></div>
+          <Niveau a={a} /><div className="ghx-doux">{a.dernier_fournisseur || 'Fournisseur non renseigné'} · {a.dernier_prix != null ? fcfa(a.dernier_prix) : 'sans prix'} · reste {reste(a)}</div>
+          <Champ label="Quantité à commander">{saisie(a)}</Champ></li>))}</ul>
+        : <div style={{ overflowX: 'auto' }}><table className="ghx-table"><thead><tr><th scope="col">Article</th><th scope="col">Niveau</th><th scope="col">Reste</th><th scope="col">Dernier fournisseur</th><th scope="col" className="d">Dernier prix</th><th scope="col" className="d">Quantité à commander</th></tr></thead>
+          <tbody>{l.map(a => (<tr key={a.id} className="ghx-ligne"><td><button type="button" className="wh-nom" onClick={() => onFiche(a.id)}>{a.nom}</button><div className="ghx-doux">{a.categorie}</div></td><td><Niveau a={a} /></td>
+            <td style={{ color: a.stock <= 0 ? C.rouge : C.texte, whiteSpace: 'nowrap' }}>{reste(a)}</td><td>{a.dernier_fournisseur || '—'}</td><td className="d ghx-num" style={{ whiteSpace: 'nowrap' }}>{a.dernier_prix != null ? fcfa(a.dernier_prix) : '—'}</td><td className="d">{saisie(a)}</td></tr>))}</tbody></table></div>}
+      <div className="ghx-doux" style={{ padding: '10px 16px', borderTop: `1px solid ${C.filet}`, display: 'flex', gap: 12, flexWrap: 'wrap' }}><span style={{ flex: 1, minWidth: 200 }}>« Reste » : au rythme des sorties des 30 derniers jours.</span>{total > 0 && <b style={{ color: C.encre }}>Total au dernier prix : {fcfa(total)}</b>}</div>
+    </section>
+  )
+}
+
+function FicheArticle({ a, version, onClose, onMvt, onModifier }) {
+  const [m, setM] = useState(null)
+  useEffect(() => {
+    let vivant = true
+    W.mouvements({ article: a.id, debut: jour(new Date(Date.now() - 90 * 86400000)), fin: jour(new Date()) }).then(r => vivant && setM(r.data.lignes)).catch(() => vivant && setM(false))
+    return () => { vivant = false }
+  }, [a.id, version])
+  const reste = autonomie(a)
+  const faits = [["Seuil d'alerte", a.seuil_alerte ? `${a.seuil_alerte} ${unite(a.seuil_alerte, a.unite)}` : 'non défini'], ['Sorties sur 30 jours', `${nombre(a.sorties_30j)} ${unite(a.sorties_30j, a.unite)}`], ...(reste != null ? [['Stock restant', `environ ${reste} jour${reste > 1 ? 's' : ''} à ce rythme`]] : []),
+    ["Dernier prix d'achat", a.dernier_prix != null ? fcfa(a.dernier_prix) : 'non renseigné'], ['Dernier fournisseur', a.dernier_fournisseur || 'non renseigné'], ...(a.description ? [['Description', a.description]] : [])]
+  return (
+    <Fenetre panneau titre={a.nom} sous={[a.categorie, a.reference].filter(Boolean).join(' · ')} onClose={onClose} largeur={480}
+      pied={<>{TYPES.map(([t, l, ico]) => <Btn key={t} ico={ico} genre={t === 'entree' ? 'plein' : undefined} disabled={!a.actif || (t === 'sortie' && a.stock <= 0)} onClick={() => onMvt({ type: t, article: a.id })} style={{ flex: 1, padding: '0 8px' }}>{l}</Btn>)}<Btn ico="crayon" onClick={onModifier} aria-label="Modifier l'article" style={{ width: 44, padding: 0 }} /></>}>
+      <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}><div style={{ flex: 1 }}><Niveau a={a} large /></div><Etat a={a} /></div>
+      <h2 style={{ fontSize: 14, margin: '22px 0 8px' }}>Stock sur 90 jours</h2>
+      {m === null ? <div role="status" className="ghx-doux">Chargement…</div> : m === false ? <div className="ghx-doux">Historique indisponible.</div> : <Courbe mouvements={m} seuil={a.seuil_alerte} mesure={a.unite} />}
+      <dl style={{ margin: '18px 0 0' }}>{faits.map(([k, v]) => <div key={k} style={{ display: 'flex', gap: 12, padding: '8px 0', borderTop: '1px solid #edf2f0' }}><dt className="ghx-doux" style={{ flex: '0 0 150px' }}>{k}</dt><dd style={{ margin: 0, flex: 1, fontWeight: 600, overflowWrap: 'anywhere' }}>{v}</dd></div>)}</dl>
+      <h2 style={{ fontSize: 14, margin: '20px 0 4px' }}>Derniers mouvements</h2>
+      {m && (m.length ? m.slice(0, 12).map(x => <LigneMouvement key={x.id} m={x} />) : <div className="ghx-doux">Aucun mouvement sur 90 jours.</div>)}
+    </Fenetre>
+  )
+}
+
+/** Courbe en escalier (le stock ne change qu'à un mouvement), avec la valeur du point survolé. */
+function Courbe({ mouvements, seuil, mesure }) {
+  const p = useMemo(() => courbeStock(mouvements), [mouvements])
+  const [i, setI] = useState(null)
+  if (p.length < 3) return <div className="ghx-doux">Pas assez de mouvements pour tracer une courbe.</div>
+  const L = 440, H = 120, [t0, t1] = [p[0][0], p[p.length - 1][0]], max = Math.max(...p.map(x => x[1]), seuil || 0, 1) * 1.08
+  const X = t => ((t - t0) / Math.max(1, t1 - t0)) * L, Y = v => H - (v / max) * H
+  const trace = p.map(([t, v], k) => (k ? `H${X(t).toFixed(1)}V${Y(v).toFixed(1)}` : `M${X(t).toFixed(1)} ${Y(v).toFixed(1)}`)).join('')
+  const sel = i == null ? null : p[i]
+  const viser = e => { const r = e.currentTarget.getBoundingClientRect(), t = t0 + ((e.clientX - r.left) / r.width) * (t1 - t0); setI(Math.max(0, p.findLastIndex ? p.findLastIndex(x => x[0] <= t) : p.length - 1)) }
+  return (
+    <figure style={{ margin: 0 }}>
+      <svg viewBox={`0 -4 ${L} ${H + 8}`} style={{ width: '100%', height: 'auto', display: 'block', touchAction: 'pan-y' }} role="img" aria-label={`Stock de ${p[0][1]} à ${p[p.length - 1][1]} ${mesure}`} onPointerMove={viser} onPointerDown={viser} onPointerLeave={() => setI(null)}>
+        <path d={`${trace}V${H}H0Z`} fill={C.vertClair} /><line x1="0" x2={L} y1={H} y2={H} stroke={C.filet} />
+        {seuil > 0 && <line x1="0" x2={L} y1={Y(seuil)} y2={Y(seuil)} stroke="#c67a00" strokeDasharray="5 4" strokeWidth="1.5" />}
+        <path d={trace} fill="none" stroke={C.vert} strokeWidth="2" strokeLinejoin="round" />
+        {sel && <><line x1={X(sel[0])} x2={X(sel[0])} y1="0" y2={H} stroke={C.doux} strokeWidth="1" /><circle cx={X(sel[0])} cy={Y(sel[1])} r="5" fill={C.vert} stroke="#fff" strokeWidth="2" /></>}
+      </svg>
+      <figcaption className="ghx-doux ghx-num" style={{ display: 'flex', gap: 10, marginTop: 5, fontSize: 12.5 }}><span style={{ flex: 1 }}>{sel ? `${quand(sel[0])} : ${nombre(sel[1])} ${unite(sel[1], mesure)}` : `${date(t0)} à aujourd'hui`}</span>{seuil > 0 && <span style={{ color: C.ambre }}>- - seuil {seuil}</span>}</figcaption>
+    </figure>
+  )
+}
+
+function FormArticle({ initial, categories, onClose, onFait }) {
+  const [f, setF] = useState(initial)
+  const [occupe, setOccupe] = useState(false)
+  const maj = k => e => setF({ ...f, [k]: e.target.value })
+  const enregistrer = async () => {
+    setOccupe(true)
+    const d = { nom: f.nom.trim(), categorie: f.categorie || '', unite: f.unite || 'unité', reference: f.reference || '', seuil_alerte: Number(f.seuil_alerte) || 0, description: f.description || '', actif: f.actif !== false }
+    try {
+      if (f.id) await W.articles.update(f.id, d); else await W.articles.create({ ...d, stock_initial: Number(f.stock_initial) || 0 })
+      toast.success(f.id ? 'Article modifié.' : 'Article ajouté au catalogue.'); onFait()
+    } catch (e) { toast.error(messageErreur(e)); setOccupe(false) }
+  }
+  const retirer = async () => {
+    if (!(await confirmDialog(`Retirer « ${f.nom} » du catalogue ? Son historique est conservé.`))) return
+    try { const r = await W.articles.delete(f.id); toast.success(r.data?.message || 'Article supprimé.'); onFait(true) } catch (e) { toast.error(messageErreur(e)) }
+  }
+  const deux = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 12 }
+  return (
+    <Fenetre titre={f.id ? "Modifier l'article" : 'Nouvel article'} onClose={onClose}
+      pied={<><Btn genre="plein" disabled={occupe || !f.nom.trim()} onClick={enregistrer} style={{ flex: 1 }}>{f.id ? 'Enregistrer' : "Ajouter l'article"}</Btn>
+        {f.id && (initial.actif ? <Btn genre="danger" onClick={retirer}>Retirer</Btn> : <Btn aria-pressed={!!f.actif} onClick={() => setF({ ...f, actif: !f.actif })}>Remettre au catalogue</Btn>)}</>}>
+      <div style={{ display: 'grid', gap: 12 }}>
+        <Champ label="Nom"><input data-focus className="ghx-in" value={f.nom} onChange={maj('nom')} /></Champ>
+        <div style={deux}>
+          <Champ label="Catégorie"><input className="ghx-in" list="wh-cat" value={f.categorie} onChange={maj('categorie')} /><datalist id="wh-cat">{categories.map(c => <option key={c} value={c} />)}</datalist></Champ>
+          <Champ label="Référence (facultatif)"><input className="ghx-in" value={f.reference} onChange={maj('reference')} /></Champ>
+          <Champ label="Unité"><input className="ghx-in" value={f.unite} onChange={maj('unite')} placeholder="pièce, carton, litre" /></Champ>
+          <Champ label="Seuil d'alerte"><input type="number" inputMode="numeric" min="0" className="ghx-in" value={f.seuil_alerte} onChange={maj('seuil_alerte')} placeholder="0 = aucune alerte" /></Champ>
+          {!f.id && <Champ label="Quantité déjà en stock"><input type="number" inputMode="numeric" min="0" className="ghx-in" value={f.stock_initial} onChange={maj('stock_initial')} /></Champ>}
+        </div>
+        <Champ label="Description (facultatif)"><textarea className="ghx-in" rows={2} value={f.description} onChange={maj('description')} /></Champ>
+      </div>
+    </Fenetre>
+  )
+}
+
+function FormMouvement({ initial, articles, onClose, onFait }) {
+  const [f, setF] = useState({ quantite: '', prix_unitaire: '', fournisseur: '', reference: '', destination: '', commentaire: '', article: '', ...initial, motif: MOTIFS[initial.type][0][0] })
+  const [occupe, setOccupe] = useState(false)
+  const maj = k => e => setF({ ...f, [k]: e.target.value })
+  const a = articles.find(x => x.id === Number(f.article)), apres = stockApres(a, f.type, f.quantite)
+  const trop = a && f.type === 'sortie' && Number(f.quantite) > a.stock
+  const enregistrer = async () => {
+    setOccupe(true)
+    const { article, type, quantite, motif, commentaire } = f
+    try {
+      await W.articles.mouvement(article, { type, quantite, motif, commentaire, ...(type === 'entree' ? { prix_unitaire: f.prix_unitaire, fournisseur: f.fournisseur, reference: f.reference } : {}), ...(type === 'sortie' ? { destination: f.destination } : {}) })
+      toast.success(`${a.nom} : ${nombre(apres)} ${unite(apres, a.unite)} en stock.`); onFait()
+    } catch (e) { toast.error(messageErreur(e)); setOccupe(false) }
+  }
+  const deux = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 12 }
+  return (
+    <Fenetre titre="Mouvement de stock" onClose={onClose} pied={<Btn genre="plein" disabled={occupe || apres === null} onClick={enregistrer} style={{ flex: 1 }}>{{ entree: "Enregistrer l'entrée", sortie: 'Enregistrer la sortie', correction: "Enregistrer l'inventaire" }[f.type]}</Btn>}>
+      <div style={{ display: 'grid', gap: 12 }}>
+        <div role="group" aria-label="Type de mouvement" style={{ display: 'flex', gap: 6 }}>{TYPES.map(([t, l, ico]) => <Btn key={t} ico={ico} aria-pressed={f.type === t} onClick={() => setF({ ...f, type: t, motif: MOTIFS[t][0][0] })} style={{ flex: 1, padding: '0 6px' }}>{l}</Btn>)}</div>
+        <Champ label="Article"><select className="ghx-in" data-focus={!initial.article || undefined} value={f.article} onChange={maj('article')}><option value="">Choisir…</option>
+          {articles.map(x => <option key={x.id} value={x.id}>{x.nom} ({x.stock} {unite(x.stock, x.unite)})</option>)}</select></Champ>
+        <div style={deux}>
+          <Champ label={`${f.type === 'correction' ? 'Quantité comptée' : 'Quantité'}${a ? ` (${a.unite})` : ''}`}><input type="number" inputMode="numeric" min="0" className="ghx-in" data-focus={initial.article ? true : undefined} value={f.quantite} onChange={maj('quantite')} aria-invalid={trop || undefined} /></Champ>
+          {f.type !== 'correction' && <Champ label="Motif"><select className="ghx-in" value={f.motif} onChange={maj('motif')}>{MOTIFS[f.type].map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Champ>}
+        </div>
+        {a && <div aria-live="polite" className="ghx-num" style={{ padding: '10px 12px', borderRadius: 9, background: trop ? C.rougeClair : C.fond, color: trop ? C.rouge : C.texte }}>
+          {trop ? `Stock insuffisant : ${nombre(a.stock)} ${unite(a.stock, a.unite)} disponible${a.stock > 1 ? 's' : ''}. Si le stock réel est différent, faites un inventaire.` : <>En stock : <b>{nombre(a.stock)}</b>{apres !== null && <> → <b style={{ color: C.encre }}>{nombre(apres)}</b></>} {unite(apres ?? a.stock, a.unite)}</>}</div>}
+        {f.type === 'entree' && <div style={deux}>
+          <Champ label="Prix d'achat à l'unité (FCFA)"><input type="number" inputMode="numeric" min="0" className="ghx-in" value={f.prix_unitaire} onChange={maj('prix_unitaire')} /></Champ>
+          <Champ label="Fournisseur"><input className="ghx-in" value={f.fournisseur} onChange={maj('fournisseur')} /></Champ>
+          <Champ label="Facture ou bon de livraison"><input className="ghx-in" value={f.reference} onChange={maj('reference')} /></Champ></div>}
+        {f.type === 'sortie' && <Champ label="Destination (chambre, appartement, service)"><input className="ghx-in" value={f.destination} onChange={maj('destination')} /></Champ>}
+        <Champ label="Commentaire (facultatif)"><input className="ghx-in" value={f.commentaire} onChange={maj('commentaire')} /></Champ>
+      </div>
+    </Fenetre>
+  )
+}
+
+function LigneMouvement({ m, article }) {
+  const details = [m.fournisseur, m.reference, m.destination, m.prix_unitaire ? `${fcfa(m.prix_unitaire)} l'unité` : '', m.commentaire].filter(Boolean).join(' · ')
+  return (
+    <div className="ghx-ligne-l" style={{ display: 'flex', gap: 12, padding: '10px 0', borderTop: '1px solid #edf2f0' }}>
+      <span aria-hidden="true" style={{ color: m.type_mouvement === 'entree' ? C.vert : m.type_mouvement === 'sortie' ? C.ambre : C.bleu, paddingTop: 2 }}><Ico n={{ entree: 'entree', sortie: 'sortie' }[m.type_mouvement] || 'compter'} /></span>
+      <div style={{ flex: 1, minWidth: 0 }}><div style={{ overflowWrap: 'anywhere' }}><b style={{ fontWeight: 600 }}>{article ? m.article_nom : m.motif_label}</b>{article && <span className="ghx-doux"> {m.motif_label}</span>}</div>
+        {details && <div style={{ fontSize: 13, color: C.texte, overflowWrap: 'anywhere' }}>{details}</div>}<div className="ghx-doux" style={{ fontSize: 12.5 }}>{quand(m.date)}{m.par_nom ? `, ${m.par_nom}` : ''}</div></div>
+      <div className="ghx-num" style={{ textAlign: 'right', whiteSpace: 'nowrap' }}><b>{m.quantite > 0 ? '+' : m.quantite < 0 ? '−' : ''}{nombre(Math.abs(m.quantite))}</b><div className="ghx-doux" style={{ fontSize: 12.5 }}>{nombre(m.stock_avant)} → {nombre(m.stock_apres)}</div></div>
+    </div>
+  )
+}
+
+function Journal({ articles, mobile, version }) {
+  const [f, setF] = useState(() => ({ debut: jour(new Date(Date.now() - 30 * 86400000)), fin: jour(new Date()), type: '', article: '' }))
   const [data, setData] = useState(null)
   useEffect(() => {
+    let vivant = true
     setData(null)
-    W.mouvements({ debut, fin, type: type || undefined, article: article || undefined })
-      .then(r => setData(r.data)).catch(e => { toast.error(erreur(e)); setData({ lignes: [], totaux: {}, valeur_achats: 0 }) })
-  }, [debut, fin, type, article])
-  const exporter = () => {
-    const l = [['Date', 'Article', 'Type', 'Motif', 'Quantité', 'Stock avant', 'Stock après', "Prix d'achat", 'Fournisseur', 'Référence', 'Destination', 'Commentaire', 'Par'],
-      ...(data?.lignes || []).map(m => [new Date(m.date).toLocaleString('fr-FR'), m.article_nom, m.type_label, m.motif_label, m.quantite, m.stock_avant, m.stock_apres,
-        m.prix_unitaire ?? '', m.fournisseur, m.reference, m.destination, m.commentaire, m.par_nom])]
-    const csv = '\ufeff' + l.map(x => x.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(';')).join('\r\n')
-    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
-    a.download = `warehouse_guest_house_${debut}_au_${fin}.csv`; document.body.appendChild(a); a.click(); a.remove()
-  }
+    W.mouvements({ debut: f.debut, fin: f.fin, type: f.type || undefined, article: f.article || undefined }).then(r => vivant && setData(r.data))
+      .catch(e => { if (vivant) { toast.error(messageErreur(e)); setData({ lignes: [], totaux: {}, valeur_achats: 0 }) } })
+    return () => { vivant = false }
+  }, [f, version])
+  const maj = k => e => setF({ ...f, [k]: e.target.value })
+  const l = data?.lignes || []
+  const exporter = () => telechargerCsv(`entrepot_guest_house_${f.debut}_au_${f.fin}.csv`, [['Date', 'Article', 'Type', 'Motif', 'Quantité', 'Unité', 'Stock avant', 'Stock après', "Prix d'achat", 'Fournisseur', 'Référence', 'Destination', 'Commentaire', 'Par'],
+    ...l.map(m => [new Date(m.date).toLocaleString('fr-FR'), m.article_nom, m.type_label, m.motif_label, m.quantite, m.article_unite, m.stock_avant, m.stock_apres, m.prix_unitaire ?? '', m.fournisseur, m.reference, m.destination, m.commentaire, m.par_nom])])
+  const jours = useMemo(() => { const g = new Map(); (data?.lignes || []).forEach(m => { const k = jour(new Date(m.date)); g.set(k, [...(g.get(k) || []), m]) }); return [...g] }, [data])
   const t = data?.totaux || {}
-  const couleur = { entree: '#047857', sortie: '#b45309', correction: '#1e3a8a' }
   return (
-    <section style={carte} aria-label="Journal des mouvements">
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px,1fr))', gap: 8, marginBottom: 12 }}>
-        <Champ label="Du"><input type="date" value={debut} max={fin} onChange={e => setDebut(e.target.value)} style={inp} /></Champ>
-        <Champ label="Au"><input type="date" value={fin} min={debut} onChange={e => setFin(e.target.value)} style={inp} /></Champ>
-        <Champ label="Type"><select value={type} onChange={e => setType(e.target.value)} style={inp}><option value="">Tous</option><option value="entree">Entrées</option><option value="sortie">Sorties</option><option value="correction">Inventaires</option></select></Champ>
-        <Champ label="Article"><select value={article} onChange={e => setArticle(e.target.value)} style={inp}><option value="">Tous</option>{articles.map(a => <option key={a.id} value={a.id}>{a.nom}</option>)}</select></Champ>
+    <section className="ghx-carte" style={{ padding: 0 }} aria-label="Journal des mouvements">
+      <div className="wh-filtres" style={{ alignItems: 'flex-end' }}>
+        <Champ label="Du" style={{ flex: '1 1 140px' }}><input type="date" className="ghx-in" value={f.debut} max={f.fin} onChange={maj('debut')} /></Champ>
+        <Champ label="Au" style={{ flex: '1 1 140px' }}><input type="date" className="ghx-in" value={f.fin} min={f.debut} onChange={maj('fin')} /></Champ>
+        <Champ label="Type" style={{ flex: '1 1 130px' }}><select className="ghx-in" value={f.type} onChange={maj('type')}><option value="">Tous</option>{TYPES.map(([k, x]) => <option key={k} value={k}>{x}</option>)}</select></Champ>
+        <Champ label="Article" style={{ flex: '2 1 180px' }}><select className="ghx-in" value={f.article} onChange={maj('article')}><option value="">Tous</option>{articles.map(a => <option key={a.id} value={a.id}>{a.nom}</option>)}</select></Champ>
+        <Btn ico="export" onClick={exporter} disabled={!l.length} style={mobile ? { flex: '1 1 100%' } : undefined}>Exporter</Btn>
       </div>
-      <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap', alignItems: 'flex-end', marginBottom: 12 }}>
-        {[['entree', 'Entrées'], ['sortie', 'Sorties'], ['correction', 'Inventaires']].map(([k, l]) => (
-          <div key={k}><div style={{ fontSize: 22, fontWeight: 800, color: couleur[k], fontVariantNumeric: 'tabular-nums' }}>{t[k]?.quantite ?? 0}</div>
-            <div style={{ fontSize: 12, color: '#475569', fontWeight: 600 }}>{l} · {t[k]?.lignes ?? 0} mvt</div></div>
-        ))}
-        <div><div style={{ fontSize: 22, fontWeight: 800, color: '#0f172a', fontVariantNumeric: 'tabular-nums' }}>{fcfa(data?.valeur_achats)}</div>
-          <div style={{ fontSize: 12, color: '#475569', fontWeight: 600 }}>Valeur des achats</div></div>
-        <span style={{ flex: 1 }} />
-        <button type="button" onClick={exporter} disabled={!data?.lignes?.length} style={btn('#fff', '#1e3a8a')}>⬇️ CSV</button>
-      </div>
-      {!data ? <div role="status" style={{ padding: 16, color: '#475569' }}>⏳ Chargement…</div>
-        : !data.lignes.length ? <div style={{ padding: 16, color: '#475569' }}>Aucun mouvement sur la période.</div>
-          : (
-            <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>
-              {data.lignes.map(m => (
-                <li key={m.id} style={{ display: 'grid', gridTemplateColumns: mobile ? '1fr auto' : '150px 1fr auto', gap: mobile ? 2 : 12, padding: '9px 2px', borderBottom: '1px solid #f1f5f9', fontSize: 13.5 }}>
-                  {!mobile && <span style={{ color: '#475569', fontVariantNumeric: 'tabular-nums' }}>{new Date(m.date).toLocaleString('fr-FR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}</span>}
-                  <span style={{ minWidth: 0 }}><b>{m.article_nom}</b> <span style={{ color: '#475569' }}>· {m.type_label} · {m.motif_label}</span>
-                    {[m.fournisseur, m.reference, m.destination, m.prix_unitaire ? `PU ${fcfa(m.prix_unitaire)}` : '', m.commentaire].filter(Boolean).length
-                      ? <div style={{ fontSize: 12, color: '#475569' }}>{[m.fournisseur, m.reference, m.destination, m.prix_unitaire ? `PU ${fcfa(m.prix_unitaire)}` : '', m.commentaire].filter(Boolean).join(' · ')}</div> : null}
-                    <div style={{ fontSize: 12, color: '#64748b' }}>{mobile ? `${new Date(m.date).toLocaleString('fr-FR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })} · ` : ''}{m.par_nom} · stock {m.stock_avant} → {m.stock_apres}</div></span>
-                  <span style={{ fontWeight: 800, fontVariantNumeric: 'tabular-nums', color: m.quantite >= 0 ? '#047857' : '#b45309', whiteSpace: 'nowrap' }}>{m.quantite > 0 ? '+' : ''}{m.quantite} {m.article_unite}</span>
-                </li>
-              ))}
-            </ul>
-          )}
+      {!data ? <div role="status" className="ghx-doux" style={{ padding: 20 }}>Chargement…</div> : !l.length ? <div style={{ padding: 26, textAlign: 'center', color: C.doux }}>Aucun mouvement sur cette période.</div> : <>
+        <div style={{ padding: '12px 16px', borderBottom: `1px solid ${C.filet}`, color: C.texte, display: 'flex', gap: '4px 20px', flexWrap: 'wrap' }} className="ghx-num">
+          {TYPES.map(([k, x]) => <span key={k}>{x}s : <b>{t[k]?.lignes ?? 0}</b></span>)}<span>Achats : <b>{fcfa(data.valeur_achats)}</b></span></div>
+        <div style={{ padding: '0 16px 10px' }}>{jours.map(([j, ms]) => (
+          <div key={j}><h2 style={{ fontSize: 13.5, padding: '16px 0 8px' }}>{new Date(`${j}T12:00:00`).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }).replace(/^./, c => c.toUpperCase())}</h2>{ms.map(m => <LigneMouvement key={m.id} m={m} article />)}</div>))}</div></>}
     </section>
   )
 }

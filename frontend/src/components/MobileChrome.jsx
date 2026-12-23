@@ -32,7 +32,7 @@ function titrePage(pathname, nav) {
   return null
 }
 
-export function MobileHeader({ user, logoUrl, nav, notifRef, notifOpen, onNotif, notifCount, notifPanel, searchOpen, onSearch, onMenu }) {
+export function MobileHeader({ user, logoUrl, nav, notifRef, notifOpen, onNotif, notifCount, notifPanel, searchOpen, onSearch, onMenu, espace }) {
   const { pathname } = useLocation()
   const titre = titrePage(pathname, nav)
   const surAccueil = pathname === '/accueil'
@@ -60,7 +60,7 @@ export function MobileHeader({ user, logoUrl, nav, notifRef, notifOpen, onNotif,
           <div key={titre} className="mh-titre-page">{titre}</div>
         ) : (
           <div key="accueil" className="mh-titre-site">
-            Résidence<br /><span>Roxgold Sango</span>
+            {espace === 'guesthouse' ? <>Roxgold<br /><span>Guest House</span></> : <>Résidence<br /><span>Roxgold Sango</span></>}
           </div>
         )}
       </div>
@@ -86,7 +86,7 @@ export function MobileHeader({ user, logoUrl, nav, notifRef, notifOpen, onNotif,
 // l'utilisateur n'attend jamais la fermeture).
 const SORTIE_MS = 260
 
-export function MobileDrawer({ open, onClose, user, roleLabel, nav, onLogout, onCompte }) {
+export function MobileDrawer({ open, onClose, user, roleLabel, nav, onLogout, onCompte, choixEspace }) {
   // Regroupe les entrées par groupe (menu admin) ; un menu sans groupe
   // (résidents) forme un seul bloc.
   const groupes = []
@@ -180,6 +180,7 @@ export function MobileDrawer({ open, onClose, user, roleLabel, nav, onLogout, on
               <Icon name="close" size={17} />
             </button>
           </div>
+          {choixEspace && <div onPointerDown={e => e.stopPropagation()} style={{ marginTop: 14 }}>{choixEspace}</div>}
         </div>
 
         {/* Tuiles */}

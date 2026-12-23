@@ -1,4 +1,5 @@
 from rest_framework import serializers
+from rzi_camp.allegement import Libelle
 
 from .models import AppartementGH, BatimentGH, NiveauGH, OccupationGH, PieceGH, TypePieceGH
 
@@ -121,7 +122,7 @@ class OccupationGHSerializer(serializers.ModelSerializer):
     appartement_code = serializers.CharField(source="appartement.code", read_only=True)
     piece_code = serializers.CharField(source="piece.code", read_only=True, default="")
     personnel_societe = serializers.CharField(source="personnel.societe", read_only=True, default="")
-    type_resident_label = serializers.CharField(source="get_type_resident_display", read_only=True)
+    type_resident_label = Libelle("type_resident")
 
     class Meta:
         model = OccupationGH
@@ -180,12 +181,16 @@ class OccupationGHSerializer(serializers.ModelSerializer):
 class ArticleStockGHSerializer(serializers.ModelSerializer):
     stock_bas = serializers.BooleanField(read_only=True)
     nb_mouvements = serializers.IntegerField(read_only=True, default=0)
+    dernier_mouvement = serializers.DateTimeField(read_only=True, default=None)
+    dernier_prix = serializers.IntegerField(read_only=True, default=None)
+    dernier_fournisseur = serializers.CharField(read_only=True, default=None)
+    sorties_30j = serializers.IntegerField(read_only=True, default=0)
 
     class Meta:
         from .models import ArticleStockGH
         model = ArticleStockGH
         fields = ["id", "nom", "categorie", "unite", "reference", "seuil_alerte", "stock", "stock_bas", "description",
-                  "actif", "date_creation", "nb_mouvements"]
+                  "actif", "date_creation", "nb_mouvements", "dernier_mouvement", "dernier_prix", "dernier_fournisseur", "sorties_30j"]
         # le stock ne change QUE par un mouvement (guesthouse/warehouse.py) ; stock initial : voir la vue
         read_only_fields = ["stock", "date_creation"]
 
@@ -199,8 +204,8 @@ class ArticleStockGHSerializer(serializers.ModelSerializer):
 class MouvementStockGHSerializer(serializers.ModelSerializer):
     article_nom = serializers.CharField(source="article.nom", read_only=True)
     article_unite = serializers.CharField(source="article.unite", read_only=True)
-    type_label = serializers.CharField(source="get_type_mouvement_display", read_only=True)
-    motif_label = serializers.CharField(source="get_motif_display", read_only=True)
+    type_label = Libelle("type_mouvement")
+    motif_label = Libelle("motif")
 
     class Meta:
         from .models import MouvementStockGH

@@ -57,7 +57,24 @@ class GroupeDiffusion(models.Model):
         return comptes_des_categories(["admin"]) if "admin" in codes else User.objects.none()
 
 
+class _TailleOctets(models.Func):
+    """Taille d'un texte SANS le lire (PostgreSQL garde la taille à part)."""
+    function = "octet_length"
+    output_field = models.IntegerField()
+
+    def as_sqlite(self, compiler, connection, **extra):
+        return super().as_sql(compiler, connection, function="length", **extra)
+
+
+class EvenementQuerySet(models.QuerySet):
+    def sans_image(self):
+        """À utiliser pour toute LISTE : l'image (jusqu'à 1,8 Mo par événement) reste en base, seule son
+        adresse est calculée. Avant le 23/12/2026, chaque ouverture de l'accueil relisait toutes les images."""
+        return self.defer("image_base64").annotate(image_octets=_TailleOctets("image_base64"))
+
+
 class Evenement(models.Model):
+    objects = EvenementQuerySet.as_manager()
     TYPE_CHOICES = [
         ("reunion","Réunion"),("securite","Sécurité"),("formation","Formation"),
         ("social","Social / Loisir"),("sport","Sport"),("alerte","Alerte"),
@@ -117,12 +134,16 @@ class Evenement(models.Model):
     # Stockée en base64 (JPEG déjà réduit par l'appli) ; servie par /api/evenements/<id>/image/?s=<signature>
     # sans connexion (une balise <img> et Firebase ne peuvent pas envoyer de jeton), mais avec une
     # signature HMAC impossible à deviner.
+    def _taille_image(self):
+        t = getattr(self, "image_octets", None)      # requête « sans_image() » : l'image n'est pas lue
+        return len(self.image_base64 or "") if t is None else t
+
     def signature_image(self):
         from django.utils.crypto import salted_hmac
-        return salted_hmac("image-evenement", f"{self.pk}:{len(self.image_base64 or '')}").hexdigest()[:24]
+        return salted_hmac("image-evenement", f"{self.pk}:{self._taille_image()}").hexdigest()[:24]
 
     def chemin_image(self):
-        return f"/api/evenements/{self.pk}/image/?s={self.signature_image()}" if self.image_base64 else None
+        return f"/api/evenements/{self.pk}/image/?s={self.signature_image()}" if self._taille_image() else None
 
     def url_image_publique(self):
         import os

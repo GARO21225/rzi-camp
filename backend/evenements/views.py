@@ -148,6 +148,15 @@ def _stats_boissons(evt):
     }
 
 
+def _nb_notifies_sq():
+    """Sous-requête : personnes notifiées. Remplace Count('notifications'), qui joignait puis regroupait TOUTES
+    les notifications (événements × résidents) à chaque ouverture de la page (23/12/2026)."""
+    from django.db.models import Count, OuterRef, Subquery, IntegerField
+    from django.db.models.functions import Coalesce
+    sq = Notification.objects.filter(evenement=OuterRef("pk")).order_by().values("evenement").annotate(n=Count("id")).values("n")
+    return Coalesce(Subquery(sq, output_field=IntegerField()), 0)
+
+
 def _boissons_servies_sq():
     """Sous-requête : boissons servies d'un événement (somme des nb_scans de ses QR / tickets)."""
     from django.db.models import OuterRef, Subquery, Sum, IntegerField
@@ -193,7 +202,6 @@ class EvenementViewSet(viewsets.ModelViewSet):
         ).update(statut="termine")
 
     def get_queryset(self):
-        from django.db.models import Count
         # Auto-cloture d'abord (voir _cloturer_evenements_perimes) pour que
         # la liste renvoyee reflete toujours des statuts a jour, quel que
         # soit l'ecran/onglet qui consulte cette API - correctif "en
@@ -202,9 +210,10 @@ class EvenementViewSet(viewsets.ModelViewSet):
         # select_related('cree_par') + annotation Count : élimine le N+1
         # (était 2 requêtes par événement avant ce fix, voir ERROR_LOG.md #7 pour le pattern jumeau)
         return (Evenement.objects
-            .select_related('cree_par')
+            .select_related('cree_par', 'groupe_diffusion')
             .prefetch_related('scanneurs')
-            .annotate(nb_notifies_annot=Count('notifications'), nb_boissons_annot=_boissons_servies_sq())
+            .sans_image()
+            .annotate(nb_notifies_annot=_nb_notifies_sq(), nb_boissons_annot=_boissons_servies_sq())
             .order_by("-date_debut"))
 
     def _is_admin(self, u):
@@ -317,7 +326,7 @@ class EvenementViewSet(viewsets.ModelViewSet):
         from .models import QREvenement
 
         from .scanneurs import peut_scanner
-        evt = Evenement.objects.prefetch_related("scanneurs").filter(pk=pk).first()
+        evt = Evenement.objects.defer("image_base64").prefetch_related("scanneurs").filter(pk=pk).first()
         if not evt:
             return Response({"valid": False, "erreur": "Événement introuvable."}, status=404)
         if not peut_scanner(request.user, evt):
@@ -702,10 +711,11 @@ class EvenementViewSet(viewsets.ModelViewSet):
     @action(detail=False, methods=["get"])
     def agenda(self, request):
         import django.utils.timezone as tz
-        from django.db.models import Count
         qs = (Evenement.objects
-            .select_related('cree_par')
-            .annotate(nb_notifies_annot=Count('notifications'), nb_boissons_annot=_boissons_servies_sq())
+            .select_related('cree_par', 'groupe_diffusion')
+            .prefetch_related('scanneurs')
+            .sans_image()
+            .annotate(nb_notifies_annot=_nb_notifies_sq(), nb_boissons_annot=_boissons_servies_sq())
             .filter(date_debut__gte=tz.now(), statut__in=["planifie","en_cours"])
             .order_by("date_debut")[:10])
         return Response(EvenementSerializer(qs, many=True).data)
@@ -718,7 +728,8 @@ class NotificationViewSet(viewsets.ReadOnlyModelViewSet):
     def get_queryset(self):
         user = self.request.user
         if hasattr(user, "personnel"):
-            return Notification.objects.filter(personnel=user.personnel).order_by("-date_envoi")
+            return (Notification.objects.filter(personnel=user.personnel).select_related("evenement")
+                    .defer("evenement__image_base64").order_by("-date_envoi"))
         return Notification.objects.none()
 
     @action(detail=True, methods=["post"])
@@ -773,7 +784,7 @@ class NotificationViewSet(viewsets.ReadOnlyModelViewSet):
                     # erreur, avalée ici : les notifications d'événement n'apparaissaient jamais dans la cloche)
                     base_ev = Notification.objects.filter(
                         personnel=request.user.personnel
-                    ).select_related('evenement').order_by('-date_envoi')
+                    ).select_related('evenement').defer('evenement__image_base64').order_by('-date_envoi')
                     count += base_ev.filter(lu=False).count()
                     ev_notifs = base_ev[:10]
                     for n in ev_notifs:
@@ -858,7 +869,7 @@ class NotificationViewSet(viewsets.ReadOnlyModelViewSet):
 
             try:
                 import django.utils.timezone as tz
-                evt = Evenement.objects.filter(
+                evt = Evenement.objects.defer("image_base64").filter(
                     date_debut__gte=tz.now(), statut__in=['planifie','en_cours']
                 ).order_by('date_debut').first()
                 if evt:
