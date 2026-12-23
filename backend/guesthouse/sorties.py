@@ -39,15 +39,44 @@ ETIQUETTES = {
 }
 
 
+TITRE_ACCES = "🧭 Sorties en ville : accès ouvert"
+
+
 def acces_sorties(user):
-    """Expatriés, personnes logées à la Guest House, Admin Guest House et Super Admin."""
+    """Admin Guest House, Super Admin, expatriés (case de la fiche personnel) et, AUTOMATIQUEMENT, tout agent de passage :
+    séjour prévu ou en cours, ou voyage validé qui passe par la Guest House. L'accès s'arrête au départ confirmé."""
     from accounts.perimetres import est_admin_guesthouse
     from .notifications import est_expatrie, personnel_de
     if not (user and user.is_authenticated):
         return False
     p = personnel_de(user)
     return est_admin_guesthouse(user) or est_expatrie(p) or bool(
-        p and OccupationGH.objects.filter(personnel=p, statut__in=("prevue", "en_cours")).exists())
+        p and OccupationGH.objects.filter(personnel=p, statut__in=("prevue", "en_cours")).exists()) or _en_transit(user)
+
+
+def _en_transit(user):
+    from residences.models import Demande
+    from .views import transit_guesthouse
+    j = timezone.localdate()
+    for d in Demande.objects.filter(demandeur=user, type_demande="voyage", statut="validee", donnees__has_key="transit_guesthouse").order_by("-id")[:10]:
+        t = transit_guesthouse(d)
+        if t and t[1] and t[1] >= j:
+            return True
+    return False
+
+
+def annoncer_acces(sejour):
+    """Un agent de passage reçoit l'accès avec son séjour : on le lui dit, une fois (pas aux expatriés, qui l'ont toujours)."""
+    from evenements.models import SimpleNotification
+    from .notifications import est_expatrie
+    p = sejour.personnel
+    if not (p and p.user_id and p.user.is_active) or est_expatrie(p) or sejour.statut not in ("prevue", "en_cours"):
+        return
+    if OccupationGH.objects.filter(personnel=p, statut__in=("prevue", "en_cours")).exclude(pk=sejour.pk).exists():
+        return
+    SimpleNotification.objects.create(
+        user=p.user, titre=TITRE_ACCES, type_notif="info",
+        message="Pendant votre passage à la Guest House : restaurants, marchés, itinéraire et retour, dans le menu « Sorties en ville ».")
 
 
 def guest_house(user=None):

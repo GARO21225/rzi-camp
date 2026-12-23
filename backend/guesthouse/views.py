@@ -437,7 +437,15 @@ class OccupationGHViewSet(viewsets.ModelViewSet):
         return qs
 
     def perform_create(self, serializer):
-        serializer.save(enregistre_par=self.request.user)
+        from .sorties import annoncer_acces
+        annoncer_acces(serializer.save(enregistre_par=self.request.user))
+
+    def perform_update(self, serializer):
+        from .sorties import annoncer_acces
+        avant = serializer.instance.personnel_id
+        o = serializer.save()
+        if o.personnel_id != avant:
+            annoncer_acces(o)
 
     def destroy(self, request, *args, **kwargs):
         o = self.get_object()

@@ -38,6 +38,39 @@ class SortiesTests(BaseGH):
         for m, u in (("post", URL), ("post", URL + "actualiser/")):
             self.assertEqual(getattr(self.c, m)(u, {"nom": "X"}, format="json").status_code, 403)
 
+    def test_agent_de_passage_acces_automatique(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        from evenements.models import SimpleNotification
+        from evenements.signals import page_notification
+        from guesthouse.models import AppartementGH, NiveauGH, PieceGH, TypePieceGH
+        from residences.models import Demande
+        agent, j = self.local_user, timezone.localdate()
+        acces = lambda: sorties.acces_sorties(type(agent).objects.get(pk=agent.pk))
+        a = AppartementGH.objects.create(niveau=NiveauGH.objects.create(batiment=self.b, numero=9), code="Z9")
+        t = TypePieceGH.objects.filter(est_chambre=True).first() or TypePieceGH.objects.create(code="ch", label="Chambre", est_chambre=True)
+        ch = PieceGH.objects.create(appartement=a, type_piece=t, code="Z9-1")
+        self.assertFalse(acces())
+        self.c.force_authenticate(self.gh)
+        d = {"piece": ch.pk, "date_arrivee": j.isoformat(), "date_depart": (j + timedelta(days=2)).isoformat()}
+        r = self.c.post("/api/guesthouse/occupations/", {**d, "occupant_nom": "Awa Kone"}, format="json")
+        self.assertEqual((r.status_code, acces()), (201, False))                                  # nom libre : personne à qui l'ouvrir
+        url = f"/api/guesthouse/occupations/{r.json()['id']}/"
+        self.assertEqual(self.c.patch(url, {"personnel": agent.personnel.pk}, format="json").status_code, 200)
+        self.assertTrue(acces())
+        self.c.patch(url, {"notes": "x"}, format="json")
+        n = SimpleNotification.objects.get(user=agent, titre=sorties.TITRE_ACCES)
+        self.assertEqual(page_notification(n.titre), "/sorties")
+        self.c.post(url + "arriver/", {}, format="json")
+        self.assertTrue(acces())
+        self.assertEqual(self.c.post(url + "partir/", {}, format="json").status_code, 200)
+        self.assertFalse(acces())                                                                # parti : l'accès se ferme tout seul
+        v = Demande.objects.create(type_demande="voyage", demandeur=agent, date_debut_souhaitee=j, donnees={"transit_guesthouse": True}, statut="en_attente")
+        self.assertFalse(acces())
+        for depart, attendu in ((j, True), (j - timedelta(days=1), False)):
+            Demande.objects.filter(pk=v.pk).update(statut="validee", donnees={"transit_guesthouse": True, "gh_arrivee": (j - timedelta(days=2)).isoformat(), "gh_depart": depart.isoformat()})
+            self.assertEqual(acces(), attendu)
+
     def test_mise_a_jour_garde_les_choix_de_l_admin(self):
         a, b_, c = noeud(1, "Chez Awa", 5.36, -3.98, amenity="restaurant"), noeud(2, "Maquis du Port", 5.351, -3.98, amenity="restaurant"), noeud(3, "Cinéma", 5.4, -3.98, amenity="cinema")
         doublon = {"type": "way", "id": 9, "center": {"lat": 5.36001, "lon": -3.98001}, "tags": a["tags"]}

@@ -513,6 +513,8 @@ function Administration({ batiment, maquette, onMaj, onFiche }) {
                     style={{ display: 'block', width: '100%', textAlign: 'left', border: 'none', background: '#fff', padding: '7px 9px', cursor: 'pointer', fontSize: 13 }}>{p.prenom} {p.nom} <span style={{ color: '#64748b' }}>· {p.societe}{p.est_expatrie ? ' · expatrié' : ''}</span></button>)}
                 </div>
               )}
+              {formO.occupant_nom.trim().length > 1 && !recherche.length && <div style={{ fontSize: 12, marginTop: 4, color: formO.personnel ? '#1a7340' : '#8a5300' }}>
+                {formO.personnel ? 'Aura accès à « Sorties en ville » pendant son séjour.' : 'Nom saisi à la main : choisissez la personne dans la liste pour lui ouvrir « Sorties en ville ».'}</div>}
             </div>
             <label style={{ fontSize: 12 }}>Arrivée<input type="date" value={formO.date_arrivee} onChange={e => setFormO({ ...formO, date_arrivee: e.target.value })} style={inp} /></label>
             <label style={{ fontSize: 12 }}>Départ<input type="date" value={formO.date_depart} onChange={e => setFormO({ ...formO, date_depart: e.target.value })} style={inp} /></label>
