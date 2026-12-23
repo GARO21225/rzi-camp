@@ -4,6 +4,7 @@ import React, { lazy, Suspense, useEffect, useState, useRef } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { accesGuestHouse } from '../constants/roleNav'
 // Guest House : Administration + Modélisation déplacées ici (16/12/2026, demande d'Edgar)
+const ParametrageWarehouse = lazy(() => import('../components/guesthouse/ParametrageWarehouse'))
 const ParametrageGuestHouse = lazy(() => import('./GuestHouse').then(m => ({ default: m.ParametrageGuestHouse })))
 import { parametres as paramAPI, personnel as personnelAPI, rolesAPI, rapportsPlanifiesAPI, groupesDiffusion as groupesDiffusionAPI, itinerairesModeles as itinerairesAPI, etapesItineraireModele as etapesItineraireAPI, plaintesCategories as plaintesCategoriesAPI } from '../api'
 import { useStore } from '../store'
@@ -123,8 +124,8 @@ const LIENS_RAPIDES = [
   { to: '/mon-compte',      label: 'Mon compte', icon: '👤', desc: 'Mot de passe, informations personnelles' },
 ]
 
-const ONGLETS_ADMIN_GH = ['gh-admin', 'gh-modelisation', 'departements', 'motifs-mobilite', 'groupes-diffusion', 'badges']   // catalogue du bar = camp ; son warehouse : /warehouse
-const ONGLETS_GUESTHOUSE = [['gh-admin', '🏨 Guest House · Administration'], ['gh-modelisation', '📐 Guest House · Modélisation']]
+const ONGLETS_ADMIN_GH = ['gh-admin', 'gh-modelisation', 'gh-warehouse', 'departements', 'motifs-mobilite', 'groupes-diffusion', 'badges']   // catalogue du bar = camp ; son warehouse : /warehouse
+const ONGLETS_GUESTHOUSE = [['gh-admin', '🏨 Guest House · Administration'], ['gh-modelisation', '📐 Guest House · Modélisation'], ['gh-warehouse', '🏬 Guest House · Warehouse']]
 
 const TABS = [
   ['general',    '⚙️ Général & SLA'],
@@ -286,6 +287,7 @@ export default function Parametrage() {
         }}>{msg.text}</div>
       )}
 
+      {tab === 'gh-warehouse' && <Suspense fallback={<div style={{ padding: 30, textAlign: 'center', color: '#64748b' }}>⏳ Chargement…</div>}><ParametrageWarehouse /></Suspense>}
       {(tab === 'gh-admin' || tab === 'gh-modelisation') && (
         <MapSafe libelle="Cet onglet">
           <Suspense fallback={<div style={{ padding: 30, textAlign: 'center', color: '#64748b' }}>⏳ Chargement…</div>}>

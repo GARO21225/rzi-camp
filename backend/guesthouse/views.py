@@ -951,8 +951,15 @@ class ArticleStockGHViewSet(viewsets.ModelViewSet):
     Le stock n'est jamais écrit directement : « stock_initial » à la création = une entrée « inventaire »,
     puis action `mouvement`. Un article qui a des mouvements n'est pas effacé : il est retiré (actif = non)."""
     from .serializers import ArticleStockGHSerializer as serializer_class
-    permission_classes = [AccesGuestHouse]
     pagination_class = None
+
+    def get_permissions(self):
+        from .droits_warehouse import CODES, exiger
+        return [exiger(*CODES)()] if self.action in ("list", "retrieve", "categories") else [exiger("gerer")()]
+
+    def get_serializer_context(self):
+        from .demandes_stock import reserves
+        return {**super().get_serializer_context(), "reserves": reserves()}
 
     def get_queryset(self):
         from decimal import Decimal
@@ -1008,6 +1015,9 @@ class ArticleStockGHViewSet(viewsets.ModelViewSet):
         from .warehouse import MouvementRefuse, enregistrer
         art = self.get_object()
         d = request.data
+        # Lot 1b : une sortie ou une correction passe par une demande validée par une autre personne
+        if d.get("type") in ("sortie", "correction"):
+            return Response({"error": "Une sortie ou une correction passe par une demande, validée par une autre personne."}, status=400)
         try:
             m = enregistrer(art.pk, d.get("type"), d.get("quantite"), request.user, d.get("motif") or None,
                             prix_unitaire=d.get("prix_unitaire"), fournisseur=d.get("fournisseur"), reference=d.get("reference"),
@@ -1043,8 +1053,11 @@ class MouvementStockGHViewSet(viewsets.ReadOnlyModelViewSet):
     POST <id>/annuler/ {justification} = contre-mouvement. Totaux : les mouvements annulés ne comptent pas.
     Réponse : {lignes, totaux: {entree|sortie|correction: {quantite, lignes}}, valeur_achats}."""
     from .serializers import MouvementStockGHSerializer as serializer_class
-    permission_classes = [AccesGuestHouse]
     pagination_class = None
+
+    def get_permissions(self):
+        from .droits_warehouse import exiger
+        return [exiger("valider")()] if self.action == "annuler" else [exiger("consulter", "gerer", "valider", "delivrer")()]
 
     def get_queryset(self):
         from .models import MouvementStockGH

@@ -1,3 +1,5 @@
+import re
+
 from django.db.models.signals import post_save
 from django.dispatch import receiver
 
@@ -12,6 +14,9 @@ def page_notification(titre):
         return "/evenements"
     if "sos" in t:
         return "/sos"
+    if "guest house · warehouse" in t:
+        m = re.search(r"ds-0*(\d+)", t)
+        return f"/warehouse?demande={m[1]}" if m else "/warehouse"
     if "guest house" in t:
         return "/guesthouse"
     if "départ résidence" in t or "départ prévu" in t:

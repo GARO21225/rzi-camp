@@ -24,6 +24,12 @@ export function enNombre(v) {
 /** Clé d'une saisie : la même saisie envoyée deux fois n'est comptée qu'une fois par le serveur. */
 export const nouvelleCle = () => `${Date.now().toString(36)}-${Array.from(crypto.getRandomValues(new Uint32Array(3)), x => x.toString(36)).join('')}`
 
+/** Quantité saisie acceptable pour cet article (0 seulement pour un comptage), même règle que le serveur. */
+export function quantiteValable(article, genre, quantite) {
+  const q = enNombre(quantite)
+  return !!article && q !== null && (article.fractionnable || Number.isInteger(q)) && (q > 0 || genre === 'correction')
+}
+
 /** Stock après un mouvement en cours de saisie, ou null si la saisie est impossible (même règle que le serveur). */
 export function stockApres(article, type, quantite) {
   if (!article || String(quantite).trim() === '') return null

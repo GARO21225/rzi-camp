@@ -13,6 +13,7 @@ from django.utils import timezone
 
 from evenements.models import SimpleNotification
 from guesthouse.models import ArticleStockGH, ImportAchatGH, MouvementStockGH
+from guesthouse.serializers import MouvementStockGHSerializer
 from guesthouse.tests import BaseGH
 from guesthouse.warehouse import MouvementRefuse, annuler, controler_journal, enregistrer
 
@@ -31,9 +32,18 @@ class WarehouseSurTests(BaseGH):
         return r.json()
 
     def mvt(self, a, attendu=201, **d):
-        r = self.c.post(f"{URL}{a['id']}/mouvement/", d, format="json")
-        self.assertEqual(r.status_code, attendu, r.content)
-        return r.json()
+        """Entrée : par l'API. Sortie et correction : par le service (l'API exige une demande validée, tests_demandes.py)."""
+        if d["type"] == "entree":
+            r = self.c.post(f"{URL}{a['id']}/mouvement/", d, format="json")
+            self.assertEqual(r.status_code, attendu, r.content)
+            return r.json()
+        try:
+            m = enregistrer(a["id"], d.pop("type"), d.pop("quantite"), self.gh, **d)
+            code, res = (200 if getattr(m, "deja", False) else 201), MouvementStockGHSerializer(m).data
+        except MouvementRefuse as e:
+            code, res = 400, {"error": str(e)}
+        self.assertEqual(code, attendu, res)
+        return res
 
     def stock(self, a):
         return ArticleStockGH.objects.get(pk=a["id"]).stock
@@ -60,7 +70,7 @@ class WarehouseSurTests(BaseGH):
         self.assertEqual(self.importer("Article;Quantité;Prix;Référence\nRiz;5;500;F2\n", 200)["resume"]["deja"], 1)
         # import entièrement annulé : le fichier peut être repris
         for m in ImportAchatGH.objects.order_by("id").first().mouvements.all():
-            annuler(m.pk, "Mauvais fichier", self.gh)
+            annuler(m.pk, "Mauvais fichier", self.super)
         self.importer(f)
         riz.refresh_from_db()
         self.assertEqual(riz.stock, 25)
@@ -95,6 +105,9 @@ class WarehouseSurTests(BaseGH):
         self.mvt(a, type="correction", quantite=8, commentaire="Deux pièces cassées")
         e = self.mvt(a, type="entree", quantite=5, motif="achat", prix_unitaire=100)
         s = self.mvt(a, type="sortie", quantite=12)
+        r = self.c.post(f"{MVT}{e['id']}/annuler/", {"justification": "Erreur"}, format="json")
+        self.assertIn("votre propre mouvement", r.json()["error"])
+        self.c.force_authenticate(self.super)
         self.assertEqual(self.c.post(f"{MVT}{e['id']}/annuler/", {}, format="json").status_code, 400)
         r = self.c.post(f"{MVT}{e['id']}/annuler/", {"justification": "Erreur"}, format="json")      # 1 en stock, 5 à retirer
         self.assertIn("Annulation impossible", r.json()["error"])
@@ -184,7 +197,7 @@ class WarehouseSimultaneTests(TransactionTestCase):
         return res
 
     def setUp(self):
-        self.u = User.objects.create_user("mag", password="x")
+        self.u, self.v = (User.objects.create_user(n, password="x") for n in ("mag", "autre"))
         self.a = ArticleStockGH.objects.create(nom="Savon")
         enregistrer(self.a.pk, "entree", 10, self.u)
 
@@ -207,7 +220,7 @@ class WarehouseSimultaneTests(TransactionTestCase):
         r = self.ensemble(lambda: enregistrer(self.a.pk, "entree", 1, self.u, cle="z"), lambda: enregistrer(b.pk, "entree", 1, self.u, cle="z"))
         self.assertEqual(sorted(x[0] for x in r), ["MouvementRefuse", "ok"])
         m, avant = MouvementStockGH.objects.get(cle="k"), self.stock()
-        r = self.ensemble(*[lambda: annuler(m.pk, "Erreur", self.u)] * 3)
+        r = self.ensemble(*[lambda: annuler(m.pk, "Erreur", self.v)] * 3)
         self.assertEqual((sorted(x[0] for x in r), self.stock()), (["MouvementRefuse", "MouvementRefuse", "ok"], avant + 2))
 
     def test_meme_fichier_importe_deux_fois_en_meme_temps(self):

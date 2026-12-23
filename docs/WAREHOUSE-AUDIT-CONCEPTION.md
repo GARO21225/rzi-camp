@@ -159,4 +159,11 @@ pas livré, la correction justifiée et validée par une seconde personne (lots 
 | Q5 | Combien de jours avant péremption faut-il alerter ? | À fixer par vous, réglable par catégorie |
 | Q6 | Comment marquer chaque pièce de linge ? | Étiquette QR résistante au lavage, à choisir avec la blanchisserie |
 
+**Réponse d'Edgar (23/12/2026)** : « lui-même par défaut, il aura son assistant qui peut demander », réglable dans le Paramétrage. Donc :
+l'Admin Guest House a toutes les fonctions, son assistant demande, et personne ne valide sa propre demande (celle de l'Admin
+Guest House va à une autre personne ayant « Valider », sinon au Super Admin). La même personne peut valider et délivrer.
+
+**Lot 1b livré** : `droits_warehouse.py` (fonctions), `demandes_stock.py` (seul endroit qui change le statut d'une demande),
+`demandes_views.py`, écran `components/guesthouse/DemandesStock.jsx`, réglage `ParametrageWarehouse.jsx`, tests `tests_demandes.py`.
+
 Q1 à Q3 sont nécessaires pour le lot 1b. Le lot 1a peut commencer dès la validation de ce document. Q5 et Q6 peuvent attendre la phase 3.

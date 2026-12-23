@@ -172,6 +172,13 @@ export function accesGuestHouse(user) {
   return isAdminUser(user) && user?.profile?.role !== 'admin_camp'
 }
 
+// Fonctions de ce compte dans le warehouse de la Guest House (guesthouse/droits_warehouse.py) : consulter, demander,
+// valider, delivrer, gerer. Un assistant sans accès à la Guest House voit quand même la page Warehouse.
+export function droitsWarehouse(user) {
+  const d = user?.profile?.droits_warehouse
+  return new Set(Array.isArray(d) ? d : accesGuestHouse(user) ? ['consulter', 'demander', 'valider', 'delivrer', 'gerer'] : [])
+}
+
 // Menu configuré dans Paramétrage (menu_pages) -> entrées canoniques.
 function depuisMenuPages(menuPages) {
   if (!menuPages?.length) return null
