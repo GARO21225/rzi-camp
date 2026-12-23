@@ -1,14 +1,21 @@
 """Sorties en ville (23/12/2026) : lieux autour de la Guest House, itinéraires, retour à la Guest House.
 
-Sources libres : lieux = OpenStreetMap (Overpass), itinéraires = OSRM. Ce sont des services partagés et gratuits, à
+Lieux : d'abord le fichier livré avec l'application (donnees/lieux_ci.json.gz, Overture Maps, lieux réels de Côte d'Ivoire),
+donc disponibles sans aucun service extérieur ; OpenStreetMap (Overpass) complète quand il répond. Avant le 23/12/2026 tout
+dépendait d'Overpass, qui refuse souvent les serveurs : la liste restait vide.
+
+Sources libres : lieux = Overture Maps et OpenStreetMap, itinéraires = OSRM. Ce sont des services partagés et gratuits, à
 utiliser LÉGÈREMENT : les lieux sont copiés en base une fois par semaine (jamais redemandés à chaque ouverture) et un
 itinéraire déjà calculé est gardé. La position d'une personne n'est ni enregistrée ni associée à son nom : seules les
 deux coordonnées du trajet partent vers le service d'itinéraires, depuis le serveur."""
 import datetime
+import gzip
 import json
 import logging
 import math
+import pathlib
 import re
+import time
 import urllib.parse
 import urllib.request
 
@@ -22,6 +29,7 @@ logger = logging.getLogger(__name__)
 
 RAYON_M = 12_000
 MAX_LIEUX = 1500
+SUFFISANT = 15      # lieux connus autour de la personne : inutile d'attendre OpenStreetMap
 # Même principe que REZI : si le premier serveur public est saturé, on essaie le suivant
 OVERPASS = ("https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter", "https://overpass.private.coffee/api/interpreter")
 OSRM = ("https://router.project-osrm.org", "https://routing.openstreetmap.de/routed-car")
@@ -162,6 +170,53 @@ def pres_de(centre, rayon=RAYON_M):
     return [x for x in qs if distance(centre, (x.latitude, x.longitude)) <= rayon]
 
 
+FICHIER = pathlib.Path(__file__).parent / "donnees" / "lieux_ci.json.gz"
+VERSION_FICHIER = "fichier_overture_2026-12-16"      # à changer avec le fichier : il est alors rechargé une fois
+
+
+def _plat(nom):
+    from .import_tableau import normaliser
+    return normaliser(nom)
+
+
+def semer_lieux():
+    """Charge le fichier livré avec l'application, une seule fois par version. Un lieu corrigé, masqué ou recommandé par
+    l'admin n'est jamais écrasé ; un lieu déjà connu par OpenStreetMap n'est pas ajouté en double."""
+    charge = ZoneSortieGH.objects.filter(cle=VERSION_FICHIER)
+    if charge.exists():
+        return 0
+    if not cache.add("gh_semer_lieux", 1, 120):      # un autre appel charge déjà : on attend qu'il ait fini (2 à 3 s)
+        for _ in range(16):
+            time.sleep(.5)
+            if charge.exists():
+                break
+        return 0
+    try:
+        lieux = json.loads(gzip.decompress(FICHIER.read_bytes()))["lieux"]
+        maintenant, connus, osm = timezone.now(), {}, {}
+        for x in LieuSortieGH.objects.only("id", "osm_id", "nom", "latitude", "longitude", "modifie", "recommande"):
+            if (x.osm_id or "").startswith("v"):
+                connus[x.osm_id] = x
+            else:
+                osm.setdefault(_plat(x.nom), []).append((x.latitude, x.longitude))
+        neufs, vus = [], set()
+        with transaction.atomic():
+            for i, nom, cat, lat, lng, adresse, tel in lieux:
+                cle, d = f"v{i}", {"nom": nom, "categorie": cat, "latitude": lat, "longitude": lng, "adresse": adresse, "telephone": tel}
+                vus.add(cle)
+                if cle in connus:
+                    if not connus[cle].modifie:
+                        LieuSortieGH.objects.filter(pk=connus[cle].pk).update(vu_le=maintenant, **d)
+                elif not any(distance((lat, lng), p) < 300 for p in osm.get(_plat(nom), [])):
+                    neufs.append(LieuSortieGH(osm_id=cle, vu_le=maintenant, **d))
+            LieuSortieGH.objects.bulk_create(neufs, batch_size=1000)
+            LieuSortieGH.objects.filter(pk__in=[x.pk for k, x in connus.items() if k not in vus and not x.modifie and not x.recommande]).delete()
+            ZoneSortieGH.objects.update_or_create(cle=VERSION_FICHIER)
+        return len(neufs)
+    finally:
+        cache.delete("gh_semer_lieux")
+
+
 def copier_lieux(centre, delai=50, serveurs=OVERPASS):
     """Copie les lieux d'OpenStreetMap autour de `centre`. Un lieu corrigé à la main, masqué ou recommandé n'est jamais écrasé.
     Réponse vide ou service en panne : on garde ce qu'on a. Renvoie le nombre de lieux reçus."""
@@ -174,10 +229,17 @@ def copier_lieux(centre, delai=50, serveurs=OVERPASS):
     maintenant = timezone.now()
     with transaction.atomic():
         connus = {x.osm_id: x for x in LieuSortieGH.objects.filter(osm_id__in=[d["osm_id"] for d in lieux])}
-        ici = [x for x in pres_de(centre) if x.osm_id]
+        proches = pres_de(centre)
+        ici = [x for x in proches if (x.osm_id or "")[:1] in ("n", "w", "r")]      # « v… » = fichier livré avec l'application
+        fichier = {}
+        for x in proches:
+            if (x.osm_id or "").startswith("v"):
+                fichier.setdefault(_plat(x.nom), []).append((x.latitude, x.longitude))
         for d in lieux:
             x = connus.get(d["osm_id"])
             if x is None:
+                if any(distance((d["latitude"], d["longitude"]), p) < 300 for p in fichier.get(_plat(d["nom"]), [])):
+                    continue      # le même lieu, déjà connu par le fichier
                 LieuSortieGH.objects.create(vu_le=maintenant, **d)
             else:
                 LieuSortieGH.objects.filter(pk=x.pk).update(vu_le=maintenant, **({} if x.modifie else d))
@@ -200,6 +262,8 @@ def _cle_maison(b):
 
 def _actualiser_maison(b):
     centre = (b.latitude, b.longitude)
+    if any(x.distance_m is None for x in pres_de(centre) if x.actif and x.categorie != "quartier"):
+        _distances_par_la_route(centre)      # les lieux du fichier n'attendent pas OpenStreetMap
     n = copier_lieux(centre)
     if n:
         ZoneSortieGH.objects.update_or_create(cle=_cle_maison(b))
@@ -211,6 +275,10 @@ def lieux_autour(point):
     """Lieux autour de la PERSONNE (Edgar, 23/12/2026 : « de ma position on peut calculer »), même sans Guest House placée.
     Le service des lieux ne reçoit que le centre arrondi d'un carré de 11 km, jamais la position exacte.
     Renvoie (lieux, état) ; état : ok | en_cours (un autre chargement tourne) | panne."""
+    semer_lieux()
+    connus = pres_de(point, RAYON_M + 8000)
+    if sum(1 for x in connus if x.categorie != "quartier") >= SUFFISANT:      # réponse immédiate, aucun service extérieur
+        return connus, "ok"
     centre = (round(point[0], 1), round(point[1], 1))
     cle, etat = f"{centre[0]:.1f}_{centre[1]:.1f}", "ok"
     if not ZoneSortieGH.objects.filter(cle=cle, vu_le__gt=timezone.now() - datetime.timedelta(days=30)).exists():
@@ -251,6 +319,7 @@ def _distances_par_la_route(centre):
 
 def actualiser_si_besoin():
     """Planificateur (asgi.py) : une mise à jour par semaine ; après un échec, nouvel essai une heure plus tard."""
+    semer_lieux()
     for b in maisons()[0]:
         if ZoneSortieGH.objects.filter(cle=_cle_maison(b), vu_le__gt=timezone.now() - datetime.timedelta(days=7)).exists():
             continue
