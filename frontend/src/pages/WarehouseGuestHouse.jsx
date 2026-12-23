@@ -13,7 +13,7 @@ import ImportTableau from '../components/ImportTableau'
 import { Badge, Btn, C, Champ, Fenetre, Ico, messageErreur, STYLE_GH, telechargerCsv, useEtroit, useTranche } from '../components/guesthouse/ui'
 import { aFaire, Demandes, FicheDemande, FormDemande } from '../components/guesthouse/DemandesStock'
 import { imprimerHtml } from '../utils/impression'
-import { aCommander, autonomie, convertir, courbeStock, dans, enConditionnement, enNombre, etatArticle, nouvelleCle, pourCible, quantiteValable, stockApres, unite, valeurStock } from '../utils/entrepot'
+import { aCommander, autonomie, convertir, courbeStock, dans, disponible, enConditionnement, enNombre, etatArticle, nouvelleCle, pourCible, quantiteValable, stockApres, unite, valeurStock } from '../utils/entrepot'
 
 const W = guesthouseAPI.warehouse
 const nombre = n => Number(n || 0).toLocaleString('fr-FR')
@@ -28,6 +28,7 @@ const TYPES = [['entree', 'Entrée', 'entree'], ['sortie', 'Sortie', 'sortie'], 
 const ETAT = { epuise: ['rouge', 'Épuisé'], bas: ['ambre', 'Stock bas'], ok: ['vert', 'En stock'], retire: ['gris', 'Retiré'] }
 // Achats (lot 2a) : chargés seulement quand on les ouvre
 const morceau = nom => lazy(() => import('../components/guesthouse/Achats').then(m => ({ default: m[nom] })))
+const Biens = lazy(() => import('../components/guesthouse/Biens'))
 const Achats = morceau('default'), FormAchat = morceau('FormAchat'), FicheAchat = morceau('FicheAchat'), FicheCommande = morceau('FicheCommande')
 const NOUVEAU = { nom: '', categorie: '', unite: 'unité', fractionnable: false, reference: '', seuil_alerte: '', stock_initial: '', description: '', actif: true, conditionnements: [], emplacement: '', stock_cible: '', delai_appro: '', fournisseur_habituel: '' }
 
@@ -48,13 +49,14 @@ const STYLE = `
 /** Niveau : quantité, barre et repère du seuil. L'échelle va jusqu'à trois fois le seuil (ou au stock s'il est plus haut). */
 function Niveau({ a, large }) {
   const e = etatArticle(a), couleur = e === 'epuise' ? C.rouge : e === 'bas' ? '#c67a00' : C.vert
-  const max = Math.max(a.stock, a.seuil_alerte * 3, 1)
+  const dispo = disponible(a), max = Math.max(dispo, a.seuil_alerte * 3, 1)
   return (
     <div style={{ minWidth: large ? 0 : 130 }}>
       <div className="ghx-num"><b style={{ fontSize: large ? 28 : 15, color: e === 'epuise' ? C.rouge : C.encre }}>{nombre(a.stock)}</b> <span className="ghx-doux">{unite(a.stock, a.unite)}{a.reserve > 0 ? `, dont ${nombre(a.reserve)} réservé${a.reserve >= 2 ? 's' : ''}` : ''}</span></div>
+      {a.suivis && <div className="ghx-doux ghx-num">Suivis à l'unité : {nombre(a.suivis.disponibles)} en magasin sur {nombre(a.suivis.total)}</div>}
       {a.seuil_alerte > 0 && (
-        <div role="img" aria-label={`Stock ${a.stock}, seuil d'alerte ${a.seuil_alerte}`} style={{ position: 'relative', height: large ? 8 : 5, borderRadius: 99, background: '#e8efec', marginTop: 5 }}>
-          <div style={{ position: 'absolute', inset: 0, borderRadius: 99, background: couleur, clipPath: `inset(0 ${100 - Math.max(0, Math.min(100, (a.stock / max) * 100))}% 0 0 round 99px)` }} />
+        <div role="img" aria-label={`Disponible ${dispo}, seuil d'alerte ${a.seuil_alerte}`} style={{ position: 'relative', height: large ? 8 : 5, borderRadius: 99, background: '#e8efec', marginTop: 5 }}>
+          <div style={{ position: 'absolute', inset: 0, borderRadius: 99, background: couleur, clipPath: `inset(0 ${100 - Math.max(0, Math.min(100, (dispo / max) * 100))}% 0 0 round 99px)` }} />
           <div style={{ position: 'absolute', top: -3, bottom: -3, left: `${(a.seuil_alerte / max) * 100}%`, width: 2, background: C.encre, borderRadius: 2 }} />
         </div>)}
     </div>
@@ -69,7 +71,7 @@ export default function WarehouseGuestHouse() {
   const { user } = useStore()
   const mobile = useEtroit(999)
   const [params, setParams] = useSearchParams()
-  const [vue, setVue] = useState(() => (params.get('demande') ? 'demandes' : params.get('achat') || params.get('commande') ? 'achats' : 'stock'))
+  const [vue, setVue] = useState(() => (params.get('demande') ? 'demandes' : params.get('achat') || params.get('commande') ? 'achats' : params.get('reforme') || params.get('objet') ? 'objets' : 'stock'))
   const [demandes, setDemandes] = useState(null)  // demandes en cours
   const [demande, setDemande] = useState(null)    // demande en cours de saisie
   const [achats, setAchats] = useState(null), [achat, setAchat] = useState(null)   // demandes d'achat en cours ; celle en cours de saisie
@@ -97,13 +99,15 @@ export default function WarehouseGuestHouse() {
   const ouverte = Number(params.get('demande')) || null, ouvrirDemande = id => setParams(id ? { demande: id } : {}, { replace: true })
   const achatOuvert = Number(params.get('achat')) || null, commandeOuverte = Number(params.get('commande')) || null, ouvrir = (k, id) => setParams(id ? { [k]: id } : {}, { replace: true })
   useEffect(() => { if (achatOuvert || commandeOuverte) setVue('achats') }, [achatOuvert, commandeOuverte])
+  const suivi = params.get('reforme') || params.get('objet')
+  useEffect(() => { if (suivi) setVue('objets') }, [suivi])
   useEffect(() => { if (autorise) charger() }, [autorise, charger])
   useEffect(() => { if (ouverte) setVue('demandes') }, [ouverte])
   if (!autorise) return <div style={{ padding: 24 }}>Votre compte n'a pas de fonction dans le warehouse de la Guest House.</div>
 
   const tous = articles || [], actifs = tous.filter(a => a.actif), manque = aCommander(actifs), valeur = valeurStock(tous)
   const ouvert = tous.find(a => a.id === fiche)
-  const onglets = [['stock', 'Stock'], ['demandes', 'Demandes', (demandes || []).filter(aFaire).length], ['achats', 'Achats', (achats || []).filter(d => d.actions.includes('valider') || d.actions.includes('commander')).length], ...(voitTout ? [['commander', 'À commander', manque.length], ['mouvements', 'Mouvements']] : []), ...(droits.has('gerer') ? [['import', 'Importer des achats']] : [])]
+  const onglets = [['stock', 'Stock'], ['demandes', 'Demandes', (demandes || []).filter(aFaire).length], ['achats', 'Achats', (achats || []).filter(d => d.actions.includes('valider') || d.actions.includes('commander')).length], ...(voitTout ? [['objets', 'Objets suivis'], ['commander', 'À commander', manque.length], ['mouvements', 'Mouvements']] : []), ...(droits.has('gerer') ? [['import', 'Importer des achats']] : [])]
   const demander = droits.has('demander') ? (genre, article) => setDemande({ genre, lignes: article ? [{ article }] : [] }) : null
   const acheter = droits.has('demander') ? lignes => setAchat({ lignes }) : null
   const entrer = droits.has('gerer') ? article => setMvt({ article }) : null, nouveau = droits.has('gerer') ? () => setForm(NOUVEAU) : null
@@ -142,6 +146,7 @@ export default function WarehouseGuestHouse() {
       {vue === 'stock' && <Stock {...{ articles, categories, lieux, filtre, setFiltre, mobile, manque, onFiche: setFiche, entrer, demander, onNouveau: nouveau, onImporter: () => setVue('import') }} />}
       {vue === 'demandes' && <Demandes ouvertes={demandes} version={version} onOuvrir={ouvrirDemande} onNouvelle={demander && actifs.length ? () => demander('sortie') : null} />}
       {vue === 'achats' && <Suspense fallback={<div role="status" className="ghx-doux">Chargement…</div>}><Achats droits={droits} articles={actifs} demandes={achats} version={version} onChange={charger} onNouvelle={acheter && actifs.length ? () => acheter([]) : null} onAchat={id => ouvrir('achat', id)} onCommande={id => ouvrir('commande', id)} /></Suspense>}
+      {vue === 'objets' && <Suspense fallback={<div role="status" className="ghx-doux">Chargement…</div>}><Biens droits={droits} articles={actifs} lieux={lieux} reforme={Number(params.get('reforme')) || null} objet={Number(params.get('objet')) || null} onOuvrir={id => ouvrir('objet', id)} onChange={charger} /></Suspense>}
       {vue === 'commander' && <Commander onAcheter={acheter} articles={manque} pret={!!articles} mobile={mobile} onFiche={setFiche} />}
       {vue === 'mouvements' && <Journal lieux={lieux} articles={tous} mobile={mobile} version={version} onAnnuler={annulable} />}
       {vue === 'import' && (

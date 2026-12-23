@@ -24,7 +24,7 @@ logger = logging.getLogger(__name__)
 CATEGORIES_PAR_DEFAUT = ["Boissons", "Vivres", "Entretien", "Hygiène", "Linge", "Fournitures", "Petit équipement"]
 MOTIFS_PAR_TYPE = {
     "entree": ("achat", "don", "retour", "transfert", "autre"),
-    "sortie": ("consommation", "perte", "transfert", "autre", "retour_fourn"),
+    "sortie": ("consommation", "perte", "transfert", "autre", "retour_fourn", "suivi_unite"),
     "correction": ("inventaire",),
 }
 UNITES_PAR_DEFAUT = ["unité", "pièce", "paire", "bouteille", "paquet", "rouleau", "bidon", "boîte", "sac", "kg", "litre"]
@@ -199,7 +199,7 @@ def _argent(valeur):
 def enregistrer(article_id, type_mouvement, quantite, user=None, motif=None, **details):
     """Applique un mouvement et le journalise. details : emplacement, conditionnement (id) et coefficient (alors `quantite` =
     nombre de cartons), prix_conditionnement ou prix_unitaire, fournisseur, reference, destination, commentaire, date_reelle,
-    cle, import_achat. Réservés à receptions.py : fournisseur_fiche, montant (prix total exact), cout (retour au fournisseur). Correction : `quantite` = quantité comptée DANS L'EMPLACEMENT.
+    cle, import_achat. Réservés à receptions.py et biens.py : fournisseur_fiche, montant (prix total exact), cout (retour au fournisseur). Correction : `quantite` = quantité comptée DANS L'EMPLACEMENT.
     Renvoie le MouvementStockGH (celui déjà enregistré si `cle` est connue)."""
     if type_mouvement not in MOTIFS_PAR_TYPE:
         raise MouvementRefuse("Type de mouvement inconnu.")
@@ -304,7 +304,7 @@ def _ecrire(art, type_mouvement, motif, ecart, emplacement, ici, user, total=Tru
         ArticleStockGH.objects.filter(pk=art.pk).update(stock=apres, cmp=cmp)
         art.stock, art.cmp = apres, cmp
     StockEmplacementGH.objects.update_or_create(article=art, emplacement=emplacement, defaults={"quantite": ici + ecart})
-    if apres < avant:
+    if apres < avant and motif != "suivi_unite":      # passé en suivi à l'unité : toujours là, compté autrement
         _alerter_seuil(art, avant, apres)
     return MouvementStockGH.objects.create(article=art, type_mouvement=type_mouvement, motif=motif, quantite=ecart, emplacement=emplacement,
                                            emplacement_apres=ici + ecart, stock_avant=avant, stock_apres=apres, cout_unitaire=cout, cmp_apres=cmp,
@@ -360,6 +360,9 @@ def annuler(mouvement_id, justification, user=None):
                                       f"une partie de ces {texte(abs(x.quantite))} est déjà sortie ou déplacée.")
             r[e.pk] = ici - x.quantite
             faits.append((x, e, ici))
+        if m.motif == "suivi_unite":
+            from .biens import annuler_identification
+            annuler_identification(m, justification, user)
         from .demandes_stock import mouvement_annule
         mouvement_annule(m, user)
         for x, e, ici in faits:

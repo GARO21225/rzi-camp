@@ -183,4 +183,10 @@ ne donne pas les niveaux). La réception liée à la commande, les écarts, le C
 étape ; une livraison en trop se garde avec une explication ; un retour demande l'accord d'une autre personne ; l'entrée est valorisée au
 prix de la commande, la facture signale l'écart sans changer le coût moyen ; un stock sans prix prend le premier prix connu.
 
+**Lot 3a livré** : `BienGH`, `JournalBienGH`, `ReformeBienGH`, `biens.py`, `biens_views.py`, tests `tests_biens.py`, écran
+`components/guesthouse/Biens.jsx`. Migration `0020` (tables). Choix à confirmer : un objet suivi quitte le stock compté (pas de double
+compte) ; « Gérer » et « Préparer et délivrer » font circuler les objets, seul « Gérer » crée les fiches ; Q6 en attendant la réponse :
+étiquettes QR imprimables, sur papier ordinaire. Au lot 4 : passage automatique du linge en utilisation à l'arrivée et à récupérer au
+départ. Au lot 5 : lecture des QR.
+
 Q1 à Q3 sont nécessaires pour le lot 1b. Le lot 1a peut commencer dès la validation de ce document. Q5 et Q6 peuvent attendre la phase 3.
