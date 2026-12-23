@@ -313,7 +313,7 @@ def chercher(texte, point=None):
         return []
     l = [(pk, _plat(nom), (lat, lng)) for pk, nom, adresse, lat, lng in LieuSortieGH.objects.filter(actif=True).values_list("pk", "nom", "adresse", "latitude", "longitude")
          if mot in _plat(f"{nom} {adresse}")]
-    l.sort(key=lambda x: distance(point, x[2]) if point else (not x[1].startswith(mot), x[1]))
+    l.sort(key=lambda x: (x[1] != mot, distance(point, x[2]) if point else 0, not x[1].startswith(mot), x[1]))
     return LieuSortieGH.objects.filter(pk__in=[x[0] for x in l[:60]])
 
 

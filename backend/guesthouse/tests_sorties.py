@@ -204,6 +204,7 @@ class LieuxDuFichierTests(BaseGH):
             for q in ("cocody", "PLATEAU", "séguéla"):
                 l = self.c.post("/api/guesthouse/sorties/chercher/", {"q": q, "de": "8.11,-6.85"}, format="json").json()["lieux"]
                 self.assertTrue(l, q)
+            self.assertEqual(self.c.post("/api/guesthouse/sorties/chercher/", {"q": "Cocody", "de": "8.11,-6.85"}, format="json").json()["lieux"][0]["nom"], "Cocody")
             appel.assert_not_called()
         self.assertEqual(self.c.post("/api/guesthouse/sorties/chercher/", {"q": "a"}, format="json").json()["lieux"], [])
         # La zone est complétée ensuite, en arrière-plan, une seule fois
