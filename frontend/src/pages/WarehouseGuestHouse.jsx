@@ -37,10 +37,10 @@ const STYLE = `
 .wh-onglets { display: flex; gap: 22px; border-bottom: 1px solid ${C.filet}; margin-bottom: 16px; overflow-x: auto; scrollbar-width: none; }
 .wh-onglets button { flex-shrink: 0; display: inline-flex; align-items: center; gap: 7px; min-height: 44px; padding: 0 2px; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; background: none; color: ${C.doux};
   font: inherit; font-weight: 600; cursor: pointer; white-space: nowrap; transition: color .15s ease-out, border-color .15s ease-out; }
-.wh-onglets button[aria-selected=true] { color: ${C.vert}; border-color: ${C.vert}; }
+.wh-onglets button[aria-selected=true] { color: ${C.marque}; border-color: ${C.marque}; }
 .wh-filtres { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; padding: 14px 16px; border-bottom: 1px solid ${C.filet}; }
 .wh-nom { border: 0; background: none; padding: 0; font: inherit; font-weight: 600; color: ${C.encre}; cursor: pointer; text-align: left; overflow-wrap: anywhere; }
-@media (hover: hover) and (pointer: fine) { .wh-nom:hover { color: ${C.vert}; text-decoration: underline; } }
+@media (hover: hover) and (pointer: fine) { .wh-nom:hover { color: ${C.marque}; text-decoration: underline; } }
 `
 
 /** Niveau : quantité, barre et repère du seuil. L'échelle va jusqu'à trois fois le seuil (ou au stock s'il est plus haut). */
@@ -170,7 +170,7 @@ function Stock({ articles, categories, filtre, setFiltre, mobile, manque, onFich
         : !visibles.length ? <div style={{ padding: 24, textAlign: 'center', color: C.doux }}>Aucun article ne correspond.</div>
           : mobile ? (
             <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>{visibles.map(a => (
-              <li key={a.id} style={{ padding: 14, borderTop: '1px solid #edf2f0', display: 'grid', gap: 10 }}>
+              <li key={a.id} style={{ padding: 14, borderTop: '1px solid #eceff6', display: 'grid', gap: 10 }}>
                 <div style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}><div style={{ flex: 1, minWidth: 0 }}><button type="button" className="wh-nom" onClick={() => onFiche(a.id)} style={{ minHeight: 28 }}>{a.nom}</button>
                   <div className="ghx-doux">{[a.categorie, a.reference].filter(Boolean).join(' · ') || 'Sans catégorie'}</div></div><Etat a={a} /></div>
                 <Niveau a={a} />{boutons(a)}
@@ -215,7 +215,7 @@ function Commander({ articles, pret, mobile, onFiche }) {
       <div className="wh-filtres"><div style={{ flex: '1 1 240px', color: C.texte }}>Indiquez les quantités voulues, puis imprimez la liste d'achats.</div>
         <Btn ico="export" onClick={exporter}>Exporter</Btn><Btn genre="plein" ico="imprimer" onClick={imprimer}>Imprimer la liste</Btn></div>
       {mobile ? <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>{l.map(a => (
-        <li key={a.id} style={{ padding: 14, borderTop: '1px solid #edf2f0', display: 'grid', gap: 8 }}>
+        <li key={a.id} style={{ padding: 14, borderTop: '1px solid #eceff6', display: 'grid', gap: 8 }}>
           <div style={{ display: 'flex', gap: 10 }}><button type="button" className="wh-nom" style={{ flex: 1 }} onClick={() => onFiche(a.id)}>{a.nom}</button><Etat a={a} /></div>
           <Niveau a={a} /><div className="ghx-doux">{a.dernier_fournisseur || 'Fournisseur non renseigné'} · {a.dernier_prix != null ? fcfa(a.dernier_prix) : 'sans prix'} · reste {reste(a)}</div>
           <Champ label="Quantité à commander">{saisie(a)}</Champ></li>))}</ul>
@@ -243,7 +243,7 @@ function FicheArticle({ a, version, onClose, onMvt, onModifier }) {
       <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}><div style={{ flex: 1 }}><Niveau a={a} large /></div><Etat a={a} /></div>
       <h2 style={{ fontSize: 14, margin: '22px 0 8px' }}>Stock sur 90 jours</h2>
       {m === null ? <div role="status" className="ghx-doux">Chargement…</div> : m === false ? <div className="ghx-doux">Historique indisponible.</div> : <Courbe mouvements={m} seuil={a.seuil_alerte} mesure={a.unite} />}
-      <dl style={{ margin: '18px 0 0' }}>{faits.map(([k, v]) => <div key={k} style={{ display: 'flex', gap: 12, padding: '8px 0', borderTop: '1px solid #edf2f0' }}><dt className="ghx-doux" style={{ flex: '0 0 150px' }}>{k}</dt><dd style={{ margin: 0, flex: 1, fontWeight: 600, overflowWrap: 'anywhere' }}>{v}</dd></div>)}</dl>
+      <dl style={{ margin: '18px 0 0' }}>{faits.map(([k, v]) => <div key={k} style={{ display: 'flex', gap: 12, padding: '8px 0', borderTop: '1px solid #eceff6' }}><dt className="ghx-doux" style={{ flex: '0 0 150px' }}>{k}</dt><dd style={{ margin: 0, flex: 1, fontWeight: 600, overflowWrap: 'anywhere' }}>{v}</dd></div>)}</dl>
       <h2 style={{ fontSize: 14, margin: '20px 0 4px' }}>Derniers mouvements</h2>
       {m && (m.length ? m.slice(0, 12).map(x => <LigneMouvement key={x.id} m={x} />) : <div className="ghx-doux">Aucun mouvement sur 90 jours.</div>)}
     </Fenetre>
@@ -263,10 +263,10 @@ function Courbe({ mouvements, seuil, mesure }) {
   return (
     <figure style={{ margin: 0 }}>
       <svg viewBox={`0 -4 ${L} ${H + 8}`} style={{ width: '100%', height: 'auto', display: 'block', touchAction: 'pan-y' }} role="img" aria-label={`Stock de ${p[0][1]} à ${p[p.length - 1][1]} ${mesure}`} onPointerMove={viser} onPointerDown={viser} onPointerLeave={() => setI(null)}>
-        <path d={`${trace}V${H}H0Z`} fill={C.vertClair} /><line x1="0" x2={L} y1={H} y2={H} stroke={C.filet} />
+        <path d={`${trace}V${H}H0Z`} fill={C.marqueClair} /><line x1="0" x2={L} y1={H} y2={H} stroke={C.filet} />
         {seuil > 0 && <line x1="0" x2={L} y1={Y(seuil)} y2={Y(seuil)} stroke="#c67a00" strokeDasharray="5 4" strokeWidth="1.5" />}
-        <path d={trace} fill="none" stroke={C.vert} strokeWidth="2" strokeLinejoin="round" />
-        {sel && <><line x1={X(sel[0])} x2={X(sel[0])} y1="0" y2={H} stroke={C.doux} strokeWidth="1" /><circle cx={X(sel[0])} cy={Y(sel[1])} r="5" fill={C.vert} stroke="#fff" strokeWidth="2" /></>}
+        <path d={trace} fill="none" stroke={C.marque} strokeWidth="2" strokeLinejoin="round" />
+        {sel && <><line x1={X(sel[0])} x2={X(sel[0])} y1="0" y2={H} stroke={C.doux} strokeWidth="1" /><circle cx={X(sel[0])} cy={Y(sel[1])} r="5" fill={C.marque} stroke="#fff" strokeWidth="2" /></>}
       </svg>
       <figcaption className="ghx-doux ghx-num" style={{ display: 'flex', gap: 10, marginTop: 5, fontSize: 12.5 }}><span style={{ flex: 1 }}>{sel ? `${quand(sel[0])} : ${nombre(sel[1])} ${unite(sel[1], mesure)}` : `${date(t0)} à aujourd'hui`}</span>{seuil > 0 && <span style={{ color: C.ambre }}>- - seuil {seuil}</span>}</figcaption>
     </figure>
@@ -350,7 +350,7 @@ function FormMouvement({ initial, articles, onClose, onFait }) {
 function LigneMouvement({ m, article }) {
   const details = [m.fournisseur, m.reference, m.destination, m.prix_unitaire ? `${fcfa(m.prix_unitaire)} l'unité` : '', m.commentaire].filter(Boolean).join(' · ')
   return (
-    <div className="ghx-ligne-l" style={{ display: 'flex', gap: 12, padding: '10px 0', borderTop: '1px solid #edf2f0' }}>
+    <div className="ghx-ligne-l" style={{ display: 'flex', gap: 12, padding: '10px 0', borderTop: '1px solid #eceff6' }}>
       <span aria-hidden="true" style={{ color: m.type_mouvement === 'entree' ? C.vert : m.type_mouvement === 'sortie' ? C.ambre : C.bleu, paddingTop: 2 }}><Ico n={{ entree: 'entree', sortie: 'sortie' }[m.type_mouvement] || 'compter'} /></span>
       <div style={{ flex: 1, minWidth: 0 }}><div style={{ overflowWrap: 'anywhere' }}><b style={{ fontWeight: 600 }}>{article ? m.article_nom : m.motif_label}</b>{article && <span className="ghx-doux"> {m.motif_label}</span>}</div>
         {details && <div style={{ fontSize: 13, color: C.texte, overflowWrap: 'anywhere' }}>{details}</div>}<div className="ghx-doux" style={{ fontSize: 12.5 }}>{quand(m.date)}{m.par_nom ? `, ${m.par_nom}` : ''}</div></div>

@@ -209,6 +209,12 @@ def _boucle_planificateur():
         except Exception:
             _journal.exception("Planificateur : surveillance en échec")
         try:
+            # Guest House : arrivées et départs dépassés jamais confirmés (un récapitulatif par jour)
+            from guesthouse.sejours import rappeler_confirmations
+            rappeler_confirmations()
+        except Exception:
+            _journal.exception("Planificateur : rappels Guest House en échec")
+        try:
             # SMS en nombre (événements…) : file d'attente en base, ≤ 50 / minute (limite SMS Pro 60/min)
             from accounts.sms_file import envoyer_file
             envoyer_file()

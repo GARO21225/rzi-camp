@@ -1,10 +1,10 @@
-// Briques visuelles de l'espace Guest House (tableau de bord et entrepôt, 23/12/2026) : fond clair, un seul vert,
+// Briques visuelles de l'espace Guest House (tableau de bord et entrepôt, 23/12/2026) : fond clair, le bleu du logo Roxgold (marque),
 // peu de couleur, des chiffres alignés. La couleur ne sert qu'à un ÉTAT (à faire, bas, épuisé, occupé…).
 import React, { useEffect, useId, useRef, useState } from 'react'
 
 export const C = {
-  encre: '#13211f', texte: '#33443f', doux: '#5b6b67', filet: '#dde6e3', fond: '#f4f8f6',
-  vert: '#0f5c52', vertClair: '#e6f2ee', rouge: '#b3261e', rougeClair: '#fdeeec', ambre: '#8a5300', ambreClair: '#fdf3e0', bleu: '#1f5fae', bleuClair: '#e9f1fb',
+  encre: '#141b33', texte: '#36405c', doux: '#5a6480', filet: '#dfe3ee', fond: '#f5f7fc',
+  marque: '#33408b', marqueClair: '#eceef8', vert: '#1a7340', vertClair: '#e7f5ec', rouge: '#b3261e', rougeClair: '#fdeeec', ambre: '#8a5300', ambreClair: '#fdf3e0', bleu: '#1f5fae', bleuClair: '#e9f1fb',
 }
 
 export const STYLE_GH = `
@@ -22,25 +22,25 @@ export const STYLE_GH = `
   transition: background-color .15s ease-out, border-color .15s ease-out, transform .12s ease-out; }
 .ghx-btn:active:not(:disabled) { transform: scale(.98); }
 .ghx-btn:disabled { opacity: .5; cursor: not-allowed; }
-.ghx-btn[data-genre=plein] { background: ${C.vert}; border-color: ${C.vert}; color: #fff; }
+.ghx-btn[data-genre=plein] { background: ${C.marque}; border-color: ${C.marque}; color: #fff; }
 .ghx-btn[data-genre=danger] { color: ${C.rouge}; }
-.ghx-btn[data-genre=lien] { border-color: transparent; background: transparent; color: ${C.vert}; padding: 0 8px; }
-.ghx-btn[aria-pressed=true] { background: ${C.vertClair}; border-color: ${C.vert}; color: ${C.vert}; }
+.ghx-btn[data-genre=lien] { border-color: transparent; background: transparent; color: ${C.marque}; padding: 0 8px; }
+.ghx-btn[aria-pressed=true] { background: ${C.marqueClair}; border-color: ${C.marque}; color: ${C.marque}; }
 .ghx-btn[data-petit] { min-height: 34px; padding: 0 11px; font-size: 13px; }
 .ghx-champ { display: grid; gap: 5px; font-size: 13px; font-weight: 600; color: ${C.texte}; min-width: 0; }
-.ghx-in { width: 100%; min-width: 0; max-width: 100%; min-height: 40px; padding: 0 11px; border: 1px solid #c3d0cc; border-radius: 9px; background: #fff; color: ${C.encre}; font: inherit; font-size: 14px; font-weight: 400; }
+.ghx-in { width: 100%; min-width: 0; max-width: 100%; min-height: 40px; padding: 0 11px; border: 1px solid #c3cadc; border-radius: 9px; background: #fff; color: ${C.encre}; font: inherit; font-size: 14px; font-weight: 400; }
 textarea.ghx-in { padding: 9px 11px; }
-.ghx-in:focus { outline: 2px solid ${C.vert}; outline-offset: 0; border-color: ${C.vert}; }
-.ghx button:focus-visible, .ghx a:focus-visible, .ghx [tabindex]:focus-visible { outline: 2px solid ${C.vert}; outline-offset: 2px; }
+.ghx-in:focus { outline: 2px solid ${C.marque}; outline-offset: 0; border-color: ${C.marque}; }
+.ghx button:focus-visible, .ghx a:focus-visible, .ghx [tabindex]:focus-visible { outline: 2px solid ${C.marque}; outline-offset: 2px; }
 .ghx-badge { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px; border-radius: 6px; font-size: 12.5px; font-weight: 600; white-space: nowrap; }
 .ghx-table { width: 100%; border-collapse: collapse; font-size: 14px; }
 .ghx-table th { text-align: left; padding: 9px 12px; font-size: 12.5px; font-weight: 600; color: ${C.doux}; border-bottom: 1px solid ${C.filet}; white-space: nowrap; background: #fff; }
-.ghx-table td { padding: 11px 12px; border-bottom: 1px solid #edf2f0; vertical-align: middle; }
+.ghx-table td { padding: 11px 12px; border-bottom: 1px solid #eceff6; vertical-align: middle; }
 .ghx-table tr:last-child td { border-bottom: 0; }
 .ghx-table .d { text-align: right; }
 @media (hover: hover) and (pointer: fine) {
-  .ghx-btn:not(:disabled):hover { background: ${C.fond}; border-color: #b9c9c4; }
-  .ghx-btn[data-genre=plein]:not(:disabled):hover { background: #0b4a42; border-color: #0b4a42; }
+  .ghx-btn:not(:disabled):hover { background: ${C.fond}; border-color: #b4bdd6; }
+  .ghx-btn[data-genre=plein]:not(:disabled):hover { background: #28336f; border-color: #28336f; }
   .ghx-ligne:hover td, .ghx-ligne-l:hover { background: ${C.fond}; }
 }
 @media (pointer: coarse) { .ghx-btn, .ghx-btn[data-petit], .ghx-in { min-height: 44px; } .ghx-in { font-size: 16px; } }
@@ -64,7 +64,7 @@ export const Btn = ({ genre, petit, ico, children, ...p }) => (
   <button type="button" className="ghx-btn" data-genre={genre} data-petit={petit || undefined} {...p}>{ico && <Ico n={ico} />}{children}</button>
 )
 
-const TONS = { rouge: [C.rouge, C.rougeClair], ambre: [C.ambre, C.ambreClair], vert: [C.vert, C.vertClair], bleu: [C.bleu, C.bleuClair], gris: [C.doux, '#eef3f1'] }
+const TONS = { rouge: [C.rouge, C.rougeClair], ambre: [C.ambre, C.ambreClair], vert: [C.vert, C.vertClair], marque: [C.marque, C.marqueClair], bleu: [C.bleu, C.bleuClair], gris: [C.doux, '#eef1f8'] }
 export const Badge = ({ ton = 'gris', ico, children }) => (
   <span className="ghx-badge" style={{ color: TONS[ton][0], background: TONS[ton][1] }}>{ico && <Ico n={ico} t={13} />}{children}</span>
 )

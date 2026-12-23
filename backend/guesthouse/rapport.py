@@ -33,6 +33,7 @@ def section_guesthouse(o, today):
     from accounts.perimetres import codes_guesthouse
     from .etats import chambres_avec_etat
     from .models import HebergementExterneGH, OccupationGH
+    from .sejours import fin_effective
 
     debut, fin = periode(o, today)
     out = [f"<p style='font-size:13px;color:#475569;margin:0 0 6px'>Période : du <b>{debut:%d/%m/%Y}</b> au <b>{fin:%d/%m/%Y}</b> "
@@ -44,7 +45,8 @@ def section_guesthouse(o, today):
     for c in chambres:
         etats[c["etat"]] = etats.get(c["etat"], 0) + 1
     total = len(chambres)
-    occ = etats.get("occupe", 0)
+    # Chambres où quelqu'un dort, y compris celles qui ont une panne : même chiffre que le tableau de bord
+    occ = sum(1 for c in chambres if c["occupant"])
     taux = round(occ / total * 100) if total else 0
     out.append(_titre("🏨 Occupation des chambres"))
     out.append(_kpis([("Chambres", total, "#0F2A5C"), ("Occupées", occ, "#2563EB"), ("Réservées", etats.get("reserve", 0), "#D97706"),
@@ -55,11 +57,12 @@ def section_guesthouse(o, today):
     # ── Séjours (arrivées / départs de la période) ──
     sejours = OccupationGH.objects.exclude(statut="annulee").select_related("appartement", "piece")
     arrivees = sejours.filter(date_arrivee__gte=debut, date_arrivee__lte=fin)
-    departs = sejours.filter(date_depart__gte=debut, date_depart__lte=fin)
+    # Un départ compte une fois confirmé (ou s'il est encore à venir) : pas les départs dépassés non confirmés
+    departs = sejours.filter(date_depart__gte=debut, date_depart__lte=fin).filter(Q(statut="terminee") | Q(date_depart__gte=today))
     nuitees = 0
-    for s in sejours.filter(date_arrivee__lte=fin).filter(Q(date_depart__isnull=True) | Q(date_depart__gte=debut)):
+    for s in sejours.filter(date_arrivee__lte=fin):
         a = max(s.date_arrivee, debut)
-        b = min(s.date_depart or fin, fin)
+        b = min(fin_effective(s, today) or fin, fin)
         nuitees += max(0, (b - a).days)
     externes = HebergementExterneGH.objects.filter(annule=False).filter(
         Q(date_arrivee__isnull=True) | Q(date_arrivee__lte=fin)).filter(Q(date_depart__isnull=True) | Q(date_depart__gte=debut))

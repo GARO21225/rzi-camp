@@ -613,7 +613,7 @@ export default function Layout() {
 
         {!isMobile && !compact && (
         <div style={{ fontFamily: 'var(--font-mono)', fontSize: 11, fontWeight: 700, color: '#A3A3A3', letterSpacing: '0.08em', textTransform: 'uppercase', flexShrink: 0 }}>
-          {espace === 'guesthouse' ? <>GUEST HOUSE <span style={{ color: 'var(--rzc-bright-gold)' }}>EXPATRIÉS</span></>
+          {espace === 'guesthouse' ? <><span style={{ color: '#fff' }}>GUEST HOUSE</span> <span style={{ color: 'var(--rzc-bright-gold)' }}>EXPATRIÉS</span></>
             : <>RÉSIDENCE <span style={{ color: 'var(--rzc-bright-gold)' }}>ROXGOLD SANGO</span></>}
         </div>
         )}
@@ -743,10 +743,10 @@ export default function Layout() {
               </div>
             )}
             <div style={{ padding: '12px 14px', borderBottom: '1px solid rgba(255,255,255,.08)' }}>
-              <div style={{ fontSize: 10, color: '#8A8A8A', fontFamily: 'var(--font-mono)', letterSpacing: 1, textTransform: 'uppercase', fontWeight: 700 }}>
+              <div style={{ fontSize: 10, color: 'var(--titre-menu, #8A8A8A)', fontFamily: 'var(--font-mono)', letterSpacing: 1, textTransform: 'uppercase', fontWeight: 700 }}>
                 Navigation
               </div>
-              <div style={{ fontSize: 9.5, color: '#64748B', fontFamily: 'var(--font-mono)', marginTop: 3 }}>build {typeof __BUILD_ID__ !== 'undefined' ? __BUILD_ID__ : 'dev'}</div>
+              <div style={{ fontSize: 9.5, color: 'var(--titre-menu, #64748B)', fontFamily: 'var(--font-mono)', marginTop: 3 }}>build {typeof __BUILD_ID__ !== 'undefined' ? __BUILD_ID__ : 'dev'}</div>
             </div>
             <div style={{ padding: 8, paddingBottom: isMobile ? 'calc(100px + var(--zone-bas))' : 8, flex: 1 }}>
               {(() => {
@@ -764,7 +764,7 @@ export default function Layout() {
                       <div key={`g${i}`} style={{ margin: i===0 ? '8px 8px 4px' : '18px 8px 4px' }}>
                         <div onClick={isMobile ? undefined : () => toggleGroup(item.group)} style={{
                           fontSize:10, fontWeight:800, letterSpacing:1.5,
-                          textTransform:'uppercase', color:'#64748b', cursor: isMobile ? 'default' : 'pointer',
+                          textTransform:'uppercase', color:'var(--titre-menu, #64748b)', cursor: isMobile ? 'default' : 'pointer',
                           padding:'4px 10px', display:'flex', alignItems:'center', gap:6, justifyContent:'space-between',
                           borderBottom:'1px solid var(--filet-menu, rgba(240,165,0,.25))', paddingBottom:6,
                         }}>
@@ -795,7 +795,7 @@ export default function Layout() {
                         fontSize: isMobile ? 14 : 13,
                         fontWeight: isActive ? 700 : 400,
                         background: isActive ? 'var(--fond-actif, rgba(240,165,0,.18))' : 'transparent',
-                        color: isActive ? '#ffffff' : '#94a3b8',
+                        color: isActive ? '#ffffff' : 'var(--texte-menu, #94a3b8)',
                         borderLeft: isActive ? '3px solid var(--accent-menu, #f0a500)' : '3px solid transparent',
                         transition: 'background-color .15s ease-out, color .15s ease-out, border-color .15s ease-out, box-shadow .15s ease-out, opacity .15s ease-out, transform .15s ease-out',
                       } }}>

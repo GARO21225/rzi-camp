@@ -57,7 +57,7 @@ export function FenetreLoger({ demande, onClose, onFait }) {
             <legend className="ghx-champ" style={{ marginBottom: 4 }}>Solution</legend>
             {[['hotel', "Hébergé à l'hôtel"], ['autonome', 'Se loge par ses propres moyens']].map(([v, l]) => (
               <label key={v} style={{ display: 'flex', gap: 9, alignItems: 'center', minHeight: 40, cursor: 'pointer' }}>
-                <input type="radio" name="sol-gh" checked={ext.solution === v} onChange={() => maj('solution', v)} style={{ accentColor: C.vert, width: 18, height: 18 }} />{l}</label>))}
+                <input type="radio" name="sol-gh" checked={ext.solution === v} onChange={() => maj('solution', v)} style={{ accentColor: C.marque, width: 18, height: 18 }} />{l}</label>))}
           </fieldset>
           {ext.solution === 'hotel' && <>
             <Champ label="Nom de l'hôtel (conseillé)"><input className="ghx-in" value={ext.nom_hotel} onChange={e => maj('nom_hotel', e.target.value)} /></Champ>

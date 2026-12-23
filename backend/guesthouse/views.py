@@ -39,7 +39,7 @@ def _incident_json(i):
 
 def _occupation_json(o):
     return {"id": o.id, "occupant_nom": o.occupant_nom, "personnel": o.personnel_id, "piece": o.piece_id,
-            "date_arrivee": o.date_arrivee, "date_depart": o.date_depart, "statut": o.statut,
+            "date_arrivee": o.date_arrivee, "date_depart": o.date_depart, "statut": o.statut, "type_resident": o.type_resident,
             "preparee": o.preparee, "demande": o.demande_id}
 
 
@@ -195,7 +195,7 @@ class BatimentGHViewSet(viewsets.ModelViewSet):
         niveaux = list(b.niveaux.all())
         apts = list(AppartementGH.objects.filter(niveau__batiment=b, actif=True).select_related("niveau"))
         pieces = list(PieceGH.objects.filter(appartement__in=apts, actif=True).select_related("type_piece"))
-        occs = list(occupations_actives(OccupationGH.objects.filter(appartement__in=apts), j))
+        occs = list(occupations_actives(OccupationGH.objects.filter(appartement__in=apts)))
         codes = [a.code for a in apts] + [p.code for p in pieces]
         incs = incidents_par_code(codes, b.code)
 
@@ -255,6 +255,14 @@ class NiveauGHViewSet(viewsets.ModelViewSet):
 
 # ── Espaces : appartements et pièces ───────────────────────────────────────────────────────────
 
+def suivre_code(ancien, nouveau):
+    """Reporte un nouveau code sur ce qui y fait référence par son texte (maintenance, chambre attribuée)."""
+    from maintenance.models import Incident
+    from residences.models import Demande
+    Incident.objects.filter(residence=ancien).update(residence=nouveau)
+    Demande.objects.filter(residence_attribuee=ancien, donnees__hebergement="guesthouse").update(residence_attribuee=nouveau)
+
+
 class _EspaceViewSet(viewsets.ModelViewSet):
     permission_classes = [AccesGuestHouse]
     pagination_class = None
@@ -288,6 +296,22 @@ class _EspaceViewSet(viewsets.ModelViewSet):
         obj.actif = True
         obj.save(update_fields=["actif"])
         return Response(self.get_serializer(obj).data)
+
+    def perform_update(self, serializer):
+        """Renommer (« F4 » devient « F3 ») garde tout l'historique : la maintenance et les demandes sont reliées
+        par le CODE. Les chambres d'un appartement suivent (« F4-1 » → « F3-1 »). Tout ou rien."""
+        ancien = serializer.instance.code
+        with transaction.atomic():
+            obj = serializer.save()
+            if obj.code == ancien:
+                return
+            suivre_code(ancien, obj.code)
+            for p in (obj.pieces.filter(code__startswith=f"{ancien}-") if isinstance(obj, AppartementGH) else []):
+                avant, p.code = p.code, obj.code + p.code[len(ancien):]
+                if len(p.code) > 20 or PieceGH.objects.filter(code=p.code).exclude(pk=p.pk).exists() or AppartementGH.objects.filter(code=p.code).exists():
+                    raise serializers.ValidationError({"code": f"Impossible de renommer la pièce {avant} en {p.code} : ce code est déjà pris ou trop long."})
+                p.save(update_fields=["code"])
+                suivre_code(avant, p.code)
 
     def _fiche(self, obj, codes, occupations):
         from maintenance.models import Incident
@@ -339,7 +363,7 @@ class AppartementGHViewSet(_EspaceViewSet):
         pieces = list(a.pieces.select_related("type_piece"))
         codes = [a.code] + [p.code for p in pieces]
         incs = incidents_par_code(codes)
-        occ = list(occupations_actives(a.occupations.all(), j))
+        occ = list(occupations_actives(a.occupations.all()))
         ouverts = [i for i in incs.get(a.code, []) if i.statut in INCIDENT_OUVERT]
         data = AppartementGHSerializer(a).data
         data["batiment_code"] = a.niveau.batiment.code
@@ -387,7 +411,7 @@ class PieceGHViewSet(_EspaceViewSet):
     def fiche(self, request, pk=None):
         p = self.get_object()
         j = timezone.localdate()
-        occ = list(occupations_actives(p.occupations.all(), j))
+        occ = list(occupations_actives(p.occupations.all()))
         ouverts = [i for i in incidents_par_code([p.code]).get(p.code, []) if i.statut in INCIDENT_OUVERT]
         data = PieceGHSerializer(p).data
         data["appartement_code"] = p.appartement.code
@@ -420,6 +444,26 @@ class OccupationGHViewSet(viewsets.ModelViewSet):
         o.statut = "annulee"
         o.save(update_fields=["statut"])
         return Response({"archive": True, "message": "Séjour annulé (conservé dans l'historique)."})
+
+    def _mouvement(self, request, pk, agir):
+        from .sejours import SejourRefuse
+        self.get_object()
+        try:
+            return Response(OccupationGHSerializer(agir(pk, request.data.get("date"))).data)
+        except SejourRefuse as e:
+            return Response({"error": str(e)}, status=400)
+
+    @action(detail=True, methods=["post"])
+    def arriver(self, request, pk=None):
+        """« Arrivé » : {date?} = date réelle."""
+        from .sejours import arriver
+        return self._mouvement(request, pk, arriver)
+
+    @action(detail=True, methods=["post"])
+    def partir(self, request, pk=None):
+        """« Parti » : {date?} = date réelle ; libère la chambre."""
+        from .sejours import partir
+        return self._mouvement(request, pk, partir)
 
     @action(detail=True, methods=["post"])
     def preparee(self, request, pk=None):
@@ -641,8 +685,8 @@ def chambres_libres(request):
     au = _date(request.query_params.get("au")) or du
     if au < du:
         du, au = au, du
-    pris = (OccupationGH.objects.filter(statut__in=("prevue", "en_cours"), date_arrivee__lte=au)
-            .filter(Q(date_depart__isnull=True) | Q(date_depart__gte=du)).values_list("piece_id", flat=True))
+    from .sejours import q_chevauche
+    pris = OccupationGH.objects.filter(q_chevauche(du, au), piece__isnull=False).values_list("piece_id", flat=True)
     chambres = list(PieceGH.objects.filter(actif=True, type_piece__est_chambre=True, etat="disponible",
                                            appartement__actif=True, appartement__etat="disponible")
                     .exclude(pk__in=pris).select_related("appartement", "appartement__niveau")
@@ -780,14 +824,15 @@ def residences(request):
     lignes = []
     for c in chambres_avec_etat(j):
         p = c["piece"]
-        actuel = next((o for o in c["occupations"] if o.date_arrivee <= j), None)
+        actuel = c["occupant"]
         prochain = next((o for o in c["occupations"] if o.date_arrivee > j), None)
         nom = lambda o: (o.occupant_nom or (f"{o.personnel.nom} {o.personnel.prenom}".strip() if o.personnel else "")) if o else ""
         lignes.append({
             "id": p.id, "code": p.code, "nom": p.nom, "appartement": p.appartement_id, "appartement_code": p.appartement.code,
             "niveau": p.appartement.niveau.nom or f"Niveau {p.appartement.niveau.numero}", "niveau_numero": p.appartement.niveau.numero,
             "etat": c["etat"], "occupant": nom(actuel), "arrivee": actuel.date_arrivee if actuel else None,
-            "depart": actuel.date_depart if actuel else None, "prochain": nom(prochain),
+            "depart": actuel.date_depart if actuel else None, "type_resident": actuel.type_resident if actuel else "",
+            "depart_depasse": bool(actuel and actuel.date_depart and actuel.date_depart < j), "prochain": nom(prochain),
             "prochaine_arrivee": prochain.date_arrivee if prochain else None,
             "incidents": [{"id": i.id, "titre": i.titre, "statut": i.statut} for i in c["incidents"]],
         })
