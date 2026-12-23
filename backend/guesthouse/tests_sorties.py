@@ -196,6 +196,24 @@ class LieuxDuFichierTests(BaseGH):
         n = LieuSortieGH.objects.count()
         self.assertEqual((sorties.semer_lieux(), LieuSortieGH.objects.count()), (0, n))      # une seule fois
 
+    def test_au_camp_et_recherche_dans_tout_le_pays(self):
+        """Edgar : « les lieux sont introuvables ». Aucun lieu connu à moins de 20 km du camp : les plus proches, tout de suite."""
+        with mock.patch.object(sorties, "_json", side_effect=OSError("coupé")) as appel:
+            r = self.c.post("/api/guesthouse/sorties/autour/", {"de": "8.11,-6.85"}, format="json").json()
+            self.assertEqual((r["etat"], len([x for x in r["lieux"] if x["categorie"] != "quartier"])), ("ok", 40))
+            for q in ("cocody", "PLATEAU", "séguéla"):
+                l = self.c.post("/api/guesthouse/sorties/chercher/", {"q": q, "de": "8.11,-6.85"}, format="json").json()["lieux"]
+                self.assertTrue(l, q)
+            appel.assert_not_called()
+        self.assertEqual(self.c.post("/api/guesthouse/sorties/chercher/", {"q": "a"}, format="json").json()["lieux"], [])
+        # La zone est complétée ensuite, en arrière-plan, une seule fois
+        with mock.patch.object(sorties, "_json", return_value={"elements": [noeud(7, "Maquis du Village", 8.11, -6.84, amenity="bar")]}):
+            self.assertEqual((sorties.actualiser_si_besoin(), sorties.actualiser_si_besoin()), (1, 0))
+        r = self.c.post("/api/guesthouse/sorties/autour/", {"de": "8.11,-6.85"}, format="json").json()
+        self.assertIn("Maquis du Village", [x["nom"] for x in r["lieux"]])
+        self.c.force_authenticate(self.local_user)
+        self.assertEqual(self.c.post("/api/guesthouse/sorties/chercher/", {"q": "cocody"}, format="json").status_code, 403)
+
     def test_nouvelle_version_garde_les_choix_et_pas_de_doublon(self):
         sorties.semer_lieux()
         a, b = LieuSortieGH.objects.filter(categorie="restaurant").order_by("id")[:2]

@@ -29,6 +29,7 @@ logger = logging.getLogger(__name__)
 
 RAYON_M = 12_000
 MAX_LIEUX = 1500
+LOIN_M = 150_000    # près du camp, les premiers lieux connus sont à plus de 20 km : on montre les plus proches
 SUFFISANT = 15      # lieux connus autour de la personne : inutile d'attendre OpenStreetMap
 # Même principe que REZI : si le premier serveur public est saturé, on essaie le suivant
 OVERPASS = ("https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter", "https://overpass.private.coffee/api/interpreter")
@@ -281,6 +282,12 @@ def lieux_autour(point):
         return connus, "ok"
     centre = (round(point[0], 1), round(point[1], 1))
     cle, etat = f"{centre[0]:.1f}_{centre[1]:.1f}", "ok"
+    loin = sorted((x for x in pres_de(point, LOIN_M) if x.actif and x.categorie != "quartier"), key=lambda x: distance(point, (x.latitude, x.longitude)))[:40]
+    if loin:      # réponse immédiate là aussi ; OpenStreetMap complétera la zone en arrière-plan (actualiser_si_besoin)
+        voulues = cache.get("gh_zones_voulues") or []
+        if cle not in voulues:
+            cache.set("gh_zones_voulues", [*voulues, cle][-20:], 7 * 86400)
+        return list({x.pk: x for x in [*connus, *loin]}.values()), "ok"
     if not ZoneSortieGH.objects.filter(cle=cle, vu_le__gt=timezone.now() - datetime.timedelta(days=30)).exists():
         if cache.get(f"gh_zone_panne_{cle}"):
             etat = "panne"
@@ -297,6 +304,17 @@ def lieux_autour(point):
             finally:
                 cache.delete("gh_zone_chargement")
     return pres_de(point, RAYON_M + 8000), etat
+
+
+def chercher(texte, point=None):
+    """Lieux et quartiers de tout le pays dont le nom ou l'adresse contient `texte`, du plus proche au plus loin."""
+    mot = _plat(texte)
+    if len(mot) < 2:
+        return []
+    l = [(pk, _plat(nom), (lat, lng)) for pk, nom, adresse, lat, lng in LieuSortieGH.objects.filter(actif=True).values_list("pk", "nom", "adresse", "latitude", "longitude")
+         if mot in _plat(f"{nom} {adresse}")]
+    l.sort(key=lambda x: distance(point, x[2]) if point else (not x[1].startswith(mot), x[1]))
+    return LieuSortieGH.objects.filter(pk__in=[x[0] for x in l[:60]])
 
 
 def _distances_par_la_route(centre):
@@ -325,6 +343,11 @@ def actualiser_si_besoin():
             continue
         if cache.add(f"gh_sorties_essai_{_cle_maison(b)}", 1, 3600):
             return _actualiser_maison(b)   # une seule par passage ; la suivante au prochain
+    for cle in cache.get("gh_zones_voulues") or []:      # zones pauvres en lieux où quelqu'un s'est trouvé
+        if not ZoneSortieGH.objects.filter(cle=cle, vu_le__gt=timezone.now() - datetime.timedelta(days=30)).exists() and cache.add(f"gh_sorties_essai_{cle}", 1, 6 * 3600):
+            n = copier_lieux(tuple(float(x) for x in cle.split("_")))
+            ZoneSortieGH.objects.update_or_create(cle=cle)
+            return n
     return 0
 
 

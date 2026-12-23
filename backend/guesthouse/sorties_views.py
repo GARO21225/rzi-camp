@@ -10,7 +10,7 @@ from rest_framework.response import Response
 from accounts.perimetres import est_admin_guesthouse
 
 from .models import LieuSortieGH
-from .sorties import RAYON_M, acces_sorties, actualiser_lieux, itineraire, lieux_autour, maisons, mon_hotel, pres_de, semer_lieux
+from .sorties import RAYON_M, acces_sorties, actualiser_lieux, chercher, itineraire, lieux_autour, maisons, mon_hotel, pres_de, semer_lieux
 
 logger = logging.getLogger(__name__)
 
@@ -19,7 +19,7 @@ class AccesSorties(permissions.BasePermission):
     message = "Réservé aux résidents de la Guest House et aux expatriés."
 
     def has_permission(self, request, view):
-        if request.method in permissions.SAFE_METHODS or view.action == "autour":
+        if request.method in permissions.SAFE_METHODS or view.action in ("autour", "rechercher"):
             return acces_sorties(request.user)
         return est_admin_guesthouse(request.user)
 
@@ -98,6 +98,14 @@ class LieuSortieViewSet(viewsets.ModelViewSet):
         lieux, etat = lieux_autour(de)
         admin = est_admin_guesthouse(request.user)
         return Response({"lieux": self.get_serializer([x for x in lieux if x.actif or admin], many=True).data, "etat": etat})
+
+    @action(detail=False, methods=["post"], url_path="chercher")
+    def rechercher(self, request):
+        """{q, de?: "lat,lng"} → lieux de tout le pays. La position reste dans le corps, jamais dans l'adresse."""
+        if self._trop("chercher", 60):
+            return Response({"error": "Trop de demandes. Réessayez dans une minute."}, status=429)
+        semer_lieux()
+        return Response({"lieux": self.get_serializer(chercher(str(request.data.get("q") or "")[:80], _point(request.data.get("de"))), many=True).data})
 
     @action(detail=False, methods=["get"])
     def itineraire(self, request):
