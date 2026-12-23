@@ -33,6 +33,8 @@ cd /opt/stacks/rzi-camp && git pull && sh deploy/mise-a-jour-auto.sh --installer
 Toutes les 5 minutes, le serveur regarde si `main` a changé et installe la version **seulement si ses tests
 sont verts** : sauvegarde de la base (`backups/avant_mise_a_jour.dump`), construction pendant que l'appli
 tourne, bascule, contrôle. Si l'appli ne répond pas, il revient aux images précédentes.
+Service `sauvegarde` arrêté : la copie est prise directement sur la base et le service est relancé. Sauvegarde ou
+construction ratée : nouvel essai une heure après. La raison d'un échec s'affiche dans les journaux de `rzi-camp-maj`.
 Le retour en arrière remet le CODE précédent, pas la base : une migration déjà passée reste en place.
 
 ## 3. Et Portainer ?
