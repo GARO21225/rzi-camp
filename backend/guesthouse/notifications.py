@@ -194,7 +194,7 @@ def notifier_demande_creee(demande):
     return notifier_guesthouse(sujet, msg, repli_super_admin=False, lien=f"/demandes?demande={demande.pk}")
 
 
-def notifier_demande_modifiee(demande, liste_changements, deja_prevenus=()):
+def notifier_demande_modifiee(demande, liste_changements, deja_prevenus=(), suite=""):
     if not demande_concernee(demande) or not liste_changements:
         return 0
     nom, d, arr = _infos_demande(demande)
@@ -202,6 +202,7 @@ def notifier_demande_modifiee(demande, liste_changements, deja_prevenus=()):
     msg = f"👤 {nom} a modifié sa demande de {quoi} :\n{texte_changements(liste_changements)}"
     if arr:
         msg += f"\n🕒 Nouvelle arrivée estimée : {arr}"
+    msg += suite
     return notifier_guesthouse(f"⚠️ demande de {quoi} modifiée — {nom}", msg, deja_prevenus=deja_prevenus,
                                lien=f"/demandes?demande={demande.pk}")
 

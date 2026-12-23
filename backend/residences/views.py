@@ -3488,6 +3488,8 @@ class DemandeViewSet(viewsets.ModelViewSet):
         demande = ser.save(**extra)
         from guesthouse.notifications import changements, notifier_demande_modifiee, texte_changements
         liste = changements(avant, self._instantane(demande))
+        from guesthouse.suivi import demande_modifiee
+        suite = demande_modifiee(demande, u) if liste else ""
         if liste and demande.demandeur_id == u.id:
             from accounts.destinataires import comptes_admin
             from evenements.models import SimpleNotification
@@ -3497,11 +3499,11 @@ class DemandeViewSet(viewsets.ModelViewSet):
                 try:
                     SimpleNotification.objects.create(
                         user=a, titre=f"✏️ Demande modifiée : {demande.get_type_demande_display()}",
-                        message=f"De : {nom}\n{texte_changements(liste)}", type_notif="demande",
+                        message=f"De : {nom}\n{texte_changements(liste)}{suite}", type_notif="demande",
                         lien=f"/demandes?demande={demande.pk}")
                 except Exception:
                     logger.warning("update demande : échec ignoré (non bloquant)", exc_info=True)
-            notifier_demande_modifiee(demande, liste, deja_prevenus=admins)
+            notifier_demande_modifiee(demande, liste, deja_prevenus=admins, suite=suite)
         return Response(self.get_serializer(demande).data)
 
     def destroy(self, request, *args, **kwargs):
@@ -3510,6 +3512,18 @@ class DemandeViewSet(viewsets.ModelViewSet):
         if request.user.is_staff or request.user.is_superuser:
             return super().destroy(request, *args, **kwargs)
         return Response({"error":"Admin uniquement pour suppression"}, status=403)
+
+    @action(detail=True, methods=["get"])
+    def historique(self, request, pk=None):
+        """Version d'origine, chaque changement (qui, quand, quoi), voyage et chambre liés. Mêmes droits que la demande elle-même ;
+        les personnes prévenues sont réservées aux administrateurs. `ecart` : chambre réservée qui ne suit plus la demande."""
+        from accounts.perimetres import ROLE_ADMIN_GUESTHOUSE, role_de
+        from guesthouse.models import OccupationGH
+        from guesthouse.suivi import ecart, historique_demande
+        d, u = self.get_object(), request.user
+        gere = u.is_staff or u.is_superuser or role_de(u) == ROLE_ADMIN_GUESTHOUSE
+        o = OccupationGH.tous.filter(demande=d, statut__in=("prevue", "en_cours")).select_related("piece", "demande").order_by("-id").first()
+        return Response({"lignes": historique_demande(d, gere), "ecart": ecart(o) if o and gere else None})
 
     # ── Admin actions ──
     @action(detail=True, methods=["post"])

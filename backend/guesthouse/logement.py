@@ -146,6 +146,8 @@ def mon_depart(request):
     if not o:
         return Response({"error": "Séjour introuvable."}, status=404)
     avant = (o.date_depart, o.heure_depart, o.vers)
+    from .suivi import annoncer, instantane
+    photo = instantane(o)
     s = OccupationGHSerializer(o, data={"date_depart": request.data.get("date"), "heure_depart": request.data.get("heure") or None, "vers": request.data.get("vers") or ""}, partial=True)
     if not s.is_valid():
         return Response({"error": str(next(iter(s.errors.values()))[0])}, status=400)
@@ -154,4 +156,6 @@ def mon_depart(request):
     o = s.save()
     if (o.date_depart, o.heure_depart, o.vers) != avant:
         notifier_guesthouse("Départ annoncé", resume_depart(o) + (f"\nAvant : {avant[0]:%d/%m/%Y}" if avant[0] and avant[0] != o.date_depart else ""), deja_prevenus=(request.user,))
+        from accounts.perimetres import comptes_admin_guesthouse
+        annoncer(o, photo, request.user, sauf=set(comptes_admin_guesthouse().values_list("pk", flat=True)))
     return Response({"ok": True})

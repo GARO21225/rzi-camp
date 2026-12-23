@@ -427,6 +427,7 @@ export const alertes = {
 export const demandes = {
   list: (p) => api.get('/api/demandes/', {params:p}),
   get: (id) => api.get(`/api/demandes/${id}/`),
+  historique: (id) => api.get(`/api/demandes/${id}/historique/`),
   create: (d) => api.post('/api/demandes/', d),
   delete: (id) => api.delete(`/api/demandes/${id}/`),
   stats: () => api.get('/api/demandes/stats/'),
@@ -454,6 +455,7 @@ export const guesthouseAPI = {
   attribuer: (demandeId, d) => api.post(`/api/guesthouse/demandes/${demandeId}/attribuer/`, d),
   refuser: (demandeId, commentaire) => api.post(`/api/guesthouse/demandes/${demandeId}/refuser/`, { commentaire }),
   horsGuestHouse: (demandeId, d) => api.post(`/api/guesthouse/demandes/${demandeId}/hors-guest-house/`, d),
+  suivreDemande: (sejour, d) => api.post(`/api/guesthouse/sejours/${sejour}/suivre-demande/`, d),
   chambresLibres: (du, au) => api.get('/api/guesthouse/chambres-libres/', { params: { du, au } }),
   monDepart: (d) => api.post('/api/guesthouse/mon-depart/', d),
   hotels: { sejours: () => api.get('/api/guesthouse/hotels/sejours/'), proposes: () => api.get('/api/guesthouse/hotels/'), loger: (d) => api.post('/api/guesthouse/hotels/', d), lire: (id) => api.get(`/api/guesthouse/hotels/${id}/`),
