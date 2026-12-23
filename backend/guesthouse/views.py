@@ -255,6 +255,14 @@ class NiveauGHViewSet(viewsets.ModelViewSet):
 
 # ── Espaces : appartements et pièces ───────────────────────────────────────────────────────────
 
+def suivre_code(ancien, nouveau):
+    """Reporte un nouveau code sur ce qui y fait référence par son texte (maintenance, chambre attribuée)."""
+    from maintenance.models import Incident
+    from residences.models import Demande
+    Incident.objects.filter(residence=ancien).update(residence=nouveau)
+    Demande.objects.filter(residence_attribuee=ancien, donnees__hebergement="guesthouse").update(residence_attribuee=nouveau)
+
+
 class _EspaceViewSet(viewsets.ModelViewSet):
     permission_classes = [AccesGuestHouse]
     pagination_class = None
@@ -288,6 +296,22 @@ class _EspaceViewSet(viewsets.ModelViewSet):
         obj.actif = True
         obj.save(update_fields=["actif"])
         return Response(self.get_serializer(obj).data)
+
+    def perform_update(self, serializer):
+        """Renommer (« F4 » devient « F3 ») garde tout l'historique : la maintenance et les demandes sont reliées
+        par le CODE. Les chambres d'un appartement suivent (« F4-1 » → « F3-1 »). Tout ou rien."""
+        ancien = serializer.instance.code
+        with transaction.atomic():
+            obj = serializer.save()
+            if obj.code == ancien:
+                return
+            suivre_code(ancien, obj.code)
+            for p in (obj.pieces.filter(code__startswith=f"{ancien}-") if isinstance(obj, AppartementGH) else []):
+                avant, p.code = p.code, obj.code + p.code[len(ancien):]
+                if len(p.code) > 20 or PieceGH.objects.filter(code=p.code).exclude(pk=p.pk).exists() or AppartementGH.objects.filter(code=p.code).exists():
+                    raise serializers.ValidationError({"code": f"Impossible de renommer la pièce {avant} en {p.code} : ce code est déjà pris ou trop long."})
+                p.save(update_fields=["code"])
+                suivre_code(avant, p.code)
 
     def _fiche(self, obj, codes, occupations):
         from maintenance.models import Incident

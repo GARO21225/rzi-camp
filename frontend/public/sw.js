@@ -44,6 +44,8 @@ self.addEventListener('fetch', (event) => {
   // Avant (04/12/2026) : tout .png/.svg aussi (logo, icônes…) → jamais remis à jour une fois en cache.
   if (event.request.method !== 'GET') return
   if (url.origin !== self.location.origin || !url.pathname.startsWith('/assets/')) return
+  // Vidéos : lues par morceaux (réponses 206), que le cache du navigateur refuse d'enregistrer.
+  if (url.pathname.endsWith('.mp4')) return
 
   event.respondWith(
     caches.match(event.request).then((cached) => {

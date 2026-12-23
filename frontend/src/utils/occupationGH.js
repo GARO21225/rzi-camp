@@ -12,6 +12,17 @@ export const jourLocal = () => { const d = new Date(); return new Date(d - d.get
 /** Séjour sans date de départ, ou dont la date est passée sans départ confirmé : la personne est encore là. */
 export const departInconnu = (r, aujourdhui) => !r.date_depart || r.date_depart < aujourdhui
 
+/** Personne qui dort dans la chambre ce jour (arrivée confirmée, ou date d'arrivée atteinte sans départ confirmé). */
+export const occupantDuJour = (piece, jour) => (piece.occupants || []).find(o => o.statut === 'en_cours' || o.date_arrivee <= jour) || null
+
+/** État affiché d'une chambre, le même partout (plan du tableau de bord, vue 3D, taux) : quelqu'un y dort = occupée,
+ *  même en panne ; date de départ dépassée = « verifier » (chambre bloquée jusqu'à confirmation). */
+export function etatChambre(piece, jour) {
+  const o = occupantDuJour(piece, jour)
+  if (o) return o.date_depart && o.date_depart < jour ? 'verifier' : 'occupe'
+  return ['reserve', 'disponible'].includes(piece.etat_affiche) ? piece.etat_affiche : 'indisponible'
+}
+
 /** Pour chaque jour : personnes logées la nuit, arrivées et départs du jour. */
 export function previsions(residents, aujourdhui, nbJours) {
   return Array.from({ length: nbJours }, (_, i) => {

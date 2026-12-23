@@ -115,3 +115,23 @@ class SejoursTests(BaseGH):
         self.assertIn("Dépassé, A1-1", n.message)
         self.assertIn("Absent, A1-2", n.message)
         self.assertNotIn("Normal", n.message)
+
+    def test_renommer_garde_l_historique(self):
+        """« F4 devient F3 » : les chambres suivent, la maintenance et les demandes aussi ; tout ou rien."""
+        o = self.sejour("John", -2, 5)
+        a = self.ch[0].appartement
+        Incident.objects.create(titre="Fuite", residence="A1-1")
+        Incident.objects.create(titre="Porte", residence="A1")
+        r = self.c.patch(f"/api/guesthouse/appartements/{a.id}/", {"code": "f3"}, format="json")
+        self.assertEqual((r.status_code, r.json()["code"]), (200, "F3"))
+        self.assertEqual(sorted(PieceGH.objects.values_list("code", flat=True)), ["F3-1", "F3-2", "F3-3"])
+        self.assertEqual(sorted(Incident.objects.values_list("residence", flat=True)), ["F3", "F3-1"])
+        l = {c["code"]: c for c in self.c.get("/api/guesthouse/residences/").json()["chambres"]}
+        self.assertEqual(l["F3-1"]["occupant"], "John")
+        # un code déjà pris : refus, rien ne change
+        b = AppartementGH.objects.create(niveau=a.niveau, code="F4")
+        PieceGH.objects.create(appartement=b, code="F9-1", type_piece=self.ch[0].type_piece)
+        self.assertEqual(self.c.patch(f"/api/guesthouse/appartements/{a.id}/", {"code": "F4"}, format="json").status_code, 400)
+        self.assertEqual(self.c.patch(f"/api/guesthouse/appartements/{a.id}/", {"code": "F9"}, format="json").status_code, 400)
+        a.refresh_from_db()
+        self.assertEqual((a.code, PieceGH.objects.filter(code__startswith="F3-").count(), o.piece.pk), ("F3", 3, self.ch[0].pk))

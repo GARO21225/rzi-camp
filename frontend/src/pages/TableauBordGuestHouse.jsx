@@ -10,7 +10,7 @@ import FicheEspace from '../components/guesthouse/FicheEspace'
 import { FenetreLoger, FenetreRefus } from '../components/guesthouse/TraiterDemande'
 import { Badge, Btn, C, Ico, messageErreur, STYLE_GH, useEtroit } from '../components/guesthouse/ui'
 import { unite } from '../utils/entrepot'
-import { aFaire, departInconnu, jourLocal as local, previsions } from '../utils/occupationGH'
+import { aFaire, departInconnu, etatChambre, jourLocal as local, previsions } from '../utils/occupationGH'
 import { FenetreSejour, TYPE_COURT } from '../components/guesthouse/Sejour'
 import { ResidentsDeparts, STYLES_PAGE, syntheseChambres } from './GuestHouse'
 
@@ -28,7 +28,7 @@ const ETATS = {
   disponible: ['Libre', C.vertClair, C.vert, '#a3d2b4'], indisponible: ['Indisponible', '#eceff1', '#55606b', '#cfd6da'],
 }
 // Quelqu'un y dort = occupée, même en panne ; départ dépassé = à confirmer (la chambre reste bloquée)
-const cleEtat = (p, depasses) => (depasses[p.code] ? 'verifier' : p.occupants?.some(o => o.statut === 'en_cours' || o.date_arrivee <= local()) ? 'occupe' : ETATS[p.etat_affiche] ? p.etat_affiche : 'indisponible')
+const cleEtat = p => etatChambre(p, local())
 
 const STYLE = `
 .tb-haut { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; margin-bottom: 16px; }
@@ -134,7 +134,7 @@ function compterChambres(maquettes, residents, aujourdhui) {
   const c = { total: 0 }
   ;(maquettes || []).forEach(m => m.niveaux.forEach(n => n.appartements.forEach(a => (a.pieces || []).forEach(p => {
     if (!p.est_chambre) return
-    const k = cleEtat(p, depasses); c.total += 1; c[k] = (c[k] || 0) + 1
+    const k = cleEtat(p); c.total += 1; c[k] = (c[k] || 0) + 1
   }))))
   return { c, depasses, occupees: (c.occupe || 0) + (c.verifier || 0) }
 }
@@ -200,7 +200,7 @@ function Voyages({ t, onOuvrir }) {
 
 function PlanChambres({ maquettes, residents, aujourdhui, onOuvrir, onAdmin }) {
   const [vue, setVue] = useState('etat')
-  const { c, depasses, occupees } = compterChambres(maquettes, residents, aujourdhui)
+  const { c, occupees } = compterChambres(maquettes, residents, aujourdhui)
   const etages = (maquettes || []).flatMap(m => [...m.niveaux].sort((a, b) => b.numero - a.numero).map(n => ({
     cle: `${m.batiment?.id}-${n.id}`, nom: n.nom || (n.numero ? `Niveau ${n.numero}` : 'Rez-de-chaussée'), batiment: maquettes.length > 1 ? m.batiment?.nom : '',
     chambres: n.appartements.flatMap(a => (a.pieces || []).filter(p => p.est_chambre)),
@@ -232,7 +232,7 @@ function PlanChambres({ maquettes, residents, aujourdhui, onOuvrir, onAdmin }) {
               <div className="tb-chambres">
                 {e.chambres.map(p => {
                   const occ = occupant(p), qui = occ?.occupant_nom, parLeType = vue === 'type'
-                  const [l, fond, texte, bord] = !parLeType ? ETATS[cleEtat(p, depasses)] : occ ? [TYPE_COURT[occ.type_resident || ''], ...TYPES[occ.type_resident || '']] : ['Libre', '#fff', C.doux, C.filet]
+                  const [l, fond, texte, bord] = !parLeType ? ETATS[cleEtat(p)] : occ ? [TYPE_COURT[occ.type_resident || ''], ...TYPES[occ.type_resident || '']] : ['Libre', '#fff', C.doux, C.filet]
                   return (
                     <button key={p.id} type="button" className="tb-ch" onClick={() => onOuvrir(p.id)} style={{ background: fond, color: texte, borderColor: bord }}
                       title={`${p.code} · ${l}${qui ? ` · ${qui}` : ''}${occ ? ` · ${TYPE_COURT[occ.type_resident || '']}` : ''}`} aria-label={`Chambre ${p.code}, ${l}${qui ? `, ${qui}` : ''}${p.incidents_ouverts ? `, ${p.incidents_ouverts} panne en cours` : ''}`}>
