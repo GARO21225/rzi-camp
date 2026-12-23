@@ -740,14 +740,11 @@ class NotificationViewSet(viewsets.ReadOnlyModelViewSet):
 
     @action(detail=False, methods=["post"])
     def tout_lire(self, request):
-        from django.utils import timezone
-        if hasattr(request.user, "personnel"):
-            Notification.objects.filter(
-                personnel=request.user.personnel, lu=False
-            ).update(lu=True, date_lecture=timezone.now())
-        SimpleNotification.objects.filter(user=request.user, lu=False).update(
-            lu=True, date_lecture=timezone.now()
-        )
+        from .centre import tout_lire
+        filtres = {k: request.data.get(k) for k in ("categorie", "urgent", "q") if request.data.get(k)}
+        tout_lire(request.user, filtres)
+        if filtres:
+            return Response({"ok": True})
         # L'alerte calculée « inductions qui expirent » n'est pas une ligne en base : sans cette
         # trace, elle revenait « non lue » à chaque actualisation et le badge de la cloche
         # repassait à 1 juste après « Tout lire ». Vue = masquée 7 jours.
@@ -757,17 +754,23 @@ class NotificationViewSet(viewsets.ReadOnlyModelViewSet):
 
     @action(detail=False, methods=["post"])
     def lire(self, request):
-        """Marque UNE notification lue, quelle que soit sa source (id « s12 » = système, « 34 » = événement)."""
-        from django.utils import timezone
+        """Marque UNE notification lue (ou non lue : lu=false), quelle que soit sa source (id « s12 » = système, « 34 » = événement)."""
         from django.core.cache import cache
+        from .centre import marquer
+        lu = str(request.data.get("lu", True)).lower() not in ("false", "0", "non")
         nid = str(request.data.get("id") or "")
         if nid == "induction_expiry":
             cache.set(f"notif_induction_vue:{request.user.id}", True, 7 * 24 * 3600)
         elif nid.startswith("s") and nid[1:].isdigit():
-            SimpleNotification.objects.filter(user=request.user, id=int(nid[1:]), lu=False).update(lu=True, date_lecture=timezone.now())
+            marquer(request.user, simples=SimpleNotification.objects.filter(user=request.user, id=int(nid[1:])), lu=lu)
         elif nid.isdigit() and hasattr(request.user, "personnel"):
-            Notification.objects.filter(personnel=request.user.personnel, id=int(nid), lu=False).update(lu=True, date_lecture=timezone.now())
+            marquer(request.user, evenements=Notification.objects.filter(personnel=request.user.personnel, id=int(nid)), lu=lu)
         return Response({"ok": True})
+
+    @action(detail=False, methods=["get"])
+    def centre(self, request):
+        from .centre import centre
+        return centre(request)
 
     @action(detail=False, methods=["get"])
     def compteur(self, request):
@@ -782,9 +785,8 @@ class NotificationViewSet(viewsets.ReadOnlyModelViewSet):
                 if hasattr(request.user, 'personnel'):
                     # 16/12/2026 : compter les non lues AVANT de couper à 10 (filtrer une liste déjà coupée lève une
                     # erreur, avalée ici : les notifications d'événement n'apparaissaient jamais dans la cloche)
-                    base_ev = Notification.objects.filter(
-                        personnel=request.user.personnel
-                    ).select_related('evenement').defer('evenement__image_base64').order_by('-date_envoi')
+                    from .centre import evenements_seuls      # sans celles déjà présentes dans la cloche (comptées double)
+                    base_ev = evenements_seuls(request.user).select_related('evenement').defer('evenement__image_base64').order_by('-date_envoi')
                     count += base_ev.filter(lu=False).count()
                     ev_notifs = base_ev[:10]
                     for n in ev_notifs:

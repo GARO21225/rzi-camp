@@ -83,13 +83,14 @@ def _repartition(qs, champ="statut"):
 
 
 def _notifs(u):
-    from evenements.models import SimpleNotification, Notification
+    from evenements.models import SimpleNotification
     n = SimpleNotification.objects.filter(user=u)
     a = n.aggregate(non_lues=Count("id", filter=Q(lu=False)), dernier=Max("id"))
     ev, dernier_ev = 0, 0
     try:
         if hasattr(u, "personnel"):
-            e = Notification.objects.filter(personnel=u.personnel).aggregate(
+            from evenements.centre import evenements_seuls      # un événement ne compte qu'une fois
+            e = evenements_seuls(u).aggregate(
                 non_lues=Count("id", filter=Q(lu=False)), dernier=Max("id"))
             ev, dernier_ev = e["non_lues"] or 0, e["dernier"] or 0
     except Exception:
