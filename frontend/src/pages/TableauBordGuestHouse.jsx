@@ -10,13 +10,16 @@ import FicheEspace from '../components/guesthouse/FicheEspace'
 import { FenetreLoger, FenetreRefus } from '../components/guesthouse/TraiterDemande'
 import { Badge, Btn, C, Ico, messageErreur, STYLE_GH, useEtroit } from '../components/guesthouse/ui'
 import { unite } from '../utils/entrepot'
-import { aFaire, departInconnu, previsions } from '../utils/occupationGH'
+import { aFaire, departInconnu, jourLocal as local, previsions } from '../utils/occupationGH'
+import { FenetreSejour, TYPE_COURT } from '../components/guesthouse/Sejour'
 import { ResidentsDeparts, STYLES_PAGE, syntheseChambres } from './GuestHouse'
 
 const jourLong = d => new Date(`${d}T12:00:00`).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })
 const jourCourt = d => (d ? new Date(`${d}T12:00:00`).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' }) : 'sans date')
-const local = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10) }
 const pluriel = (n, un, des) => `${n} ${n > 1 ? des : un}`
+
+// Type de résident (rattaché au séjour de la personne, pas à la chambre) : seconde lecture du plan
+const TYPES = { permanent: [C.vert, '#fff', C.vert], semi_resident: [C.bleuClair, C.bleu, '#a9c6ec'], transitoire: [C.ambreClair, C.ambre, '#e3c48b'], '': ['#eceff1', '#55606b', '#cfd6da'] }
 
 // États d'une chambre : couleur + mot (jamais la couleur seule)
 const ETATS = {
@@ -24,8 +27,8 @@ const ETATS = {
   verifier: ['Départ dépassé', C.rougeClair, C.rouge, '#e2a49e'],
   disponible: ['Libre', '#fff', C.texte, '#c3d0cc'], indisponible: ['Indisponible', '#eceff1', '#55606b', '#cfd6da'],
 }
-// Quelqu'un y dort = occupée, même en panne ; départ dépassé = à vérifier (le serveur la compte déjà comme libre)
-const cleEtat = (p, depasses) => (depasses[p.code] ? 'verifier' : p.occupants?.some(o => o.statut === 'en_cours') ? 'occupe' : ETATS[p.etat_affiche] ? p.etat_affiche : 'indisponible')
+// Quelqu'un y dort = occupée, même en panne ; départ dépassé = à confirmer (la chambre reste bloquée)
+const cleEtat = (p, depasses) => (depasses[p.code] ? 'verifier' : p.occupants?.some(o => o.statut === 'en_cours' || o.date_arrivee <= local()) ? 'occupe' : ETATS[p.etat_affiche] ? p.etat_affiche : 'indisponible')
 
 const STYLE = `
 .tb-haut { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; margin-bottom: 16px; }
@@ -57,6 +60,7 @@ export default function TableauBordGuestHouse() {
   const [fiche, setFiche] = useState(null)
   const [loger, setLoger] = useState(null)
   const [refus, setRefus] = useState(null)
+  const [sejour, setSejour] = useState(null)         // { genre, ref } : arrivée ou départ à confirmer
   const [version, setVersion] = useState(0)          // recharge la liste des résidents après une action
   const charger = useCallback(async () => {
     const poser = (k, p) => p.then(v => setD(x => ({ ...x, [k]: v }))).catch(() => setD(x => ({ ...x, [k]: x[k] || false })))
@@ -75,7 +79,7 @@ export default function TableauBordGuestHouse() {
     const i = setInterval(() => { if (!document.hidden) charger() }, 60000)
     return () => clearInterval(i)
   }, [charger])
-  const apresAction = () => { setLoger(null); setRefus(null); setVersion(v => v + 1); charger() }
+  const apresAction = () => { setLoger(null); setRefus(null); setSejour(null); setVersion(v => v + 1); charger() }
 
   const aujourdhui = d.residents?.date || local()
   const residents = d.residents?.residents || []
@@ -105,7 +109,7 @@ export default function TableauBordGuestHouse() {
         <PlanChambres maquettes={d.maquettes} residents={residents} aujourdhui={aujourdhui} onOuvrir={id => setFiche({ type: 'piece', id })} onAdmin={() => navigate('/parametrage?onglet=gh-admin')} />
         <AFaire file={file} pret={d.tableau !== undefined && d.residents !== undefined} indisponible={d.tableau === false}
           onLoger={setLoger} onRefuser={setRefus} onPrete={prete} onVoyage={() => navigate('/demandes')}
-          onResident={() => document.getElementById('gh-residents-titre')?.scrollIntoView({ behavior: 'smooth', block: 'start' })} />
+          onSejour={x => setSejour({ genre: x.genre, ref: x.ref })} />
       </div>
       <ProchainsJours residents={residents} pret={!!d.residents} aujourdhui={aujourdhui} capacite={(d.maquettes || []).reduce((n, m) => n + syntheseChambres(m).total, 0)} />
       <Voyages t={d.tableau} onOuvrir={() => navigate('/rotations')} />
@@ -116,8 +120,9 @@ export default function TableauBordGuestHouse() {
         <Solutions t={d.tableau} />
         <Modifications t={d.tableau} />
       </div>
-      {fiche && <FicheEspace type={fiche.type} id={fiche.id} onClose={() => setFiche(null)} onOuvrir={(type, id) => setFiche({ type, id })} onChange={charger} onEntrer={() => { setFiche(null); navigate('/guesthouse') }} />}
+      {fiche && <FicheEspace type={fiche.type} id={fiche.id} onClose={() => setFiche(null)} onOuvrir={(type, id) => setFiche({ type, id })} onChange={() => { setVersion(v => v + 1); charger() }} onEntrer={() => { setFiche(null); navigate('/guesthouse') }} />}
       {loger && <FenetreLoger demande={loger} onClose={() => setLoger(null)} onFait={apresAction} />}
+      {sejour && <FenetreSejour sejour={sejour.ref} genre={sejour.genre} onClose={() => setSejour(null)} onFait={apresAction} />}
       {refus && <FenetreRefus demande={refus} onClose={() => setRefus(null)} onFait={apresAction} />}
     </div>
   )
@@ -125,7 +130,7 @@ export default function TableauBordGuestHouse() {
 
 /** État de chaque chambre et total, tous bâtiments confondus : même calcul pour les chiffres et pour le plan. */
 function compterChambres(maquettes, residents, aujourdhui) {
-  const depasses = Object.fromEntries(residents.filter(r => r.date_depart && r.date_depart < aujourdhui && r.statut === 'en_cours').map(r => [r.chambre, r.occupant]))
+  const depasses = Object.fromEntries(residents.filter(r => r.date_depart && r.date_depart < aujourdhui).map(r => [r.chambre, r.occupant]))
   const c = { total: 0 }
   ;(maquettes || []).forEach(m => m.niveaux.forEach(n => n.appartements.forEach(a => (a.pieces || []).forEach(p => {
     if (!p.est_chambre) return
@@ -194,14 +199,20 @@ function Voyages({ t, onOuvrir }) {
 }
 
 function PlanChambres({ maquettes, residents, aujourdhui, onOuvrir, onAdmin }) {
+  const [vue, setVue] = useState('etat')
   const { c, depasses, occupees } = compterChambres(maquettes, residents, aujourdhui)
   const etages = (maquettes || []).flatMap(m => [...m.niveaux].sort((a, b) => b.numero - a.numero).map(n => ({
     cle: `${m.batiment?.id}-${n.id}`, nom: n.nom || (n.numero ? `Niveau ${n.numero}` : 'Rez-de-chaussée'), batiment: maquettes.length > 1 ? m.batiment?.nom : '',
     chambres: n.appartements.flatMap(a => (a.pieces || []).filter(p => p.est_chambre)),
   }))).filter(e => e.chambres.length)
+  // Occupant du jour (le dernier arrivé), sinon le prochain attendu
+  const occupant = p => { const l = [...(p.occupants || [])].sort((a, b) => a.date_arrivee.localeCompare(b.date_arrivee)); return l.filter(o => o.date_arrivee <= aujourdhui).pop() || l[0] }
+  const parType = {}
+  etages.forEach(e => e.chambres.forEach(p => { const o = occupant(p); if (o) parType[o.type_resident || ''] = (parType[o.type_resident || ''] || 0) + 1 }))
   return (
     <section className="ghx-carte" aria-labelledby="tb-plan">
-      <h2 id="tb-plan" style={{ marginBottom: 12 }}>Chambres</h2>
+      <div className="ghx-tete" style={{ marginBottom: 12 }}><h2 id="tb-plan" style={{ flex: 1 }}>Chambres</h2>
+        {c.total > 0 && <div role="group" aria-label="Couleurs du plan" style={{ display: 'flex', gap: 6 }}>{[['etat', 'État'], ['type', 'Type de résident']].map(([k, l]) => <Btn key={k} petit aria-pressed={vue === k} onClick={() => setVue(k)}>{l}</Btn>)}</div>}</div>
       {!maquettes ? <div role="status" className="ghx-doux">Chargement…</div> : !c.total ? (
         <div><p style={{ margin: '0 0 12px', color: C.texte }}>Aucune chambre enregistrée. Ajoutez-les une par une ou importez la liste.</p><Btn genre="plein" onClick={onAdmin}>Ajouter les chambres</Btn></div>
       ) : (
@@ -209,7 +220,9 @@ function PlanChambres({ maquettes, residents, aujourdhui, onOuvrir, onAdmin }) {
           <div className="ghx-tete" style={{ marginBottom: 14, gap: '8px 22px' }}>
             <div className="ghx-num" style={{ fontSize: 34, fontWeight: 700, lineHeight: 1, letterSpacing: '-.02em' }}>{occupees}<span style={{ fontSize: 18, color: C.doux, fontWeight: 500 }}> / {c.total} occupées</span></div>
             <ul style={{ display: 'flex', gap: '4px 16px', flexWrap: 'wrap', listStyle: 'none', margin: 0, padding: 0, fontSize: 13 }}>
-              {Object.entries(ETATS).map(([k, [l, fond, , bord]]) => (['indisponible', 'verifier'].includes(k) && !c[k] ? null : (
+              {vue === 'type' ? Object.entries(TYPES).map(([k, [fond, , bord]]) => (
+                <li key={k} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><span aria-hidden="true" style={{ width: 12, height: 12, borderRadius: 4, background: fond, border: `1px solid ${bord}` }} />{TYPE_COURT[k]} <b className="ghx-num">{parType[k] || 0}</b></li>))
+                : Object.entries(ETATS).map(([k, [l, fond, , bord]]) => (['indisponible', 'verifier'].includes(k) && !c[k] ? null : (
                 <li key={k} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><span aria-hidden="true" style={{ width: 12, height: 12, borderRadius: 4, background: fond, border: `1px solid ${bord}` }} />{l} <b className="ghx-num">{c[k] || 0}</b></li>)))}
             </ul>
           </div>
@@ -218,11 +231,12 @@ function PlanChambres({ maquettes, residents, aujourdhui, onOuvrir, onAdmin }) {
               <div style={{ fontSize: 13, fontWeight: 600, color: C.doux, paddingTop: 6 }}>{e.nom}{e.batiment && <div style={{ fontWeight: 400, fontSize: 12 }}>{e.batiment}</div>}</div>
               <div className="tb-chambres">
                 {e.chambres.map(p => {
-                  const [l, fond, texte, bord] = ETATS[cleEtat(p, depasses)], qui = depasses[p.code] || p.occupants?.[0]?.occupant_nom
+                  const occ = occupant(p), qui = occ?.occupant_nom, parLeType = vue === 'type'
+                  const [l, fond, texte, bord] = !parLeType ? ETATS[cleEtat(p, depasses)] : occ ? [TYPE_COURT[occ.type_resident || ''], ...TYPES[occ.type_resident || '']] : ['Libre', '#fff', C.doux, C.filet]
                   return (
                     <button key={p.id} type="button" className="tb-ch" onClick={() => onOuvrir(p.id)} style={{ background: fond, color: texte, borderColor: bord }}
-                      title={`${p.code} · ${l}${qui ? ` · ${qui}` : ''}`} aria-label={`Chambre ${p.code}, ${l}${qui ? `, ${qui}` : ''}${p.incidents_ouverts ? `, ${p.incidents_ouverts} panne en cours` : ''}`}>
-                      <b>{p.code}</b><span>{p.incidents_ouverts > 0 && <Ico n="outil" t={11} />}{p.incidents_ouverts > 0 ? ' ' : ''}{qui || l}</span>
+                      title={`${p.code} · ${l}${qui ? ` · ${qui}` : ''}${occ ? ` · ${TYPE_COURT[occ.type_resident || '']}` : ''}`} aria-label={`Chambre ${p.code}, ${l}${qui ? `, ${qui}` : ''}${p.incidents_ouverts ? `, ${p.incidents_ouverts} panne en cours` : ''}`}>
+                      <b>{p.code}</b><span>{p.incidents_ouverts > 0 && <Ico n="outil" t={11} />}{p.incidents_ouverts > 0 ? ' ' : ''}{parLeType && occ ? l : qui || l}</span>
                     </button>)
                 })}
               </div>
@@ -235,17 +249,18 @@ function PlanChambres({ maquettes, residents, aujourdhui, onOuvrir, onAdmin }) {
 }
 
 const GENRES = {
-  depasse: ['rouge', 'horloge', x => `Départ dépassé · ${x.lieu || 'chambre ?'}`], preparer: ['ambre', 'lit', x => `Préparer ${x.lieu}`],
+  depart: ['rouge', 'depart', x => `${x.retard ? 'Départ dépassé' : 'Départ prévu'} · ${x.lieu || 'chambre ?'}`],
+  arrivee: ['vert', 'arrivee', x => `${x.retard ? 'Arrivée à confirmer' : 'Arrivée prévue'} · ${x.lieu || 'chambre ?'}`], preparer: ['ambre', 'lit', x => `Préparer ${x.lieu}`],
   loger: ['bleu', 'lit', x => (x.ref.transit ? 'À loger pendant son voyage' : 'À loger')], voyage: ['vert', 'valise', x => `Demande de voyage${x.lieu ? ` · ${x.lieu}` : ''}`],
 }
 const COULEUR_TON = { rouge: [C.rouge, C.rougeClair], ambre: [C.ambre, C.ambreClair], bleu: [C.bleu, C.bleuClair], vert: [C.vert, C.vertClair] }
 
-function AFaire({ file, pret, indisponible, onLoger, onRefuser, onPrete, onVoyage, onResident }) {
+function AFaire({ file, pret, indisponible, onLoger, onRefuser, onPrete, onVoyage, onSejour }) {
   const [tout, setTout] = useState(false)
   const l = tout ? file : file.slice(0, 7)
   return (
     <section className="ghx-carte" aria-labelledby="tb-faire">
-      <div className="ghx-tete" style={{ marginBottom: 6 }}><h2 id="tb-faire" style={{ flex: 1 }}>À faire</h2>{file.length > 0 && <Badge ton={file.some(x => x.genre === 'depasse') ? 'rouge' : 'gris'}>{file.length}</Badge>}</div>
+      <div className="ghx-tete" style={{ marginBottom: 6 }}><h2 id="tb-faire" style={{ flex: 1 }}>À faire</h2>{file.length > 0 && <Badge ton={file.some(x => x.retard) ? 'rouge' : 'gris'}>{file.length}</Badge>}</div>
       {!pret ? <div role="status" className="ghx-doux">Chargement…</div> : indisponible ? <div style={{ color: C.rouge }}>Liste indisponible pour le moment.</div> : !file.length ? (
         <div style={{ padding: '26px 0', textAlign: 'center', color: C.doux }}><span style={{ color: C.vert, display: 'inline-block' }}><Ico n="coche" t={26} /></span><div style={{ marginTop: 4 }}>Rien en attente.</div></div>
       ) : (
@@ -257,10 +272,11 @@ function AFaire({ file, pret, indisponible, onLoger, onRefuser, onPrete, onVoyag
                 <span style={{ width: 34, height: 34, borderRadius: 9, background: fond, color: coul, display: 'grid', placeItems: 'center', flexShrink: 0 }}><Ico n={ico} /></span>
                 <div style={{ flex: '1 1 150px', minWidth: 0 }}>
                   <div style={{ fontWeight: 600, overflowWrap: 'anywhere' }}>{x.nom || 'Sans nom'}</div>
-                  <div style={{ fontSize: 13, color: x.genre === 'depasse' ? C.rouge : C.doux }}>{texte(x)} · {jourCourt(x.date)}{x.fin ? ` au ${jourCourt(x.fin)}` : ''}</div>
+                  <div style={{ fontSize: 13, color: x.retard ? C.rouge : C.doux }}>{texte(x)} · {jourCourt(x.date)}{x.fin ? ` au ${jourCourt(x.fin)}` : ''}</div>
                 </div>
                 <div style={{ display: 'flex', gap: 6 }}>
-                  {x.genre === 'depasse' && <Btn petit onClick={onResident}>Corriger</Btn>}
+                  {x.genre === 'depart' && <Btn petit onClick={() => onSejour(x)}>Départ</Btn>}
+                  {x.genre === 'arrivee' && <Btn petit genre="plein" onClick={() => onSejour(x)}>Arrivé</Btn>}
                   {x.genre === 'preparer' && <Btn petit ico="coche" onClick={() => onPrete(x.ref)}>Prête</Btn>}
                   {x.genre === 'voyage' && <Btn petit onClick={onVoyage}>Voir</Btn>}
                   {x.genre === 'loger' && <>{['en_attente', 'proposition'].includes(x.ref.statut) && <Btn petit genre="danger" onClick={() => onRefuser(x.ref)}>Refuser</Btn>}<Btn petit genre="plein" onClick={() => onLoger(x.ref)}>Loger</Btn></>}

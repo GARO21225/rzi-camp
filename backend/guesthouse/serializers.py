@@ -158,6 +158,8 @@ class OccupationGHSerializer(serializers.ModelSerializer):
         if pers and not (nom or "").strip():
             attrs["occupant_nom"] = f"{pers.prenom} {pers.nom}".strip()
         statut = attrs.get("statut", getattr(inst, "statut", "prevue"))
+        if inst and statut != inst.statut and statut in ("en_cours", "terminee"):
+            raise serializers.ValidationError("Utilisez « Arrivé » ou « Parti » : la date réelle est enregistrée avec le changement.")
         if apt and arr and statut in ("prevue", "en_cours"):
             self._controle_capacite(apt, piece, arr, dep, inst)
         return attrs
@@ -165,14 +167,15 @@ class OccupationGHSerializer(serializers.ModelSerializer):
     @staticmethod
     def _controle_capacite(apt, piece, arr, dep, inst):
         """Pas de surréservation : une chambre = une personne sur une période donnée."""
-        from django.db.models import Q
-        qs = OccupationGH.objects.filter(statut__in=("prevue", "en_cours"), piece=piece)
+        from django.utils import timezone
+        from .sejours import q_chevauche
+        qs = OccupationGH.objects.filter(q_chevauche(arr, dep), piece=piece)
         if inst:
             qs = qs.exclude(pk=inst.pk)
-        qs = qs.filter(Q(date_depart__isnull=True) | Q(date_depart__gte=arr))
-        if dep:
-            qs = qs.filter(date_arrivee__lte=dep)
         autre = qs.first()
+        if autre and autre.date_depart and autre.date_depart < min(arr, timezone.localdate()):
+            raise serializers.ValidationError(
+                f"{autre.occupant_nom} devait quitter la chambre {piece.code} le {autre.date_depart:%d/%m/%Y} : confirmez d'abord son départ.")
         if autre:
             raise serializers.ValidationError(
                 f"La chambre {piece.code} est déjà attribuée à {autre.occupant_nom} sur ces dates.")

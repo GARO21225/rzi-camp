@@ -13,10 +13,16 @@ from django.db.models import Q
 INCIDENT_OUVERT = ("declare", "assigne", "en_cours")
 
 
-def occupations_actives(qs, aujourd_hui=None):
-    """Occupations qui comptent aujourd'hui ou plus tard (ni terminées ni annulées)."""
-    j = aujourd_hui or datetime.date.today()
-    return qs.filter(statut__in=("prevue", "en_cours")).filter(Q(date_depart__isnull=True) | Q(date_depart__gte=j))
+def occupations_actives(qs):
+    """Séjours en cours ou à venir. Une date de départ passée ne suffit PAS à clore un séjour : il faut confirmer
+    le départ (guesthouse/sejours.py, 23/12/2026), sinon la chambre semblait libre alors qu'on y dormait encore."""
+    return qs.filter(statut__in=("prevue", "en_cours"))
+
+
+def occupation_du_jour(occupations, j):
+    """Séjour affiché aujourd'hui : le dernier commencé (un ancien départ jamais confirmé passe après)."""
+    commences = [o for o in occupations if o.statut in ("prevue", "en_cours") and o.date_arrivee <= j]
+    return max(commences, key=lambda o: (o.date_arrivee, o.id), default=None)
 
 
 def etat_affiche(objet, occupations, incidents_ouverts, aujourd_hui=None):
@@ -28,9 +34,8 @@ def etat_affiche(objet, occupations, incidents_ouverts, aujourd_hui=None):
         return "hors_service"
     if objet.etat == "maintenance" or incidents_ouverts:
         return "maintenance"
-    for o in occupations:
-        if o.statut in ("prevue", "en_cours") and o.date_arrivee <= j and (o.date_depart is None or o.date_depart >= j):
-            return "occupe"
+    if occupation_du_jour(occupations, j):
+        return "occupe"
     for o in occupations:
         if o.statut == "prevue" and o.date_arrivee > j:
             return "reserve"
@@ -80,12 +85,14 @@ def chambres_avec_etat(aujourd_hui=None):
                     .select_related("appartement", "appartement__niveau", "type_piece")
                     .order_by("appartement__niveau__numero", "appartement__code", "code"))
     occs = {}
-    for o in occupations_actives(OccupationGH.objects.filter(piece__in=chambres).select_related("personnel"), j).order_by("date_arrivee"):
+    for o in occupations_actives(OccupationGH.objects.filter(piece__in=chambres).select_related("personnel")).order_by("date_arrivee"):
         occs.setdefault(o.piece_id, []).append(o)
     incs = incidents_par_code([c.code for c in chambres])
     out = []
     for c in chambres:
         ouverts = [i for i in incs.get(c.code, []) if i.statut in INCIDENT_OUVERT]
         out.append({"piece": c, "etat": etat_affiche(c, occs.get(c.id, []), ouverts, j),
+                    # « occupant » : quelqu'un y dort, même si la chambre est affichée « maintenance » (panne en cours)
+                    "occupant": occupation_du_jour(occs.get(c.id, []), j),
                     "occupations": occs.get(c.id, []), "incidents": ouverts})
     return out

@@ -10,6 +10,7 @@ import { useNavigate } from 'react-router-dom'
 import { toast, confirmDialog } from '../toast'
 import { COULEURS_ETAT, LIBELLES_ETAT } from '../utils/guestHouse3d'
 import FicheEspace from '../components/guesthouse/FicheEspace'
+import { BoutonsSejour, TYPE_COURT } from '../components/guesthouse/Sejour'
 import ImportTableau from '../components/ImportTableau'
 import { useIsMobile } from '../hooks/useIsMobile'
 
@@ -51,6 +52,8 @@ export const STYLES_PAGE = `
   .gh-page .gh-x { width: 44px !important; height: 44px !important; }
 }
 .gh-page .gh-3d-grille { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+/* Titre du rapport : la règle globale des titres le rendait foncé sur fond foncé */
+.gh-page .gh-rapport :is(h1, h2):not([style*="color:"]) { color: inherit; }
 .gh-page .gh-niveaux { display: flex; flex-direction: column; gap: 6px; }
 /* Réglages 3D : sur une ligne qui défile au doigt sur téléphone (la vue 3D reste visible), sur plusieurs lignes ailleurs */
 .gh-page .gh-reglages { flex-wrap: wrap; }
@@ -700,22 +703,16 @@ function Administration({ batiment, maquette, onMaj, onFiche }) {
 function Sejours({ maj, onMaj }) {
   const [liste, setListe] = useState([])
   useEffect(() => { guesthouseAPI.occupations.list({ actives: 1 }).then(r => setListe(r.data.results || r.data)).catch(() => {}) }, [maj])
-  const changer = async (o, statut) => {
-    try {
-      if (statut === 'annulee') {
-        if (!(await confirmDialog(`Annuler le séjour de ${o.occupant_nom} ?`))) return
-        await guesthouseAPI.occupations.delete(o.id)
-      } else await guesthouseAPI.occupations.update(o.id, { statut })
-      onMaj()
-    } catch (e) { toast.error(erreur(e)) }
+  const annuler = async o => {
+    if (!(await confirmDialog(`Annuler le séjour de ${o.occupant_nom} ?`))) return
+    try { await guesthouseAPI.occupations.delete(o.id); onMaj() } catch (e) { toast.error(erreur(e)) }
   }
   if (!liste.length) return <div style={{ fontSize: 13, color: '#64748b', marginTop: 6 }}>Aucun séjour en cours ou prévu.</div>
   return liste.map(o => (
     <div key={o.id} style={{ ...ligne, display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
       <span style={{ flex: '1 1 180px', minWidth: 0 }}><b>{o.occupant_nom}</b>{o.type_resident ? <span style={{ color: '#1e3a8a', fontWeight: 600 }}> · {libelleType(o.type_resident)}</span> : null} <span style={{ color: '#64748b' }}>· {o.appartement_code}{o.piece_code ? `/${o.piece_code}` : ''} · {fmtJ(o.date_arrivee)} → {fmtJ(o.date_depart)}</span></span>
-      {o.statut === 'prevue' && <button type="button" onClick={() => changer(o, 'en_cours')} style={btn('#fff', '#1d4ed8')}>Arrivé</button>}
-      {o.statut === 'en_cours' && <button type="button" onClick={() => changer(o, 'terminee')} style={btn('#fff', '#7c3aed')}>Parti</button>}
-      <button type="button" onClick={() => changer(o, 'annulee')} style={btn('#fff', '#b91c1c')} aria-label="Annuler le séjour">✕</button>
+      <BoutonsSejour sejour={o} onFait={onMaj} />
+      <button type="button" onClick={() => annuler(o)} style={btn('#fff', '#b91c1c')} aria-label="Annuler le séjour">✕</button>
     </div>
   ))
 }
@@ -973,7 +970,7 @@ export function ResidencesGuestHouse() {
         <div style={{ ...carte, padding: 0, overflowX: 'auto' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13, minWidth: 760 }}>
             <thead><tr style={{ background: '#f8fafc', textAlign: 'left' }}>
-              {['Chambre', 'Appartement', 'Niveau', 'État', 'Occupant', 'Prochaine arrivée', 'Pannes'].map(h => <th key={h} style={{ padding: '10px 12px', fontSize: 12, color: '#475569' }}>{h}</th>)}
+              {['Chambre', 'Appartement', 'Niveau', 'État', 'Occupant', 'Type de résident', 'Prochaine arrivée', 'Pannes'].map(h => <th key={h} style={{ padding: '10px 12px', fontSize: 12, color: '#475569' }}>{h}</th>)}
             </tr></thead>
             <tbody>
               {filtrees.map(c => (
@@ -983,12 +980,13 @@ export function ResidencesGuestHouse() {
                   <td style={{ padding: '10px 12px' }}>{c.niveau}</td>
                   <td style={{ padding: '10px 12px' }}><span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 700 }}>
                     <span aria-hidden="true" style={{ width: 9, height: 9, borderRadius: 3, background: COULEURS_ETAT[c.etat] }} />{LIBELLES_ETAT[c.etat] || c.etat}</span></td>
-                  <td style={{ padding: '10px 12px' }}>{c.occupant ? <>{c.occupant}<div style={{ fontSize: 12, color: '#64748b' }}>{fmt(c.arrivee)} → {c.depart ? fmt(c.depart) : '…'}</div></> : '—'}</td>
+                  <td style={{ padding: '10px 12px' }}>{c.occupant ? <>{c.occupant}<div style={{ fontSize: 12, color: '#64748b' }}>{fmt(c.arrivee)} → {c.depart ? fmt(c.depart) : '…'}{c.depart_depasse && <b style={{ color: '#b91c1c' }}> · départ à confirmer</b>}</div></> : '—'}</td>
+                  <td style={{ padding: '10px 12px' }}>{c.occupant ? TYPE_COURT[c.type_resident || ''] : '—'}</td>
                   <td style={{ padding: '10px 12px' }}>{c.prochain ? <>{c.prochain}<div style={{ fontSize: 12, color: '#64748b' }}>{fmt(c.prochaine_arrivee)}</div></> : '—'}</td>
                   <td style={{ padding: '10px 12px', color: c.incidents.length ? '#b91c1c' : '#64748b', fontWeight: c.incidents.length ? 700 : 400 }}>{c.incidents.length ? `🔧 ${c.incidents.length}` : '—'}</td>
                 </tr>
               ))}
-              {!filtrees.length && <tr><td colSpan={7} style={{ padding: 20, textAlign: 'center', color: '#64748b' }}>Aucune chambre ne correspond.</td></tr>}
+              {!filtrees.length && <tr><td colSpan={8} style={{ padding: 20, textAlign: 'center', color: '#64748b' }}>Aucune chambre ne correspond.</td></tr>}
             </tbody>
           </table>
         </div>
@@ -1035,7 +1033,7 @@ export function RapportsGuestHouse() {
       <div style={{ ...carte, padding: 0, overflow: 'hidden', marginBottom: 16 }}>
         {!rap ? attente : rap.html
           // HTML produit par NOTRE serveur (guesthouse/rapport.py, valeurs échappées) — même rendu que l'e-mail
-          ? <div style={{ padding: 8, overflowX: 'auto' }} dangerouslySetInnerHTML={{ __html: rap.html }} />
+          ? <div className="gh-rapport" style={{ padding: 8, overflowX: 'auto' }} dangerouslySetInnerHTML={{ __html: rap.html }} />
           : <div style={{ padding: 20, color: '#64748b' }}>Rapport indisponible.</div>}
       </div>
       <h2 style={{ fontSize: 17, color: '#0f172a', margin: '0 0 8px' }}>📧 Rapports automatiques (par e-mail)</h2>

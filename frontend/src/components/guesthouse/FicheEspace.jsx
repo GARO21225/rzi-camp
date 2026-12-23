@@ -4,6 +4,7 @@
 import React, { useCallback, useEffect, useState } from 'react'
 import { guesthouseAPI, incidents as incidentsAPI } from '../../api'
 import { toast } from '../../toast'
+import { BoutonsSejour, TYPE_COURT } from './Sejour'
 import { COULEURS_ETAT, LIBELLES_ETAT } from '../../utils/guestHouse3d'
 
 const fmt = d => d ? new Date(d).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'
@@ -97,10 +98,12 @@ export default function FicheEspace({ type, id, onClose, onOuvrir, onEntrer, onC
             )}
             <Section titre="Occupation">
               {f.occupations?.length ? f.occupations.slice(0, 12).map(o => (
-                <div key={o.id} style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13, padding: '6px 0', borderBottom: '1px solid #f1f5f9' }}>
-                  <b style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{o.occupant_nom}</b>
-                  <span style={{ color: '#64748b' }}>{fmt(o.date_arrivee)} → {fmt(o.date_depart)}</span>
-                  <span style={{ fontSize: 11, color: o.statut === 'en_cours' ? '#1d4ed8' : '#64748b' }}>{o.statut}{o.statut === 'prevue' ? (o.preparee ? ' · prêt' : ' · à préparer') : ''}</span>
+                <div key={o.id} style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', fontSize: 13.5, padding: '9px 0', borderBottom: '1px solid #f1f5f9' }}>
+                  <div style={{ flex: '1 1 200px', minWidth: 0 }}>
+                    <b style={{ overflowWrap: 'anywhere' }}>{o.occupant_nom}</b> <span style={{ color: '#475569' }}>· {TYPE_COURT[o.type_resident || '']}</span>
+                    <div style={{ color: '#475569', fontSize: 13 }}>{fmt(o.date_arrivee)} → {fmt(o.date_depart)} · {{ prevue: o.preparee ? 'attendu, chambre prête' : 'attendu', en_cours: 'présent', terminee: 'parti', annulee: 'annulé' }[o.statut] || o.statut}</div>
+                  </div>
+                  <BoutonsSejour sejour={o} onFait={() => { charger(); onChange?.() }} />
                 </div>
               )) : <div style={{ fontSize: 13, color: '#94a3b8' }}>Aucun séjour enregistré.</div>}
             </Section>
