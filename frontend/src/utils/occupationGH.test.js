@@ -27,6 +27,8 @@ describe('occupation de la Guest House', () => {
     // le 25 : A part, D arrive ; jamais une arrivée ET un départ pour la même personne
     expect(aFaire({ a_preparer: t.a_preparer }, R, '2026-12-25').map(x => `${x.genre}:${x.nom}:${x.retard ?? ''}`)).toEqual(['depart:C:true', 'depart:A:false', 'arrivee:D:false', 'preparer:D:'])
     expect(aFaire(null, R, '2026-12-28').map(x => `${x.genre}:${x.nom}`)).toEqual(['depart:C', 'depart:A', 'depart:D'])
+    // Une demande changée se décide aujourd'hui, même si l'arrivée est lointaine
+    expect(aFaire({ ...t, ecarts: [{ sejour: 1, nom: 'Z', lieu: 'A1', date: '2027-02-01' }] }, R, J).slice(0, 2).map(x => x.genre)).toEqual(['depart', 'ecart'])
     expect(aFaire(null, [], J)).toEqual([])
   })
 })

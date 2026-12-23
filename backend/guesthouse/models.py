@@ -218,6 +218,8 @@ class OccupationGH(models.Model):
     vol_depart_date = models.DateField(null=True, blank=True)
     vol_depart_heure = models.TimeField(null=True, blank=True)
     statut = models.CharField(max_length=10, choices=STATUTS, default="prevue", db_index=True)
+    # Ce que la demande souhaitait à la dernière décision : un changement depuis = écart à traiter (guesthouse/suivi.py)
+    demande_vue = models.JSONField(null=True, blank=True, editable=False)
     preparee = models.BooleanField(default=False, help_text="Logement préparé pour l'arrivée")
     preparee_le = models.DateTimeField(null=True, blank=True)
     preparee_par = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")

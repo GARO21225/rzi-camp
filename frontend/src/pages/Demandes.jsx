@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react'
+import React, { lazy, Suspense, useState, useEffect } from 'react'
 import { useSurPulse } from '../hooks/useSurPulse'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { villesDescente, joursPour, libelleJours, messageJour } from '../utils/itineraires'
@@ -10,6 +10,7 @@ import { useMotifsMobilite, libelleMotif } from '../hooks/useMotifsMobilite'
 import { arriveeEstimee, FUSEAUX_COURANTS } from '../utils/horairesVoyage'
 import { formatDate } from '../utils/exportUtils'
 
+const HistoriqueDemande = lazy(() => import('../components/guesthouse/SuiviDemande'))
 const NAVY = '#0F2A5C', GOLD = '#D4A017', INK = '#5B6B86', LIGNE = '#D8DEE9'
 const TYPE_COLORS = {
   reservation_residence:{ bg:'rgba(15,42,92,.08)', color:NAVY, icon:'🏠', label:'Réservation résidence' },
@@ -158,6 +159,7 @@ export default function Demandes() {
   const [params, setParams] = useSearchParams()
   const cible = params.get('demande')
   const [ciblee, setCiblee] = useState(null)
+  const [histo, setHisto] = useState(null)      // demande dont on relit l'historique
   const quitterCible = () => { setCiblee(null); setParams({}, { replace: true }) }
   useEffect(() => {
     if (!/^\d+$/.test(cible || '')) { setCiblee(null); return }
@@ -442,6 +444,12 @@ export default function Demandes() {
       {!vueAdmin && d.statut === 'en_attente' && (
         <button className="dm-btn" onClick={()=>doAgentAction(d,'annuler')} style={bt('neutre')}><Ico d={IC.annuler}/> Annuler la demande</button>
       )}
+      {!vueAdmin && d.statut === 'validee' && ['voyage','reservation_residence'].includes(d.type_demande) && (d.type_demande !== 'voyage' || peutVoyager) && (
+        <div style={{ flexBasis:'100%', fontSize:12.5, color:'#475569', lineHeight:1.45 }}>Demande validée, elle ne se modifie plus. Un changement ?{' '}
+          <button type="button" onClick={()=> d.type_demande==='voyage' ? ouvrirCreation('voyage') : setCreateModal('reservation_residence')}
+            style={{ background:'none', border:'none', padding:'6px 0', color:NAVY, fontWeight:700, textDecoration:'underline', cursor:'pointer', font:'inherit' }}>Faire une nouvelle demande</button></div>
+      )}
+      {!d._source && <button className="dm-btn" onClick={()=>setHisto(d)} style={bt('neutre')}>🕘 Historique</button>}
       {isAdmin && d._source !== 'plainte' && (
         <button className="dm-btn" aria-label="Supprimer" title="Supprimer" onClick={()=>deleteDemande(d)}
           style={{ ...bt('neutre'), flex:'none', minWidth: isMobile ? 44 : 36, padding:'7px 10px', color:'#B91C1C', marginLeft: isMobile ? 0 : 'auto' }}><Ico d={IC.corbeille}/></button>
@@ -655,6 +663,8 @@ export default function Demandes() {
           })}
         </div>
       )}
+
+      {histo && <Suspense fallback={null}><HistoriqueDemande demande={histo} onClose={()=>setHisto(null)} onChange={()=>load(true)} /></Suspense>}
 
       {/* ── CREATE MODAL ── */}
       {createModal && (

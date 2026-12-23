@@ -462,26 +462,36 @@ class OccupationGHViewSet(viewsets.ModelViewSet):
     def perform_create(self, serializer):
         from .sorties import annoncer_acces
         from .logement import quitter_camp
+        from .suivi import annoncer
         with transaction.atomic():
             o = serializer.save(enregistre_par=self.request.user)
             quitter_camp(o)
         annoncer_acces(o)
+        annoncer(o, None, self.request.user)
 
     def perform_update(self, serializer):
         from .sorties import annoncer_acces
         avant = serializer.instance.personnel_id
         from .logement import quitter_camp
+        from .suivi import annoncer, instantane, noter_vue
+        photo = instantane(serializer.instance)
         with transaction.atomic():
             o = serializer.save()
             if o.personnel_id != avant:
                 quitter_camp(o)
+            if instantane(o) != photo:      # l'Admin a décidé lui-même des dates : plus d'écart à signaler
+                noter_vue(o)
         if o.personnel_id != avant:
             annoncer_acces(o)
+        annoncer(o, photo, self.request.user)
 
     def destroy(self, request, *args, **kwargs):
+        from .suivi import annoncer, instantane
         o = self.get_object()
+        photo = instantane(o)
         o.statut = "annulee"
         o.save(update_fields=["statut"])
+        annoncer(o, photo, request.user)
         return Response({"archive": True, "message": "Séjour annulé (conservé dans l'historique)."})
 
     def _mouvement(self, request, pk, agir):
@@ -724,6 +734,7 @@ def tableau(request):
             break
     occ_ser = OccupationGHSerializer
     modifs = _modifications_recentes(timezone.now() - datetime.timedelta(days=30))
+    from .suivi import ecarts
     return Response({
         "date": j,
         "compteurs": {
@@ -736,6 +747,7 @@ def tableau(request):
         },
         "nouvelles_demandes": [_demande_json(d) for d in nouvelles[:60]],
         "modifications": modifs,
+        "ecarts": ecarts(),
         "voyages": vj,
         "arrivees_guesthouse": occ_ser(arrivees_gh[:60], many=True).data,
         "departs_guesthouse": occ_ser(departs_gh[:60], many=True).data,
@@ -796,6 +808,7 @@ def attribuer_demande(request, demande_id):
         return Response({"error": "Demande d'hébergement d'expatrié introuvable."}, status=404)
     if d.statut in ("annulee", "rejetee"):
         return Response({"error": "Cette demande est annulée ou rejetée."}, status=400)
+    from .suivi import annoncer, noter_vue
     pers = getattr(d.demandeur, "personnel", None)
     arr, dep, transit = besoin_hebergement(d)
     data = {
@@ -814,6 +827,7 @@ def attribuer_demande(request, demande_id):
     ser.is_valid(raise_exception=True)
     with transaction.atomic():
         o = ser.save(enregistre_par=request.user)
+        noter_vue(o)
         HebergementExterneGH.objects.filter(demande=d, annule=False).update(annule=True)
         annuler_hotels(d)
         if transit:
@@ -830,6 +844,7 @@ def attribuer_demande(request, demande_id):
             d.save()
             d.notifier_demandeur(f"✅ Votre demande d'hébergement est validée.\n🏨 Guest House : chambre {o.piece.code}, "
                                  f"appartement {o.appartement.code}.")
+    annoncer(o, None, request.user, sauf={d.demandeur_id})      # le demandeur vient d'être prévenu
     return Response(OccupationGHSerializer(o).data, status=201)
 
 
