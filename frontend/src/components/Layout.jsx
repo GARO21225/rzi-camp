@@ -20,7 +20,7 @@ import { rolesAPI, batiments, suiviConvois, itinerairesModeles, inductionCamp } 
 
 /* REFONTE: logo migré du base64 inline vers le fichier PNG du design system */
 
-import { ROLE_LABELS, getRole, isAdminUser, accesGuestHouse, buildNav, isPathAllowed, homePathFor } from '../constants/roleNav'
+import { ROLE_LABELS, getRole, isAdminUser, accesGuestHouse, droitsWarehouse, buildNav, isPathAllowed, homePathFor } from '../constants/roleNav'
 
 // Page à ouvrir pour une notification système, d'après son titre
 function pageNotif(n) {
@@ -29,6 +29,7 @@ function pageNotif(n) {
   // « Il part / Il reste » ouverte directement) ; le résident répond depuis son accueil.
   if (t.startsWith('📷 vous scannez')) return '/evenements'   // en premier : le titre contient le nom libre de l'évènement
   if (t.includes('sos')) return '/sos'   // carte SOS en direct dans l'appli
+  if (t.includes('guest house · warehouse')) { const m = /ds-0*(\d+)/.exec(t); return m ? `/warehouse?demande=${m[1]}` : '/warehouse' }
   if (t.includes('guest house')) return '/guesthouse'
   if (t.includes('départ résidence') || t.includes('départ prévu')) return '/?departs=1'
   if (t.includes('confirmez-vous votre départ')) return '/accueil'
@@ -470,7 +471,7 @@ export default function Layout() {
   }, [userCharge, isAdmin])
 
   const navRole = buildNav(role, isAdmin, roleMenuOverride, agentMenuOverride, espace)
-    .filter(i => !['/guesthouse', '/warehouse'].includes(i.to) || accesGuestHouse(user))
+    .filter(i => (i.to === '/warehouse' ? droitsWarehouse(user).size : i.to !== '/guesthouse' || accesGuestHouse(user)))
   const navAvecConduite = estConducteur && !navRole.some(i => i.to === '/conduite')
     ? [{ to:'/conduite', label:'🚐 Ma conduite' }, ...navRole]
     : navRole
@@ -487,7 +488,10 @@ export default function Layout() {
   // Sorties en ville : expatriés et personnes logées à la Guest House (droit renvoyé par le serveur), Admin GH et
   // Super Admin dans l'espace Guest House, juste après SOS
   const sorties = user?.profile?.acces_sorties && (!isAdmin || espace === 'guesthouse') ? { to:'/sorties', label:'🧭 Sorties en ville' } : null
-  const avecSorties = !sorties ? navAvecBar : (n => (n < 0 ? [sorties, ...navAvecBar] : [...navAvecBar.slice(0, n + 1), sorties, ...navAvecBar.slice(n + 1)]))(navAvecBar.findIndex(i => i.to === '/sos'))
+  // Assistant du warehouse (fonctions données dans Paramétrage) : la page s'ajoute à son menu habituel
+  const depot = !accesGuestHouse(user) && droitsWarehouse(user).size && !navAvecBar.some(i => i.to === '/warehouse') ? { to:'/warehouse', label:'🏬 Warehouse Guest House' } : null
+  const ajouts = [sorties, depot].filter(Boolean)
+  const avecSorties = !ajouts.length ? navAvecBar : (n => (n < 0 ? [...ajouts, ...navAvecBar] : [...navAvecBar.slice(0, n + 1), ...ajouts, ...navAvecBar.slice(n + 1)]))(navAvecBar.findIndex(i => i.to === '/sos'))
   const nav = isAdmin || adminGH || avecSorties.some(i => i.to === '/accueil')
     ? avecSorties
     : [{ to:'/accueil', label:'🏠 Accueil', exact:true }, ...avecSorties]

@@ -134,7 +134,7 @@ def enregistrer(article_id, type_mouvement, quantite, user=None, motif=None, **d
             return _ecrire(art, type_mouvement, motif, apres, user, prix_unitaire=prix or None, date_reelle=date_reelle, cle=cle,
                            fournisseur=(details.get("fournisseur") or "")[:150], reference=(details.get("reference") or "")[:80],
                            destination=(details.get("destination") or "")[:80], commentaire=commentaire,
-                           import_achat=details.get("import_achat"))
+                           import_achat=details.get("import_achat"), ligne_demande=details.get("ligne_demande"))
     except IntegrityError:
         connu = _deja_enregistre(cle)   # même clé enregistrée au même instant, sur un autre article
         if connu:
@@ -148,8 +148,27 @@ def _ecrire(art, type_mouvement, motif, apres, user, **champs):
     if apres > MAXIMUM * 100:
         raise MouvementRefuse("Quantité invalide.")
     ArticleStockGH.objects.filter(pk=art.pk).update(stock=apres)
+    if apres < avant:
+        _alerter_seuil(art, avant, apres)
     return MouvementStockGH.objects.create(article=art, type_mouvement=type_mouvement, motif=motif, quantite=apres - avant,
                                            stock_avant=avant, stock_apres=apres, par=user if _nom(user) else None, par_nom=_nom(user), **champs)
+
+
+def _alerter_seuil(art, avant, apres):
+    """Une seule alerte, au moment où le stock PASSE sous le seuil ou tombe à zéro (pas à chaque sortie suivante)."""
+    epuise = apres <= 0 < avant
+    if not epuise and not (art.seuil_alerte > 0 and apres <= art.seuil_alerte < avant):
+        return
+
+    def envoyer():
+        from evenements.models import SimpleNotification
+        from .droits_warehouse import comptes_ayant
+        from .notifications import PREFIXE
+        titre = f"{PREFIXE} · Warehouse · {'Épuisé' if epuise else 'Stock bas'} : {art.nom}"[:200]
+        for u in comptes_ayant("gerer"):
+            SimpleNotification.objects.create(user=u, titre=titre, type_notif="demande",
+                                              message=f"Il reste {texte(apres)} {art.unite} (seuil d'alerte : {texte(art.seuil_alerte)}).")
+    transaction.on_commit(envoyer, robust=True)
 
 
 def annuler(mouvement_id, justification, user=None):
@@ -165,10 +184,14 @@ def annuler(mouvement_id, justification, user=None):
             raise MouvementRefuse("Une annulation ne s'annule pas : enregistrez un nouveau mouvement.")
         if MouvementStockGH.objects.filter(annule_de=m).exists():
             raise MouvementRefuse("Ce mouvement est déjà annulé.")
+        if user is not None and m.par_id == getattr(user, "pk", None):
+            raise MouvementRefuse("Vous ne pouvez pas annuler votre propre mouvement : une autre personne doit le faire.")
         apres = art.stock - m.quantite
         if apres < 0:
             raise MouvementRefuse(f"Annulation impossible : il ne reste que {texte(art.stock)} {art.unite} en stock pour « {art.nom} », "
                                   f"une partie de ces {texte(abs(m.quantite))} est déjà sortie.")
+        from .demandes_stock import mouvement_annule
+        mouvement_annule(m, user)
         return _ecrire(art, "annulation", "annulation", apres, user, annule_de=m, prix_unitaire=m.prix_unitaire,
                        date_reelle=timezone.localdate(), reference=m.numero, commentaire=justification)
 

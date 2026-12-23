@@ -201,14 +201,20 @@ class ArticleStockGHSerializer(serializers.ModelSerializer):
     dernier_prix = Nombre(2, read_only=True, default=None)
     dernier_fournisseur = serializers.CharField(read_only=True, default=None)
     sorties_30j = Nombre(read_only=True, default=0)
+    reserve = serializers.SerializerMethodField()
 
     class Meta:
         from .models import ArticleStockGH
         model = ArticleStockGH
         fields = ["id", "code", "nom", "categorie", "unite", "fractionnable", "reference", "seuil_alerte", "stock", "stock_bas", "description",
-                  "actif", "date_creation", "nb_mouvements", "dernier_mouvement", "dernier_prix", "dernier_fournisseur", "sorties_30j"]
+                  "actif", "date_creation", "nb_mouvements", "dernier_mouvement", "dernier_prix", "dernier_fournisseur", "sorties_30j", "reserve"]
         # le stock ne change QUE par un mouvement (guesthouse/warehouse.py) ; stock initial : voir la vue
         read_only_fields = ["code", "date_creation"]
+
+    def get_reserve(self, a):
+        """Validé pas encore remis (demandes_stock.reserves), calculé une fois par la vue."""
+        from .warehouse import nombre
+        return nombre(self.context.get("reserves", {}).get(a.pk, 0))
 
     def validate_nom(self, v):
         v = (v or "").strip()

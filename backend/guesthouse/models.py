@@ -304,6 +304,7 @@ class MouvementStockGH(models.Model):
     cle = models.CharField(max_length=64, unique=True, null=True, blank=True)
     annule_de = models.OneToOneField("self", on_delete=models.PROTECT, null=True, blank=True, related_name="annulation",
                                      help_text="Mouvement d'origine annulé par ce contre-mouvement")
+    ligne_demande = models.ForeignKey("LigneDemandeStockGH", on_delete=models.PROTECT, null=True, blank=True, related_name="mouvements")
     import_achat = models.ForeignKey(ImportAchatGH, on_delete=models.PROTECT, null=True, blank=True, related_name="mouvements")
     par = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
     par_nom = models.CharField(max_length=150, blank=True, default="")
@@ -315,6 +316,73 @@ class MouvementStockGH(models.Model):
     class Meta:
         ordering = ["-date", "-id"]
         verbose_name = "Mouvement du warehouse Guest House"
+
+
+# ── Warehouse : qui fait quoi, et circuit des sorties (lot 1b, 23/12/2026) ──
+class FonctionWarehouseGH(models.Model):
+    """Fonctions d'un compte dans le warehouse (Paramétrage → Guest House · Warehouse). Sans ligne : Super Admin et
+    Admin Guest House ont toutes les fonctions, les autres aucune (guesthouse/droits_warehouse.py)."""
+    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name="fonctions_warehouse")
+    fonctions = models.JSONField(default=list, blank=True)
+    modifie_par = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    modifie_le = models.DateTimeField(auto_now=True)
+    history = HistoricalRecords()
+
+    class Meta:
+        verbose_name = "Fonctions warehouse Guest House"
+
+
+class DemandeStockGH(models.Model):
+    """Sortie de stock ou correction d'inventaire, soumise à validation. Le stock ne bouge qu'à la délivrance (sortie)
+    ou à la validation (correction). Toutes les transitions passent par guesthouse/demandes_stock.py."""
+    GENRES = [("sortie", "Sortie"), ("correction", "Correction d'inventaire")]
+    STATUTS = [
+        ("brouillon", "Brouillon"), ("en_attente", "En attente de validation"), ("validee", "Validée"), ("rejetee", "Rejetée"),
+        ("en_preparation", "En préparation"), ("partielle", "Partiellement délivrée"), ("delivree", "Délivrée"), ("annulee", "Annulée"),
+    ]
+    genre = models.CharField(max_length=12, choices=GENRES, default="sortie")
+    statut = models.CharField(max_length=15, choices=STATUTS, default="brouillon", db_index=True)
+    motif = models.CharField(max_length=15, choices=MouvementStockGH.MOTIFS, default="consommation")
+    destination = models.CharField(max_length=80, blank=True, default="", help_text="Chambre, appartement ou service")
+    justification = models.CharField(max_length=250, blank=True, default="")
+    demandeur = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, related_name="demandes_stock_gh")
+    demandeur_nom = models.CharField(max_length=150, blank=True, default="")
+    cle = models.CharField(max_length=64, unique=True, null=True, blank=True)
+    date_creation = models.DateTimeField(auto_now_add=True, db_index=True)
+    recue_le = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-id"]
+        verbose_name = "Demande de stock Guest House"
+
+    @property
+    def numero(self):
+        return f"DS-{self.pk:06d}"
+
+
+class LigneDemandeStockGH(models.Model):
+    demande = models.ForeignKey(DemandeStockGH, on_delete=models.CASCADE, related_name="lignes")
+    article = models.ForeignKey(ArticleStockGH, on_delete=models.PROTECT, related_name="lignes_demandes")
+    quantite = models.DecimalField(max_digits=12, decimal_places=3, help_text="Demandée ; correction : quantité comptée")
+    validee = models.DecimalField(max_digits=12, decimal_places=3, null=True, blank=True)
+    delivree = models.DecimalField(max_digits=12, decimal_places=3, default=0)
+
+    class Meta:
+        ordering = ["id"]
+        constraints = [models.UniqueConstraint(fields=["demande", "article"], name="gh_ligne_demande_unique")]
+
+
+class EtapeDemandeStockGH(models.Model):
+    """Qui a fait quoi, quand : jamais modifié ni effacé."""
+    demande = models.ForeignKey(DemandeStockGH, on_delete=models.CASCADE, related_name="etapes")
+    action = models.CharField(max_length=20)
+    detail = models.CharField(max_length=300, blank=True, default="")
+    par = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    par_nom = models.CharField(max_length=150, blank=True, default="")
+    le = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["id"]
 
 
 # ── Sorties en ville (23/12/2026, Edgar : l'expatrié va au restaurant, au marché, au cinéma, au maquis… voit la

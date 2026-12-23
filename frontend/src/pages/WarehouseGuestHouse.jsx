@@ -1,14 +1,17 @@
 // Entrepôt de la Guest House (refait le 23/12/2026, Edgar : « le warehouse ne ressemble pas à quelque chose de
 // professionnel »). Stock SÉPARÉ du bar du camp : catalogue avec niveau et seuil, liste à commander imprimable, fiche
 // article avec courbe de stock, journal, import des achats. Le stock ne change que par un mouvement
-// (serveur : guesthouse/warehouse.py). Valeurs au dernier prix d'achat saisi, jamais estimées.
+// (serveur : guesthouse/warehouse.py) ; une sortie ou une correction passe par une DEMANDE validée par quelqu'un d'autre
+// (lot 1b, components/guesthouse/DemandesStock.jsx). Boutons selon profile.droits_warehouse. Valeurs au dernier prix d'achat saisi, jamais estimées.
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { useStore } from '../store'
-import { accesGuestHouse } from '../constants/roleNav'
+import { useSearchParams } from 'react-router-dom'
+import { droitsWarehouse } from '../constants/roleNav'
 import { guesthouseAPI } from '../api'
 import { toast, confirmDialog } from '../toast'
 import ImportTableau from '../components/ImportTableau'
 import { Badge, Btn, C, Champ, Fenetre, Ico, messageErreur, STYLE_GH, telechargerCsv, useEtroit } from '../components/guesthouse/ui'
+import { aFaire, Demandes, FicheDemande, FormDemande } from '../components/guesthouse/DemandesStock'
 import { imprimerHtml } from '../utils/impression'
 import { aCommander, autonomie, courbeStock, enNombre, etatArticle, nouvelleCle, stockApres, unite, valeurStock } from '../utils/entrepot'
 
@@ -20,11 +23,7 @@ const jour = d => new Date(d - d.getTimezoneOffset() * 60000).toISOString().slic
 const quand = d => new Date(d).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 const date = d => (d ? new Date(d).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }) : '—')
 const html = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
-const MOTIFS = {
-  entree: [['achat', 'Achat'], ['retour', 'Retour en stock'], ['transfert', 'Transfert'], ['autre', 'Autre']],
-  sortie: [['consommation', 'Utilisation'], ['perte', 'Perte, casse ou péremption'], ['transfert', 'Transfert'], ['autre', 'Autre']],
-  correction: [['inventaire', 'Inventaire']],
-}
+const MOTIFS_ENTREE = [['achat', 'Achat'], ['retour', 'Retour en stock'], ['transfert', 'Transfert'], ['autre', 'Autre']]
 const TYPES = [['entree', 'Entrée', 'entree'], ['sortie', 'Sortie', 'sortie'], ['correction', 'Inventaire', 'compter']]
 const ETAT = { epuise: ['rouge', 'Épuisé'], bas: ['ambre', 'Stock bas'], ok: ['vert', 'En stock'], retire: ['gris', 'Retiré'] }
 const NOUVEAU = { nom: '', categorie: '', unite: 'unité', fractionnable: false, reference: '', seuil_alerte: '', stock_initial: '', description: '', actif: true }
@@ -49,7 +48,7 @@ function Niveau({ a, large }) {
   const max = Math.max(a.stock, a.seuil_alerte * 3, 1)
   return (
     <div style={{ minWidth: large ? 0 : 130 }}>
-      <div className="ghx-num"><b style={{ fontSize: large ? 28 : 15, color: e === 'epuise' ? C.rouge : C.encre }}>{nombre(a.stock)}</b> <span className="ghx-doux">{unite(a.stock, a.unite)}</span></div>
+      <div className="ghx-num"><b style={{ fontSize: large ? 28 : 15, color: e === 'epuise' ? C.rouge : C.encre }}>{nombre(a.stock)}</b> <span className="ghx-doux">{unite(a.stock, a.unite)}{a.reserve > 0 ? `, dont ${nombre(a.reserve)} réservé${a.reserve >= 2 ? 's' : ''}` : ''}</span></div>
       {a.seuil_alerte > 0 && (
         <div role="img" aria-label={`Stock ${a.stock}, seuil d'alerte ${a.seuil_alerte}`} style={{ position: 'relative', height: large ? 8 : 5, borderRadius: 99, background: '#e8efec', marginTop: 5 }}>
           <div style={{ position: 'absolute', inset: 0, borderRadius: 99, background: couleur, clipPath: `inset(0 ${100 - Math.max(0, Math.min(100, (a.stock / max) * 100))}% 0 0 round 99px)` }} />
@@ -63,7 +62,10 @@ const Etat = ({ a }) => { const [ton, l] = ETAT[etatArticle(a)]; return <Badge t
 export default function WarehouseGuestHouse() {
   const { user } = useStore()
   const mobile = useEtroit(999)
-  const [vue, setVue] = useState('stock')
+  const [params, setParams] = useSearchParams()
+  const [vue, setVue] = useState(() => (params.get('demande') ? 'demandes' : 'stock'))
+  const [demandes, setDemandes] = useState(null)  // demandes en cours
+  const [demande, setDemande] = useState(null)    // demande en cours de saisie
   const [articles, setArticles] = useState(null)
   const [categories, setCategories] = useState([])
   const [filtre, setFiltre] = useState({ q: '', cat: '', etat: '' })
@@ -76,15 +78,22 @@ export default function WarehouseGuestHouse() {
   const charger = useCallback(() => {
     W.articles.list().then(r => setArticles(r.data)).catch(e => { setArticles(a => a || []); toast.error(messageErreur(e)) })
     W.articles.categories().then(r => setCategories(r.data)).catch(() => {})
+    W.demandes.list({ ouvertes: 1 }).then(r => setDemandes(r.data)).catch(() => setDemandes(d => d || []))
     setVersion(v => v + 1)
   }, [])
-  const autorise = accesGuestHouse(user)
+  const droits = droitsWarehouse(user), autorise = droits.size > 0, voitTout = [...droits].some(d => d !== 'demander')
+  // Demande ouverte par l'adresse (?demande=12, lien des notifications)
+  const ouverte = Number(params.get('demande')) || null, ouvrirDemande = id => setParams(id ? { demande: id } : {}, { replace: true })
   useEffect(() => { if (autorise) charger() }, [autorise, charger])
-  if (!autorise) return <div style={{ padding: 24 }}>Réservé au Super Admin et à l'Admin Guest House.</div>
+  useEffect(() => { if (ouverte) setVue('demandes') }, [ouverte])
+  if (!autorise) return <div style={{ padding: 24 }}>Votre compte n'a pas de fonction dans le warehouse de la Guest House.</div>
 
   const tous = articles || [], actifs = tous.filter(a => a.actif), manque = aCommander(actifs), valeur = valeurStock(tous)
   const ouvert = tous.find(a => a.id === fiche)
-  const onglets = [['stock', 'Stock'], ['commander', 'À commander', manque.length], ['mouvements', 'Mouvements'], ['import', 'Importer des achats']]
+  const onglets = [['stock', 'Stock'], ['demandes', 'Demandes', (demandes || []).filter(aFaire).length], ...(voitTout ? [['commander', 'À commander', manque.length], ['mouvements', 'Mouvements']] : []), ...(droits.has('gerer') ? [['import', 'Importer des achats']] : [])]
+  const demander = droits.has('demander') ? (genre, article) => setDemande({ genre, lignes: article ? [{ article }] : [] }) : null
+  const entrer = droits.has('gerer') ? article => setMvt({ article }) : null, nouveau = droits.has('gerer') ? () => setForm(NOUVEAU) : null
+  const annulable = droits.has('valider') ? setAnnule : null
   const cases = [
     ['Articles au catalogue', nombre(actifs.length), nb(new Set(actifs.map(a => a.categorie).filter(Boolean)).size, 'catégorie')],
     ['À commander', nombre(manque.length), manque.length ? `dont ${nb(manque.filter(a => a.stock <= 0).length, 'épuisé')}` : 'aucun article sous son seuil', manque.length ? C.rouge : null],
@@ -96,29 +105,29 @@ export default function WarehouseGuestHouse() {
       <style>{STYLE_GH + STYLE}</style>
       <header className="ghx-tete" style={{ marginBottom: 18 }}>
         <div style={{ flex: '1 1 220px' }}><h1>Warehouse</h1><div className="ghx-doux" style={{ marginTop: 3 }}>Entrepôt de la Guest House, séparé du bar du camp</div></div>
-        <div className="ghx-actions"><Btn ico="entree" onClick={() => setMvt({ type: 'entree' })} disabled={!actifs.length}>Entrée</Btn>
-        <Btn ico="sortie" onClick={() => setMvt({ type: 'sortie' })} disabled={!actifs.some(a => a.stock > 0)}>Sortie</Btn>
-        <Btn genre="plein" ico="plus" onClick={() => setForm(NOUVEAU)}>Nouvel article</Btn></div>
+        <div className="ghx-actions">{nouveau && <Btn ico="plus" onClick={nouveau}>Nouvel article</Btn>}{entrer && <Btn ico="entree" onClick={() => entrer('')} disabled={!actifs.length}>Entrée</Btn>}
+        {demander && <Btn genre="plein" ico="sortie" onClick={() => demander('sortie')} disabled={!actifs.length}>Demander une sortie</Btn>}</div>
       </header>
 
-      <section className="ghx-carte wh-chiffres" aria-label="Résumé du stock">
+      {voitTout && <section className="ghx-carte wh-chiffres" aria-label="Résumé du stock">
         {cases.map(([l, v, s, c]) => (
           <div key={l}><div style={{ fontSize: 13, color: C.doux, fontWeight: 600 }}>{l}</div>
             <div className="ghx-num" style={{ fontSize: mobile ? 19 : 24, fontWeight: 700, lineHeight: 1.35, letterSpacing: '-.01em', color: c || C.encre, overflowWrap: 'anywhere' }}>{articles ? v : '…'}</div>
             <div className="ghx-doux" style={{ fontSize: 12.5 }}>{articles ? s : ''}</div></div>))}
-      </section>
+      </section>}
 
       <div role="tablist" aria-label="Sections du warehouse" className="wh-onglets" onKeyDown={e => {
         const pas = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (!pas) return
         const i = (onglets.findIndex(o => o[0] === vue) + pas + onglets.length) % onglets.length
         setVue(onglets[i][0]); e.currentTarget.children[i].focus()
       }}>
-        {onglets.map(([k, l, n]) => <button key={k} type="button" role="tab" aria-selected={vue === k} tabIndex={vue === k ? 0 : -1} onClick={() => setVue(k)}>{l}{n > 0 && <Badge ton="rouge">{n}</Badge>}</button>)}
+        {onglets.map(([k, l, n]) => <button key={k} type="button" role="tab" aria-selected={vue === k} tabIndex={vue === k ? 0 : -1} onClick={() => setVue(k)}>{l}{n > 0 && <Badge ton={k === 'demandes' ? 'marque' : 'rouge'}>{n}</Badge>}</button>)}
       </div>
 
-      {vue === 'stock' && <Stock {...{ articles, categories, filtre, setFiltre, mobile, manque, onFiche: setFiche, onMvt: setMvt, onNouveau: () => setForm(NOUVEAU), onImporter: () => setVue('import') }} />}
+      {vue === 'stock' && <Stock {...{ articles, categories, filtre, setFiltre, mobile, manque, onFiche: setFiche, entrer, demander, onNouveau: nouveau, onImporter: () => setVue('import') }} />}
+      {vue === 'demandes' && <Demandes ouvertes={demandes} version={version} onOuvrir={ouvrirDemande} onNouvelle={demander && actifs.length ? () => demander('sortie') : null} />}
       {vue === 'commander' && <Commander articles={manque} pret={!!articles} mobile={mobile} onFiche={setFiche} />}
-      {vue === 'mouvements' && <Journal articles={tous} mobile={mobile} version={version} onAnnuler={setAnnule} />}
+      {vue === 'mouvements' && <Journal articles={tous} mobile={mobile} version={version} onAnnuler={annulable} />}
       {vue === 'import' && (
         <ImportTableau titre="Importer la liste des achats"
           aide={<>Une ligne par achat : <b>Article</b> et <b>Quantité</b>, et si vous les avez : Prix d'achat, Fournisseur, Date, Référence, Catégorie, Unité.
@@ -132,15 +141,17 @@ export default function WarehouseGuestHouse() {
           onImporte={charger} />
       )}
 
-      {ouvert && <FicheArticle a={ouvert} version={version} onClose={() => setFiche(null)} onMvt={setMvt} onModifier={() => setForm({ ...ouvert })} onAnnuler={setAnnule} />}
+      {ouvert && <FicheArticle a={ouvert} version={version} journal={voitTout} onClose={() => setFiche(null)} entrer={entrer} demander={demander} onModifier={droits.has('gerer') ? () => setForm({ ...ouvert }) : null} onAnnuler={annulable} />}
+      {ouverte && <FicheDemande key={ouverte} id={ouverte} onClose={() => ouvrirDemande(null)} onChange={charger} onModifier={d => { ouvrirDemande(null); setDemande(d) }} />}
+      {demande && <FormDemande initial={demande} articles={actifs} onClose={() => setDemande(null)} onFait={d => { setDemande(null); setFiche(null); charger(); ouvrirDemande(d.id) }} />}
       {form && <FormArticle initial={form} categories={categories} onClose={() => setForm(null)} onFait={retire => { setForm(null); if (retire) setFiche(null); charger() }} />}
       {annule && <FormAnnulation m={annule} onClose={() => setAnnule(null)} onFait={() => { setAnnule(null); charger() }} />}
-      {mvt && <FormMouvement initial={mvt} articles={actifs} onClose={() => setMvt(null)} onFait={() => { setMvt(null); charger() }} />}
+      {mvt && <FormEntree initial={mvt} articles={actifs} onClose={() => setMvt(null)} onFait={() => { setMvt(null); charger() }} />}
     </div>
   )
 }
 
-function Stock({ articles, categories, filtre, setFiltre, mobile, manque, onFiche, onMvt, onNouveau, onImporter }) {
+function Stock({ articles, categories, filtre, setFiltre, mobile, manque, onFiche, entrer, demander, onNouveau, onImporter }) {
   const { q, cat, etat } = filtre
   const serre = useEtroit(1320)
   const visibles = useMemo(() => (articles || []).filter(a => (etat === 'retire' ? !a.actif : a.actif) && (!cat || a.categorie === cat)
@@ -148,15 +159,15 @@ function Stock({ articles, categories, filtre, setFiltre, mobile, manque, onFich
   const maj = (k, v) => setFiltre(f => ({ ...f, [k]: v }))
   const boutons = a => (
     <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
-      <Btn petit ico="entree" disabled={!a.actif} onClick={() => onMvt({ type: 'entree', article: a.id })} aria-label={`Entrée en stock de ${a.nom}`}>Entrée</Btn>
-      <Btn petit ico="sortie" disabled={!a.actif || a.stock <= 0} onClick={() => onMvt({ type: 'sortie', article: a.id })} aria-label={`Sortie de stock de ${a.nom}`}>Sortie</Btn>
+      {entrer && <Btn petit ico="entree" disabled={!a.actif} onClick={() => entrer(a.id)} aria-label={`Entrée en stock de ${a.nom}`}>Entrée</Btn>}
+      {demander && <Btn petit ico="sortie" disabled={!a.actif || a.stock <= 0} onClick={() => demander('sortie', a.id)} aria-label={`Demander une sortie de ${a.nom}`}>Demander</Btn>}
     </div>)
   if (articles && !articles.length) {
     return (
       <section className="ghx-carte" style={{ padding: '44px 20px', textAlign: 'center' }}>
         <h2 style={{ fontSize: 17 }}>Le warehouse est vide</h2>
-        <p style={{ color: C.texte, margin: '6px auto 16px', maxWidth: 440 }}>Importez votre liste d'achats (Excel ou CSV) pour créer tous les articles d'un coup, ou ajoutez-les un par un.</p>
-        <div style={{ display: 'flex', gap: 8, justifyContent: 'center', flexWrap: 'wrap' }}><Btn genre="plein" ico="importer" onClick={onImporter}>Importer des achats</Btn><Btn ico="plus" onClick={onNouveau}>Nouvel article</Btn></div>
+        {onNouveau && <p style={{ color: C.texte, margin: '6px auto 16px', maxWidth: 440 }}>Importez votre liste d'achats (Excel ou CSV) pour créer tous les articles d'un coup, ou ajoutez-les un par un.</p>}
+        {onNouveau && <div style={{ display: 'flex', gap: 8, justifyContent: 'center', flexWrap: 'wrap' }}><Btn genre="plein" ico="importer" onClick={onImporter}>Importer des achats</Btn><Btn ico="plus" onClick={onNouveau}>Nouvel article</Btn></div>}
       </section>)
   }
   return (
@@ -229,24 +240,27 @@ function Commander({ articles, pret, mobile, onFiche }) {
   )
 }
 
-function FicheArticle({ a, version, onClose, onMvt, onModifier, onAnnuler }) {
+function FicheArticle({ a, version, journal, onClose, entrer, demander, onModifier, onAnnuler }) {
   const [m, setM] = useState(null)
   useEffect(() => {
     let vivant = true
+    if (!journal) return
     W.mouvements({ article: a.id, debut: jour(new Date(Date.now() - 90 * 86400000)), fin: jour(new Date()) }).then(r => vivant && setM(r.data.lignes)).catch(() => vivant && setM(false))
     return () => { vivant = false }
-  }, [a.id, version])
+  }, [a.id, version, journal])
   const reste = autonomie(a)
   const faits = [["Seuil d'alerte", a.seuil_alerte ? `${a.seuil_alerte} ${unite(a.seuil_alerte, a.unite)}` : 'non défini'], ['Sorties sur 30 jours', `${nombre(a.sorties_30j)} ${unite(a.sorties_30j, a.unite)}`], ...(reste != null ? [['Stock restant', `environ ${reste} jour${reste > 1 ? 's' : ''} à ce rythme`]] : []),
     ["Dernier prix d'achat", a.dernier_prix != null ? fcfa(a.dernier_prix) : 'non renseigné'], ['Dernier fournisseur', a.dernier_fournisseur || 'non renseigné'], ...(a.description ? [['Description', a.description]] : [])]
   return (
     <Fenetre panneau titre={a.nom} sous={[a.code, a.categorie, a.reference].filter(Boolean).join(' · ')} onClose={onClose} largeur={480}
-      pied={<>{TYPES.map(([t, l, ico]) => <Btn key={t} ico={ico} genre={t === 'entree' ? 'plein' : undefined} disabled={!a.actif || (t === 'sortie' && a.stock <= 0)} onClick={() => onMvt({ type: t, article: a.id })} style={{ flex: 1, padding: '0 8px' }}>{l}</Btn>)}<Btn ico="crayon" onClick={onModifier} aria-label="Modifier l'article" style={{ width: 44, padding: 0 }} /></>}>
+      pied={<>{demander && <Btn ico="sortie" genre="plein" disabled={!a.actif || a.stock <= 0} onClick={() => demander('sortie', a.id)} style={{ flex: '1 1 150px' }}>Demander une sortie</Btn>}
+        {entrer && <Btn ico="entree" disabled={!a.actif} onClick={() => entrer(a.id)}>Entrée</Btn>}{demander && <Btn ico="compter" disabled={!a.actif} onClick={() => demander('correction', a.id)}>Écart</Btn>}
+        {onModifier && <Btn ico="crayon" onClick={onModifier} aria-label="Modifier l'article" style={{ width: 44, padding: 0 }} />}</>}>
       <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}><div style={{ flex: 1 }}><Niveau a={a} large /></div><Etat a={a} /></div>
-      <h2 style={{ fontSize: 14, margin: '22px 0 8px' }}>Stock sur 90 jours</h2>
-      {m === null ? <div role="status" className="ghx-doux">Chargement…</div> : m === false ? <div className="ghx-doux">Historique indisponible.</div> : <Courbe mouvements={m} seuil={a.seuil_alerte} mesure={a.unite} />}
+      {journal && <h2 style={{ fontSize: 14, margin: '22px 0 8px' }}>Stock sur 90 jours</h2>}
+      {!journal ? null : m === null ? <div role="status" className="ghx-doux">Chargement…</div> : m === false ? <div className="ghx-doux">Historique indisponible.</div> : <Courbe mouvements={m} seuil={a.seuil_alerte} mesure={a.unite} />}
       <dl style={{ margin: '18px 0 0' }}>{faits.map(([k, v]) => <div key={k} style={{ display: 'flex', gap: 12, padding: '8px 0', borderTop: '1px solid #eceff6' }}><dt className="ghx-doux" style={{ flex: '0 0 150px' }}>{k}</dt><dd style={{ margin: 0, flex: 1, fontWeight: 600, overflowWrap: 'anywhere' }}>{v}</dd></div>)}</dl>
-      <h2 style={{ fontSize: 14, margin: '20px 0 4px' }}>Derniers mouvements</h2>
+      {journal && <h2 style={{ fontSize: 14, margin: '20px 0 4px' }}>Derniers mouvements</h2>}
       {m && (m.length ? m.slice(0, 12).map(x => <LigneMouvement key={x.id} m={x} onAnnuler={onAnnuler} />) : <div className="ghx-doux">Aucun mouvement sur 90 jours.</div>)}
     </Fenetre>
   )
@@ -317,41 +331,33 @@ function FormArticle({ initial, categories, onClose, onFait }) {
   )
 }
 
-function FormMouvement({ initial, articles, onClose, onFait }) {
-  const [f, setF] = useState({ quantite: '', date_reelle: jour(new Date()), prix_unitaire: '', fournisseur: '', reference: '', destination: '', commentaire: '', article: '', ...initial, motif: MOTIFS[initial.type][0][0] })
+function FormEntree({ initial, articles, onClose, onFait }) {
+  const [f, setF] = useState({ quantite: '', date_reelle: jour(new Date()), prix_unitaire: '', fournisseur: '', reference: '', commentaire: '', article: '', motif: 'achat', ...initial })
   const [occupe, setOccupe] = useState(false), [cle, setCle] = useState(nouvelleCle)
   const maj = k => e => { setF({ ...f, [k]: e.target.value }); setCle(nouvelleCle()) }   // autre saisie = autre clé
-  const a = articles.find(x => x.id === Number(f.article)), apres = stockApres(a, f.type, f.quantite)
-  const trop = a && f.type === 'sortie' && enNombre(f.quantite) > a.stock
+  const a = articles.find(x => x.id === Number(f.article)), apres = stockApres(a, 'entree', f.quantite)
   const enregistrer = async () => {
     setOccupe(true)
-    const { article, type, quantite, motif, commentaire, date_reelle } = f
-    try {
-      await W.articles.mouvement(article, { type, quantite, motif, commentaire, date_reelle, cle, ...(type === 'entree' ? { prix_unitaire: f.prix_unitaire, fournisseur: f.fournisseur, reference: f.reference } : {}), ...(type === 'sortie' ? { destination: f.destination } : {}) })
-      toast.success(`${a.nom} : ${nombre(apres)} ${unite(apres, a.unite)} en stock.`); onFait()
-    } catch (e) { toast.error(messageErreur(e)); setOccupe(false) }
+    const { article, ...d } = f
+    try { await W.articles.mouvement(article, { ...d, type: 'entree', cle }); toast.success(`${a.nom} : ${nombre(apres)} ${unite(apres, a.unite)} en stock.`); onFait() } catch (e) { toast.error(messageErreur(e)); setOccupe(false) }
   }
   const deux = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 12 }
-  const sansRaison = f.type === 'correction' && !f.commentaire.trim()
   return (
-    <Fenetre titre="Mouvement de stock" onClose={onClose} pied={<Btn genre="plein" disabled={occupe || apres === null || sansRaison} onClick={enregistrer} style={{ flex: 1 }}>{{ entree: "Enregistrer l'entrée", sortie: 'Enregistrer la sortie', correction: "Enregistrer l'inventaire" }[f.type]}</Btn>}>
+    <Fenetre titre="Entrée en stock" onClose={onClose} pied={<Btn genre="plein" disabled={occupe || apres === null} onClick={enregistrer} style={{ flex: 1 }}>Enregistrer l'entrée</Btn>}>
       <div style={{ display: 'grid', gap: 12 }}>
-        <div role="group" aria-label="Type de mouvement" style={{ display: 'flex', gap: 6 }}>{TYPES.map(([t, l, ico]) => <Btn key={t} ico={ico} aria-pressed={f.type === t} onClick={() => { setF({ ...f, type: t, motif: MOTIFS[t][0][0] }); setCle(nouvelleCle()) }} style={{ flex: 1, padding: '0 6px' }}>{l}</Btn>)}</div>
         <Champ label="Article"><select className="ghx-in" data-focus={!initial.article || undefined} value={f.article} onChange={maj('article')}><option value="">Choisir…</option>
-          {articles.map(x => <option key={x.id} value={x.id}>{x.nom} ({x.stock} {unite(x.stock, x.unite)})</option>)}</select></Champ>
+          {articles.map(x => <option key={x.id} value={x.id}>{x.nom} ({nombre(x.stock)} {unite(x.stock, x.unite)})</option>)}</select></Champ>
         <div style={deux}>
-          <Champ label={`${f.type === 'correction' ? 'Quantité comptée' : 'Quantité'}${a ? ` (${a.unite})` : ''}`}><input inputMode={a?.fractionnable ? 'decimal' : 'numeric'} className="ghx-in" data-focus={initial.article ? true : undefined} value={f.quantite} onChange={maj('quantite')} aria-invalid={trop || undefined} /></Champ>
-          {f.type !== 'correction' && <Champ label="Motif"><select className="ghx-in" value={f.motif} onChange={maj('motif')}>{MOTIFS[f.type].map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Champ>}
+          <Champ label={`Quantité${a ? ` (${a.unite})` : ''}`}><input inputMode={a?.fractionnable ? 'decimal' : 'numeric'} className="ghx-in" data-focus={initial.article ? true : undefined} value={f.quantite} onChange={maj('quantite')} /></Champ>
+          <Champ label="Motif"><select className="ghx-in" value={f.motif} onChange={maj('motif')}>{MOTIFS_ENTREE.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Champ>
           <Champ label="Date"><input type="date" className="ghx-in" value={f.date_reelle} max={jour(new Date())} onChange={maj('date_reelle')} /></Champ>
         </div>
-        {a && <div aria-live="polite" className="ghx-num" style={{ padding: '10px 12px', borderRadius: 9, background: trop ? C.rougeClair : C.fond, color: trop ? C.rouge : C.texte }}>
-          {trop ? `Stock insuffisant : ${nombre(a.stock)} ${unite(a.stock, a.unite)} disponible${a.stock > 1 ? 's' : ''}. Si le stock réel est différent, faites un inventaire.` : <>En stock : <b>{nombre(a.stock)}</b>{apres !== null && <> → <b style={{ color: C.encre }}>{nombre(apres)}</b></>} {unite(apres ?? a.stock, a.unite)}</>}</div>}
-        {f.type === 'entree' && <div style={deux}>
+        {a && <div aria-live="polite" className="ghx-num" style={{ padding: '10px 12px', borderRadius: 9, background: C.fond, color: C.texte }}>En stock : <b>{nombre(a.stock)}</b>{apres !== null && <> → <b style={{ color: C.encre }}>{nombre(apres)}</b></>} {unite(apres ?? a.stock, a.unite)}</div>}
+        <div style={deux}>
           <Champ label="Prix d'achat à l'unité (FCFA)"><input inputMode="decimal" className="ghx-in" value={f.prix_unitaire} onChange={maj('prix_unitaire')} /></Champ>
           <Champ label="Fournisseur"><input className="ghx-in" value={f.fournisseur} onChange={maj('fournisseur')} /></Champ>
-          <Champ label="Facture ou bon de livraison"><input className="ghx-in" value={f.reference} onChange={maj('reference')} /></Champ></div>}
-        {f.type === 'sortie' && <Champ label="Destination (chambre, appartement, service)"><input className="ghx-in" value={f.destination} onChange={maj('destination')} /></Champ>}
-        <Champ label={f.type === 'correction' ? "Raison de l'écart (obligatoire)" : 'Commentaire (facultatif)'}><input className="ghx-in" value={f.commentaire} onChange={maj('commentaire')} /></Champ>
+          <Champ label="Facture ou bon de livraison"><input className="ghx-in" value={f.reference} onChange={maj('reference')} /></Champ></div>
+        <Champ label="Commentaire (facultatif)"><input className="ghx-in" value={f.commentaire} onChange={maj('commentaire')} /></Champ>
       </div>
     </Fenetre>
   )

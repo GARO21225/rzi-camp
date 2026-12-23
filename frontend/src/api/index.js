@@ -487,6 +487,17 @@ export const guesthouseAPI = {
     },
     mouvements: (p) => api.get('/api/guesthouse/warehouse/mouvements/', { params: p }),
     annuler: (id, justification) => api.post(`/api/guesthouse/warehouse/mouvements/${id}/annuler/`, { justification }),
+    // Lot 1b : demandes de sortie et de correction, fonctions de chacun
+    demandes: {
+      list: (p) => api.get('/api/guesthouse/warehouse/demandes/', { params: p }),
+      get: (id) => api.get(`/api/guesthouse/warehouse/demandes/${id}/`),
+      create: (d) => api.post('/api/guesthouse/warehouse/demandes/', d),
+      agir: (id, action, d) => api.post(`/api/guesthouse/warehouse/demandes/${id}/${action}/`, d || {}),
+    },
+    fonctions: {
+      get: (q) => api.get('/api/guesthouse/warehouse/fonctions/', { params: { q } }),
+      poser: (user, fonctions) => api.post('/api/guesthouse/warehouse/fonctions/', { user, fonctions }),
+    },
   },
   sorties: { ...ghCrud('sorties'),
     itineraire: (de, vers) => api.get('/api/guesthouse/sorties/itineraire/', { params: { de: de.join(','), vers: vers.join(',') } }),

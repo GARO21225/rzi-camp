@@ -7,7 +7,7 @@ export const ajouterJours = (jour, n) => {
 }
 
 /** Date du jour de l'appareil, « AAAA-MM-JJ ». */
-export const jourLocal = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10) }
+export const jourLocal = (d = new Date()) => new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10)
 
 /** Séjour sans date de départ, ou dont la date est passée sans départ confirmé : la personne est encore là. */
 export const departInconnu = (r, aujourdhui) => !r.date_depart || r.date_depart < aujourdhui
@@ -36,10 +36,10 @@ export function previsions(residents, aujourdhui, nbJours) {
   })
 }
 
-const ORDRE = { depart: 0, arrivee: 1, preparer: 2, loger: 3, voyage: 4 }
+const ORDRE = { depart: 0, arrivee: 1, preparer: 2, loger: 3, voyage: 4, stock: 5 }
 
 /** File « À faire » : départs et arrivées à confirmer (prévus aujourd'hui ou avant), puis le reste par date. */
-export function aFaire(tableau, residents, aujourdhui) {
+export function aFaire(tableau, residents, aujourdhui, demandesStock = []) {
   const l = [
     ...residents.filter(r => r.date_depart && r.date_depart <= aujourdhui).map(r => ({ cle: `d${r.id}`, genre: 'depart', retard: r.date_depart < aujourdhui, date: r.date_depart, nom: r.occupant, lieu: r.chambre || r.appartement, ref: r })),
     ...residents.filter(r => r.statut === 'prevue' && r.date_arrivee <= aujourdhui && !(r.date_depart && r.date_depart <= aujourdhui))
@@ -47,6 +47,7 @@ export function aFaire(tableau, residents, aujourdhui) {
     ...(tableau?.a_preparer || []).filter(o => o.date_arrivee >= aujourdhui).map(o => ({ cle: `p${o.id}`, genre: 'preparer', date: o.date_arrivee, nom: o.occupant_nom, lieu: o.piece_code || o.appartement_code, ref: o })),
     ...(tableau?.demandes_hebergement || []).filter(d => !d.attribuee).map(d => ({ cle: `h${d.id}`, genre: 'loger', date: d.date_debut, fin: d.date_fin, nom: d.nom, ref: d })),
     ...(tableau?.nouvelles_demandes || []).filter(d => d.type_demande === 'voyage').map(d => ({ cle: `v${d.id}`, genre: 'voyage', date: d.date_debut, nom: d.nom, lieu: [d.origine, d.destination].filter(Boolean).join(' → '), ref: d })),
+    ...demandesStock.filter(d => ['valider', 'delivrer'].some(a => d.actions.includes(a))).map(d => ({ cle: `s${d.id}`, genre: 'stock', date: jourLocal(new Date(d.date)), nom: d.genre === 'correction' ? 'Correction de stock' : d.destination, ref: d })),
   ]
   const rang = x => (x.date || '9')
   return l.sort((a, b) => rang(a).localeCompare(rang(b)) || ORDRE[a.genre] - ORDRE[b.genre] || (a.nom || '').localeCompare(b.nom || ''))

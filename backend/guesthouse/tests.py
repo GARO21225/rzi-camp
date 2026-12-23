@@ -786,7 +786,16 @@ class WarehouseGuestHouseTests(BaseGH):
         return r.data
 
     def mvt(self, art, **d):
-        return self.c.post(f"{self.URL}{art['id']}/mouvement/", d, format="json")
+        if d.get("type") == "entree":
+            return self.c.post(f"{self.URL}{art['id']}/mouvement/", d, format="json")
+        # Sortie / correction : par le service (l'API exige une demande validée, voir tests_demandes.py)
+        from types import SimpleNamespace
+        from .warehouse import MouvementRefuse, enregistrer
+        try:
+            enregistrer(art["id"], d.pop("type"), d.pop("quantite"), self.gh, **d)
+        except MouvementRefuse as e:
+            return SimpleNamespace(status_code=400, data={"error": str(e)})
+        return SimpleNamespace(status_code=201)
 
     def test_stock_entrees_sorties_inventaire_et_alerte(self):
         from .models import ArticleStockGH, MouvementStockGH

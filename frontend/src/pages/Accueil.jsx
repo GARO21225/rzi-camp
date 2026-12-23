@@ -347,6 +347,21 @@ export default function Accueil() {
           </button>
         )}
 
+        {/* ── WAREHOUSE DE LA GUEST HOUSE (assistant désigné dans Paramétrage) ── */}
+        {user?.profile?.droits_warehouse?.length > 0 && (
+          <button className="acc-reveal" onClick={() => navigate('/warehouse')}
+            style={{ animationDelay: '180ms', display: 'flex', alignItems: 'center', gap: 12, width: '100%', border: '1px solid rgba(15,26,46,.1)',
+              borderRadius: 16, padding: '12px 14px', background: '#fff', cursor: 'pointer', textAlign: 'left' }}>
+            <span aria-hidden="true" style={{ width: 42, height: 42, borderRadius: 12, background: '#33408b', color: '#f2b01e', display: 'grid', placeItems: 'center', flexShrink: 0 }}>
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 9l9-5 9 5v11H3zM8 20v-7h8v7M8 16h8" /></svg></span>
+            <span style={{ flex: 1, minWidth: 0 }}>
+              <span style={{ display: 'block', fontWeight: 700, color: '#141b33', fontSize: 14.5 }}>Warehouse Guest House</span>
+              <span style={{ display: 'block', fontSize: 13, color: '#5a6480' }}>Demander des articles et suivre vos demandes</span>
+            </span>
+            <span aria-hidden="true" style={{ color: '#33408b', fontWeight: 800 }}>›</span>
+          </button>
+        )}
+
         {/* ── SOS ───────────────────────────────────────────── */}
         <button className="acc-reveal" onClick={() => navigate('/sos')} aria-label="SOS : demander de l'aide en urgence"
           style={{ animationDelay: '200ms', display: 'flex', alignItems: 'center', gap: 12, width: '100%', border: '1.5px solid #fecaca',
