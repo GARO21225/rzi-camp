@@ -314,7 +314,9 @@ def chercher(texte, point=None):
     l = [(pk, _plat(nom), (lat, lng)) for pk, nom, adresse, lat, lng in LieuSortieGH.objects.filter(actif=True).values_list("pk", "nom", "adresse", "latitude", "longitude")
          if mot in _plat(f"{nom} {adresse}")]
     l.sort(key=lambda x: (x[1] != mot, distance(point, x[2]) if point else 0, not x[1].startswith(mot), x[1]))
-    return LieuSortieGH.objects.filter(pk__in=[x[0] for x in l[:60]])
+    ordre = [x[0] for x in l[:60]]
+    fiches = LieuSortieGH.objects.in_bulk(ordre)
+    return [fiches[pk] for pk in ordre if pk in fiches]
 
 
 def _distances_par_la_route(centre):
