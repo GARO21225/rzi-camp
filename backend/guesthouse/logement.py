@@ -3,7 +3,8 @@ Chacun ne voit que SON logement ; la chambre n'est jamais choisie par la personn
 
 UN SEUL LIEU À LA FOIS (Edgar : « il ne peut pas être dans les 2 coins à la fois ») : arriver à un endroit clôt l'autre.
   arrivée confirmée à la Guest House → `quitter_camp` ; installation ou retour au camp → `quitter_guesthouse`.
-Le droit du résident principal sur sa chambre du camp (ResidentPrincipal) n'est jamais touché."""
+Le droit du résident principal sur sa chambre du camp (ResidentPrincipal) n'est jamais touché.
+Partir libère la chambre, pour les résidents permanents aussi (Edgar, 23/12/2026 : « il part et garde sa chambre ? C'est logique ? »)."""
 import datetime
 import logging
 
@@ -106,6 +107,7 @@ def mon_logement(request):
     p = personnel_de(request.user)
     if not p:
         return Response({"camp": None, "guest_house": []})
+    from .transferts import mes_courses, parcours_de
     b, actuel = lieu_actuel(p)
     rp = ResidentPrincipal.objects.filter(personnel=p, date_fin__isnull=True).select_related("batiment").first()
     camp = b or (rp.batiment if rp else None)
@@ -116,7 +118,8 @@ def mon_logement(request):
         "guest_house": [{
             "id": o.id, "chambre": o.piece.code if o.piece else "", "nom_chambre": o.piece.nom if o.piece else "", "appartement": o.appartement.code,
             "maison": o.appartement.niveau.batiment.nom, "arrivee": o.date_arrivee, "depart": o.date_depart, "en_cours": o.statut == "en_cours",
-            "vers": o.vers, "heure_depart": o.heure_depart.strftime("%H:%M") if o.heure_depart else "", "transitoire": o.type_resident == "transitoire"} for o in sejours]})
+            "vers": o.vers, "heure_depart": o.heure_depart.strftime("%H:%M") if o.heure_depart else "", "transitoire": o.type_resident == "transitoire"} for o in sejours],
+        "parcours": parcours_de(p) if p.est_expatrie or sejours else None, "courses": mes_courses(p)})
 
 
 @api_view(["POST"])

@@ -511,6 +511,7 @@ function Administration({ batiment, maquette, onMaj, onFiche }) {
             <label style={{ fontSize: 12 }}>Arrivée<input type="date" value={formO.date_arrivee} onChange={e => setFormO({ ...formO, date_arrivee: e.target.value })} style={inp} /></label>
             <label style={{ fontSize: 12 }}>Départ<input type="date" value={formO.date_depart} onChange={e => setFormO({ ...formO, date_depart: e.target.value })} style={inp} /></label>
             <ChoixTypeResident valeur={formO.type_resident} onChange={v => setFormO({ ...formO, type_resident: v })} />
+            <label style={{ fontSize: 12 }}>Arrive de<select value={formO.provenance || ''} onChange={e => setFormO({ ...formO, provenance: e.target.value })} style={inp}><option value="">Non précisé</option>{VERS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
             <label style={{ fontSize: 12 }}>Repart vers<select value={formO.vers} onChange={e => setFormO({ ...formO, vers: e.target.value })} style={inp}><option value="">Non précisé</option>{VERS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
             <label style={{ fontSize: 12 }}>Heure de départ<input type="time" value={formO.heure_depart} onChange={e => setFormO({ ...formO, heure_depart: e.target.value })} style={inp} /></label>
             {formO.type_resident === 'transitoire' && !formO.date_depart && <div style={{ fontSize: 12, color: '#8a5300', alignSelf: 'center' }}>De passage : indiquez sa date de départ.</div>}

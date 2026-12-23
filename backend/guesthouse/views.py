@@ -578,7 +578,30 @@ def vers_apres_transit(d):
     don = d.donnees if isinstance(d.donnees, dict) else {}
     if est_camp(don.get("destination")):
         return "camp"
-    return "aeroport" if est_camp(don.get("origine")) or don.get("numero_vol") or don.get("heure_embarquement") else ""
+    vol = don.get("numero_vol") or don.get("heure_embarquement")
+    return "aeroport" if est_camp(don.get("origine")) or (vol and _abidjan(don.get("origine"))) else ""
+
+
+def _abidjan(lieu):
+    """Le vol part d'Abidjan (il repart) ; sinon il y arrive. Origine non précisée = départ d'ici, comme pour un voyage."""
+    return not lieu or "abidjan" in str(lieu).lower()
+
+
+def provenance_transit(d):
+    """D'où il arrive : du camp, ou de l'aéroport s'il a déclaré un vol. Sinon non précisé, jamais deviné."""
+    from voyages.trajets import est_camp
+    don = d.donnees if isinstance(d.donnees, dict) else {}
+    if est_camp(don.get("origine")):
+        return "camp"
+    return "aeroport" if (don.get("numero_vol") or don.get("heure_embarquement")) and not _abidjan(don.get("origine")) else ""
+
+
+def _heure_arrivee_vol(d, jour):
+    """Heure d'arrivée estimée du vol si elle tombe le jour de l'arrivée à la Guest House, sinon None."""
+    from .horaires import arrivee_depuis_donnees
+    a = arrivee_depuis_donnees(d.donnees, d.date_debut_souhaitee)
+    quand = datetime.datetime.fromisoformat(a["locale_camp"]) if a else None
+    return quand.time().replace(second=0, microsecond=0) if quand and str(quand.date()) == str(jour) else None
 
 
 def besoin_hebergement(d):
@@ -750,7 +773,10 @@ def attribuer_demande(request, demande_id):
         "date_depart": request.data.get("date_depart") or dep, "notes": request.data.get("notes", ""),
         "type_resident": request.data.get("type_resident") or ("transitoire" if transit else ""),
         "vers": vers_apres_transit(d) if transit else "", "heure_depart": request.data.get("heure_depart") or None,
+        "provenance": provenance_transit(d) if transit else "",
     }
+    if data["provenance"] == "aeroport":
+        data["heure_arrivee"] = _heure_arrivee_vol(d, data["date_arrivee"])
     ser = OccupationGHSerializer(data=data)
     ser.is_valid(raise_exception=True)
     with transaction.atomic():
@@ -880,6 +906,8 @@ def residents(request):
     qs = (OccupationGH.objects.filter(statut__in=("prevue", "en_cours"))
           .select_related("appartement", "appartement__niveau", "piece", "personnel", "demande"))
     from .sejours import vol_de
+    from .transferts import manquants
+    qs = qs.prefetch_related("transferts")
     t = request.query_params.get("type")
     if t == "aucun":
         qs = qs.filter(type_resident="")
@@ -897,6 +925,7 @@ def residents(request):
             "statut": o.statut, "date_arrivee": o.date_arrivee, "date_depart": o.date_depart,
             "jours_restants": (o.date_depart - j).days if o.date_depart else None,
             "vers": o.vers, "heure_depart": o.heure_depart.strftime("%H:%M") if o.heure_depart else "", "vol": vol_de(o),
+            "provenance": o.provenance, "heure_arrivee": o.heure_arrivee.strftime("%H:%M") if o.heure_arrivee else "", "transferts_a_organiser": manquants(o),
         })
     lignes.sort(key=lambda x: (x["date_depart"] is None, x["date_depart"] or j, x["occupant"]))
     compte = {k: sum(1 for x in lignes if x["type_resident"] == k) for k, _ in OccupationGH.TYPES_RESIDENT}

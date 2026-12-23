@@ -97,6 +97,19 @@ export function Fenetre({ titre, sous, onClose, largeur = 480, panneau = false, 
   )
 }
 
+/** Longue liste : seules les premières lignes sont dessinées, la suite s'ajoute en défilant (23/12/2026 : 800 articles
+ *  dessinés d'un coup figeaient l'écran plus d'une seconde à chaque touche). cle : change → retour au début. */
+export function useTranche(liste, cle = '', pas = 40) {
+  const [etat, setEtat] = useState({ cle, n: pas }), n = etat.cle === cle ? etat.n : pas, reste = liste.length - n
+  const fin = useRef(null), suite = () => setEtat({ cle, n: n + pas })
+  useEffect(() => {
+    if (reste <= 0 || !fin.current || !window.IntersectionObserver) return
+    const o = new IntersectionObserver(e => e[0].isIntersecting && suite(), { rootMargin: '500px' })
+    o.observe(fin.current); return () => o.disconnect()
+  }, [n, cle, reste > 0])   // eslint-disable-line react-hooks/exhaustive-deps
+  return [reste > 0 ? liste.slice(0, n) : liste, reste > 0 && <div ref={fin} style={{ padding: 12, textAlign: 'center' }}><Btn petit onClick={suite}>Afficher la suite ({reste})</Btn></div>]
+}
+
 /** Largeur d'écran ≤ max (tableaux → cartes : le menu latéral prend déjà 240 px). */
 export function useEtroit(max) {
   const q = `(max-width: ${max}px)`

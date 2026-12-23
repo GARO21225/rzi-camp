@@ -869,7 +869,7 @@ class LogementExpatrieTests(BaseGH):
         ch = PieceGH.objects.create(appartement=a, type_piece=t, code="X1-1")
         URL = "/api/guesthouse/mon-logement/"
         self.c.force_authenticate(self.expat.user)
-        self.assertEqual(self.c.get(URL).json(), {"camp": None, "guest_house": []})
+        self.assertEqual(self.c.get(URL).json(), {"camp": None, "guest_house": [], "parcours": None, "courses": []})
         PlainteCategorie.objects.get_or_create(nom="proprete")
         plainte = {"categorie": "proprete", "description": "Draps", "photo_base64": "x" * 200}
         self.assertEqual(self.c.post("/api/plaintes/", plainte, format="json").status_code, 403)

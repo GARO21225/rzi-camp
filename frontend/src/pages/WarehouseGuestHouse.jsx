@@ -10,7 +10,7 @@ import { droitsWarehouse } from '../constants/roleNav'
 import { guesthouseAPI } from '../api'
 import { toast, confirmDialog } from '../toast'
 import ImportTableau from '../components/ImportTableau'
-import { Badge, Btn, C, Champ, Fenetre, Ico, messageErreur, STYLE_GH, telechargerCsv, useEtroit } from '../components/guesthouse/ui'
+import { Badge, Btn, C, Champ, Fenetre, Ico, messageErreur, STYLE_GH, telechargerCsv, useEtroit, useTranche } from '../components/guesthouse/ui'
 import { aFaire, Demandes, FicheDemande, FormDemande } from '../components/guesthouse/DemandesStock'
 import { imprimerHtml } from '../utils/impression'
 import { aCommander, autonomie, convertir, courbeStock, dans, enConditionnement, enNombre, etatArticle, nouvelleCle, quantiteValable, stockApres, unite, valeurStock } from '../utils/entrepot'
@@ -59,6 +59,9 @@ function Niveau({ a, large }) {
 }
 const Etat = ({ a }) => { const [ton, l] = ETAT[etatArticle(a)]; return <Badge ton={ton}>{l}</Badge> }
 
+// Dernière liste reçue : affichée tout de suite au retour sur la page, puis mise à jour
+let memoire = {}
+
 export default function WarehouseGuestHouse() {
   const { user } = useStore()
   const mobile = useEtroit(999)
@@ -66,7 +69,7 @@ export default function WarehouseGuestHouse() {
   const [vue, setVue] = useState(() => (params.get('demande') ? 'demandes' : 'stock'))
   const [demandes, setDemandes] = useState(null)  // demandes en cours
   const [demande, setDemande] = useState(null)    // demande en cours de saisie
-  const [articles, setArticles] = useState(null)
+  const [articles, setArticles] = useState(() => (memoire.compte === user?.id ? memoire.articles : null))
   const [categories, setCategories] = useState([])
   const [filtre, setFiltre] = useState({ q: '', cat: '', etat: '' })
   const [form, setForm] = useState(null)
@@ -78,12 +81,12 @@ export default function WarehouseGuestHouse() {
   const [version, setVersion] = useState(0)
 
   const charger = useCallback(() => {
-    W.articles.list().then(r => setArticles(r.data)).catch(e => { setArticles(a => a || []); toast.error(messageErreur(e)) })
+    W.articles.list().then(r => { memoire = { compte: user?.id, articles: r.data }; setArticles(r.data) }).catch(e => { setArticles(a => a || []); toast.error(messageErreur(e)) })
     W.articles.categories().then(r => setCategories(r.data)).catch(() => {})
     W.emplacements.list().then(r => setLieux(r.data.filter(l => l.actif))).catch(() => {})
     W.demandes.list({ ouvertes: 1 }).then(r => setDemandes(r.data)).catch(() => setDemandes(d => d || []))
     setVersion(v => v + 1)
-  }, [])
+  }, [user?.id])
   const droits = droitsWarehouse(user), autorise = droits.size > 0, voitTout = [...droits].some(d => d !== 'demander')
   // Demande ouverte par l'adresse (?demande=12, lien des notifications)
   const ouverte = Number(params.get('demande')) || null, ouvrirDemande = id => setParams(id ? { demande: id } : {}, { replace: true })
@@ -161,6 +164,7 @@ function Stock({ articles, categories, lieux, filtre, setFiltre, mobile, manque,
   const serre = useEtroit(1320)
   const visibles = useMemo(() => (articles || []).filter(a => (etat === 'retire' ? !a.actif : a.actif) && (!cat || a.categorie === cat) && (!lieu || dans(a, lieu) > 0)
     && (etat !== 'manque' || ['epuise', 'bas'].includes(etatArticle(a))) && (!q || `${a.nom} ${a.reference}`.toLowerCase().includes(q.toLowerCase().trim()))), [articles, q, cat, etat, lieu])
+  const [vus, suite] = useTranche(visibles, `${q}|${cat}|${etat}|${lieu}`)
   const maj = (k, v) => setFiltre(f => ({ ...f, [k]: v }))
   const rangement = a => lieux.length > 1 && a.emplacements.length > 0 && <div className="ghx-doux ghx-num" style={{ fontSize: 12.5 }}>{a.emplacements.length === 1 ? a.emplacements[0].nom : a.emplacements.map(l => `${l.nom} : ${nombre(l.quantite)}`).join(' · ')}</div>
   const boutons = a => (
@@ -190,7 +194,7 @@ function Stock({ articles, categories, lieux, filtre, setFiltre, mobile, manque,
       {!articles ? <div role="status" className="ghx-doux" style={{ padding: 20 }}>Chargement…</div>
         : !visibles.length ? <div style={{ padding: 24, textAlign: 'center', color: C.doux }}>Aucun article ne correspond.</div>
           : mobile ? (
-            <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>{visibles.map(a => (
+            <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>{vus.map(a => (
               <li key={a.id} style={{ padding: 14, borderTop: '1px solid #eceff6', display: 'grid', gap: 10 }}>
                 <div style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}><div style={{ flex: 1, minWidth: 0 }}><button type="button" className="wh-nom" onClick={() => onFiche(a.id)} style={{ minHeight: 28 }}>{a.nom}</button>
                   <div className="ghx-doux">{[a.categorie, a.reference].filter(Boolean).join(' · ') || 'Sans catégorie'}</div>{rangement(a)}</div><Etat a={a} /></div>
@@ -199,7 +203,7 @@ function Stock({ articles, categories, lieux, filtre, setFiltre, mobile, manque,
           ) : (
             <div style={{ overflowX: 'auto' }}><table className="ghx-table">
               <thead><tr><th scope="col">Article</th>{!serre && <th scope="col">Catégorie</th>}<th scope="col">Niveau</th><th scope="col">État</th>{!serre && <th scope="col" className="d">Sorties 30 j</th>}<th scope="col" className="d">Valeur</th>{!serre && <th scope="col">Dernier mouvement</th>}<th scope="col" aria-label="Actions" /></tr></thead>
-              <tbody>{visibles.map(a => (
+              <tbody>{vus.map(a => (
                 <tr key={a.id} className="ghx-ligne">
                   <td><button type="button" className="wh-nom" onClick={() => onFiche(a.id)}>{a.nom}</button><div className="ghx-doux">{[serre && a.categorie, a.reference].filter(Boolean).join(' · ')}</div>{rangement(a)}</td>
                   {!serre && <td style={{ color: C.texte }}>{a.categorie || '—'}</td>}<td><Niveau a={a} /></td><td><Etat a={a} /></td>
@@ -209,6 +213,7 @@ function Stock({ articles, categories, lieux, filtre, setFiltre, mobile, manque,
                 </tr>))}</tbody>
             </table></div>
           )}
+      {articles && suite}
       {articles && visibles.length > 0 && <div className="ghx-doux" style={{ padding: '10px 16px', borderTop: `1px solid ${C.filet}` }}>{visibles.length} article{visibles.length > 1 ? 's' : ''}{visibles.some(a => a.seuil_alerte > 0) ? '. Le trait noir marque le seuil d\'alerte.' : ''}</div>}
     </section>
   )
@@ -218,6 +223,7 @@ function Stock({ articles, categories, lieux, filtre, setFiltre, mobile, manque,
 function Commander({ articles, pret, mobile, onFiche }) {
   const [q, setQ] = useState({})
   const l = useMemo(() => [...articles].sort((a, b) => (a.dernier_fournisseur || '~').localeCompare(b.dernier_fournisseur || '~') || a.nom.localeCompare(b.nom)), [articles])
+  const [vus, suite] = useTranche(l)
   const total = l.reduce((n, a) => n + (Number(q[a.id]) || 0) * (a.dernier_prix || 0), 0)
   const choisis = l.filter(a => Number(q[a.id]) > 0), liste = choisis.length ? choisis : l
   const imprimer = () => imprimerHtml(`<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Liste d'achats</title><style>body{font:13px Arial,sans-serif;color:#111;margin:24px}h1{font-size:19px;margin:0 0 4px}table{width:100%;border-collapse:collapse;margin-top:14px}th,td{border:1px solid #bbb;padding:7px 9px;text-align:left}th{background:#eee}.d{text-align:right}</style></head><body>
@@ -235,14 +241,15 @@ function Commander({ articles, pret, mobile, onFiche }) {
     <section className="ghx-carte" style={{ padding: 0 }} aria-label="Articles à commander">
       <div className="wh-filtres"><div style={{ flex: '1 1 240px', color: C.texte }}>Indiquez les quantités voulues, puis imprimez la liste d'achats.</div>
         <Btn ico="export" onClick={exporter}>Exporter</Btn><Btn genre="plein" ico="imprimer" onClick={imprimer}>Imprimer la liste</Btn></div>
-      {mobile ? <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>{l.map(a => (
+      {mobile ? <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>{vus.map(a => (
         <li key={a.id} style={{ padding: 14, borderTop: '1px solid #eceff6', display: 'grid', gap: 8 }}>
           <div style={{ display: 'flex', gap: 10 }}><button type="button" className="wh-nom" style={{ flex: 1 }} onClick={() => onFiche(a.id)}>{a.nom}</button><Etat a={a} /></div>
           <Niveau a={a} /><div className="ghx-doux">{a.dernier_fournisseur || 'Fournisseur non renseigné'} · {a.dernier_prix != null ? fcfa(a.dernier_prix) : 'sans prix'} · reste {reste(a)}</div>
           <Champ label="Quantité à commander">{saisie(a)}</Champ></li>))}</ul>
         : <div style={{ overflowX: 'auto' }}><table className="ghx-table"><thead><tr><th scope="col">Article</th><th scope="col">Niveau</th><th scope="col">Reste</th><th scope="col">Dernier fournisseur</th><th scope="col" className="d">Dernier prix</th><th scope="col" className="d">Quantité à commander</th></tr></thead>
-          <tbody>{l.map(a => (<tr key={a.id} className="ghx-ligne"><td><button type="button" className="wh-nom" onClick={() => onFiche(a.id)}>{a.nom}</button><div className="ghx-doux">{a.categorie}</div></td><td><Niveau a={a} /></td>
+          <tbody>{vus.map(a => (<tr key={a.id} className="ghx-ligne"><td><button type="button" className="wh-nom" onClick={() => onFiche(a.id)}>{a.nom}</button><div className="ghx-doux">{a.categorie}</div></td><td><Niveau a={a} /></td>
             <td style={{ color: a.stock <= 0 ? C.rouge : C.texte, whiteSpace: 'nowrap' }}>{reste(a)}</td><td>{a.dernier_fournisseur || '—'}</td><td className="d ghx-num" style={{ whiteSpace: 'nowrap' }}>{a.dernier_prix != null ? fcfa(a.dernier_prix) : '—'}</td><td className="d">{saisie(a)}</td></tr>))}</tbody></table></div>}
+      {suite}
       <div className="ghx-doux" style={{ padding: '10px 16px', borderTop: `1px solid ${C.filet}`, display: 'flex', gap: 12, flexWrap: 'wrap' }}><span style={{ flex: 1, minWidth: 200 }}>« Reste » : au rythme des sorties des 30 derniers jours.</span>{total > 0 && <b style={{ color: C.encre }}>Total au dernier prix : {fcfa(total)}</b>}</div>
     </section>
   )
@@ -462,7 +469,8 @@ function Journal({ lieux, articles, mobile, version, onAnnuler }) {
   const l = data?.lignes || []
   const exporter = () => telechargerCsv(`entrepot_guest_house_${f.debut}_au_${f.fin}.csv`, [['Numéro', 'Date', 'Saisi le', 'Article', 'Type', 'Motif', 'Quantité', 'Unité', 'Emplacement', 'Conditionnement', 'Stock avant', 'Stock après', "Prix d'achat", 'Fournisseur', 'Référence', 'Destination', 'Commentaire', 'Par', 'Annulé'],
     ...l.map(m => [m.numero, m.date_reelle, new Date(m.date).toLocaleString('fr-FR'), m.article_nom, m.type_label, m.motif_label, m.quantite, m.article_unite, m.emplacement_nom, m.conditionnement ? `${m.conditionnement_nb} ${m.conditionnement} de ${m.conditionnement_quantite}` : '', m.stock_avant, m.stock_apres, m.prix_unitaire ?? '', m.fournisseur, m.reference, m.destination, m.commentaire, m.par_nom, m.annule ? 'oui' : ''])])
-  const jours = useMemo(() => { const g = new Map(); (data?.lignes || []).forEach(m => { const k = m.date_reelle || jour(new Date(m.date)); g.set(k, [...(g.get(k) || []), m]) }); return [...g] }, [data])
+  const [vus, suite] = useTranche(l, `${JSON.stringify(f)}`, 60)
+  const jours = useMemo(() => { const g = new Map(); vus.forEach(m => { const k = m.date_reelle || jour(new Date(m.date)); if (!g.has(k)) g.set(k, []); g.get(k).push(m) }); return [...g] }, [vus])
   const t = data?.totaux || {}
   return (
     <section className="ghx-carte" style={{ padding: 0 }} aria-label="Journal des mouvements">
@@ -478,7 +486,7 @@ function Journal({ lieux, articles, mobile, version, onAnnuler }) {
         <div style={{ padding: '12px 16px', borderBottom: `1px solid ${C.filet}`, color: C.texte, display: 'flex', gap: '4px 20px', flexWrap: 'wrap' }} className="ghx-num">
           {TYPES.map(([k, x]) => <span key={k}>{x}s : <b>{(t[k]?.lignes ?? 0) / (k === 'transfert' && !f.emplacement ? 2 : 1)}</b></span>)}<span>Achats : <b>{fcfa(data.valeur_achats)}</b></span></div>
         <div style={{ padding: '0 16px 10px' }}>{jours.map(([j, ms]) => (
-          <div key={j}><h2 style={{ fontSize: 13.5, padding: '16px 0 8px' }}>{new Date(`${j}T12:00:00`).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }).replace(/^./, c => c.toUpperCase())}</h2>{ms.map(m => <LigneMouvement key={m.id} m={m} article onAnnuler={onAnnuler} />)}</div>))}</div></>}
+          <div key={j}><h2 style={{ fontSize: 13.5, padding: '16px 0 8px' }}>{new Date(`${j}T12:00:00`).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }).replace(/^./, c => c.toUpperCase())}</h2>{ms.map(m => <LigneMouvement key={m.id} m={m} article onAnnuler={onAnnuler} />)}</div>))}{suite}</div></>}
     </section>
   )
 }

@@ -128,7 +128,8 @@ class OccupationGHSerializer(serializers.ModelSerializer):
         model = OccupationGH
         fields = ["id", "appartement", "appartement_code", "piece", "piece_code", "personnel", "occupant_nom",
                   "personnel_societe", "demande", "type_resident", "type_resident_label",
-                  "date_arrivee", "date_depart", "vers", "heure_depart", "statut", "preparee", "preparee_le",
+                  "date_arrivee", "date_depart", "provenance", "heure_arrivee",
+                  "vol_arrivee_numero", "vol_arrivee_date", "vol_depart_numero", "vol_depart_date", "vol_depart_heure", "vers", "heure_depart", "statut", "preparee", "preparee_le",
                   "notes", "date_creation"]
         read_only_fields = ["preparee", "preparee_le", "date_creation"]
         extra_kwargs = {"appartement": {"required": False}}
@@ -139,6 +140,13 @@ class OccupationGHSerializer(serializers.ModelSerializer):
         dep = attrs.get("date_depart", getattr(inst, "date_depart", None))
         if arr and dep and dep < arr:
             raise serializers.ValidationError("La date de départ ne peut pas précéder la date d'arrivée.")
+        val = lambda k: attrs.get(k, getattr(inst, k, None))
+        if arr and val("vol_arrivee_date") and val("vol_arrivee_date") > arr and "vol_arrivee_date" in attrs:
+            raise serializers.ValidationError("Le billet d'arrivée est daté après l'arrivée à la Guest House.")
+        if dep and val("vers") == "aeroport" and val("vol_depart_date") and {"vol_depart_date", "vol_depart_heure", "date_depart", "heure_depart"} & set(attrs):
+            h, hv = val("heure_depart"), val("vol_depart_heure")
+            if dep > val("vol_depart_date") or (dep == val("vol_depart_date") and h and hv and h >= hv):
+                raise serializers.ValidationError(f"Le départ de la Guest House doit précéder l'embarquement ({val('vol_depart_date'):%d/%m/%Y}{f' à {hv:%H:%M}' if hv else ''}).")
         type_r = attrs.get("type_resident", getattr(inst, "type_resident", ""))
         if type_r == "transitoire" and not dep and (not inst or "type_resident" in attrs or "date_depart" in attrs):
             raise serializers.ValidationError("Un résident transitoire est de passage : indiquez sa date de départ.")

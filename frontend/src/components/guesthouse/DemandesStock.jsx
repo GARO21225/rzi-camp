@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useState } from 'react'
 import { guesthouseAPI } from '../../api'
 import { toast, confirmDialog } from '../../toast'
 import { dans, enNombre, nouvelleCle, quantiteValable, unite } from '../../utils/entrepot'
-import { Badge, Btn, C, Champ, Fenetre, Ico, messageErreur } from './ui'
+import { Badge, Btn, C, Champ, Fenetre, Ico, messageErreur, useTranche } from './ui'
 
 const D = guesthouseAPI.warehouse.demandes
 const nombre = n => Number(n || 0).toLocaleString('fr-FR')
@@ -31,7 +31,7 @@ export function Demandes({ ouvertes, version, onOuvrir, onNouvelle }) {
     D.list().then(r => vivant && setTout(r.data)).catch(e => { if (vivant) { setTout([]); toast.error(messageErreur(e)) } })
     return () => { vivant = false }
   }, [vue, version])
-  const l = vue === 'cours' ? ouvertes : tout
+  const l = vue === 'cours' ? ouvertes : tout, [vus, suite] = useTranche(l || [], vue)
   return (
     <section className="ghx-carte" style={{ padding: 0 }} aria-label="Demandes">
       <div className="wh-filtres">
@@ -41,7 +41,7 @@ export function Demandes({ ouvertes, version, onOuvrir, onNouvelle }) {
       </div>
       {!l ? <div role="status" className="ghx-doux" style={{ padding: 20 }}>Chargement…</div>
         : !l.length ? <div style={{ padding: '34px 20px', textAlign: 'center', color: C.texte }}>{vue === 'cours' ? 'Aucune demande en cours.' : 'Aucune demande.'}</div>
-          : <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>{l.map(d => (
+          : <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>{vus.map(d => (
             <li key={d.id} style={{ borderTop: '1px solid #eceff6' }}>
               <button type="button" className="ghx-ligne-l" onClick={() => onOuvrir(d.id)} style={{ width: '100%', display: 'flex', flexWrap: 'wrap', gap: '6px 14px', alignItems: 'center', padding: '13px 16px', border: 0, background: 'none', font: 'inherit', color: 'inherit', textAlign: 'left', cursor: 'pointer' }}>
                 <span style={{ flex: '1 1 260px', minWidth: 0 }}>
@@ -51,6 +51,7 @@ export function Demandes({ ouvertes, version, onOuvrir, onNouvelle }) {
                 </span>
                 <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}>{aFaire(d) && <b style={{ color: C.marque, fontSize: 13 }}>{aFaire(d)}</b>}<Statut d={d} /><Ico n="chevron" /></span>
               </button></li>))}</ul>}
+      {l && suite}
     </section>
   )
 }

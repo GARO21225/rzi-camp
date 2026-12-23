@@ -186,6 +186,8 @@ def annoncer_departs():
             SimpleNotification.objects.create(user=p.user, titre="🧳 Vous partez demain", type_notif="info", message=(
                 f"Chambre {o.piece.code if o.piece else ''}" + (f", à {o.heure_depart:%H:%M}" if o.heure_depart else "") + (f", vers : {o.get_vers_display().lower()}" if o.vers else "")
                 + ". Si cela change, indiquez-le sur votre accueil, dans « Mon logement »."))
+    from .transferts import rappeler_transferts
+    rappeler_transferts(j)
     if not bientot and not sans_date:
         return 0
     lignes = [f"• {resume_depart(o)}" for o in bientot[:15]] + ([f"• et {len(bientot) - 15} de plus"] if len(bientot) > 15 else [])

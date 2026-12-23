@@ -753,10 +753,11 @@ export default function Demandes() {
                 return (
                   <div style={{ marginBottom:12, background:'#F8FAFC', border:'1px solid '+LIGNE, borderRadius:10, padding:12 }}>
                     <div style={{ fontWeight:700, fontSize:13, color:NAVY, marginBottom:8 }}>✈️ Embarquement (expatrié)</div>
+                    <div style={{ fontSize:12, color:'var(--text-dim)', marginBottom:8 }}>La date du voyage est celle du billet. Le numéro de vol sert à vous suivre et à venir vous chercher.</div>
                     <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit,minmax(150px,1fr))', gap:8 }}>
                       <div><label style={LBL}>Heure d'embarquement</label><input type="time" value={don.heure_embarquement||''} onChange={e=>set('heure_embarquement', e.target.value)} style={inp}/></div>
                       <div><label style={LBL}>Lieu d'embarquement</label><input value={don.lieu_embarquement||''} placeholder="Aéroport, ville…" onChange={e=>set('lieu_embarquement', e.target.value)} style={inp}/></div>
-                      <div><label style={LBL}>N° de vol (facultatif)</label><input value={don.numero_vol||''} placeholder="AF 702" onChange={e=>set('numero_vol', e.target.value.toUpperCase())} style={inp}/></div>
+                      <div><label style={LBL}>N° de vol (sur le billet)</label><input value={don.numero_vol||''} placeholder="AF 702" onChange={e=>set('numero_vol', e.target.value.toUpperCase())} style={inp}/></div>
                       <div><label style={LBL}>Fuseau horaire du départ</label>
                         <select value={don.fuseau_embarquement||''} onChange={e=>set('fuseau_embarquement', e.target.value)} style={inp}>
                           <option value="">— Choisir —</option>

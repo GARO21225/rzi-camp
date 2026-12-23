@@ -40,7 +40,7 @@ export const VERS = [['aeroport', 'Aéroport'], ['camp', 'Camp'], ['autre', 'Aut
 /** « 14:30 → Aéroport » : heure et direction du départ, si elles sont connues. */
 export const suiteDepart = r => [r.heure_depart, r.vers && `→ ${VERS.find(([k]) => k === r.vers)?.[1] || ''}`].filter(Boolean).join(' ')
 const plus = (jour, n) => { const d = new Date(`${jour}T12:00:00`); d.setDate(d.getDate() + n); return jourLocal(d) }
-const ORDRE = { depart: 0, sansdate: 0, bientot: 1, arrivee: 1, preparer: 2, loger: 3, voyage: 4, stock: 5 }
+const ORDRE = { depart: 0, sansdate: 0, transfert: 1, bientot: 1, arrivee: 1, preparer: 2, loger: 3, voyage: 4, stock: 5 }
 
 /** File « À faire » : départs et arrivées à confirmer (prévus aujourd'hui ou avant), puis le reste par date. */
 export function aFaire(tableau, residents, aujourdhui, demandesStock = []) {
@@ -51,6 +51,9 @@ export function aFaire(tableau, residents, aujourdhui, demandesStock = []) {
     ...residents.filter(r => r.date_depart && r.date_depart <= aujourdhui).map(r => ({ cle: `d${r.id}`, genre: 'depart', retard: r.date_depart < aujourdhui, date: r.date_depart, nom: r.occupant, lieu: r.chambre || r.appartement, ref: r })),
     ...residents.filter(r => r.statut === 'prevue' && r.date_arrivee <= aujourdhui && !(r.date_depart && r.date_depart <= aujourdhui))
       .map(r => ({ cle: `a${r.id}`, genre: 'arrivee', retard: r.date_arrivee < aujourdhui, date: r.date_arrivee, nom: r.occupant, lieu: r.chambre || r.appartement, ref: r })),
+    // Trajets aéroport des 3 jours à venir que personne n'assure encore
+    ...residents.flatMap(r => (r.transferts_a_organiser || []).map(s => ({ cle: `t${r.id}${s}`, genre: 'transfert', date: s === 'arrivee' ? r.date_arrivee : r.date_depart, nom: r.occupant, lieu: s === 'arrivee' ? 'Aéroport → Guest House' : 'Guest House → Aéroport', ref: r })))
+      .filter(x => x.date && x.date <= plus(aujourdhui, 3)),
     ...(tableau?.a_preparer || []).filter(o => o.date_arrivee >= aujourdhui).map(o => ({ cle: `p${o.id}`, genre: 'preparer', date: o.date_arrivee, nom: o.occupant_nom, lieu: o.piece_code || o.appartement_code, ref: o })),
     ...(tableau?.demandes_hebergement || []).filter(d => !d.attribuee).map(d => ({ cle: `h${d.id}`, genre: 'loger', date: d.date_debut, fin: d.date_fin, nom: d.nom, ref: d })),
     ...(tableau?.nouvelles_demandes || []).filter(d => d.type_demande === 'voyage').map(d => ({ cle: `v${d.id}`, genre: 'voyage', date: d.date_debut, nom: d.nom, lieu: [d.origine, d.destination].filter(Boolean).join(' → '), ref: d })),

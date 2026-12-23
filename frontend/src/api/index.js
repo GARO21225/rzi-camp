@@ -454,6 +454,13 @@ export const guesthouseAPI = {
   horsGuestHouse: (demandeId, d) => api.post(`/api/guesthouse/demandes/${demandeId}/hors-guest-house/`, d),
   chambresLibres: (du, au) => api.get('/api/guesthouse/chambres-libres/', { params: { du, au } }),
   monDepart: (d) => api.post('/api/guesthouse/mon-depart/', d),
+  monBillet: (d) => api.post('/api/guesthouse/mon-billet/', d),
+  parcours: () => api.get('/api/guesthouse/parcours/'),
+  transferts: {
+    liste: () => api.get('/api/guesthouse/transferts/'),
+    organiser: (d) => api.post('/api/guesthouse/transferts/organiser/', d),
+    etape: (id, etape) => api.post(`/api/guesthouse/transferts/${id}/etape/`, { etape }),
+  },
   monLogement: () => api.get('/api/guesthouse/mon-logement/'),       // ma chambre au camp et à la Guest House
   residences: () => api.get('/api/guesthouse/residences/'),          // chambres du BIM + état réel (16/12/2026)
   rapport: (p) => api.get('/api/guesthouse/rapport/', { params: p }),  // rapport Guest House à la demande

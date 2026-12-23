@@ -165,6 +165,7 @@ class OccupationGH(models.Model):
         ("semi_resident", "Semi-résident"),
         ("permanent", "Résident permanent"),
     ]
+    RESIDENTS = ("permanent", "semi_resident")      # logés ici, vont souvent au camp ; partir libère leur chambre comme pour tous
     type_resident = models.CharField(max_length=15, choices=TYPES_RESIDENT, blank=True, default="", db_index=True)
     date_arrivee = models.DateField()
     date_depart = models.DateField(null=True, blank=True)
@@ -172,6 +173,15 @@ class OccupationGH(models.Model):
     VERS = [("aeroport", "Aéroport"), ("camp", "Camp"), ("autre", "Autre")]
     vers = models.CharField(max_length=10, choices=VERS, blank=True, default="")
     heure_depart = models.TimeField(null=True, blank=True)
+    # D'où elle arrive et à quelle heure on l'attend (boucle pays → aéroport → Guest House → camp → …, Edgar, 23/12/2026)
+    provenance = models.CharField(max_length=10, choices=VERS, blank=True, default="")
+    heure_arrivee = models.TimeField(null=True, blank=True)
+    # Billets (Edgar, 23/12/2026) : ils pilotent le suivi. Vides = ceux de la demande de voyage, s'il y en a (transferts.billet)
+    vol_arrivee_numero = models.CharField(max_length=30, blank=True, default="")
+    vol_arrivee_date = models.DateField(null=True, blank=True, help_text="Date du billet (embarquement), parfois la veille de l'arrivée")
+    vol_depart_numero = models.CharField(max_length=30, blank=True, default="")
+    vol_depart_date = models.DateField(null=True, blank=True)
+    vol_depart_heure = models.TimeField(null=True, blank=True)
     statut = models.CharField(max_length=10, choices=STATUTS, default="prevue", db_index=True)
     preparee = models.BooleanField(default=False, help_text="Logement préparé pour l'arrivée")
     preparee_le = models.DateTimeField(null=True, blank=True)
@@ -187,6 +197,38 @@ class OccupationGH(models.Model):
 
     def __str__(self):
         return f"{self.occupant_nom} — {self.appartement.code} ({self.date_arrivee})"
+
+
+class TransfertGH(models.Model):
+    """Trajet aéroport ↔ Guest House d'un séjour (guesthouse/transferts.py). La date et l'heure sont celles du SÉJOUR ;
+    « prevu_le » / « prevu_a » = ce qui a été annoncé au chauffeur, pour le prévenir si cela change."""
+    SENS = [("arrivee", "Aéroport → Guest House"), ("depart", "Guest House → Aéroport")]
+    MOYENS = [("vehicule", "Véhicule et chauffeur"), ("yango", "Yango"), ("autonome", "Par ses propres moyens")]
+    STATUTS = [("organise", "Organisé"), ("en_route", "En route"), ("fait", "Terminé")]
+    sejour = models.ForeignKey(OccupationGH, on_delete=models.CASCADE, related_name="transferts")
+    sens = models.CharField(max_length=8, choices=SENS)
+    moyen = models.CharField(max_length=10, choices=MOYENS, default="vehicule")
+    chauffeur = models.ForeignKey("residences.Personnel", on_delete=models.SET_NULL, null=True, blank=True, related_name="transferts_conduits")
+    chauffeur_nom = models.CharField(max_length=150, blank=True, default="")
+    chauffeur_tel = models.CharField(max_length=40, blank=True, default="")
+    vehicule = models.CharField(max_length=120, blank=True, default="")
+    numero_vol = models.CharField(max_length=30, blank=True, default="", help_text="Vol annoncé au chauffeur (le billet est sur le séjour)")
+    point_rdv = models.CharField(max_length=200, blank=True, default="")
+    statut = models.CharField(max_length=10, choices=STATUTS, default="organise", db_index=True)
+    prevu_le = models.DateField(null=True, blank=True)
+    prevu_a = models.TimeField(null=True, blank=True)
+    pris_en_charge_le = models.DateTimeField(null=True, blank=True)
+    depose_le = models.DateTimeField(null=True, blank=True)
+    cree_par = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    date_creation = models.DateTimeField(auto_now_add=True)
+    history = HistoricalRecords()
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["sejour", "sens"], name="un_transfert_par_sens")]
+        verbose_name = "Transfert aéroport"
+
+    def __str__(self):
+        return f"{self.get_sens_display()} — {self.sejour.occupant_nom}"
 
 
 class HebergementExterneGH(models.Model):

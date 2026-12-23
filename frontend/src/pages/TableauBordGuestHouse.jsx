@@ -108,7 +108,7 @@ export default function TableauBordGuestHouse() {
       <Chiffres d={d} aujourdhui={aujourdhui} />
       <div className="tb-haut">
         <PlanChambres maquettes={d.maquettes} residents={residents} aujourdhui={aujourdhui} onOuvrir={id => setFiche({ type: 'piece', id })} onAdmin={() => navigate('/parametrage?onglet=gh-admin')} />
-        <AFaire onStock={x => navigate(`/warehouse?demande=${x.id}`)} file={file} pret={d.tableau !== undefined && d.residents !== undefined} indisponible={d.tableau === false}
+        <AFaire onTransfert={() => navigate('/parcours')} onStock={x => navigate(`/warehouse?demande=${x.id}`)} file={file} pret={d.tableau !== undefined && d.residents !== undefined} indisponible={d.tableau === false}
           onLoger={setLoger} onRefuser={setRefus} onPrete={prete} onVoyage={() => navigate('/demandes')}
           onSejour={x => setSejour({ genre: x.genre, ref: x.ref })} />
       </div>
@@ -253,12 +253,13 @@ const GENRES = {
   depart: ['rouge', 'depart', x => [x.retard ? 'Départ dépassé' : 'Départ prévu', suiteDepart(x.ref), x.lieu || 'chambre ?'].filter(Boolean).join(' · ')],
   bientot: ['ambre', 'depart', x => ['Part bientôt', suiteDepart(x.ref), x.ref.vol, x.lieu].filter(Boolean).join(' · ')], sansdate: ['ambre', 'horloge', x => `En transit, départ à renseigner · ${x.lieu}`],
   arrivee: ['vert', 'arrivee', x => `${x.retard ? 'Arrivée à confirmer' : 'Arrivée prévue'} · ${x.lieu || 'chambre ?'}`], preparer: ['ambre', 'lit', x => `Préparer ${x.lieu}`],
+  transfert: ['ambre', 'valise', x => `Transfert à organiser · ${x.lieu}`],
   loger: ['bleu', 'lit', x => (x.ref.transit ? 'À loger pendant son voyage' : 'À loger')], voyage: ['marque', 'valise', x => `Demande de voyage${x.lieu ? ` · ${x.lieu}` : ''}`],
   stock: ['bleu', 'sortie', x => `Warehouse, ${x.ref.actions.includes('valider') ? 'à valider' : 'à remettre'} · ${x.ref.demandeur}`],
 }
 const COULEUR_TON = { marque: [C.marque, C.marqueClair], rouge: [C.rouge, C.rougeClair], ambre: [C.ambre, C.ambreClair], bleu: [C.bleu, C.bleuClair], vert: [C.vert, C.vertClair] }
 
-function AFaire({ file, pret, indisponible, onLoger, onRefuser, onPrete, onVoyage, onStock, onSejour }) {
+function AFaire({ file, pret, indisponible, onLoger, onRefuser, onPrete, onVoyage, onStock, onSejour, onTransfert }) {
   const [tout, setTout] = useState(false)
   const l = tout ? file : file.slice(0, 7)
   return (
@@ -280,6 +281,7 @@ function AFaire({ file, pret, indisponible, onLoger, onRefuser, onPrete, onVoyag
                 <div style={{ display: 'flex', gap: 6 }}>
                   {x.genre === 'depart' && <Btn petit onClick={() => onSejour(x)}>Départ</Btn>}
                   {x.genre === 'sansdate' && <Btn petit genre="plein" onClick={() => onSejour({ ...x, genre: 'depart' })}>Renseigner</Btn>}
+                  {x.genre === 'transfert' && <Btn petit genre="plein" onClick={onTransfert}>Organiser</Btn>}
                   {x.genre === 'arrivee' && <Btn petit genre="plein" onClick={() => onSejour(x)}>Arrivé</Btn>}
                   {x.genre === 'preparer' && <Btn petit ico="coche" onClick={() => onPrete(x.ref)}>Prête</Btn>}
                   {x.genre === 'voyage' && <Btn petit onClick={onVoyage}>Voir</Btn>}
