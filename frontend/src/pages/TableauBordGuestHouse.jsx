@@ -99,7 +99,7 @@ export default function TableauBordGuestHouse() {
           <h1>{d.batiments?.length === 1 ? d.batiments[0].nom : 'Guest House'}</h1>
           <div className="ghx-doux" style={{ marginTop: 3 }}>{jourLong(aujourdhui).replace(/^./, c => c.toUpperCase())}</div>
         </div>
-        <div className="ghx-actions"><Btn ico="lit" onClick={() => navigate('/residences')}>Chambres</Btn>
+        <div className="ghx-actions"><Btn ico="horloge" onClick={() => navigate('/planning')}>Planning</Btn><Btn ico="lit" onClick={() => navigate('/residences')}>Chambres</Btn>
           <Btn ico="valise" onClick={() => navigate('/demandes')}>Demandes</Btn></div>
       </header>
       {panne && (

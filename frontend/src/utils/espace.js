@@ -5,7 +5,7 @@
 import { isAdminUser } from '../constants/roleNav'
 
 export const CLE_ESPACE = 'rzc_espace'
-export const PAGES_GUEST_HOUSE = ['/guesthouse', '/warehouse', '/parcours']
+export const PAGES_GUEST_HOUSE = ['/guesthouse', '/warehouse', '/parcours', '/planning', '/expatries']
 
 export function estSuperAdmin(user) {
   if (!isAdminUser(user)) return false

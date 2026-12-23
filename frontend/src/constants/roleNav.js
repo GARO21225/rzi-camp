@@ -25,6 +25,8 @@ export const ROLE_NAV = {
     { to:'/conduite', label:'🚐 Ma conduite' },
     { to:'/hotels', label:"🛎️ Séjours à l'hôtel" },
     { to:'/parcours', label:'✈️ Parcours et transferts' },
+    { to:'/planning', label:'🗓️ Planning des chambres' },
+    { to:'/expatries', label:'🌍 Expatriés et résidents' },
     { to:'/guesthouse', label:'🏨 Guest House' },
     { to:'/warehouse', label:'🏬 Warehouse Guest House' },
     // ── Services
@@ -207,12 +209,12 @@ const PAGES_ADMIN_GH = {
   '/boutique': '/warehouse',
   '/rapports': '/rapports', '/historique': '/historique', '/annuaire': '/annuaire',
   // Centre de Mobilité (voyages des expatriés) et Plaintes (expatriés / logés GH) — 16/12/2026
-  '/hotels': '/hotels', '/parcours': '/parcours',   // boucle pays → aéroport → Guest House → camp et transferts aéroport (23/12/2026)
+  '/hotels': '/hotels', '/parcours': '/parcours', '/planning': '/planning', '/expatries': '/expatries',   // boucle pays → aéroport → Guest House → camp et transferts aéroport (23/12/2026)
   '/rotations': '/rotations', '/plaintes': '/plaintes',
   '/maintenance': '/maintenance', '/sos': '/sos', '/evenements': '/evenements', '/demandes': '/demandes',
   '/parametrage': '/parametrage', '/guides': '/guides',
 }
-const TOUJOURS_ADMIN_GH = ['/', '/sos', '/guides', '/parcours', '/hotels']
+const TOUJOURS_ADMIN_GH = ['/', '/sos', '/guides', '/parcours', '/hotels', '/planning', '/expatries']
 export function menuAdminGuestHouse(menuPages) {
   const choisies = menuPages?.length ? new Set([...menuPages, ...TOUJOURS_ADMIN_GH]) : null
   const items = ROLE_NAV.admin
@@ -233,7 +235,7 @@ export function menuAdminGuestHouse(menuPages) {
 // résident pour autant.
 export function buildNav(role, isAdmin, roleMenuOverride, agentMenuOverride, espace = 'camp') {
   // Super Admin : chaque espace a SON menu (23/12/2026) ; les pages Guest House ne sont plus mêlées à celles du camp
-  if (isAdmin) return espace === 'guesthouse' ? menuAdminGuestHouse(null) : ROLE_NAV.admin.filter(i => !['/guesthouse', '/warehouse', '/parcours'].includes(i.to))
+  if (isAdmin) return espace === 'guesthouse' ? menuAdminGuestHouse(null) : ROLE_NAV.admin.filter(i => !['/guesthouse', '/warehouse', '/parcours', '/planning', '/expatries'].includes(i.to))
   // Admin Guest House = un ADMINISTRATEUR (16/12/2026) : son menu d'admin + ses pages personnelles,
   // pas le menu résident (Mes demandes, Repas, Mon bar…) qui lui donnait un accueil d'agent.
   if (role === 'admin_guesthouse') return menuAdminGuestHouse(roleMenuOverride)
@@ -286,7 +288,7 @@ const LIBELLES_COURTS = {
   '/historique':'Historique', '/voyages':'Voyages', '/plaintes':'Plaintes',
   '/personnel':'Personnel', '/presences':'Présences', '/rotations':'Mobilité',
   '/reservations':'Réservations', '/operations':'Centre Op.', '/workflows':'Workflows', '/boutique-pos':'POS', '/induction-admin':'QHSE', '/induction-camp':'Induction', '/conduite':'Conduite',
-  '/mon-compte':'Mon compte', '/notifications':'Notifications', '/sos':'SOS', '/sorties':'Sorties', '/guides':'Guides', '/guesthouse':'Guest House', '/parcours':'Parcours', '/hotels':'Hôtels', '/warehouse':'Warehouse',
+  '/mon-compte':'Mon compte', '/notifications':'Notifications', '/sos':'SOS', '/sorties':'Sorties', '/guides':'Guides', '/guesthouse':'Guest House', '/parcours':'Parcours', '/planning':'Planning', '/expatries':'Expatriés', '/hotels':'Hôtels', '/warehouse':'Warehouse',
 }
 
 export function iconeEtLibelle(item) {

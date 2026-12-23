@@ -663,7 +663,8 @@ export function ResidentsDeparts() {
   const [data, setData] = useState(null)
   const [filtre, setFiltre] = useState('')
   const [enCours, setEnCours] = useState(null)
-  const mobile = useIsMobile()
+  const mobile = useIsMobile(), naviguer = useNavigate()
+  const nomDe = r => (r.personnel ? <button type="button" onClick={() => naviguer(`/expatries/${r.personnel}`)} aria-label={`Fiche de ${r.occupant || 'cette personne'}`} style={{ border: 0, background: 'none', padding: '4px 0', font: 'inherit', fontWeight: 700, color: '#33408b', textAlign: 'left', textDecoration: 'underline', textUnderlineOffset: 3, cursor: 'pointer' }}>{r.occupant || '—'}</button> : r.occupant || '—')
   const [tout, setTout] = useState(false)
   const charger = useCallback(() => guesthouseAPI.residents().then(r => setData(r.data)).catch(e => { setData(false); toast.error(erreur(e)) }), [])
   useEffect(() => { charger() }, [charger])
@@ -712,7 +713,7 @@ export function ResidentsDeparts() {
           {affiches.map(r => (
             <li key={r.id} style={{ border: '1px solid #e2e8f0', borderRadius: 12, padding: 12, opacity: enCours === r.id ? 0.6 : 1 }}>
               <div style={{ display: 'flex', gap: 8, alignItems: 'baseline' }}>
-                <b style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>{r.occupant || '—'}</b>
+                <b style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>{nomDe(r)}</b>
                 <span style={{ fontSize: 12.5, whiteSpace: 'nowrap' }}>{echeance(r)}</span>
               </div>
               <div style={{ fontSize: 12.5, color: '#475569', margin: '2px 0 8px' }}>
@@ -743,7 +744,7 @@ export function ResidentsDeparts() {
             <tbody>
               {affiches.map(r => (
                 <tr key={r.id} style={{ opacity: enCours === r.id ? 0.6 : 1 }}>
-                  <td style={{ padding: '7px 8px', borderBottom: '1px solid #f1f5f9' }}><b>{r.occupant || '—'}</b>{r.societe ? <div style={{ fontSize: 12, color: '#475569' }}>{r.societe}</div> : null}
+                  <td style={{ padding: '7px 8px', borderBottom: '1px solid #f1f5f9' }}><b>{nomDe(r)}</b>{r.societe ? <div style={{ fontSize: 12, color: '#475569' }}>{r.societe}</div> : null}
                     {r.statut === 'prevue' ? <div style={{ fontSize: 11.5, color: '#1d4ed8', fontWeight: 700 }}>Arrivée prévue</div> : null}<AccesResident r={r} onFait={charger} /></td>
                   <td style={{ padding: '7px 8px', borderBottom: '1px solid #f1f5f9' }}>
                     <select value={r.type_resident} aria-label={`Type de résident de ${r.occupant}`} onChange={e => modifier(r, 'type_resident', e.target.value)} style={{ ...inp, minWidth: 150 }}>
