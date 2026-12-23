@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { aCommander, autonomie, courbeStock, etatArticle, quantiteValable, stockApres, unite, valeurStock } from './entrepot'
+import { aCommander, autonomie, convertir, courbeStock, dans, enConditionnement, etatArticle, quantiteValable, stockApres, unite, valeurStock } from './entrepot'
 
 const A = [
   { id: 1, actif: true, stock: 0, stock_bas: true, dernier_prix: 500, sorties_30j: 9 },
@@ -19,6 +19,12 @@ describe('entrepôt', () => {
     const pese = { fractionnable: true }
     expect([quantiteValable(A[0], 'sortie', '2'), quantiteValable(pese, 'sortie', '2,5'), quantiteValable(A[0], 'correction', '0')]).toEqual([true, true, true])
     expect([quantiteValable(A[0], 'sortie', '0'), quantiteValable(A[0], 'sortie', '1,5'), quantiteValable(null, 'sortie', '1'), quantiteValable(A[0], 'correction', '')]).toEqual([false, false, false, false])
+  })
+  it('cartons et bouteilles', () => {
+    const carton = { nom: 'carton', quantite: 24 }, eau = { unite: 'bouteille', conditionnements: [carton], emplacements: [{ id: 2, quantite: 7 }] }
+    expect([convertir(eau, carton, '10'), convertir(eau, carton, '0,5'), convertir(eau, carton, '0,1'), convertir(eau, carton, ''), convertir(eau, null, '2')]).toEqual([240, 12, null, null, null])
+    expect([enConditionnement(250, eau), enConditionnement(24, eau), enConditionnement(23, eau)]).toEqual(['10 cartons + 10 bouteilles', '1 carton', ''])
+    expect([dans(eau, '2'), dans(eau, 1), dans(null, 1)]).toEqual([7, 0, 0])
   })
   it('stock après : mêmes refus que le serveur', () => {
     expect([stockApres(A[1], 'entree', '6'), stockApres(A[1], 'sortie', 4), stockApres(A[1], 'correction', 0)]).toEqual([10, 0, 0])

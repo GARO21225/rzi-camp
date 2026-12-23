@@ -10,7 +10,7 @@ from guesthouse.tests import BaseGH
 from maintenance.models import Incident
 
 
-class SejoursTests(BaseGH):
+class BaseSejours(BaseGH):
     def setUp(self):
         super().setUp()
         self.c.force_authenticate(self.gh)
@@ -34,6 +34,8 @@ class SejoursTests(BaseGH):
         r = self.c.get(f"/api/guesthouse/chambres-libres/?du={self.d(du)}&au={self.d(au)}")
         return [c["code"] for c in r.json()["chambres"]]
 
+
+class SejoursTests(BaseSejours):
     def test_depart_depasse_la_chambre_reste_bloquee(self):
         o = self.sejour("John", -10, -2)
         self.assertEqual(self.libres(0, 3), ["A1-2", "A1-3"])
@@ -135,3 +137,92 @@ class SejoursTests(BaseGH):
         self.assertEqual(self.c.patch(f"/api/guesthouse/appartements/{a.id}/", {"code": "F9"}, format="json").status_code, 400)
         a.refresh_from_db()
         self.assertEqual((a.code, PieceGH.objects.filter(code__startswith="F3-").count(), o.piece.pk), ("F3", 3, self.ch[0].pk))
+
+
+class UnSeulLieuTests(BaseSejours):
+    """Edgar, 23/12/2026 : « il ne peut pas être dans les 2 coins à la fois »."""
+
+    def setUp(self):
+        super().setUp()
+        from django.contrib.auth.models import User
+        from residences.models import Batiment, OccupationHistory, ResidentPrincipal
+        self.chef = User.objects.create_superuser("chef_lieu", "", "x")
+        self.r = Batiment.objects.create(residence="R-90", bloc="B", personnel=self.expat, occupant="X", statut="Occupé", date_arrivee=self.d(-20))
+        OccupationHistory.objects.create(batiment=self.r, personnel=self.expat, occupant_nom="X", date_arrivee=self.d(-20))
+        ResidentPrincipal.objects.create(batiment=self.r, personnel=self.expat, date_debut=self.d(-20))
+
+    def logement(self):
+        self.c.force_authenticate(self.expat.user)
+        r = self.c.get("/api/guesthouse/mon-logement/").json()
+        self.c.force_authenticate(self.gh)
+        return r["camp"] and (r["camp"]["chambre"], r["camp"]["occupee"]), [(s["chambre"], s["en_cours"]) for s in r["guest_house"]]
+
+    def test_arrivee_guest_house_libere_le_camp(self):
+        from evenements.models import SimpleNotification
+        from residences.models import ResidentPrincipal
+        o = self.sejour("X", 0, 3, "prevue", personnel=self.expat)
+        self.assertEqual(self.logement(), (("R-90", True), [("A1-1", False)]))
+        with self.captureOnCommitCallbacks(execute=True):
+            r = self.agir(o, "arriver")
+        self.assertEqual((r.status_code, r.json()["camp_libere"]), (200, ["R-90"]))
+        self.r.refresh_from_db()
+        h = self.r.historique.first()
+        self.assertEqual((self.r.statut, self.r.personnel_id, h.date_depart), ("Libre", None, self.d(0)))
+        self.assertTrue(ResidentPrincipal.objects.filter(personnel=self.expat, date_fin__isnull=True).exists())      # son droit reste
+        self.assertEqual(self.logement(), (("R-90", False), [("A1-1", True)]))
+        self.assertTrue(SimpleNotification.objects.filter(user=self.chef, titre="🏠 Chambre R-90 libérée").exists())
+        # pas non plus dans deux chambres de la Guest House
+        r = self.agir(self.sejour("X", 0, 3, "prevue", ch=1, personnel=self.expat), "arriver")
+        self.assertEqual((r.status_code, "loge déjà" in r.json()["error"]), (400, True))
+
+    def test_saisie_directe_en_cours(self):
+        r = self.c.post("/api/guesthouse/occupations/", {"piece": self.ch[0].id, "personnel": self.expat.id, "date_arrivee": self.d(0), "date_depart": self.d(4), "statut": "en_cours"}, format="json")
+        self.assertEqual(r.status_code, 201, r.content)
+        self.r.refresh_from_db()
+        self.assertEqual(self.r.statut, "Libre")
+
+    def _au_camp(self, **k):
+        self.c.force_authenticate(self.chef)
+        return self.c.patch(f"/api/batiments/{self.r.id}/", {"statut": "Occupé", "personnel": self.expat.id, "date_arrivee": self.d(0).isoformat(), "confirm": "true", **k}, format="json")
+
+    def test_installation_au_camp_clot_la_guest_house(self):
+        from evenements.models import SimpleNotification
+        from residences.models import Batiment
+        Batiment.objects.filter(pk=self.r.pk).update(statut="Libre", personnel=None)
+        o = self.sejour("X", -3, 5, personnel=self.expat)
+        self.assertEqual(self._au_camp(date_arrivee=self.d(2).isoformat()).json()["guesthouse_liberee"], [])        # arrivée future : rien
+        self.assertEqual(self.logement(), (("R-90", False), [("A1-1", True)]))
+        Batiment.objects.filter(pk=self.r.pk).update(statut="Libre", personnel=None)
+        r = self._au_camp()
+        self.assertEqual((r.status_code, r.json()["guesthouse_liberee"]), (200, ["A1-1"]))
+        o.refresh_from_db()
+        self.assertEqual((o.statut, o.date_depart), ("terminee", self.d(0)))
+        self.assertTrue(SimpleNotification.objects.filter(user=self.gh, titre__contains="Départ enregistré", message__contains="A1-1").exists())
+        self.assertEqual(self.logement(), (("R-90", True), []))
+
+    def test_retour_de_voyage_au_camp(self):
+        from residences.models import Batiment
+        from voyages.models import Voyage
+        Batiment.objects.filter(pk=self.r.pk).update(statut="Libre", personnel=None)
+        o = self.sejour("X", -1, 0, personnel=self.expat)
+        v = Voyage.objects.create(personnel=self.expat, origine="Camp Roxgold Sango", destination="Abidjan", date_depart=self.d(0), date_retour_prevue=self.d(0), statut="en_voyage")
+        v.revenir()
+        o.refresh_from_db()
+        self.assertEqual(o.statut, "en_cours")                                                                  # arrivé en ville, pas au camp
+        v = Voyage.objects.create(personnel=self.expat, origine="Abidjan", destination="Camp Roxgold Sango", date_depart=self.d(0), date_retour_prevue=self.d(0), statut="en_voyage")
+        v.revenir()
+        o.refresh_from_db()
+        self.r.refresh_from_db()
+        self.assertEqual((o.statut, self.r.personnel_id), ("terminee", self.expat.id))
+
+    def test_anciens_doublons_signales_jamais_corriges_seuls(self):
+        from evenements.models import SimpleNotification
+        from guesthouse.sejours import rappeler_confirmations
+        self.sejour("X", -3, 5, personnel=self.expat)
+        self.assertEqual(self.logement(), (("R-90", False), [("A1-1", True)]))                                 # la plus récente arrivée
+        cache.clear()
+        with mock.patch("django.utils.timezone.localtime", return_value=timezone.localtime().replace(hour=9)):
+            self.assertEqual(rappeler_confirmations(), 1)
+        self.assertIn("Enregistrés à la fois ici et au camp (1)", SimpleNotification.objects.filter(user=self.gh).latest("id").message)
+        self.r.refresh_from_db()
+        self.assertEqual(self.r.statut, "Occupé")

@@ -28,8 +28,11 @@ function pageNotif(n) {
   // Départ résidence (tâche quotidienne) : l'admin décide depuis le Tableau de bord (fenêtre
   // « Il part / Il reste » ouverte directement) ; le résident répond depuis son accueil.
   if (t.startsWith('📷 vous scannez')) return '/evenements'   // en premier : le titre contient le nom libre de l'évènement
+  if (t.startsWith('🧳 vous partez')) return '/accueil'
+  if (t.startsWith('🧭 sorties en ville')) return '/sorties'
   if (t.includes('sos')) return '/sos'   // carte SOS en direct dans l'appli
   if (t.includes('guest house · warehouse')) { const m = /ds-0*(\d+)/.exec(t); return m ? `/warehouse?demande=${m[1]}` : '/warehouse' }
+  if (t.includes('guest house · transfert')) return '/parcours'
   if (t.includes('guest house')) return '/guesthouse'
   if (t.includes('départ résidence') || t.includes('départ prévu')) return '/?departs=1'
   if (t.includes('confirmez-vous votre départ')) return '/accueil'

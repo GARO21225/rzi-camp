@@ -8,6 +8,38 @@ import { Badge, Btn, C, Champ, messageErreur, STYLE_GH } from './ui'
 
 const F = guesthouseAPI.warehouse.fonctions
 
+const E = guesthouseAPI.warehouse.emplacements
+const PROPOSES = ['Réserve', 'Local technique', 'Stock alimentaire', 'Stock du linge']
+
+function Emplacements() {
+  const [l, setL] = useState(null), [nom, setNom] = useState(''), [modif, setModif] = useState(null), [occupe, setOccupe] = useState(false)
+  const charger = () => E.list().then(r => setL(r.data)).catch(e => { setL([]); toast.error(messageErreur(e)) })
+  useEffect(() => { charger() }, [])
+  const faire = async (p, message) => {
+    setOccupe(true)
+    try { const r = await p(); toast.success(r.data?.message || message); setNom(''); setModif(null); await charger() } catch (e) { toast.error(messageErreur(e)) }
+    setOccupe(false)
+  }
+  const ajouter = n => faire(() => E.create({ nom: n.trim() }), `« ${n.trim()} » ajouté.`)
+  const enService = (l || []).filter(e => e.actif), retires = (l || []).filter(e => !e.actif)
+  const libres = PROPOSES.filter(p => !(l || []).some(e => e.nom.toLowerCase() === p.toLowerCase()))
+  const ligne = { display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', padding: '10px 0', borderTop: `1px solid ${C.filet}` }
+  return (
+    <section className="ghx-carte" style={{ marginTop: 14 }}>
+      <h2>Emplacements de stockage</h2>
+      <p style={{ margin: '6px 0 12px', color: C.texte, lineHeight: 1.5, maxWidth: 640 }}>Les endroits où les articles sont rangés. Le stock déjà enregistré est au magasin principal ; déplacez-le avec « Transférer » dans la fiche d'un article.</p>
+      {!l ? <div role="status">Chargement…</div> : enService.map(e => (
+        <div key={e.id} style={ligne}>{modif?.id === e.id ? <><input className="ghx-in" autoFocus style={{ flex: '1 1 180px', width: 'auto' }} aria-label="Nom de l'emplacement" maxLength={80} value={modif.nom} onChange={x => setModif({ ...modif, nom: x.target.value })} />
+          <Btn petit genre="plein" disabled={occupe || !modif.nom.trim()} onClick={() => faire(() => E.update(e.id, { nom: modif.nom.trim() }), 'Emplacement renommé.')}>Enregistrer</Btn><Btn petit onClick={() => setModif(null)}>Retour</Btn></>
+          : <><span style={{ flex: '1 1 160px', minWidth: 0, overflowWrap: 'anywhere' }}><b style={{ fontWeight: 600 }}>{e.nom}</b> <span className="ghx-doux">{e.nb_articles ? `${e.nb_articles} article${e.nb_articles > 1 ? 's' : ''}` : 'vide'}</span></span>{e.principal && <Badge ton="marque">Principal</Badge>}
+            <Btn petit ico="crayon" onClick={() => setModif({ id: e.id, nom: e.nom })}>Renommer</Btn>{!e.principal && <Btn petit genre="danger" disabled={occupe || e.nb_articles > 0} title={e.nb_articles ? "Transférez d'abord son stock" : undefined} onClick={() => faire(() => E.delete(e.id), 'Emplacement supprimé.')}>Retirer</Btn>}</>}</div>))}
+      {retires.map(e => <div key={e.id} style={ligne}><span style={{ flex: 1, color: C.doux }}>{e.nom}, retiré</span><Btn petit disabled={occupe} onClick={() => faire(() => E.update(e.id, { actif: true }), 'Emplacement remis en service.')}>Remettre</Btn></div>)}
+      <form onSubmit={x => { x.preventDefault(); if (nom.trim()) ajouter(nom) }} style={{ ...ligne, alignItems: 'flex-end' }}><Champ label="Nouvel emplacement" style={{ flex: '1 1 200px' }}><input className="ghx-in" maxLength={80} value={nom} onChange={x => setNom(x.target.value)} /></Champ><button type="submit" className="ghx-btn" data-genre="plein" disabled={occupe || !nom.trim()}>Ajouter</button></form>
+      {libres.length > 0 && l && <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}><span className="ghx-doux">Souvent utilisés :</span>{libres.map(p => <Btn key={p} petit ico="plus" disabled={occupe} onClick={() => ajouter(p)}>{p}</Btn>)}</div>}
+    </section>
+  )
+}
+
 export default function ParametrageWarehouse() {
   const { user } = useStore()
   const [d, setD] = useState(null), [erreur, setErreur] = useState(''), [occupe, setOccupe] = useState(false)
@@ -56,6 +88,7 @@ export default function ParametrageWarehouse() {
             {presents.has(c.id) ? <span className="ghx-doux">déjà dans la liste</span> : <Btn petit ico="plus" disabled={occupe} onClick={() => poser(c, ['demander'], `${c.nom} peut maintenant demander.`).then(() => setQ(''))}>Peut demander</Btn>}</li>))}</ul>
           : <p className="ghx-doux" style={{ margin: '10px 0 0' }}>Aucun compte trouvé. La personne doit d'abord avoir un compte dans l'application.</p>)}
       </section>
+      <Emplacements />
     </div>
   )
 }

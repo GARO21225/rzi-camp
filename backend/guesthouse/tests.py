@@ -855,3 +855,82 @@ class WarehouseGuestHouseTests(BaseGH):
         self.assertEqual(ArticleStockGH.objects.get(pk=art["id"]).stock, 12)
         s = ArticleStockGH.objects.get(nom="Serviettes")
         self.assertEqual((s.stock, s.categorie, s.actif), (20, "Linge", True))
+
+
+class LogementExpatrieTests(BaseGH):
+    def test_mon_logement_plainte_et_mobilite(self):
+        from guesthouse.models import BatimentGH
+        from django.utils import timezone
+        from residences.models import Batiment, Personnel, Plainte, PlainteCategorie
+        j = timezone.localdate()
+        b = BatimentGH.objects.create(code="GHX", nom="Villa X")
+        a = AppartementGH.objects.create(niveau=NiveauGH.objects.create(batiment=b, numero=0), code="X1")
+        t = TypePieceGH.objects.filter(est_chambre=True).first() or TypePieceGH.objects.create(code="ch", label="Chambre", est_chambre=True)
+        ch = PieceGH.objects.create(appartement=a, type_piece=t, code="X1-1")
+        URL = "/api/guesthouse/mon-logement/"
+        self.c.force_authenticate(self.expat.user)
+        self.assertEqual(self.c.get(URL).json(), {"camp": None, "guest_house": [], "parcours": None, "courses": []})
+        PlainteCategorie.objects.get_or_create(nom="proprete")
+        plainte = {"categorie": "proprete", "description": "Draps", "photo_base64": "x" * 200}
+        self.assertEqual(self.c.post("/api/plaintes/", plainte, format="json").status_code, 403)
+        Batiment.objects.create(residence="R-77", bloc="B", personnel=self.expat, statut="Occupé")
+        o = OccupationGH.objects.create(appartement=a, piece=ch, personnel=self.expat, date_arrivee=j, statut="prevue")
+        r = self.c.get(URL).json()
+        self.assertEqual((r["camp"]["chambre"], [(s["chambre"], s["maison"], s["en_cours"]) for s in r["guest_house"]]), ("R-77", [("X1-1", "Villa X", False)]))
+        self.assertEqual(self.c.post("/api/plaintes/", plainte, format="json").json()["batiment_residence"], "R-77")
+        OccupationGH.objects.filter(pk=o.pk).update(statut="en_cours")
+        p = self.c.post("/api/plaintes/", {**plainte, "description": "Climatiseur"}, format="json")
+        self.assertEqual((p.status_code, p.json()["batiment_residence"]), (201, "X1-1"))             # il dort à la Guest House
+        self.c.force_authenticate(self.gh)
+        self.assertEqual(len([x for x in self.c.get("/api/plaintes/?residence=X1").json().get("results", [])]), 1)
+        self.assertEqual(self.c.get("/api/plaintes/export-csv/").status_code in (200, 404), True)
+        self.assertEqual(self.c.patch(f"/api/guesthouse/appartements/{a.pk}/", {"code": "X9"}, format="json").status_code, 200)
+        self.assertEqual(Plainte.objects.get(pk=p.json()["id"]).lieu, "X9-1")                          # renommage suivi
+        self.c.force_authenticate(self.local_user)
+        self.assertEqual(self.c.get(URL).json()["guest_house"], [])                                      # chacun le sien
+        self.assertEqual([Personnel(type_personnel="visiteur", est_expatrie=e, mobilite_exclue=x).a_droit_mobilite for e, x in ((True, False), (True, True), (False, False))], [True, False, False])
+
+    def test_transit_depart_connu_a_l_avance(self):
+        from unittest.mock import patch
+        from django.core.cache import cache
+        from django.utils import timezone
+        from evenements.signals import page_notification
+        from .sejours import annoncer_departs
+        j = timezone.localdate()
+        jour = lambda n: (j + datetime.timedelta(days=n)).isoformat()
+        b = BatimentGH.objects.create(code="GHX", nom="Villa X")
+        a = AppartementGH.objects.create(niveau=NiveauGH.objects.create(batiment=b, numero=0), code="X1")
+        t = TypePieceGH.objects.filter(est_chambre=True).first() or TypePieceGH.objects.create(code="ch", label="Chambre", est_chambre=True)
+        ch, ch2 = (PieceGH.objects.create(appartement=a, type_piece=t, code=f"X1-{i}") for i in (1, 2))
+        self.c.force_authenticate(self.gh)
+        O = "/api/guesthouse/occupations/"
+        base = {"piece": ch.pk, "personnel": self.expat.pk, "date_arrivee": jour(0), "type_resident": "transitoire"}
+        self.assertIn("date de départ", str(self.c.post(O, base, format="json").json()))                 # de passage : départ obligatoire
+        o = self.c.post(O, {**base, "date_depart": jour(3)}, format="json").json()
+        # Il annonce lui-même qu'il part plus tôt, vers l'aéroport
+        self.c.force_authenticate(self.expat.user)
+        D = "/api/guesthouse/mon-depart/"
+        with self.captureOnCommitCallbacks(execute=True):
+            r = self.c.post(D, {"id": o["id"], "date": jour(1), "heure": "14:30", "vers": "aeroport"}, format="json")
+        self.assertEqual(r.status_code, 200, r.content)
+        n = SimpleNotification.objects.filter(user=self.gh, titre__contains="Départ annoncé").get()
+        self.assertTrue("à 14:30 → aéroport" in n.message and "Avant" in n.message, n.message)
+        self.assertEqual([self.c.post(D, {"id": o["id"], **x}, format="json").status_code for x in ({"date": jour(-1)}, {"date": ""}, {"date": jour(1), "vers": "lune"})], [400] * 3)
+        self.c.force_authenticate(self.local_user)
+        self.assertEqual(self.c.post(D, {"id": o["id"], "date": jour(2)}, format="json").status_code, 404)  # pas le sien
+        OccupationGH.objects.create(appartement=a, piece=ch2, occupant_nom="Sans Date", date_arrivee=j, statut="en_cours", type_resident="transitoire")
+        cache.clear()
+        with patch("guesthouse.sejours.timezone.localtime", return_value=timezone.localtime().replace(hour=9)):
+            annoncer_departs(), annoncer_departs()
+        m = SimpleNotification.objects.get(user=self.gh, titre__contains="Départs à venir").message
+        self.assertTrue("14:30 → aéroport" in m and "Sans Date" in m, m)
+        n = SimpleNotification.objects.get(user=self.expat.user, titre__startswith="🧳")
+        self.assertEqual(page_notification(n.titre), "/accueil")
+        self.c.force_authenticate(self.gh)
+        r = self.c.get("/api/guesthouse/residents/").json()["residents"][0]
+        self.assertEqual((r["vers"], r["heure_depart"]), ("aeroport", "14:30"))
+
+    def test_transit_direction_deduite_du_voyage(self):
+        from .views import vers_apres_transit
+        d = lambda **x: vers_apres_transit(Demande(type_demande="voyage", donnees=x))
+        self.assertEqual([d(destination="Camp Roxgold Sango"), d(origine="Camp Roxgold Sango", destination="Abidjan"), d(numero_vol="AF 702"), d()], ["camp", "aeroport", "aeroport", ""])

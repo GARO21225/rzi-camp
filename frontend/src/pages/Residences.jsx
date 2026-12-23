@@ -227,10 +227,13 @@ export default function Residences() {
     return payload
   }
 
+  // Une personne dort à un seul endroit : l'installer au camp termine son séjour à la Guest House (fait par le serveur)
+  const signalerGuestHouse = r => { const l = r.data?.guesthouse_liberee; if (l?.length) toast.info(`Son séjour à la Guest House est terminé (chambre ${l.join(', ')} libérée).`) }
+
   // Step 2: Confirm WITH history
   const confirmSave = async (createHistory=true) => {
     try {
-      await batiments.update(confirmModal.batiment.id, confirmModal.payload, createHistory)
+      signalerGuestHouse(await batiments.update(confirmModal.batiment.id, confirmModal.payload, createHistory))
       setConfirmModal(null)
       load()
     } catch(e) { await gererErreurSave(e, createHistory) }
@@ -257,7 +260,7 @@ export default function Residences() {
         const ok = await confirmDialog(`${e.response.data.error}\n\nRéaffecter cette personne à la nouvelle chambre ? L'ancienne (${e.response.data.ancienne_chambre}) sera automatiquement libérée.`)
         if (ok) {
           try {
-            await batiments.update(confirmModal.batiment.id, {...confirmModal.payload, reaffectation:true}, createHistory)
+            signalerGuestHouse(await batiments.update(confirmModal.batiment.id, {...confirmModal.payload, reaffectation:true}, createHistory))
             setConfirmModal(null)
             load()
             return
@@ -272,7 +275,7 @@ export default function Residences() {
   // Save WITHOUT history (correction d'erreur)
   const saveSansHistorique = async () => {
     try {
-      await batiments.update(confirmModal.batiment.id, confirmModal.payload, false)
+      signalerGuestHouse(await batiments.update(confirmModal.batiment.id, confirmModal.payload, false))
       setConfirmModal(null)
       load()
     } catch(e) { await gererErreurSave(e, false) }

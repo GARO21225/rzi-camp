@@ -11,7 +11,7 @@ const j = d => (d ? new Date(`${d}T12:00:00`).toLocaleDateString('fr-FR', { week
 export function FenetreLoger({ demande, onClose, onFait }) {
   const [libres, setLibres] = useState(null)
   const [piece, setPiece] = useState('')
-  const [type, setType] = useState('')
+  const [type, setType] = useState(demande.transit ? 'transitoire' : '')
   const [ext, setExt] = useState(null)
   const [occupe, setOccupe] = useState(false)
   useEffect(() => {

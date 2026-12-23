@@ -102,14 +102,15 @@ def section_guesthouse(o, today):
         out.append(_liste([f"{i.residence} · {i.titre} · {i.get_statut_display()}" for i in ouverts.order_by("-date_creation")]))
 
     # ── Warehouse de la Guest House (entrepôt séparé du bar du camp, 18/12/2026) ──
-    from django.db.models import F
+    from django.db.models import DecimalField, F
+    from django.db.models.functions import Coalesce
     from .models import ArticleStockGH, MouvementStockGH
     arts = ArticleStockGH.objects.filter(actif=True)
     from .warehouse import nombre, texte
     mv = MouvementStockGH.objects.filter(date_reelle__gte=debut, date_reelle__lte=fin, annulation__isnull=True)
     entrees = nombre(mv.filter(type_mouvement="entree").aggregate(q=Sum("quantite"))["q"] or 0)
     sorties = -nombre(mv.filter(type_mouvement="sortie").aggregate(q=Sum("quantite"))["q"] or 0)
-    valeur = round(mv.filter(type_mouvement="entree", prix_unitaire__isnull=False).aggregate(v=Sum(F("prix_unitaire") * F("quantite")))["v"] or 0)
+    valeur = round(mv.filter(type_mouvement="entree", prix_unitaire__isnull=False).aggregate(v=Sum(Coalesce(F("montant"), F("prix_unitaire") * F("quantite"), output_field=DecimalField(max_digits=20, decimal_places=5))))["v"] or 0)
     bas = arts.filter(seuil_alerte__gt=0, stock__lte=F("seuil_alerte"))
     out.append(_titre("🏬 Warehouse Guest House"))
     out.append(_kpis([("Articles", arts.count(), "#0F2A5C"), ("Entrées (unités)", f"+{entrees}", "#047857"),

@@ -210,8 +210,9 @@ def _boucle_planificateur():
             _journal.exception("Planificateur : surveillance en échec")
         try:
             # Guest House : arrivées et départs dépassés jamais confirmés (un récapitulatif par jour)
-            from guesthouse.sejours import rappeler_confirmations
+            from guesthouse.sejours import annoncer_departs, rappeler_confirmations
             rappeler_confirmations()
+            annoncer_departs()
         except Exception:
             _journal.exception("Planificateur : rappels Guest House en échec")
         try:

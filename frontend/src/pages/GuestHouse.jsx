@@ -13,11 +13,12 @@ import FicheEspace from '../components/guesthouse/FicheEspace'
 import { BoutonsSejour, TYPE_COURT } from '../components/guesthouse/Sejour'
 import ImportTableau from '../components/ImportTableau'
 import { useIsMobile } from '../hooks/useIsMobile'
-import { etatChambre, jourLocal } from '../utils/occupationGH'
+import { VERS, suiteDepart, etatChambre, jourLocal } from '../utils/occupationGH'
 
 const Vue3D = lazy(() => import('../components/guesthouse/Vue3DGuestHouse'))
 const MaquetteGH = lazy(() => import('../components/guesthouse/MaquetteGuestHouse'))
 const PlanEditeur = lazy(() => import('../components/guesthouse/PlanEditeur'))
+const GuestHouses = lazy(() => import('../components/guesthouse/GuestHouses'))
 const CarteGuestHouse = lazy(() => import('../components/guesthouse/CarteGuestHouse'))
 
 const attente = <div role="status" style={{ padding: 40, textAlign: 'center', color: '#64748b' }}>⏳ Chargement…</div>
@@ -142,6 +143,18 @@ function ErreurChargement({ texte, onReessayer }) {
 // Les 3 types de résidents de la Guest House (réunion du 17/12/2026) — simple classement, aucune règle de durée
 export const TYPES_RESIDENT = [['transitoire', 'Résident transitoire'], ['semi_resident', 'Semi-résident'], ['permanent', 'Résident permanent']]
 const libelleType = c => (TYPES_RESIDENT.find(([k]) => k === c) || [])[1] || ''
+/** Où la personne va ensuite, et à quelle heure elle part : la Guest House est un lieu de transit (23/12/2026). */
+function SuiteDepart({ r, modifier, style, sansTitre }) {
+  const [h, setH] = useState(r.heure_depart || '')
+  useEffect(() => { setH(r.heure_depart || '') }, [r.heure_depart])
+  const lab = { fontSize: 12, display: 'grid', gap: 3 }
+  return (
+    <>
+      <label style={lab}>{!sansTitre && 'Repart vers'}<select value={r.vers} aria-label={`Direction de ${r.occupant}`} onChange={e => modifier(r, 'vers', e.target.value)} style={{ ...inp, ...style }}><option value="">Vers…</option>{VERS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
+      <label style={lab}>{!sansTitre && 'Heure de départ'}<input type="time" aria-label={`Heure de départ de ${r.occupant}`} value={h} onChange={e => setH(e.target.value)} onBlur={() => h !== (r.heure_depart || '') && modifier(r, 'heure_depart', h)} style={{ ...inp, ...style }} /></label>
+    </>
+  )
+}
 export function ChoixTypeResident({ valeur, onChange, style }) {
   return (
     <label style={{ fontSize: 12, display: 'grid', gap: 3, ...style }}>Type de résident
@@ -238,7 +251,7 @@ export function ParametrageGuestHouse({ section = 'admin' }) {
       )}
       {erreurChargement && <ErreurChargement texte={erreurChargement} onReessayer={chargerBatiments} />}
       {!erreurChargement && batiments === null && attente}
-      {section === 'admin' && batiments && !batiment && <CreationBatiment onCree={b => { chargerBatiments().then(() => setBId(b.id)) }} />}
+      {section === 'admin' && batiments && <Suspense fallback={attente}><GuestHouses actuel={bId} onChoisir={id => chargerBatiments().then(() => setBId(id))} onMaj={() => { chargerBatiments(); chargerMaquette() }} /></Suspense>}
       {section === 'modelisation' && batiments && !batiment && (
         <div style={{ ...carte, maxWidth: 560 }}>Aucun bâtiment enregistré : créez-le d'abord dans « Guest House · Administration ».</div>
       )}
@@ -304,27 +317,6 @@ function EnTete({ batiment, batiments, bId, setBId, maquette, surtitre = 'Héber
 }
 
 // ── Création du bâtiment (aucun bâtiment, aucun niveau n'est créé d'office) ───────────────────
-function CreationBatiment({ onCree }) {
-  const [f, setF] = useState({ code: '', nom: '', description: '', nb_niveaux_prevus: 6 })
-  const creer = async () => {
-    try { const r = await guesthouseAPI.batiments.create(f); toast.success('Bâtiment créé. Ajoutez maintenant ses niveaux.'); onCree(r.data) }
-    catch (e) { toast.error(erreur(e)) }
-  }
-  return (
-    <div style={{ ...carte, maxWidth: 560 }}>
-      <b>Aucun bâtiment Guest House enregistré.</b>
-      <p style={{ fontSize: 13, color: '#64748b' }}>Saisissez le bâtiment tel que décrit par le client ; ses niveaux, appartements et pièces s'ajoutent ensuite dans « Administration ».</p>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 8 }}>
-        <input placeholder="Identifiant (ex. GH)" value={f.code} onChange={e => setF({ ...f, code: e.target.value })} style={inp} />
-        <input placeholder="Nom" value={f.nom} onChange={e => setF({ ...f, nom: e.target.value })} style={inp} />
-        <label style={{ fontSize: 12, color: '#475569' }}>Nombre de niveaux<input type="number" min={1} max={60} value={f.nb_niveaux_prevus} onChange={e => setF({ ...f, nb_niveaux_prevus: e.target.value })} style={inp} /></label>
-      </div>
-      <textarea placeholder="Description (facultatif)" rows={2} value={f.description} onChange={e => setF({ ...f, description: e.target.value })} style={{ ...inp, marginTop: 8 }} />
-      <button type="button" onClick={creer} style={{ ...btn(), marginTop: 10 }} disabled={!f.code || !f.nom}>Créer le bâtiment</button>
-    </div>
-  )
-}
-
 // ── Bâtiment 3D ────────────────────────────────────────────────────────────────────────────────
 function Batiment3D({ maquette, entree, onFiche, onAdmin, onMaj }) {
   const [modele, setModele] = useState(false)
@@ -493,7 +485,7 @@ function Administration({ batiment, maquette, onMaj, onFiche }) {
       {/* Séjours */}
       <div style={carte}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}><b style={{ flex: 1 }}>🛏️ Séjours (occupation)</b>
-          <button type="button" disabled={!apts.some(a => a.actif)} onClick={() => setFormO({ appartement: aptSel || apts.find(a => a.actif && a.capacite > 0)?.id || apts.find(a => a.actif)?.id, piece: '', personnel: null, occupant_nom: '', date_arrivee: new Date().toISOString().slice(0, 10), date_depart: '', statut: 'prevue', notes: '', type_resident: '' })} style={btn()}>＋ Séjour</button></div>
+          <button type="button" disabled={!apts.some(a => a.actif)} onClick={() => setFormO({ appartement: aptSel || apts.find(a => a.actif && a.capacite > 0)?.id || apts.find(a => a.actif)?.id, piece: '', personnel: null, occupant_nom: '', date_arrivee: new Date().toISOString().slice(0, 10), date_depart: '', statut: 'prevue', notes: '', type_resident: '', vers: '', heure_depart: '' })} style={btn()}>＋ Séjour</button></div>
         <Sejours maj={maquette} onMaj={apres} />
         {formO && (
           <div style={{ marginTop: 10, background: '#f8fafc', borderRadius: 10, padding: 10, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 6 }}>
@@ -513,15 +505,21 @@ function Administration({ batiment, maquette, onMaj, onFiche }) {
                     style={{ display: 'block', width: '100%', textAlign: 'left', border: 'none', background: '#fff', padding: '7px 9px', cursor: 'pointer', fontSize: 13 }}>{p.prenom} {p.nom} <span style={{ color: '#64748b' }}>· {p.societe}{p.est_expatrie ? ' · expatrié' : ''}</span></button>)}
                 </div>
               )}
+              {formO.occupant_nom.trim().length > 1 && !recherche.length && <div style={{ fontSize: 12, marginTop: 4, color: formO.personnel ? '#1a7340' : '#8a5300' }}>
+                {formO.personnel ? 'Aura accès à « Sorties en ville » pendant son séjour.' : 'Nom saisi à la main : choisissez la personne dans la liste pour lui ouvrir « Sorties en ville ».'}</div>}
             </div>
             <label style={{ fontSize: 12 }}>Arrivée<input type="date" value={formO.date_arrivee} onChange={e => setFormO({ ...formO, date_arrivee: e.target.value })} style={inp} /></label>
             <label style={{ fontSize: 12 }}>Départ<input type="date" value={formO.date_depart} onChange={e => setFormO({ ...formO, date_depart: e.target.value })} style={inp} /></label>
             <ChoixTypeResident valeur={formO.type_resident} onChange={v => setFormO({ ...formO, type_resident: v })} />
+            <label style={{ fontSize: 12 }}>Arrive de<select value={formO.provenance || ''} onChange={e => setFormO({ ...formO, provenance: e.target.value })} style={inp}><option value="">Non précisé</option>{VERS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
+            <label style={{ fontSize: 12 }}>Repart vers<select value={formO.vers} onChange={e => setFormO({ ...formO, vers: e.target.value })} style={inp}><option value="">Non précisé</option>{VERS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
+            <label style={{ fontSize: 12 }}>Heure de départ<input type="time" value={formO.heure_depart} onChange={e => setFormO({ ...formO, heure_depart: e.target.value })} style={inp} /></label>
+            {formO.type_resident === 'transitoire' && !formO.date_depart && <div style={{ fontSize: 12, color: '#8a5300', alignSelf: 'center' }}>De passage : indiquez sa date de départ.</div>}
             <label style={{ fontSize: 12 }}>Statut<select value={formO.statut} onChange={e => setFormO({ ...formO, statut: e.target.value })} style={inp}><option value="prevue">Prévu</option><option value="en_cours">En cours</option></select></label>
             <div style={{ display: 'flex', gap: 6 }}>
               <button type="button" style={{ ...btn(), flex: 1 }} onClick={async () => {
                 if (!formO.piece) { toast.error('Choisissez la chambre : on loge uniquement dans les chambres.'); return }
-                const d = { ...formO, date_depart: formO.date_depart || null }
+                const d = { ...formO, date_depart: formO.date_depart || null, heure_depart: formO.heure_depart || null }
                 if (await action(() => guesthouseAPI.occupations.create(d), 'Séjour enregistré.')) setFormO(null)
               }}>Enregistrer</button>
               <button type="button" style={btn('#fff', '#0f172a')} onClick={() => setFormO(null)}>Annuler</button>
@@ -543,7 +541,7 @@ function Sejours({ maj, onMaj }) {
   if (!liste.length) return <div style={{ fontSize: 13, color: '#64748b', marginTop: 6 }}>Aucun séjour en cours ou prévu.</div>
   return liste.map(o => (
     <div key={o.id} style={{ ...ligne, display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
-      <span style={{ flex: '1 1 180px', minWidth: 0 }}><b>{o.occupant_nom}</b>{o.type_resident ? <span style={{ color: '#1e3a8a', fontWeight: 600 }}> · {libelleType(o.type_resident)}</span> : null} <span style={{ color: '#64748b' }}>· {o.appartement_code}{o.piece_code ? `/${o.piece_code}` : ''} · {fmtJ(o.date_arrivee)} → {fmtJ(o.date_depart)}</span></span>
+      <span style={{ flex: '1 1 180px', minWidth: 0 }}><b>{o.occupant_nom}</b>{o.type_resident ? <span style={{ color: '#1e3a8a', fontWeight: 600 }}> · {libelleType(o.type_resident)}</span> : null} <span style={{ color: '#64748b' }}>· {o.appartement_code}{o.piece_code ? `/${o.piece_code}` : ''} · {fmtJ(o.date_arrivee)} → {fmtJ(o.date_depart)}{(o.vers || o.heure_depart) ? `, ${suiteDepart({ ...o, heure_depart: (o.heure_depart || '').slice(0, 5) })}` : ''}</span></span>
       <BoutonsSejour sejour={o} onFait={onMaj} />
       <button type="button" onClick={() => annuler(o)} style={btn('#fff', '#b91c1c')} aria-label="Annuler le séjour">✕</button>
     </div>
@@ -666,7 +664,7 @@ export function ResidentsDeparts() {
   useEffect(() => { charger() }, [charger])
   const modifier = async (r, champ, valeur) => {
     setEnCours(r.id)
-    try { await guesthouseAPI.occupations.update(r.id, { [champ]: valeur || (champ === 'date_depart' ? null : '') }); await charger() }
+    try { await guesthouseAPI.occupations.update(r.id, { [champ]: valeur || (['date_depart', 'heure_depart'].includes(champ) ? null : '') }); await charger() }
     catch (e) { toast.error(erreur(e)) } finally { setEnCours(null) }
   }
   if (data === null) return <section style={carte}>{attente}</section>
@@ -675,8 +673,8 @@ export function ResidentsDeparts() {
   const LIMITE = mobile ? 4 : 8, affiches = tout ? liste : liste.slice(0, LIMITE)
   const puces = [['', 'Tous', data.residents.length], ...TYPES_RESIDENT.map(([k, l]) => [k, l, data.par_type[k] || 0]), ['aucun', 'Non précisé', data.par_type.aucun || 0]]
   const exporter = () => {
-    const lignes = [['Résident', 'Société', 'Type', 'Chambre', 'Résidence', 'Étage', 'Arrivée', 'Départ', 'Jours restants']]
-    liste.forEach(r => lignes.push([r.occupant, r.societe, r.type_resident_label, r.chambre, r.appartement, r.niveau, r.date_arrivee, r.date_depart || '', r.jours_restants ?? '']))
+    const lignes = [['Résident', 'Société', 'Type', 'Chambre', 'Résidence', 'Étage', 'Arrivée', 'Départ', 'Heure', 'Vers', 'Vol', 'Jours restants']]
+    liste.forEach(r => lignes.push([r.occupant, r.societe, r.type_resident_label, r.chambre, r.appartement, r.niveau, r.date_arrivee, r.date_depart || '', r.heure_depart, VERS.find(([k]) => k === r.vers)?.[1] || '', r.vol, r.jours_restants ?? '']))
     const csv = '\ufeff' + lignes.map(l => l.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(';')).join('\r\n')
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
     a.download = `residents_guest_house_${data.date}.csv`; document.body.appendChild(a); a.click(); a.remove()
@@ -725,14 +723,16 @@ export function ResidentsDeparts() {
                 <label style={{ fontSize: 12, display: 'grid', gap: 3 }}>Départ
                   <input type="date" value={r.date_depart || ''} min={r.date_arrivee} onChange={e => modifier(r, 'date_depart', e.target.value)}
                     style={{ ...inp, minHeight: 44, fontSize: 16 }} /></label>
+                <SuiteDepart r={r} modifier={modifier} style={{ minHeight: 44, fontSize: 16 }} />
               </div>
+              {r.vol && <div style={{ fontSize: 12.5, color: '#475569', marginTop: 6 }}>{r.vol}</div>}
             </li>
           ))}
         </ul>
       ) : (
         <div style={{ overflowX: 'auto' }}>
-          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13, minWidth: 720 }}>
-            <thead><tr>{['Résident', 'Type', 'Chambre', 'Arrivée', 'Départ', 'Échéance'].map(h => (
+          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13, minWidth: 900 }}>
+            <thead><tr>{['Résident', 'Type', 'Chambre', 'Arrivée', 'Départ', 'Heure et direction', 'Échéance'].map(h => (
               <th key={h} scope="col" style={{ textAlign: 'left', padding: '8px 8px', color: '#334155', borderBottom: '1px solid #e2e8f0', whiteSpace: 'nowrap' }}>{h}</th>))}</tr></thead>
             <tbody>
               {affiches.map(r => (
@@ -749,6 +749,7 @@ export function ResidentsDeparts() {
                   <td style={{ padding: '7px 8px', borderBottom: '1px solid #f1f5f9' }}>
                     <input type="date" value={r.date_depart || ''} min={r.date_arrivee} aria-label={`Date de départ de ${r.occupant}`}
                       onChange={e => modifier(r, 'date_depart', e.target.value)} style={{ ...inp, width: 150 }} /></td>
+                  <td style={{ padding: '7px 8px', borderBottom: '1px solid #f1f5f9' }}><div style={{ display: 'flex', gap: 6 }}><SuiteDepart r={r} modifier={modifier} style={{ width: 112 }} sansTitre /></div>{r.vol && <div style={{ fontSize: 12, color: '#475569', marginTop: 3 }}>{r.vol}</div>}</td>
                   <td style={{ padding: '7px 8px', borderBottom: '1px solid #f1f5f9', whiteSpace: 'nowrap' }}>{echeance(r)}</td>
                 </tr>
               ))}

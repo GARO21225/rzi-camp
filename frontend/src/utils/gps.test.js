@@ -1,5 +1,5 @@
-import { describe, it, expect } from 'vitest'
-import { statutGps, verifierEnvironnement, demanderPosition, positionFraiche, messageErreur } from './gps'
+import { describe, it, expect, vi } from 'vitest'
+import { statutGps, verifierEnvironnement, demanderPosition, positionFraiche, messageErreur, messageLocalisationRefusee } from './gps'
 
 describe('statutGps', () => {
   it('ne prétend jamais que la localisation est active sans position réelle', () => {
@@ -29,6 +29,22 @@ describe('environnement et lecture', () => {
     const ok = await demanderPosition({}, mk({}), env)
     expect(ok.ok).toBe(true); expect(ok.horodatage).toBe(42)
     expect((await demanderPosition({}, mk({}), { isSecureContext: false })).code).toBe('non_securise')
+  })
+  it('à l’intérieur : le GPS précis échoue ou traîne, la position approchée prend le relais', async () => {
+    const env = { isSecureContext: true }, demandes = []
+    const nav = precis => ({ geolocation: { getCurrentPosition: (ok, ko, o) => { demandes.push(o.enableHighAccuracy); if (!o.enableHighAccuracy) ok({ coords: { latitude: 5, longitude: -4, accuracy: 800 }, timestamp: 1 }); else precis(ko) } } })
+    expect((await demanderPosition({}, nav(ko => ko({ code: 3 })), env)).ok).toBe(true)
+    expect((await demanderPosition({ secours: 5 }, nav(() => {}), env)).ok).toBe(true)      // GPS muet
+    expect(demandes).toEqual([true, false, true, false])
+    demandes.length = 0
+    expect((await demanderPosition({}, nav(ko => ko({ code: 1 })), env)).code).toBe('refuse')   // refus : pas de seconde demande
+    expect(demandes).toEqual([true])
+  })
+  it('aide adaptée : Safari sur iPhone n’a ni cadenas ni réglage au nom de l’appli', () => {
+    const ua = vi.spyOn(navigator, 'userAgent', 'get')
+    ua.mockReturnValue('Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) Safari/604.1'); expect(messageLocalisationRefusee()).toMatch(/Sites web Safari/)
+    ua.mockReturnValue('Mozilla/5.0 (Linux; Android 14) Chrome/140'); expect(messageLocalisationRefusee()).toMatch(/cadenas/)
+    ua.mockRestore()
   })
   it('fraîcheur de la position avant départ', () => {
     expect(positionFraiche({ lat: 5, lng: -4, t: 1000 }, 2000)).toBe(true)

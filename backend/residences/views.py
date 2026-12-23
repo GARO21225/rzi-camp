@@ -1621,7 +1621,7 @@ class BatimentViewSet(viewsets.ModelViewSet):
             return Response({"error":"Admin requis pour modifier une résidence"}, status=403)
         # Use standard queryset for object lookup
         instance = Batiment.objects.get(pk=kwargs["pk"])
-        old_personnel = instance.personnel
+        old_personnel, ancien_statut = instance.personnel, instance.statut
         data = request.data.copy()
 
         # Resolve personnel
@@ -1687,6 +1687,12 @@ class BatimentViewSet(viewsets.ModelViewSet):
             serializer = self.get_serializer(instance, data=data, partial=True)
             serializer.is_valid(raise_exception=True)
             obj = serializer.save()
+            etait_la = old_personnel is not None and old_personnel.pk == obj.personnel_id and ancien_statut == "Occupé"
+            # Nouvelle installation au camp : son séjour à la Guest House se termine (une personne dort à un seul endroit)
+            guesthouse_liberee = []
+            if obj.statut == "Occupé" and obj.personnel_id and not etait_la:
+                from guesthouse.logement import quitter_guesthouse
+                guesthouse_liberee = quitter_guesthouse(obj.personnel, obj.date_arrivee, f"chambre {obj.residence}")
 
         today = datetime.date.today()
         if obj.statut == "Libre":
@@ -1715,7 +1721,7 @@ class BatimentViewSet(viewsets.ModelViewSet):
                     }
                 )
 
-        return Response(self.get_serializer(obj).data)
+        return Response({**self.get_serializer(obj).data, "guesthouse_liberee": guesthouse_liberee})
 
     @action(detail=False, methods=["get"])
     def geojson(self, request):
@@ -2344,7 +2350,7 @@ class PlainteViewSet(viewsets.ModelViewSet):
             if statut: qs = qs.filter(statut=statut)
             if categorie: qs = qs.filter(categorie=categorie)
             if priorite: qs = qs.filter(priorite=priorite)
-            if residence: qs = qs.filter(batiment__residence__icontains=residence)
+            if residence: qs = qs.filter(Q(batiment__residence__icontains=residence) | Q(chambre_gh__icontains=residence))
             if service: qs = qs.filter(service__icontains=service)
             if responsable: qs = qs.filter(affecte_a_id=responsable)
             return qs
@@ -2410,8 +2416,8 @@ class PlainteViewSet(viewsets.ModelViewSet):
         if not pers:
             return Response({"error":"Aucune fiche personnel associée à votre compte."}, status=403)
 
-        batiment = Plainte.hebergement_actif_de(pers)
-        if not batiment:
+        batiment, chambre_gh = Plainte.lieu_actuel_de(pers)
+        if not batiment and not chambre_gh:
             return Response({"error":"Vous n'avez pas d'hébergement actif — impossible de déposer une plainte liée à une chambre."}, status=403)
 
         # Type d'occupant (section 22) : resident principal si declare et
@@ -2436,12 +2442,12 @@ class PlainteViewSet(viewsets.ModelViewSet):
             return Response(PlainteSerializer(doublon).data, status=200)
 
         plainte = Plainte.objects.create(
-            occupant=pers, utilisateur=u, batiment=batiment, type_occupant=type_occupant,
+            occupant=pers, utilisateur=u, batiment=batiment, chambre_gh=chambre_gh, type_occupant=type_occupant,
             categorie=categorie, sous_categorie=sous_categorie, description=description,
             commentaire=request.data.get("commentaire",""), photo_base64=request.data.get("photo_base64",""),
             statut="a_qualifier",
         )
-        self._notifier_habilites("🧹 Nouvelle plainte", f"{pers.nom} {pers.prenom} ({batiment.residence}) — {categorie} : {description[:80]}", occupant=pers)
+        self._notifier_habilites("🧹 Nouvelle plainte", f"{pers.nom} {pers.prenom} ({plainte.lieu}) — {categorie} : {description[:80]}", occupant=pers)
         return Response(PlainteSerializer(plainte).data, status=201)
 
     def _doublon_recent(self, pers, categorie, description):
@@ -2487,8 +2493,8 @@ class PlainteViewSet(viewsets.ModelViewSet):
         from accounts.perimetres import est_admin_guesthouse_seul, q_personnel_guesthouse
         if est_admin_guesthouse_seul(request.user) and not Personnel.objects.filter(pk=pers.pk).filter(q_personnel_guesthouse()).exists():
             return Response({"error": "Admin Guest House : seulement pour un expatrié ou une personne logée à la Guest House."}, status=403)
-        batiment = Plainte.hebergement_actif_de(pers)
-        if not batiment:
+        batiment, chambre_gh = Plainte.lieu_actuel_de(pers)
+        if not batiment and not chambre_gh:
             return Response({"error": f"{pers.nom} {pers.prenom} n'a pas d'hébergement actif — impossible de créer une plainte liée à une chambre."}, status=400)
 
         categorie = request.data.get("categorie")
@@ -2508,12 +2514,12 @@ class PlainteViewSet(viewsets.ModelViewSet):
             return Response(PlainteSerializer(doublon).data, status=200)
 
         plainte = Plainte.objects.create(
-            occupant=pers, utilisateur=request.user, batiment=batiment,
+            occupant=pers, utilisateur=request.user, batiment=batiment, chambre_gh=chambre_gh,
             type_occupant=self._type_occupant_de(pers, batiment),
             categorie=categorie, sous_categorie=sous_categorie, description=description,
             commentaire=request.data.get("commentaire",""), photo_base64=photo, statut="a_qualifier",
         )
-        self._notifier_habilites("🧹 Nouvelle plainte (signalée par un admin)", f"{pers.nom} {pers.prenom} ({batiment.residence}) — {categorie} : {description[:80]}", occupant=pers)
+        self._notifier_habilites("🧹 Nouvelle plainte (signalée par un admin)", f"{pers.nom} {pers.prenom} ({plainte.lieu}) — {categorie} : {description[:80]}", occupant=pers)
         return Response(PlainteSerializer(plainte).data, status=201)
 
     @action(detail=True, methods=["post"])
@@ -2539,7 +2545,7 @@ class PlainteViewSet(viewsets.ModelViewSet):
         p.save()
         self._notifier(p.utilisateur, "🧹 Votre plainte a été qualifiée", f"Catégorie : {p.categorie} — priorité {p.get_priorite_display()}.")
         if p.affecte_a:
-            self._notifier(p.affecte_a, "🧹 Plainte affectée", f"{p.occupant.nom} {p.occupant.prenom} ({p.batiment.residence}) — {p.description[:80]}")
+            self._notifier(p.affecte_a, "🧹 Plainte affectée", f"{p.occupant.nom} {p.occupant.prenom} ({p.lieu}) — {p.description[:80]}")
         return Response(PlainteSerializer(p).data)
 
     @action(detail=True, methods=["post"])
@@ -2564,8 +2570,8 @@ class PlainteViewSet(viewsets.ModelViewSet):
         p.date_prise_en_charge = None
         p.save()
         if ancien and ancien.id != p.affecte_a_id:
-            self._notifier(ancien, "🧹 Plainte réaffectée", f"La plainte #{p.id} ({p.batiment.residence}) ne vous est plus affectée.")
-        self._notifier(p.affecte_a, "🧹 Plainte (ré)affectée", f"{p.occupant.nom} {p.occupant.prenom} ({p.batiment.residence}) — {p.description[:80]}")
+            self._notifier(ancien, "🧹 Plainte réaffectée", f"La plainte #{p.id} ({p.lieu}) ne vous est plus affectée.")
+        self._notifier(p.affecte_a, "🧹 Plainte (ré)affectée", f"{p.occupant.nom} {p.occupant.prenom} ({p.lieu}) — {p.description[:80]}")
         self._notifier(p.utilisateur, "🧹 Votre plainte a été affectée", "Un responsable a été désigné pour traiter votre plainte.")
         return Response(PlainteSerializer(p).data)
 
@@ -2585,7 +2591,7 @@ class PlainteViewSet(viewsets.ModelViewSet):
         p.date_prise_en_charge = None
         p.statut = "a_qualifier"
         p.save()
-        self._notifier(ancien, "🧹 Plainte retirée", f"La plainte #{p.id} ({p.batiment.residence}) ne vous est plus affectée.")
+        self._notifier(ancien, "🧹 Plainte retirée", f"La plainte #{p.id} ({p.lieu}) ne vous est plus affectée.")
         return Response(PlainteSerializer(p).data)
 
     @action(detail=True, methods=["post"])
@@ -2704,7 +2710,7 @@ class PlainteViewSet(viewsets.ModelViewSet):
             p.statut = "cloturee"
             p.date_cloture = timezone.now()
             p.save()
-            self._notifier_habilites("🧹 Plainte confirmée et clôturée", f"#{p.id} — {p.occupant.nom} {p.occupant.prenom} ({p.batiment.residence})")
+            self._notifier_habilites("🧹 Plainte confirmée et clôturée", f"#{p.id} — {p.occupant.nom} {p.occupant.prenom} ({p.lieu})")
         else:
             p.statut = "reouverte"
             p.motif_reouverture = request.data.get("motif", "")
@@ -2714,7 +2720,7 @@ class PlainteViewSet(viewsets.ModelViewSet):
             self._notifier_habilites("🧹 Plainte réouverte", f"#{p.id} — {p.occupant.nom} {p.occupant.prenom} : le problème persiste.", occupant=p.occupant)
             # La personne affectée doit aussi savoir que le travail est à reprendre.
             if p.affecte_a_id and not (p.affecte_a.is_staff or p.affecte_a.is_superuser):
-                self._notifier(p.affecte_a, "🧹 Plainte réouverte — à reprendre", f"#{p.id} ({p.batiment.residence}) — le problème persiste. {p.motif_reouverture}".strip())
+                self._notifier(p.affecte_a, "🧹 Plainte réouverte — à reprendre", f"#{p.id} ({p.lieu}) — le problème persiste. {p.motif_reouverture}".strip())
         return Response(PlainteSerializer(p).data)
 
     @action(detail=True, methods=["post"])
@@ -2832,7 +2838,7 @@ class PlainteViewSet(viewsets.ModelViewSet):
         if q.get("du"): qs = qs.filter(date_creation__date__gte=q["du"])
         if q.get("au"): qs = qs.filter(date_creation__date__lte=q["au"])
         if q.get("categorie"): qs = qs.filter(categorie=q["categorie"])
-        if q.get("residence"): qs = qs.filter(batiment__residence__icontains=q["residence"])
+        if q.get("residence"): qs = qs.filter(Q(batiment__residence__icontains=q["residence"]) | Q(chambre_gh__icontains=q["residence"]))
         if q.get("responsable"): qs = qs.filter(affecte_a_id=q["responsable"])
         if q.get("priorite"): qs = qs.filter(priorite=q["priorite"])
         now = timezone.now()
@@ -2846,7 +2852,7 @@ class PlainteViewSet(viewsets.ModelViewSet):
         par_cat = Counter(p.categorie for p in liste)
         # Les catégories désactivées dans Paramétrage n'apparaissent plus dans le tableau de bord
         actives = set(PlainteCategorie.objects.filter(actif=True).values_list("nom", flat=True))
-        par_res = Counter(p.batiment.residence for p in liste)
+        par_res = Counter(p.lieu for p in liste)
         par_prio = Counter(p.priorite for p in liste)
         par_resp = Counter((p.affecte_a.get_full_name() or p.affecte_a.username) for p in ouvertes if p.affecte_a)
         jours = Counter(timezone.localtime(p.date_creation).date() for p in liste)
@@ -2889,7 +2895,7 @@ class PlainteViewSet(viewsets.ModelViewSet):
         for p in qs:
             writer.writerow([
                 p.id, p.date_creation.strftime("%d/%m/%Y %H:%M"), f"{p.occupant.nom} {p.occupant.prenom}",
-                p.get_type_occupant_display(), p.batiment.residence, (p.categorie or "").replace("_"," "), p.sous_categorie,
+                p.get_type_occupant_display(), p.lieu, (p.categorie or "").replace("_"," "), p.sous_categorie,
                 p.description, p.get_priorite_display(), p.get_statut_display(), p.service,
                 (p.affecte_a.get_full_name() or p.affecte_a.username) if p.affecte_a else "",
                 (p.prise_en_charge_par.get_full_name() or p.prise_en_charge_par.username) if p.prise_en_charge_par else "",
@@ -2933,8 +2939,8 @@ class ControleChambreViewSet(viewsets.ModelViewSet):
         pers = Personnel.objects.filter(user=u).first()
         if not pers:
             return Response({"error":"Aucune fiche personnel associée à votre compte."}, status=403)
-        batiment = Plainte.hebergement_actif_de(pers)
-        if not batiment:
+        batiment, chambre_gh = Plainte.lieu_actuel_de(pers)
+        if not batiment and not chambre_gh:
             return Response({"error":"Vous n'avez pas d'hébergement actif — impossible d'effectuer un contrôle de chambre."}, status=403)
 
         notes_proprete = request.data.get("notes_proprete") or {}
@@ -2969,7 +2975,7 @@ class ControleChambreViewSet(viewsets.ModelViewSet):
             type_occupant = "resident_principal" if est_rp else ("visiteur" if pers.type_personnel == "visiteur" else "resident_temporaire")
             noms_criteres = ", ".join(criteres_bas)
             plainte = Plainte.objects.create(
-                occupant=pers, utilisateur=u, batiment=batiment, type_occupant=type_occupant,
+                occupant=pers, utilisateur=u, batiment=batiment, chambre_gh=chambre_gh, type_occupant=type_occupant,
                 categorie="Proprete", sous_categorie=criteres_bas[0],
                 description=f"Signal de mécontentement automatique (contrôle de chambre) — note(s) très basse(s) : {noms_criteres}.",
                 commentaire=controle.commentaire, photo_base64=controle.photo_base64,

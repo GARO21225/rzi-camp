@@ -1352,7 +1352,7 @@ export default function Personnel() {
                       onChange={e=>setForm({...form,est_expatrie:e.target.checked})}
                       style={{width:16,height:16,cursor:'pointer'}}/>
                     <label htmlFor="est_expatrie" style={{fontSize:12,fontWeight:600,color:'var(--rzc-text-2)',cursor:'pointer'}}>
-                      🌍 Personnel expatrié (billets d'avion)
+                      🌍 Personnel expatrié (billets d'avion, accès à « Sorties en ville »)
                     </label>
                   </div>
                   {form.est_expatrie && (

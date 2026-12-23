@@ -24,6 +24,25 @@ export function enNombre(v) {
 /** Clé d'une saisie : la même saisie envoyée deux fois n'est comptée qu'une fois par le serveur. */
 export const nouvelleCle = () => `${Date.now().toString(36)}-${Array.from(crypto.getRandomValues(new Uint32Array(3)), x => x.toString(36)).join('')}`
 
+/** « 10 » cartons de 24 → 240, ou null si la saisie est impossible (même règle que le serveur). */
+export function convertir(article, conditionnement, nb) {
+  const n = enNombre(nb)
+  if (!article || !conditionnement || !n) return null
+  const brut = n * conditionnement.quantite, q = arrondi(brut)
+  return Math.abs(brut - q) < 1e-9 && (article.fractionnable || Number.isInteger(q)) ? q : null
+}
+
+/** 250 bouteilles, cartons de 24 → « 10 cartons + 10 bouteilles » ; vide si moins d'un conditionnement. */
+export function enConditionnement(quantite, article) {
+  const c = [...(article.conditionnements || [])].sort((a, b) => b.quantite - a.quantite).find(x => x.quantite <= quantite)
+  if (!c) return ''
+  const n = Math.floor(arrondi(quantite / c.quantite)), r = arrondi(quantite - n * c.quantite), fr = x => x.toLocaleString('fr-FR')
+  return `${fr(n)} ${unite(n, c.nom)}${r ? ` + ${fr(r)} ${unite(r, article.unite)}` : ''}`
+}
+
+/** Quantité de l'article dans un emplacement. */
+export const dans = (article, emplacement) => article?.emplacements?.find(e => e.id === Number(emplacement))?.quantite || 0
+
 /** Quantité saisie acceptable pour cet article (0 seulement pour un comptage), même règle que le serveur. */
 export function quantiteValable(article, genre, quantite) {
   const q = enNombre(quantite)

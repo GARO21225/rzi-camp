@@ -126,7 +126,7 @@ class Personnel(models.Model):
         Mobilite par defaut. Un visiteur (meme loge) n'y a PAS droit tant
         qu'un responsable ne l'a pas explicitement declare eligible.
         """
-        if self.type_personnel in ("roxgold", "sous_traitant"):
+        if self.type_personnel in ("roxgold", "sous_traitant") or self.est_expatrie:   # un expatrié signale ses voyages (Edgar, 23/12/2026)
             return not self.mobilite_exclue
         return bool(self.eligible_mobilite)
 
@@ -652,7 +652,8 @@ class Plainte(models.Model):
     # Section 25 - recuperes automatiquement a la creation
     occupant = models.ForeignKey(Personnel, on_delete=models.CASCADE, related_name="plaintes")
     utilisateur = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, related_name="plaintes_deposees")
-    batiment = models.ForeignKey(Batiment, on_delete=models.PROTECT, related_name="plaintes")
+    batiment = models.ForeignKey(Batiment, on_delete=models.PROTECT, null=True, blank=True, related_name="plaintes")
+    chambre_gh = models.CharField(max_length=20, blank=True, default="", db_index=True, help_text="Chambre de la Guest House (alors pas de chambre du camp)")
     type_occupant = models.CharField(max_length=30, choices=TYPE_OCCUPANT_CHOICES)
 
     # Plus de "choices=" fige en dur : validee cote serializer contre
@@ -759,6 +760,18 @@ class Plainte(models.Model):
         courant (distinct du resident principal) - pas de duplication.
         """
         return Batiment.objects.filter(personnel=personnel, statut="Occupé").first()
+
+    @staticmethod
+    def lieu_actuel_de(personnel):
+        """(chambre du camp, code Guest House) : là où la personne dort. En séjour à la Guest House, c'est elle qui compte,
+        même si sa chambre du camp lui est gardée."""
+        from guesthouse.logement import chambre_guesthouse
+        code = chambre_guesthouse(personnel)
+        return (None, code) if code else (Plainte.hebergement_actif_de(personnel), "")
+
+    @property
+    def lieu(self):
+        return self.chambre_gh or (self.batiment.residence if self.batiment_id else "")
 
 
 class InductionRecord(models.Model):

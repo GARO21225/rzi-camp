@@ -2,6 +2,7 @@
 import logging
 
 from django.core.cache import cache
+from django.db.models import Q
 from rest_framework import permissions, serializers, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
@@ -9,7 +10,7 @@ from rest_framework.response import Response
 from accounts.perimetres import est_admin_guesthouse
 
 from .models import LieuSortieGH
-from .sorties import acces_sorties, actualiser_lieux, guest_house, itineraire
+from .sorties import RAYON_M, acces_sorties, actualiser_lieux, itineraire, lieux_autour, maisons, pres_de
 
 logger = logging.getLogger(__name__)
 
@@ -18,7 +19,7 @@ class AccesSorties(permissions.BasePermission):
     message = "Réservé aux résidents de la Guest House et aux expatriés."
 
     def has_permission(self, request, view):
-        if request.method in permissions.SAFE_METHODS:
+        if request.method in permissions.SAFE_METHODS or view.action == "autour":
             return acces_sorties(request.user)
         return est_admin_guesthouse(request.user)
 
@@ -50,11 +51,14 @@ class LieuSortieViewSet(viewsets.ModelViewSet):
         return qs if est_admin_guesthouse(self.request.user) else qs.filter(actif=True)
 
     def list(self, request, *args, **kwargs):
-        b = guest_house(request.user)
+        """Lieux de la ville de la Guest House ; ceux autour de la personne : POST autour/. Un lieu ajouté à la main est toujours là."""
+        toutes, mienne = maisons(request.user)
+        ids = {x.pk for b in toutes for x in pres_de((b.latitude, b.longitude), RAYON_M + 8000)}
+        qs = self.get_queryset().filter(Q(pk__in=ids) | Q(osm_id__isnull=True) | Q(recommande=True))
         return Response({
-            "guest_house": {"nom": b.nom, "latitude": b.latitude, "longitude": b.longitude} if b else None,
+            "guest_houses": [{"id": b.id, "nom": b.nom, "latitude": b.latitude, "longitude": b.longitude, "mienne": b == mienne} for b in toutes],
             "categories": [{"code": c, "libelle": l} for c, l in LieuSortieGH.CATEGORIES],
-            "lieux": self.get_serializer(self.get_queryset(), many=True).data, "admin": est_admin_guesthouse(request.user)})
+            "lieux": self.get_serializer(qs, many=True).data, "admin": est_admin_guesthouse(request.user)})
 
     def perform_create(self, serializer):
         serializer.save(modifie=True)
@@ -73,24 +77,39 @@ class LieuSortieViewSet(viewsets.ModelViewSet):
         x.delete()
         return Response(status=204)
 
+    def _trop(self, quoi, maximum):
+        cle = f"gh_{quoi}_nb_{self.request.user.pk}"
+        cache.add(cle, 0, 60)
+        try:
+            return cache.incr(cle) > maximum
+        except ValueError:
+            return False
+
+    @action(detail=False, methods=["post"])
+    def autour(self, request):
+        """{de: "lat,lng"} dans le corps (jamais dans l'adresse : elle est journalisée) → {lieux, etat: ok|en_cours|panne}."""
+        de = _point(request.data.get("de"))
+        if not de:
+            return Response({"error": "Position invalide."}, status=400)
+        if self._trop("autour", 20):
+            return Response({"error": "Trop de demandes. Réessayez dans une minute."}, status=429)
+        lieux, etat = lieux_autour(de)
+        admin = est_admin_guesthouse(request.user)
+        return Response({"lieux": self.get_serializer([x for x in lieux if x.actif or admin], many=True).data, "etat": etat})
+
     @action(detail=False, methods=["get"])
     def itineraire(self, request):
         de, vers = _point(request.query_params.get("de")), _point(request.query_params.get("vers"))
         if not de or not vers:
             return Response({"error": "Départ ou arrivée invalide."}, status=400)
-        cle = f"gh_itineraire_nb_{request.user.pk}"
-        cache.add(cle, 0, 60)
-        try:
-            trop = cache.incr(cle) > 30
-        except ValueError:
-            trop = False
-        if trop:
+        if self._trop("itineraire", 30):
             return Response({"error": "Trop de demandes. Réessayez dans une minute."}, status=429)
-        return Response(itineraire(de, vers))
+        r = itineraire(de, vers)
+        return Response(r) if r else Response({"error": "Le service d'itinéraire ne répond pas."}, status=503)
 
     @action(detail=False, methods=["post"])
     def actualiser(self, request):
-        if not guest_house():
+        if not maisons()[0]:
             return Response({"error": "Placez d'abord la Guest House sur la carte."}, status=400)
         if not cache.add("gh_sorties_manuel", 1, 300):
             return Response({"error": "Mise à jour déjà lancée. Réessayez dans 5 minutes."}, status=429)

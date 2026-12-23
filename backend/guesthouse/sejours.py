@@ -64,6 +64,14 @@ def _verrouiller(pk):
     return o
 
 
+def deja_en_sejour(personnel_id, sauf=None):
+    """Un autre séjour EN COURS de la même personne (elle ne dort pas dans deux chambres)."""
+    from .models import OccupationGH
+    if not personnel_id:
+        return None
+    return OccupationGH.objects.filter(personnel_id=personnel_id, statut="en_cours").exclude(pk=sauf).select_related("piece").first()
+
+
 def arriver(pk, date=None):
     """La personne est arrivée : le séjour commence à la date réelle."""
     from .models import OccupationGH
@@ -82,8 +90,13 @@ def arriver(pk, date=None):
                  .select_related("personnel").order_by("date_arrivee").first()) if o.piece_id else None
         if autre:
             raise SejourRefuse(f"{_nom(autre)} occupe encore la chambre {o.piece.code} : confirmez d'abord son départ.")
+        ailleurs = deja_en_sejour(o.personnel_id, o.pk)
+        if ailleurs:
+            raise SejourRefuse(f"{_nom(o)} loge déjà dans la chambre {ailleurs.piece.code if ailleurs.piece else '—'} : confirmez d'abord son départ.")
         o.statut, o.date_arrivee = "en_cours", d
         o.save(update_fields=["statut", "date_arrivee"])
+        from .logement import quitter_camp
+        o.camp_libere = quitter_camp(o)      # une personne dort à un seul endroit
         return o
 
 
@@ -123,8 +136,10 @@ def rappeler_confirmations():
     maintenant = timezone.localtime()
     if maintenant.hour < 8 or not cache.add(f"gh_confirmations_{maintenant.date().isoformat()}", 1, 26 * 3600):
         return 0
+    from .logement import doublons
     arrivees, departs = a_confirmer(maintenant.date())
-    if not arrivees and not departs:
+    deux_lieux = doublons()
+    if not arrivees and not departs and not deux_lieux:
         return 0
 
     def lignes(titre, l, champ):
@@ -134,4 +149,48 @@ def rappeler_confirmations():
         return [f"{titre} ({len(l)}) :", *noms, *([f"• et {len(l) - 10} de plus"] if len(l) > 10 else [])]
     return notifier_guesthouse("Arrivées et départs à confirmer", "\n".join(
         lignes("Départs", departs, "date_depart") + lignes("Arrivées", arrivees, "date_arrivee")
+        + ([f"Enregistrés à la fois ici et au camp ({len(deux_lieux)}), confirmez où ils sont :", *[f"• {_nom(o)}, {o.piece.code if o.piece else 'sans chambre'}" for o in deux_lieux[:10]]] if deux_lieux else [])
         + ["La chambre reste occupée tant que le départ n'est pas confirmé."]))
+
+
+def vol_de(o):
+    """« vol AF 702, embarquement 22:30 » d'après la demande de voyage, sinon ''."""
+    don = o.demande.donnees if o.demande_id and isinstance(o.demande.donnees, dict) else {}
+    return ", ".join(x for x in (f"vol {don['numero_vol']}" if don.get("numero_vol") else "", f"embarquement {don['heure_embarquement']}" if don.get("heure_embarquement") else "") if x)
+
+
+def resume_depart(o):
+    vol = vol_de(o)
+    return (f"{_nom(o)}, {o.piece.code if o.piece else 'sans chambre'}, {_j(o.date_depart)}" + (f" à {o.heure_depart:%H:%M}" if o.heure_depart else "")
+            + (f" → {o.get_vers_display().lower()}" if o.vers else "") + (f" ({vol})" if vol else ""))
+
+
+def annoncer_departs():
+    """Planificateur, une fois par jour dès 8 h : les Admins Guest House connaissent les départs des 2 jours suivants et les
+    transitaires sans date ; chaque personne est prévenue la veille de son départ."""
+    from django.core.cache import cache
+    from evenements.models import SimpleNotification
+    from .models import OccupationGH
+    from .notifications import notifier_guesthouse
+    maintenant = timezone.localtime()
+    j = maintenant.date()
+    if maintenant.hour < 8 or not cache.add(f"gh_departs_{j.isoformat()}", 1, 26 * 3600):
+        return 0
+    qs = OccupationGH.objects.filter(statut__in=OUVERTS).select_related("piece", "personnel__user", "demande")
+    demain = j + datetime.timedelta(days=1)
+    bientot = list(qs.filter(date_depart__gte=j, date_depart__lte=j + datetime.timedelta(days=2)).order_by("date_depart", "heure_depart"))
+    sans_date = list(qs.filter(type_resident="transitoire", date_depart__isnull=True))
+    for o in bientot:
+        p = o.personnel
+        if o.date_depart == demain and p and p.user_id and p.user.is_active:
+            SimpleNotification.objects.create(user=p.user, titre="🧳 Vous partez demain", type_notif="info", message=(
+                f"Chambre {o.piece.code if o.piece else ''}" + (f", à {o.heure_depart:%H:%M}" if o.heure_depart else "") + (f", vers : {o.get_vers_display().lower()}" if o.vers else "")
+                + ". Si cela change, indiquez-le sur votre accueil, dans « Mon logement »."))
+    from .transferts import rappeler_transferts
+    rappeler_transferts(j)
+    if not bientot and not sans_date:
+        return 0
+    lignes = [f"• {resume_depart(o)}" for o in bientot[:15]] + ([f"• et {len(bientot) - 15} de plus"] if len(bientot) > 15 else [])
+    if sans_date:
+        lignes += [f"Transitaires sans date de départ ({len(sans_date)}) :", *[f"• {_nom(o)}" for o in sans_date[:10]]]
+    return notifier_guesthouse("Départs à venir", "\n".join(lignes))

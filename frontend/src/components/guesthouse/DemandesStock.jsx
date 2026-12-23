@@ -3,8 +3,8 @@
 import React, { useCallback, useEffect, useState } from 'react'
 import { guesthouseAPI } from '../../api'
 import { toast, confirmDialog } from '../../toast'
-import { enNombre, nouvelleCle, quantiteValable, unite } from '../../utils/entrepot'
-import { Badge, Btn, C, Champ, Fenetre, Ico, messageErreur } from './ui'
+import { dans, enNombre, nouvelleCle, quantiteValable, unite } from '../../utils/entrepot'
+import { Badge, Btn, C, Champ, Fenetre, Ico, messageErreur, useTranche } from './ui'
 
 const D = guesthouseAPI.warehouse.demandes
 const nombre = n => Number(n || 0).toLocaleString('fr-FR')
@@ -13,7 +13,8 @@ const virgule = n => String(n).replace('.', ',')
 const TON = { brouillon: 'gris', en_attente: 'ambre', validee: 'bleu', en_preparation: 'bleu', partielle: 'ambre', delivree: 'vert', rejetee: 'rouge', annulee: 'gris' }
 const ETAPE = { creee: 'Créée', modifiee: 'Modifiée', soumise: 'Envoyée pour validation', validee: 'Validée', rejetee: 'Rejetée', en_preparation: 'En préparation', delivrance: 'Articles remis',
   soldee: 'Clôturée sans le reste', annulee: 'Annulée', recue: 'Réception confirmée', remise_annulee: 'Remise annulée' }
-const MOTIFS = [['consommation', 'Utilisation'], ['perte', 'Perte, casse ou péremption'], ['transfert', 'Transfert'], ['autre', 'Autre']]
+const MOTIFS = [['consommation', 'Utilisation'], ['perte', 'Perte, casse ou péremption'], ['autre', 'Autre']]
+const ecart = (q, t) => `${q > t ? '+' : '−'}${nombre(Math.abs(Math.round((q - t) * 1000) / 1000))}`
 const statut = d => (d.genre === 'correction' && d.statut === 'delivree' ? 'Stock corrigé' : d.recue_le ? 'Reçue' : d.statut_label)
 const VERBE = [['valider', 'À valider'], ['delivrer', 'À remettre'], ['soumettre', 'À envoyer'], ['recevoir', 'À confirmer']]
 export const aFaire = d => VERBE.find(([a]) => d.actions.includes(a))?.[1]
@@ -30,7 +31,7 @@ export function Demandes({ ouvertes, version, onOuvrir, onNouvelle }) {
     D.list().then(r => vivant && setTout(r.data)).catch(e => { if (vivant) { setTout([]); toast.error(messageErreur(e)) } })
     return () => { vivant = false }
   }, [vue, version])
-  const l = vue === 'cours' ? ouvertes : tout
+  const l = vue === 'cours' ? ouvertes : tout, [vus, suite] = useTranche(l || [], vue)
   return (
     <section className="ghx-carte" style={{ padding: 0 }} aria-label="Demandes">
       <div className="wh-filtres">
@@ -40,7 +41,7 @@ export function Demandes({ ouvertes, version, onOuvrir, onNouvelle }) {
       </div>
       {!l ? <div role="status" className="ghx-doux" style={{ padding: 20 }}>Chargement…</div>
         : !l.length ? <div style={{ padding: '34px 20px', textAlign: 'center', color: C.texte }}>{vue === 'cours' ? 'Aucune demande en cours.' : 'Aucune demande.'}</div>
-          : <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>{l.map(d => (
+          : <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>{vus.map(d => (
             <li key={d.id} style={{ borderTop: '1px solid #eceff6' }}>
               <button type="button" className="ghx-ligne-l" onClick={() => onOuvrir(d.id)} style={{ width: '100%', display: 'flex', flexWrap: 'wrap', gap: '6px 14px', alignItems: 'center', padding: '13px 16px', border: 0, background: 'none', font: 'inherit', color: 'inherit', textAlign: 'left', cursor: 'pointer' }}>
                 <span style={{ flex: '1 1 260px', minWidth: 0 }}>
@@ -50,13 +51,14 @@ export function Demandes({ ouvertes, version, onOuvrir, onNouvelle }) {
                 </span>
                 <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}>{aFaire(d) && <b style={{ color: C.marque, fontSize: 13 }}>{aFaire(d)}</b>}<Statut d={d} /><Ico n="chevron" /></span>
               </button></li>))}</ul>}
+      {l && suite}
     </section>
   )
 }
 
 const VIDE = { article: '', quantite: '' }
-export function FormDemande({ initial, articles: catalogue, onClose, onFait }) {
-  const [f, setF] = useState(() => ({ genre: 'sortie', motif: 'consommation', destination: '', justification: '', ...initial,
+export function FormDemande({ initial, lieux = [], articles: catalogue, onClose, onFait }) {
+  const [f, setF] = useState(() => ({ genre: 'sortie', motif: 'consommation', destination: '', justification: '', ...initial, emplacement: initial.emplacement || lieux.find(l => l.principal)?.id || '',
     lignes: (initial.lignes?.length ? initial.lignes : [VIDE]).map(l => ({ article: l.article || '', quantite: l.quantite == null ? '' : virgule(l.quantite) })) }))
   const [occupe, setOccupe] = useState(false), [cle, setCle] = useState(nouvelleCle)
   const change = p => { setF(x => ({ ...x, ...p })); setCle(nouvelleCle()) }
@@ -66,7 +68,7 @@ export function FormDemande({ initial, articles: catalogue, onClose, onFait }) {
   const pret = f.lignes.every(bonne) && (sortie ? f.destination.trim() : f.justification.trim())
   const envoyer = async soumettre => {
     setOccupe(true)
-    const d = { genre: f.genre, motif: f.motif, destination: f.destination, justification: f.justification, soumettre, cle, lignes: f.lignes.map(l => ({ article: Number(l.article), quantite: enNombre(l.quantite) })) }
+    const d = { genre: f.genre, motif: f.motif, destination: f.destination, justification: f.justification, ...(f.genre === 'correction' ? { emplacement: f.emplacement } : {}), soumettre, cle, lignes: f.lignes.map(l => ({ article: Number(l.article), quantite: enNombre(l.quantite) })) }
     try {
       const r = f.id ? await D.agir(f.id, 'modifier', d) : await D.create(d)
       toast.success(soumettre || r.data.statut !== 'brouillon' ? `${r.data.numero} envoyée pour validation.` : `${r.data.numero} enregistrée en brouillon.`); onFait(r.data)
@@ -80,11 +82,12 @@ export function FormDemande({ initial, articles: catalogue, onClose, onFait }) {
         {!f.id && <div role="group" aria-label="Type de demande" style={{ display: 'flex', gap: 6 }}>{[['sortie', 'Sortie', 'sortie'], ['correction', 'Écart de stock', 'compter']].map(([g, l, ico]) => <Btn key={g} ico={ico} aria-pressed={f.genre === g} onClick={() => change({ genre: g })} style={{ flex: 1, padding: '0 6px' }}>{l}</Btn>)}</div>}
         {sortie && <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 12 }}>
           <Champ label="Destination (chambre, appartement, service)"><input className="ghx-in" data-focus value={f.destination} maxLength={80} onChange={e => change({ destination: e.target.value })} /></Champ>
-          <Champ label="Motif"><select className="ghx-in" value={f.motif} onChange={e => change({ motif: e.target.value })} style={{ alignSelf: 'end' }}>{MOTIFS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Champ></div>}
+          <Champ label="Motif"><select className="ghx-in" value={f.motif} onChange={e => change({ motif: e.target.value })} style={{ alignSelf: 'end' }}>{[...MOTIFS, ...(f.motif === 'transfert' ? [['transfert', 'Transfert']] : [])].map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Champ></div>}
+        {!sortie && lieux.length > 1 && <Champ label="Emplacement compté"><select className="ghx-in" value={f.emplacement} onChange={e => change({ emplacement: Number(e.target.value) })}>{lieux.map(l => <option key={l.id} value={l.id}>{l.nom}</option>)}</select></Champ>}
         <div>
           <h2 style={{ fontSize: 14, marginBottom: 8 }}>{sortie ? 'Articles demandés' : 'Quantités comptées'}</h2>
           <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 10 }}>{f.lignes.map((l, i) => {
-            const a = par(l.article), libre = a ? a.stock - (a.reserve || 0) : 0, q = enNombre(l.quantite)
+            const a = par(l.article), ici = lieux.length > 1 ? dans(a, f.emplacement) : a?.stock, libre = a ? a.stock - (a.reserve || 0) : 0, q = enNombre(l.quantite)
             return (
               <li key={i}><div style={{ display: 'flex', gap: 8 }}>
                 <select className="ghx-in" style={{ flex: '1 1 0' }} aria-label={`Article ${i + 1}`} value={l.article} onChange={e => ligne(i, { article: e.target.value })}><option value="">Choisir un article…</option>
@@ -93,7 +96,7 @@ export function FormDemande({ initial, articles: catalogue, onClose, onFait }) {
                 {f.lignes.length > 1 && <Btn ico="fermer" aria-label={`Retirer la ligne ${i + 1}`} onClick={() => change({ lignes: f.lignes.filter((_, k) => k !== i) })} style={{ width: 40, padding: 0 }} />}</div>
               {a && <div className="ghx-doux ghx-num" style={{ marginTop: 4, color: sortie && q > libre ? C.ambre : undefined }}>
                 {sortie ? `${nombre(Math.max(0, libre))} ${unite(libre, a.unite)} disponible${libre >= 2 ? 's' : ''}${a.reserve ? `, ${nombre(a.reserve)} déjà réservé${a.reserve >= 2 ? 's' : ''}` : ''}${q > libre ? '. La quantité validée pourra être réduite.' : ''}`
-                  : `${nombre(a.stock)} ${unite(a.stock, a.unite)} dans l'application${q !== null && bonne(l) && q !== a.stock ? `, écart de ${q > a.stock ? '+' : '−'}${nombre(Math.abs(q - a.stock))}` : ''}`}</div>}</li>)
+                  : `${nombre(ici)} ${unite(ici, a.unite)} dans l'application${q !== null && bonne(l) && q !== ici ? `, écart de ${ecart(q, ici)}` : ''}`}</div>}</li>)
           })}</ul>
           {f.lignes.length < Math.min(100, catalogue.length) && <Btn genre="lien" ico="plus" onClick={() => change({ lignes: [...f.lignes, VIDE] })} style={{ marginTop: 6 }}>Ajouter un article</Btn>}
         </div>
@@ -111,7 +114,7 @@ const MODES = {
 }
 export function FicheDemande({ id, onClose, onModifier, onChange }) {
   const [d, setD] = useState(null), [mode, setMode] = useState(null), [q, setQ] = useState({}), [raison, setRaison] = useState('')
-  const [occupe, setOccupe] = useState(false), [cle, setCle] = useState(nouvelleCle)
+  const [occupe, setOccupe] = useState(false), [cle, setCle] = useState(nouvelleCle), [ou, setOu] = useState({})
   const charger = useCallback(() => D.get(id).then(r => setD(r.data)).catch(e => { toast.error(messageErreur(e)); onClose() }), [id])   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { charger() }, [charger])
   if (!d) return <Fenetre panneau titre="Demande" onClose={onClose} largeur={500}><div role="status" className="ghx-doux">Chargement…</div></Fenetre>
@@ -119,6 +122,8 @@ export function FicheDemande({ id, onClose, onModifier, onChange }) {
   const reste = l => Math.round(((l.validee || 0) - l.delivree) * 1000) / 1000
   const ouvrir = m => {
     setMode(m); setRaison(''); setCle(nouvelleCle())
+    // Remise : l'emplacement le plus fourni d'abord ; modifiable ligne par ligne
+    setOu(Object.fromEntries(d.lignes.map(l => [l.id, [...l.emplacements].sort((a, b) => b.quantite - a.quantite)[0]?.id])))
     setQ(Object.fromEntries(d.lignes.map(l => [l.id, virgule(m === 'valider' ? Math.max(0, Math.min(l.quantite, l.disponible)) : reste(l))])))
   }
   const agir = async (action, corps = {}, message) => {
@@ -130,7 +135,7 @@ export function FicheDemande({ id, onClose, onModifier, onChange }) {
   const maximum = l => (mode === 'valider' ? l.quantite : reste(l))
   const lisible = l => { const n = enNombre(q[l.id]); return n !== null && n <= maximum(l) && (l.fractionnable || Number.isInteger(n)) }
   const pret = m && (m.raison ? raison.trim() || d.statut === 'brouillon' : !saisie || (d.lignes.every(lisible) && d.lignes.some(l => enNombre(q[l.id]) > 0)))
-  const confirmer = () => agir(mode, m.raison ? { raison } : { cle, ...(saisie ? { quantites: Object.fromEntries(d.lignes.map(l => [l.id, enNombre(q[l.id])])) } : {}) }, mode === 'valider' && !sortie ? 'Stock corrigé.' : m.fait)
+  const confirmer = () => agir(mode, m.raison ? { raison } : { cle, ...(mode === 'delivrer' ? { emplacements: ou } : {}), ...(saisie ? { quantites: Object.fromEntries(d.lignes.map(l => [l.id, enNombre(q[l.id])])) } : {}) }, mode === 'valider' && !sortie ? 'Stock corrigé.' : m.fait)
   const solder = async () => { if (await confirmDialog(`Clôturer ${d.numero} sans remettre le reste ? Les quantités restantes redeviennent disponibles.`)) agir('solder', {}, 'Demande clôturée.') }
   const pied = m ? <><Btn genre="plein" disabled={occupe || !pret} onClick={confirmer} style={{ flex: 1 }}>{m.bouton}</Btn><Btn disabled={occupe} onClick={() => setMode(null)}>Retour</Btn></> : (
     <>{peut('valider') && <Btn genre="plein" ico="coche" onClick={() => ouvrir('valider')} style={{ flex: 1 }}>Valider</Btn>}
@@ -143,7 +148,7 @@ export function FicheDemande({ id, onClose, onModifier, onChange }) {
       {peut('rejeter') && <Btn genre="danger" onClick={() => ouvrir('rejeter')}>Rejeter</Btn>}
       {peut('annuler') && <Btn genre="danger" onClick={() => ouvrir('annuler')}>Annuler</Btn>}</>)
   return (
-    <Fenetre panneau titre={sortie ? d.destination || 'Sans destination' : 'Correction de stock'} sous={`${d.numero} · ${d.demandeur} · ${quand(d.date)}`} onClose={onClose} largeur={500} pied={m || d.actions.length ? pied : null}>
+    <Fenetre panneau titre={sortie ? d.destination || 'Sans destination' : `Correction de stock${d.emplacement_nom ? `, ${d.emplacement_nom}` : ''}`} sous={`${d.numero} · ${d.demandeur} · ${quand(d.date)}`} onClose={onClose} largeur={500} pied={m || d.actions.length ? pied : null}>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}><Statut d={d} />{sortie && <span className="ghx-doux">{d.motif_label}</span>}</div>
       {d.justification && <p style={{ margin: '10px 0 0', color: C.texte, overflowWrap: 'anywhere' }}>{d.justification}</p>}
       {d.a_moi && d.statut === 'en_attente' && <p style={{ margin: '12px 0 0', padding: '10px 12px', borderRadius: 9, background: C.fond, color: C.texte }}>En attente d'une autre personne : vous ne pouvez pas valider votre propre demande.</p>}
@@ -152,8 +157,9 @@ export function FicheDemande({ id, onClose, onModifier, onChange }) {
       {d.lignes.map(l => (
         <div key={l.id} style={{ display: 'flex', gap: 12, alignItems: 'center', padding: '11px 0', borderTop: '1px solid #eceff6' }}>
           <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontWeight: 600, overflowWrap: 'anywhere' }}>{l.nom}</div>
-            <div className="ghx-doux ghx-num">{!sortie ? `${nombre(l.stock)} dans l'application` : mode === 'valider' ? `${nombre(l.quantite)} demandé${l.quantite >= 2 ? 's' : ''}, ${nombre(Math.max(0, l.disponible))} disponible${l.disponible >= 2 ? 's' : ''}`
-              : [l.validee != null && l.validee !== l.quantite && `${nombre(l.quantite)} demandé${l.quantite >= 2 ? 's' : ''}`, l.delivree > 0 && `${nombre(l.delivree)} remis`, l.validee != null && reste(l) > 0 && `reste ${nombre(reste(l))}`].filter(Boolean).join(', ') || `${nombre(l.stock)} en stock`}</div></div>
+            <div className="ghx-doux ghx-num">{!sortie ? (l.theorique == null ? `${nombre(l.stock)} dans l'application` : `${nombre(l.theorique)} dans l'application au moment du comptage, écart de ${l.quantite === l.theorique ? '0' : ecart(l.quantite, l.theorique)}`) : mode === 'valider' ? `${nombre(l.quantite)} demandé${l.quantite >= 2 ? 's' : ''}, ${nombre(Math.max(0, l.disponible))} disponible${l.disponible >= 2 ? 's' : ''}`
+              : [l.validee != null && l.validee !== l.quantite && `${nombre(l.quantite)} demandé${l.quantite >= 2 ? 's' : ''}`, l.delivree > 0 && `${nombre(l.delivree)} remis`, l.validee != null && reste(l) > 0 && `reste ${nombre(reste(l))}`].filter(Boolean).join(', ') || `${nombre(l.stock)} en stock`}</div>
+            {mode === 'delivrer' && maximum(l) > 0 && l.emplacements.length > 1 && <select className="ghx-in" style={{ marginTop: 6 }} aria-label={`Pris dans : ${l.nom}`} value={ou[l.id]} onChange={e => { setOu({ ...ou, [l.id]: Number(e.target.value) }); setCle(nouvelleCle()) }}>{l.emplacements.map(x => <option key={x.id} value={x.id}>Pris dans : {x.nom} ({nombre(x.quantite)})</option>)}</select>}</div>
           {saisie && maximum(l) > 0 ? <label style={{ display: 'flex', alignItems: 'center', gap: 7 }}><input className="ghx-in ghx-num" style={{ width: 84, textAlign: 'right' }} aria-label={`${m.titre} : ${l.nom}`} inputMode={l.fractionnable ? 'decimal' : 'numeric'} value={q[l.id] ?? ''} aria-invalid={!lisible(l) || undefined} onChange={e => { setQ({ ...q, [l.id]: e.target.value }); setCle(nouvelleCle()) }} /><span className="ghx-doux">{unite(2, l.unite)}</span></label>
             : <b className="ghx-num" style={{ whiteSpace: 'nowrap' }}>{nombre(l.validee ?? l.quantite)} {unite(l.validee ?? l.quantite, l.unite)}</b>}
         </div>))}

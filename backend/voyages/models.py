@@ -267,6 +267,10 @@ class Voyage(models.Model):
             # qui suivra alors le cycle normal.
             return resultat
 
+        if self.personnel_id:      # arrivée au camp = partie de la Guest House (une personne dort à un seul endroit)
+            from guesthouse.logement import quitter_guesthouse
+            quitter_guesthouse(self.personnel, today, "retour de voyage")
+
         rp = None
         if self.personnel_id:
             rp = ResidentPrincipal.objects.filter(personnel_id=self.personnel_id, date_fin__isnull=True).select_related("batiment").first()

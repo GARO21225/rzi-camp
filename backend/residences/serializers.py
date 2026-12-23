@@ -369,7 +369,7 @@ class ResidentPrincipalSerializer(serializers.ModelSerializer):
 class PlainteSerializer(SansPhotosEnListe, serializers.ModelSerializer):
     CHAMPS_LOURDS = ("photo_base64", "photo_resolution_base64")
     occupant_nom = serializers.SerializerMethodField()
-    batiment_residence = serializers.CharField(source="batiment.residence", read_only=True)
+    batiment_residence = serializers.CharField(source="lieu", read_only=True)
     affecte_a_nom = serializers.SerializerMethodField()
     prise_en_charge_par_nom = serializers.SerializerMethodField()
     resolu_par_nom = serializers.SerializerMethodField()

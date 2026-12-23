@@ -29,7 +29,7 @@ def _incident(i):
 
 
 def _plainte(p):
-    return {"type": "plainte", "id": p.id, "titre": (p.description or "")[:80], "categorie": p.categorie, "residence": p.batiment.residence,
+    return {"type": "plainte", "id": p.id, "titre": (p.description or "")[:80], "categorie": p.categorie, "residence": p.lieu,
             "priorite": p.priorite, "statut": p.statut, "date_affectation": p.date_affectation,
             "occupant": f"{p.occupant.nom} {p.occupant.prenom}"}
 

@@ -453,6 +453,15 @@ export const guesthouseAPI = {
   refuser: (demandeId, commentaire) => api.post(`/api/guesthouse/demandes/${demandeId}/refuser/`, { commentaire }),
   horsGuestHouse: (demandeId, d) => api.post(`/api/guesthouse/demandes/${demandeId}/hors-guest-house/`, d),
   chambresLibres: (du, au) => api.get('/api/guesthouse/chambres-libres/', { params: { du, au } }),
+  monDepart: (d) => api.post('/api/guesthouse/mon-depart/', d),
+  monBillet: (d) => api.post('/api/guesthouse/mon-billet/', d),
+  parcours: () => api.get('/api/guesthouse/parcours/'),
+  transferts: {
+    liste: () => api.get('/api/guesthouse/transferts/'),
+    organiser: (d) => api.post('/api/guesthouse/transferts/organiser/', d),
+    etape: (id, etape) => api.post(`/api/guesthouse/transferts/${id}/etape/`, { etape }),
+  },
+  monLogement: () => api.get('/api/guesthouse/mon-logement/'),       // ma chambre au camp et à la Guest House
   residences: () => api.get('/api/guesthouse/residences/'),          // chambres du BIM + état réel (16/12/2026)
   rapport: (p) => api.get('/api/guesthouse/rapport/', { params: p }),  // rapport Guest House à la demande
   historique: (p) => api.get('/api/guesthouse/historique/', { params: p }),   // historique Guest House
@@ -482,11 +491,14 @@ export const guesthouseAPI = {
   warehouse: {
     articles: { ...ghCrud('warehouse/articles'),
       mouvement: (id, d) => api.post(`/api/guesthouse/warehouse/articles/${id}/mouvement/`, d),
+      transfert: (id, d) => api.post(`/api/guesthouse/warehouse/articles/${id}/transfert/`, d),
+      unites: () => api.get('/api/guesthouse/warehouse/articles/unites/'),
       categories: () => api.get('/api/guesthouse/warehouse/articles/categories/'),
       importAchats: (fichier, confirmer) => { const f = new FormData(); f.append('fichier', fichier); f.append('confirmer', confirmer ? '1' : '0'); return api.post('/api/guesthouse/warehouse/articles/import-achats/', f) },
     },
     mouvements: (p) => api.get('/api/guesthouse/warehouse/mouvements/', { params: p }),
     annuler: (id, justification) => api.post(`/api/guesthouse/warehouse/mouvements/${id}/annuler/`, { justification }),
+    emplacements: ghCrud('warehouse/emplacements'),   // lot 1c
     // Lot 1b : demandes de sortie et de correction, fonctions de chacun
     demandes: {
       list: (p) => api.get('/api/guesthouse/warehouse/demandes/', { params: p }),
@@ -501,6 +513,7 @@ export const guesthouseAPI = {
   },
   sorties: { ...ghCrud('sorties'),
     itineraire: (de, vers) => api.get('/api/guesthouse/sorties/itineraire/', { params: { de: de.join(','), vers: vers.join(',') } }),
+    autour: (de) => api.post('/api/guesthouse/sorties/autour/', { de: de.join(',') }, { timeout: 70000 }),
     actualiser: () => api.post('/api/guesthouse/sorties/actualiser/', {}, { timeout: 120000 }),
   },
   occupations: { ...ghCrud('occupations'),

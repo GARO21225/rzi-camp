@@ -6,10 +6,10 @@ import { createPortal } from 'react-dom'
 import { MapContainer, Marker, Polyline, TileLayer, useMap } from 'react-leaflet'
 import 'leaflet/dist/leaflet.css'
 import L from 'leaflet'
-import { guesthouseAPI } from '../api'
+import { trouverItineraire } from '../utils/itineraire'
 import { getLangue } from '../i18n'
 import MapSafe from './MapSafe'
-import { capDeg, direction, distanceM } from '../utils/guidageSos'
+import { capDeg, distanceM } from '../utils/guidageSos'
 import { avancement, phrase, phraseDite, placerEtapes, prochaine, texteKm, texteMin } from '../utils/sorties'
 import { activerVoix, parler, taire, voixActivee } from '../utils/voix'
 
@@ -50,14 +50,14 @@ const STYLE = `
 
 export default function NavigationSortie({ depart, dest, routeInitiale, yango, onRentrer, onFermer }) {
   const [moi, setMoi] = useState(depart || null), [cap, setCap] = useState(0), [gps, setGps] = useState(depart ? '' : 'attente')
-  const [route, setRoute] = useState(null), [suivi, setSuivi] = useState(true), [liste, setListe] = useState(false), [voix, setVoix] = useState(voixActivee()), [calcul, setCalcul] = useState(false)
+  const [route, setRoute] = useState(null), [suivi, setSuivi] = useState(true), [liste, setListe] = useState(false), [voix, setVoix] = useState(voixActivee()), [calcul, setCalcul] = useState(false), [panne, setPanne] = useState(false)
   const but = useRef([dest.latitude, dest.longitude]), hors = useRef(0), plusPres = useRef(Infinity), dernier = useRef(0), dits = useRef(new Set()), prec = useRef(depart)
   const langue = getLangue(), dire = useCallback(t => parler(t, langue === 'en' ? 'en-US' : 'fr-FR'), [langue])
 
   const poser = useCallback(r => { dits.current = new Set(); plusPres.current = Infinity; setRoute({ ...r, etapes: placerEtapes(r.etapes, r.trace) }) }, [])
   const calculer = useCallback(async de => {
     dernier.current = Date.now(); setCalcul(true)
-    try { poser((await guesthouseAPI.sorties.itineraire(de, but.current)).data) } catch { setRoute(r => r || { source: 'droite', distance_m: distanceM(de, but.current), duree_s: null, trace: [de, but.current], etapes: [] }) }
+    try { poser(await trouverItineraire(de, but.current)); setPanne(false) } catch { setPanne(true) }   // jamais de ligne droite : on réessaie
     setCalcul(false)
   }, [poser])
   useEffect(() => { if (routeInitiale) poser(routeInitiale) }, [])   // eslint-disable-line react-hooks/exhaustive-deps
@@ -76,17 +76,21 @@ export default function NavigationSortie({ depart, dest, routeInitiale, yango, o
     return () => { navigator.geolocation.clearWatch(id); verrou?.release?.().catch(() => {}); taire() }
   }, [])
 
-  const droite = !route || route.source === 'droite'
-  const av = moi && route && !droite ? avancement(moi, route.trace) : null
+  // Pas encore de route : nouvel essai toutes les 10 s, même à l'arrêt
+  useEffect(() => {
+    if (route || !panne) return undefined
+    const t = setInterval(() => prec.current && calculer(prec.current), 10000)
+    return () => clearInterval(t)
+  }, [route, panne, calculer])
+  const av = moi && route ? avancement(moi, route.trace) : null
   const versBut = moi ? distanceM(moi, but.current) : null
   const arrive = versBut != null && versBut < ARRIVE_M
-  const reste = av ? av.reste : versBut, suite = av && !arrive ? prochaine(route.etapes, av.reste) : null
+  const reste = av ? av.reste : null, suite = av && !arrive ? prochaine(route.etapes, av.reste) : null
 
   // Itinéraire manquant, ou route quittée (deux positions de suite) : on recalcule, au plus toutes les 10 s
   useEffect(() => {
     if (!moi || arrive || calcul || Date.now() - dernier.current < 10000) return
     if (!route) { calculer(moi); return }
-    if (droite) return
     // Départ d'un parking loin de la rue : ce n'est pas « quitter la route » tant qu'on ne s'en éloigne pas
     if (av) plusPres.current = Math.min(plusPres.current, av.ecart)
     hors.current = av && av.ecart > plusPres.current + ECART_M ? hors.current + 1 : 0
@@ -116,7 +120,7 @@ export default function NavigationSortie({ depart, dest, routeInitiale, yango, o
         <div style={{ flex: 1, minWidth: 0 }} aria-live="polite">
           {arrive ? <><b style={{ fontSize: 21 }}>Vous êtes arrivé</b><div>{dest.nom}</div></>
             : suite ? <><div style={{ fontSize: 24, fontWeight: 700, lineHeight: 1.15 }}>{texteKm(suite.dans)}</div><div style={{ fontSize: 16, overflowWrap: 'anywhere' }}>{phrase(suite.etape, langue)}</div></>
-              : route && moi ? <><div style={{ fontSize: 24, fontWeight: 700 }}>{texteKm(versBut)}</div><div>{langue === 'en' ? 'Straight line, road directions unavailable' : `Vers ${direction(capDeg(moi, but.current))}, à vol d'oiseau (route indisponible)`}</div></>
+              : panne && !route ? <><b style={{ fontSize: 17 }}>Itinéraire indisponible</b><div>Nouvel essai dans quelques secondes…</div></>
                 : <b style={{ fontSize: 17 }}>Calcul de l'itinéraire…</b>}
         </div>
         <button type="button" aria-pressed={voix} aria-label={voix ? 'Couper la voix' : 'Activer la voix'} onClick={() => { activerVoix(!voix); setVoix(!voix); if (voix) taire() }}
@@ -127,7 +131,7 @@ export default function NavigationSortie({ depart, dest, routeInitiale, yango, o
         <MapSafe libelle="La carte">
           <MapContainer center={moi || but.current} zoom={16} zoomControl={false} style={{ height: '100%', width: '100%' }}>
             <TileLayer url={TUILES_RUES} maxZoom={19} attribution="Esri, © OpenStreetMap" />
-            {route && <><Polyline positions={route.trace} pathOptions={{ color: '#fff', weight: 11, opacity: .9 }} /><Polyline positions={route.trace} pathOptions={{ color: '#33408b', weight: 6.5, dashArray: droite ? '4 10' : undefined }} /></>}
+            {route && <><Polyline positions={route.trace} pathOptions={{ color: '#fff', weight: 11, opacity: .9 }} /><Polyline positions={route.trace} pathOptions={{ color: '#33408b', weight: 6.5}} /></>}
             <Marker position={but.current} icon={pointArrivee(dest.guest)} />
             {moi && <Marker position={moi} icon={voiture(cap)} zIndexOffset={1000} />}
             <Suivre moi={moi} actif={suivi} onManuel={() => setSuivi(false)} />

@@ -16,7 +16,7 @@ from django.core.cache import cache
 from django.db import transaction
 from django.utils import timezone
 
-from .models import BatimentGH, LieuSortieGH, OccupationGH
+from .models import BatimentGH, LieuSortieGH, OccupationGH, ZoneSortieGH
 
 logger = logging.getLogger(__name__)
 
@@ -39,27 +39,57 @@ ETIQUETTES = {
 }
 
 
+TITRE_ACCES = "🧭 Sorties en ville : accès ouvert"
+
+
 def acces_sorties(user):
-    """Expatriés, personnes logées à la Guest House, Admin Guest House et Super Admin."""
+    """Admin Guest House, Super Admin, expatriés (case de la fiche personnel) et, AUTOMATIQUEMENT, tout agent de passage :
+    séjour prévu ou en cours, ou voyage validé qui passe par la Guest House. L'accès s'arrête au départ confirmé."""
     from accounts.perimetres import est_admin_guesthouse
     from .notifications import est_expatrie, personnel_de
     if not (user and user.is_authenticated):
         return False
     p = personnel_de(user)
     return est_admin_guesthouse(user) or est_expatrie(p) or bool(
-        p and OccupationGH.objects.filter(personnel=p, statut__in=("prevue", "en_cours")).exists())
+        p and OccupationGH.objects.filter(personnel=p, statut__in=("prevue", "en_cours")).exists()) or _en_transit(user)
 
 
-def guest_house(user=None):
-    """Bâtiment où rentrer : celui où la personne loge s'il est placé sur la carte, sinon le premier qui l'est."""
+def _en_transit(user):
+    from residences.models import Demande
+    from .views import transit_guesthouse
+    j = timezone.localdate()
+    for d in Demande.objects.filter(demandeur=user, type_demande="voyage", statut="validee", donnees__has_key="transit_guesthouse").order_by("-id")[:10]:
+        t = transit_guesthouse(d)
+        if t and t[1] and t[1] >= j:
+            return True
+    return False
+
+
+def annoncer_acces(sejour):
+    """Un agent de passage reçoit l'accès avec son séjour : on le lui dit, une fois (pas aux expatriés, qui l'ont toujours)."""
+    from evenements.models import SimpleNotification
+    from .notifications import est_expatrie
+    p = sejour.personnel
+    if not (p and p.user_id and p.user.is_active) or est_expatrie(p) or sejour.statut not in ("prevue", "en_cours"):
+        return
+    if OccupationGH.objects.filter(personnel=p, statut__in=("prevue", "en_cours")).exclude(pk=sejour.pk).exists():
+        return
+    SimpleNotification.objects.create(
+        user=p.user, titre=TITRE_ACCES, type_notif="info",
+        message="Pendant votre passage à la Guest House : restaurants, marchés, itinéraire et retour, dans le menu « Sorties en ville ».")
+
+
+def maisons(user=None):
+    """(Guest Houses placées sur la carte, celle où la personne loge ou None). Il peut y en avoir plusieurs."""
     from .notifications import personnel_de
-    places = BatimentGH.objects.filter(latitude__isnull=False, longitude__isnull=False).order_by("id")
+    places = list(BatimentGH.objects.filter(actif=True, latitude__isnull=False, longitude__isnull=False).order_by("id"))
     p = personnel_de(user) if user else None
-    if p:
-        b = places.filter(niveaux__appartements__occupations__personnel=p, niveaux__appartements__occupations__statut__in=("prevue", "en_cours")).first()
-        if b:
-            return b
-    return places.first()
+    sejours = OccupationGH.objects.filter(personnel=p, statut__in=("prevue", "en_cours")).order_by("statut", "date_arrivee") if p else []   # « en_cours » d'abord
+    for pk in sejours.values_list("appartement__niveau__batiment", flat=True) if p else []:
+        m = next((x for x in places if x.pk == pk), None)
+        if m:
+            return places, m
+    return places, None
 
 
 def distance(a, b):
@@ -113,42 +143,88 @@ def lire_lieux(reponse, centre):
     return out[:MAX_LIEUX]
 
 
-def actualiser_lieux():
-    """Copie les lieux autour de la Guest House. Un lieu corrigé à la main, masqué ou recommandé n'est jamais écrasé.
+def pres_de(centre, rayon=RAYON_M):
+    """Lieux à moins de `rayon` mètres (carré en base, puis distance exacte)."""
+    dlat = rayon / 110_000
+    dlng = dlat / max(.2, math.cos(math.radians(centre[0])))
+    qs = LieuSortieGH.objects.filter(latitude__range=(centre[0] - dlat, centre[0] + dlat), longitude__range=(centre[1] - dlng, centre[1] + dlng))
+    return [x for x in qs if distance(centre, (x.latitude, x.longitude)) <= rayon]
+
+
+def copier_lieux(centre, delai=50, serveurs=OVERPASS):
+    """Copie les lieux d'OpenStreetMap autour de `centre`. Un lieu corrigé à la main, masqué ou recommandé n'est jamais écrasé.
     Réponse vide ou service en panne : on garde ce qu'on a. Renvoie le nombre de lieux reçus."""
-    b = guest_house()
-    if not b:
-        return 0
-    centre = (b.latitude, b.longitude)
     autour = f"(around:{RAYON_M},{centre[0]:.6f},{centre[1]:.6f})"
-    req = "[out:json][timeout:40];(" + "".join(f'nwr["{k}"~"^({"|".join(v)})$"]["name"]{autour};' for k, v in ETIQUETTES.items()) + ");out center tags 4000;"
-    reponse = _premier(OVERPASS, "", urllib.parse.urlencode({"data": req}).encode(), 50)
+    req = f"[out:json][timeout:{delai - 10}];(" + "".join(f'nwr["{k}"~"^({"|".join(v)})$"]["name"]{autour};' for k, v in ETIQUETTES.items()) + ");out center tags 4000;"
+    reponse = _premier(serveurs, "", urllib.parse.urlencode({"data": req}).encode(), delai)
     lieux = lire_lieux(reponse, centre)
     if not lieux:
         return 0
     maintenant = timezone.now()
     with transaction.atomic():
-        connus = {x.osm_id: x for x in LieuSortieGH.objects.filter(osm_id__isnull=False)}
+        connus = {x.osm_id: x for x in LieuSortieGH.objects.filter(osm_id__in=[d["osm_id"] for d in lieux])}
+        ici = [x for x in pres_de(centre) if x.osm_id]
         for d in lieux:
             x = connus.get(d["osm_id"])
             if x is None:
                 LieuSortieGH.objects.create(vu_le=maintenant, **d)
             else:
                 LieuSortieGH.objects.filter(pk=x.pk).update(vu_le=maintenant, **({} if x.modifie else d))
-        # Réponse coupée en route (« remark ») ou anormalement courte : on ajoute, on n'efface rien
-        if reponse.get("remark") or len(lieux) < len(connus) / 2:
-            logger.warning("Sorties : réponse incomplète (%s lieux pour %s connus), aucun lieu retiré", len(lieux), len(connus))
-            connus = None
-        # Disparus d'OpenStreetMap (fermés) ou d'un ancien emplacement : retirés, sauf ceux que l'admin a touchés
-        if connus is not None:
-            LieuSortieGH.objects.filter(osm_id__isnull=False, modifie=False, recommande=False, vu_le__lt=maintenant).delete()
-    _distances_par_la_route(centre)
+        # Réponse coupée en route (« remark »), pleine ou anormalement courte : on ajoute, on n'efface rien
+        if reponse.get("remark") or len(lieux) >= MAX_LIEUX or len(lieux) < len(ici) / 2:
+            logger.warning("Sorties : réponse incomplète (%s lieux pour %s connus), aucun lieu retiré", len(lieux), len(ici))
+        else:   # disparus d'OpenStreetMap (fermés), DANS cette zone : retirés, sauf ceux que l'admin a touchés
+            LieuSortieGH.objects.filter(pk__in=[x.pk for x in ici], modifie=False, recommande=False, vu_le__lt=maintenant).delete()
     return len(lieux)
 
 
+def actualiser_lieux():
+    """Lieux autour de chaque Guest House, avec leur distance par la route."""
+    return sum(_actualiser_maison(b) for b in maisons()[0])
+
+
+def _cle_maison(b):
+    return f"maison{b.pk}_{b.latitude:.3f}_{b.longitude:.3f}"   # déplacée = à recharger
+
+
+def _actualiser_maison(b):
+    centre = (b.latitude, b.longitude)
+    n = copier_lieux(centre)
+    if n:
+        ZoneSortieGH.objects.update_or_create(cle=_cle_maison(b))
+        _distances_par_la_route(centre)
+    return n
+
+
+def lieux_autour(point):
+    """Lieux autour de la PERSONNE (Edgar, 23/12/2026 : « de ma position on peut calculer »), même sans Guest House placée.
+    Le service des lieux ne reçoit que le centre arrondi d'un carré de 11 km, jamais la position exacte.
+    Renvoie (lieux, état) ; état : ok | en_cours (un autre chargement tourne) | panne."""
+    centre = (round(point[0], 1), round(point[1], 1))
+    cle, etat = f"{centre[0]:.1f}_{centre[1]:.1f}", "ok"
+    if not ZoneSortieGH.objects.filter(cle=cle, vu_le__gt=timezone.now() - datetime.timedelta(days=30)).exists():
+        if cache.get(f"gh_zone_panne_{cle}"):
+            etat = "panne"
+        elif not cache.add("gh_zone_chargement", 1, 60):   # un seul chargement à la fois : l'appel peut être long
+            etat = "en_cours"
+        else:
+            try:
+                copier_lieux(centre, delai=25, serveurs=OVERPASS[:2])
+                ZoneSortieGH.objects.update_or_create(cle=cle)
+            except Exception:
+                logger.warning("lieux_autour : service des lieux en échec (non bloquant)", exc_info=True)
+                cache.set(f"gh_zone_panne_{cle}", 1, 120)
+                etat = "panne"
+            finally:
+                cache.delete("gh_zone_chargement")
+    return pres_de(point, RAYON_M + 8000), etat
+
+
 def _distances_par_la_route(centre):
-    """Distance et durée réelles depuis la Guest House, 90 lieux par appel. En échec : laissé vide (jamais estimé)."""
-    lieux = sorted(LieuSortieGH.objects.filter(actif=True).exclude(categorie="quartier"), key=lambda x: distance(centre, (x.latitude, x.longitude)))[:900]
+    """Distance et durée réelles depuis la Guest House LA PLUS PROCHE du lieu, 90 lieux par appel. En échec : laissé vide (jamais estimé)."""
+    autres = [(m.latitude, m.longitude) for m in maisons()[0] if (m.latitude, m.longitude) != tuple(centre)]
+    lieux = sorted((x for x in pres_de(centre, RAYON_M + 8000) if x.actif and x.categorie != "quartier"
+                    and all(distance(centre, (x.latitude, x.longitude)) <= distance(a, (x.latitude, x.longitude)) for a in autres)), key=lambda x: distance(centre, (x.latitude, x.longitude)))[:900]
     for i in range(0, len(lieux), 90):
         lot = lieux[i:i + 90]
         points = ";".join(f"{lng:.6f},{lat:.6f}" for lat, lng in [centre, *((x.latitude, x.longitude) for x in lot)])
@@ -164,27 +240,25 @@ def _distances_par_la_route(centre):
 
 def actualiser_si_besoin():
     """Planificateur (asgi.py) : une mise à jour par semaine ; après un échec, nouvel essai une heure plus tard."""
-    b = guest_house()
-    if not b:
-        return 0
-    dernier = LieuSortieGH.objects.filter(vu_le__isnull=False).order_by("-vu_le").values_list("vu_le", flat=True).first()
-    if dernier and dernier > timezone.now() - datetime.timedelta(days=7):
-        return 0
-    if not cache.add("gh_sorties_essai", 1, 3600):
-        return 0
-    return actualiser_lieux()
+    for b in maisons()[0]:
+        if ZoneSortieGH.objects.filter(cle=_cle_maison(b), vu_le__gt=timezone.now() - datetime.timedelta(days=7)).exists():
+            continue
+        if cache.add(f"gh_sorties_essai_{_cle_maison(b)}", 1, 3600):
+            return _actualiser_maison(b)   # une seule par passage ; la suivante au prochain
+    return 0
 
 
 # ── Itinéraire ─────────────────────────────────────────────────────────────────────────────────
 def itineraire(de, vers):
-    """{source: 'route', distance_m, duree_s, trace, etapes} ; service en panne → {source: 'droite'} : ligne droite, sans durée.
+    """{source: 'route', distance_m, duree_s, trace, etapes} ; service en panne → None.
+    Jamais de ligne droite (Edgar, 23/12/2026) : l'écran interroge alors lui-même le service (utils/itineraire.js).
     Les étapes sont des manœuvres brutes : l'écran compose la phrase, en français ou en anglais (utils/sorties.js)."""
     cle = "gh_itineraire_%.4f_%.4f_%.4f_%.4f" % (*de, *vers)
     connu = cache.get(cle)
     if connu:
         return connu
     try:
-        r = _premier(OSRM, f"/route/v1/driving/{de[1]:.6f},{de[0]:.6f};{vers[1]:.6f},{vers[0]:.6f}?overview=full&geometries=geojson&steps=true", delai=7)["routes"][0]
+        r = _premier(OSRM, f"/route/v1/driving/{de[1]:.6f},{de[0]:.6f};{vers[1]:.6f},{vers[0]:.6f}?overview=full&geometries=geojson&steps=true", delai=6)["routes"][0]
         res = {"source": "route", "distance_m": round(r["distance"]), "duree_s": round(r["duration"]),
                "trace": [[round(y, 5), round(x, 5)] for x, y in r["geometry"]["coordinates"]],
                "etapes": [{"genre": e["maneuver"]["type"], "sens": e["maneuver"].get("modifier", ""), "sortie": e["maneuver"].get("exit"),
@@ -194,4 +268,4 @@ def itineraire(de, vers):
         return res
     except Exception:
         logger.warning("itineraire : échec ignoré (non bloquant)", exc_info=True)
-        return {"source": "droite", "distance_m": round(distance(de, vers)), "duree_s": None, "trace": [list(de), list(vers)], "etapes": []}
+        return None

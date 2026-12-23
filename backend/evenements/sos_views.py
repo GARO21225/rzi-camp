@@ -137,7 +137,9 @@ def sos(request):
     sos.nom = (f"{pers.nom} {pers.prenom}".strip() if pers else "") or u.get_full_name() or u.username
     sos.telephone = (pers.telephone if pers else "") or ""
     if pers and not sos.chambre:
-        sos.chambre = pers.batiments.filter(statut="Occupé").values_list("residence", flat=True).first() or ""
+        from guesthouse.logement import lieu_actuel      # là où la personne dort : camp OU Guest House
+        b, o = lieu_actuel(pers)
+        sos.chambre = b.residence if b else (o.piece.code if o and o.piece else "")
     lat, lng = _nombre(request.data.get("latitude"), -90, 90), _nombre(request.data.get("longitude"), -180, 180)
     if lat is not None and lng is not None:
         _noter_position(sos, lat, lng, _nombre(request.data.get("precision"), 0, 100000))
