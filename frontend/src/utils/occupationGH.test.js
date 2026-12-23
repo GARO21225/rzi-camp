@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { ajouterJours, aFaire, previsions } from './occupationGH'
+import { ajouterJours, aFaire, previsions, suiteDepart } from './occupationGH'
 
 const J = '2026-12-23'
 const R = [
@@ -20,7 +20,10 @@ describe('occupation de la Guest House', () => {
     const t = { a_preparer: [{ id: 5, date_arrivee: '2026-12-25', occupant_nom: 'D', piece_code: 'A1-1' }],
       demandes_hebergement: [{ id: 6, nom: 'E', date_debut: '2026-12-24', attribuee: false }, { id: 7, nom: 'F', date_debut: '2026-12-23', attribuee: true }],
       nouvelles_demandes: [{ id: 8, type_demande: 'voyage', nom: 'G', date_debut: null }, { id: 6, type_demande: 'reservation_residence', nom: 'E' }] }
-    expect(aFaire(t, R, J).map(x => `${x.genre}:${x.nom}`)).toEqual(['depart:C', 'loger:E', 'preparer:D', 'voyage:G'])
+    expect(aFaire(t, R, J).map(x => `${x.genre}:${x.nom}`)).toEqual(['depart:C', 'loger:E', 'bientot:A', 'preparer:D', 'voyage:G'])
+    // Transit : sans date de départ, c'est à renseigner ; avec, l'heure et la direction s'affichent
+    expect(aFaire({}, [{ ...R[1], type_resident: 'transitoire' }], J).map(x => x.genre)).toEqual(['sansdate'])
+    expect([suiteDepart({ heure_depart: '14:30', vers: 'aeroport' }), suiteDepart({ vers: 'camp' }), suiteDepart({})]).toEqual(['14:30 → Aéroport', '→ Camp', ''])
     // le 25 : A part, D arrive ; jamais une arrivée ET un départ pour la même personne
     expect(aFaire({ a_preparer: t.a_preparer }, R, '2026-12-25').map(x => `${x.genre}:${x.nom}:${x.retard ?? ''}`)).toEqual(['depart:C:true', 'depart:A:false', 'arrivee:D:false', 'preparer:D:'])
     expect(aFaire(null, R, '2026-12-28').map(x => `${x.genre}:${x.nom}`)).toEqual(['depart:C', 'depart:A', 'depart:D'])

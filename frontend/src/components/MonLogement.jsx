@@ -1,0 +1,68 @@
+// Accueil : ma chambre au camp ET à la Guest House, et ce que je peux signaler ou demander (23/12/2026, Edgar : profil expatrié).
+// Affiché aux expatriés et à tout agent qui a un séjour à la Guest House. Données : guesthouse/logement.py (son logement seulement).
+import React, { useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { useNavigate } from 'react-router-dom'
+import { guesthouseAPI } from '../api'
+import { toast } from '../toast'
+import { jourLocal, suiteDepart, VERS } from '../utils/occupationGH'
+import { Btn, C, Champ, Fenetre, messageErreur, STYLE_GH } from './guesthouse/ui'
+
+const jour = d => new Date(`${d}T00:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })
+const ENCRE = '#141b33', DOUX = '#5a6480', BLEU = '#33408b'
+const TRACES = { camp: 'M4 20l8-15 8 15zM9.5 20l2.5-5 2.5 5', maison: 'M4 11l8-7 8 7M6 9.5V20h12V9.5M10 20v-5h4v5', voyage: 'M4 8h16v11H4zM9 8V5h6v3M4 13h16', lit: 'M3 18V6M3 14h18v4M21 14v-2a3 3 0 0 0-3-3h-7v5', outil: 'M14.5 6.5a4 4 0 0 0 5 5L11 20a2.1 2.1 0 0 1-3-3l8.5-8.5a4 4 0 0 0-2-2z', bulle: 'M4 5h16v11H9l-5 4z' }
+const Ico = ({ n, t = 21 }) => <svg width={t} height={t} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ flexShrink: 0 }}><path d={TRACES[n]} /></svg>
+
+/** La personne annonce ou change son départ : l'Admin Guest House est prévenu (transit vers l'aéroport ou le camp). */
+function MonDepart({ s, onClose, onFait }) {
+  const [f, setF] = useState({ date: s.depart || '', heure: s.heure_depart, vers: s.vers }), [occupe, setOccupe] = useState(false)
+  const envoyer = async () => {
+    setOccupe(true)
+    try { await guesthouseAPI.monDepart({ id: s.id, ...f }); toast.success('Merci, la Guest House est prévenue de votre départ.'); onFait() } catch (e) { toast.error(messageErreur(e)); setOccupe(false) }
+  }
+  return createPortal(   // hors de la carte animée : une fenêtre fixe y resterait enfermée
+    <div className="ghx" style={{ padding: 0 }}><style>{STYLE_GH}</style>
+      <Fenetre titre="Mon départ" sous={`Chambre ${s.chambre || s.appartement}`} onClose={onClose} largeur={420} pied={<Btn genre="plein" disabled={occupe || !f.date} onClick={envoyer} style={{ flex: 1 }}>Prévenir la Guest House</Btn>}>
+        <div style={{ display: 'grid', gap: 14 }}>
+          <div role="group" aria-label="Je pars vers" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>{VERS.map(([k, l]) => <Btn key={k} aria-pressed={f.vers === k} onClick={() => setF({ ...f, vers: k })} style={{ minHeight: 48, padding: '0 6px' }}>{l}</Btn>)}</div>
+          <div style={{ display: 'grid', gridTemplateColumns: '3fr 2fr', gap: 10 }}><Champ label="Date"><input type="date" className="ghx-in" min={jourLocal()} value={f.date} onChange={e => setF({ ...f, date: e.target.value })} /></Champ>
+            <Champ label="Heure"><input type="time" className="ghx-in" value={f.heure} onChange={e => setF({ ...f, heure: e.target.value })} /></Champ></div>
+          <div style={{ color: C.texte }}>Si votre départ change, revenez le modifier ici.</div>
+        </div>
+      </Fenetre></div>, document.body)
+}
+
+function Ligne({ ico, titre, chambre, detail, onProbleme }) {
+  return (
+    <div style={{ display: 'flex', gap: 12, alignItems: 'center', padding: '12px 0', borderTop: '1px solid #eceff6' }}>
+      <span style={{ width: 44, height: 44, borderRadius: 13, display: 'grid', placeItems: 'center', background: chambre ? '#eceef8' : '#f3f4f8', color: chambre ? BLEU : DOUX, flexShrink: 0 }}><Ico n={ico} /></span>
+      <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontSize: 12.5, color: DOUX }}>{titre}</div>
+        <div style={{ fontWeight: 700, fontSize: chambre ? 17 : 14, color: chambre ? ENCRE : DOUX, overflowWrap: 'anywhere' }}>{chambre || 'Aucune chambre pour le moment'}</div>
+        {detail && <div style={{ fontSize: 13, color: DOUX }}>{detail}</div>}</div>
+      {chambre && onProbleme && <button type="button" onClick={onProbleme} aria-label={`Signaler une panne dans la chambre ${chambre}`} style={{ minHeight: 44, padding: '0 12px', borderRadius: 11, border: '1px solid #dfe3ee', background: '#fff', color: BLEU, fontWeight: 600, fontSize: 13, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6 }}><Ico n="outil" t={16} />Panne</button>}
+    </div>
+  )
+}
+
+export default function MonLogement({ expatrie, mobilite }) {
+  const aller = useNavigate(), [d, setD] = useState(null), [depart, setDepart] = useState(null)
+  const charger = () => guesthouseAPI.monLogement().then(r => setD(r.data)).catch(() => {})
+  useEffect(() => { charger() }, [])
+  if (!d || (!expatrie && !d.guest_house.length)) return null
+  const panne = c => () => aller(`/maintenance?residence=${encodeURIComponent(c)}`)
+  const periode = s => `${s.en_cours ? 'Depuis le' : 'À partir du'} ${jour(s.arrivee)}${s.depart ? `, jusqu'au ${jour(s.depart)}` : ''}`
+  const loge = d.camp?.occupee || d.guest_house.some(s => s.en_cours)
+  const actions = [mobilite && ['voyage', 'Signaler un voyage', '/demandes?nouveau=voyage'], ['lit', 'Demander une chambre', '/demandes?nouveau=reservation_residence'], loge && ['bulle', 'Faire une plainte', '/plaintes']].filter(Boolean)
+  return (
+    <section className="acc-reveal" aria-labelledby="mon-logement" style={{ animationDelay: '170ms', background: '#fff', borderRadius: 18, padding: '14px 16px 16px', border: '1px solid rgba(15,26,46,.06)', boxShadow: '0 6px 18px -10px rgba(6,20,46,.22)' }}>
+      <h2 id="mon-logement" style={{ margin: '0 0 8px', fontSize: 15, color: ENCRE }}>Mon logement</h2>
+      <Ligne ico="camp" titre="Camp" chambre={d.camp?.chambre} detail={d.camp ? [d.camp.bloc, d.camp.occupee ? '' : 'gardée pendant votre absence'].filter(Boolean).join(', ') : ''} onProbleme={d.camp && panne(d.camp.chambre)} />
+      {d.guest_house.length ? d.guest_house.map(s => <React.Fragment key={s.id}><Ligne ico="maison" titre={s.maison} chambre={s.chambre || s.appartement} detail={periode(s)} onProbleme={s.en_cours && s.chambre ? panne(s.chambre) : null} />
+        <button type="button" onClick={() => setDepart(s)} style={{ width: '100%', minHeight: 48, display: 'flex', alignItems: 'center', gap: 10, padding: '8px 14px', marginBottom: 10, borderRadius: 12, border: 0, background: s.depart ? '#eceef8' : '#fff3d1', color: s.depart ? ENCRE : '#7a4c00', font: "600 14px/1.3 'IBM Plex Sans', sans-serif", textAlign: 'left', cursor: 'pointer' }}><Ico n="voyage" t={19} />
+          <span style={{ flex: 1 }}>{s.depart ? <><span>Départ</span> {jour(s.depart)} {suiteDepart(s)}</> : 'Indiquez quand vous repartez'}</span><span style={{ color: BLEU }}>{s.depart ? 'Modifier' : 'Indiquer'}</span></button></React.Fragment>) : <Ligne ico="maison" titre="Guest House" />}
+      <div style={{ display: 'grid', gridTemplateColumns: `repeat(${actions.length}, minmax(0, 1fr))`, gap: 8, marginTop: 6 }}>{actions.map(([i, l, u], k) => (
+        <button key={u} type="button" onClick={() => aller(u)} style={{ minHeight: 74, padding: '10px 6px', borderRadius: 13, border: k ? '1px solid #dfe3ee' : `1px solid ${BLEU}`, background: k ? '#fff' : BLEU, color: k ? ENCRE : '#fff', font: "600 12.5px/1.25 'IBM Plex Sans', sans-serif", cursor: 'pointer', display: 'grid', justifyItems: 'center', alignContent: 'center', gap: 6 }}><span style={{ color: k ? BLEU : '#f2b01e', display: 'flex' }}><Ico n={i} /></span>{l}</button>))}</div>
+      {depart && <MonDepart s={depart} onClose={() => setDepart(null)} onFait={() => { setDepart(null); charger() }} />}
+    </section>
+  )
+}

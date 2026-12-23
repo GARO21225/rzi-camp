@@ -12,6 +12,8 @@ def page_notification(titre):
     t = (titre or "").lower()
     if t.startswith("📷 vous scannez"):   # en premier : le titre contient le nom libre de l'événement
         return "/evenements"
+    if t.startswith("🧳 vous partez"):
+        return "/accueil"
     if t.startswith("🧭 sorties en ville"):
         return "/sorties"
     if "sos" in t:

@@ -143,8 +143,7 @@ class SortiesTests(BaseGH):
         self.assertEqual([(e["genre"], e["sens"], e["sortie"], e["rue"]) for e in r["etapes"]],
                          [("depart", "", None, "Rue des Jardins"), ("turn", "left", None, ""), ("roundabout", "right", 2, "Bd Latrille"), ("arrive", "", None, "")])
         with mock.patch.object(sorties, "_json", side_effect=OSError):
-            r = self.c.get(URL + "itineraire/?de=5.35,-3.98&vers=5.45,-3.98").json()
-        self.assertEqual((r["source"], r["duree_s"], round(r["distance_m"], -2)), ("droite", None, 11100))
+            self.assertEqual(self.c.get(URL + "itineraire/?de=5.35,-3.98&vers=5.45,-3.98").status_code, 503)      # jamais une ligne droite
         self.assertEqual(self.c.get(URL + "itineraire/?de=abc&vers=1,2").status_code, 400)
         with mock.patch.object(sorties, "_json", return_value=route):
             self.assertEqual([self.c.get(URL + "itineraire/?de=5.35,-3.98&vers=5.36,-3.97").status_code for _ in range(32)][-1], 429)

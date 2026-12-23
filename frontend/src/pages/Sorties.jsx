@@ -11,6 +11,7 @@ import { confirmDialog, toast } from '../toast'
 import MapSafe from '../components/MapSafe'
 import NavigationSortie, { pointArrivee, TUILES_RUES } from '../components/NavigationSortie'
 import { Btn, C, Champ as ChampForm, Fenetre, Ico, messageErreur, STYLE_GH, useEtroit } from '../components/guesthouse/ui'
+import { trouverItineraire } from '../utils/itineraire'
 import { getLangue } from '../i18n'
 import { Categories, Champ, EcranRecherche, IcoLieu, LigneLieu, STYLE_RECHERCHE } from '../components/RechercheSortie'
 import { demanderPosition, messageErreur as erreurGps, messageLocalisationRefusee, verifierEnvironnement } from '../utils/gps'
@@ -65,6 +66,7 @@ export default function Sorties() {
   const [proches, setProches] = useState({ lieux: [], etat: '' }), [zone, setZone] = useState('moi')   // lieux autour de moi ; liste autour de « moi » ou de la « guest »
   const [edition, setEdition] = useState(null), [maj, setMaj] = useState(false), [yangoVu, setYangoVu] = useState(() => !!lire(CLE_YANGO))
   const haut = useRef(null), champ = useRef(null), liste = useRef(null)
+  const [panneRoute, setPanneRoute] = useState(false)
   const [ecran, setEcran] = useState(false), [recents, setRecents] = useState(() => lire(CLE_RECENTS) || [])   // derniers lieux choisis, sur ce téléphone seulement
 
   const charger = useCallback(() => S.list().then(r => {
@@ -117,7 +119,7 @@ export default function Sorties() {
   const cadre = useMemo(() => centre || (route ? route.trace : base ? [base] : null), [centre, route, base])
 
   const choisir = useCallback(async (d, partir = false) => {
-    setDest(d); setRoute(null); setCentre(null); setEcran(false)
+    setDest(d); setRoute(null); setCentre(null); setEcran(false); setPanneRoute(false)
     if (d.id) setRecents(x => { const l = [d.id, ...x.filter(i => i !== d.id)].slice(0, 5); ecrire(CLE_RECENTS, l); return l })
     if (etroit) haut.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }); else liste.current?.scrollTo({ top: 0, behavior: 'smooth' })
     let de = prepare && !d.guest ? guest : moi
@@ -125,9 +127,9 @@ export default function Sorties() {
     de = de || (d.guest ? null : guest)
     if (!de) return null
     try {
-      const r = (await S.itineraire(de, [d.latitude, d.longitude])).data
+      const r = await trouverItineraire(de, [d.latitude, d.longitude])
       setRoute({ ...r, depuisGuest: de === guest }); return { r, de }
-    } catch (e) { toast.error(e?.response ? messageErreur(e) : 'Itinéraire indisponible sans réseau.'); return { r: null, de } }
+    } catch { setPanneRoute(true); return { r: null, de } }
   }, [moi, guest, prepare, localiser, etroit])
   const rentrer = depuis => { if (depuis) setMoi(depuis); setNav(null); choisir({ guest: true, nom: g.nom, latitude: g.latitude, longitude: g.longitude }) }
   const demarrer = async () => {
@@ -178,9 +180,9 @@ export default function Sorties() {
             {dest.note && <p style={{ margin: '8px 0 0', color: C.texte }}>« {dest.note} »</p>}
             <div className="ghx-num" style={{ margin: '12px 0', display: 'flex', alignItems: 'baseline', gap: 14, flexWrap: 'wrap' }}>
               {route ? <><b style={{ fontSize: 24 }}>{texteKm(route.distance_m)}</b>{route.duree_s != null && <b style={{ fontSize: 18 }}>{texteMin(route.duree_s)}</b>}
-                <span className="ghx-doux">{route.source === 'droite' ? "à vol d'oiseau, route indisponible" : 'en voiture, hors trafic'}</span>
+                <span className="ghx-doux">en voiture, hors trafic</span>
                 <span className="ghx-doux">{route.depuisGuest ? 'depuis la Guest House' : 'depuis votre position'}</span></>
-                : <span className="ghx-doux">{cherche ? 'Recherche de votre position…' : !moi && (dest.guest || !guest) ? 'Autorisez la localisation pour connaître le chemin.' : "Calcul de l'itinéraire…"}</span>}
+                : panneRoute ? <span style={{ color: C.texte }}><span>L'itinéraire n'a pas pu être calculé. Vérifiez votre connexion.</span> <Btn petit onClick={() => choisir(dest)}>Réessayer</Btn></span> : <span className="ghx-doux">{cherche ? 'Recherche de votre position…' : !moi && (dest.guest || !guest) ? 'Autorisez la localisation pour connaître le chemin.' : "Calcul de l'itinéraire…"}</span>}
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
               <Btn genre="plein" onClick={demarrer} disabled={cherche} style={{ minHeight: 48 }}>Démarrer</Btn>
@@ -223,7 +225,7 @@ export default function Sorties() {
             <TileLayer url={TUILES_RUES} maxZoom={19} attribution="Esri, © OpenStreetMap" />
             {lieux.filter(l => l.categorie !== 'quartier').slice(0, 400).map(l => (
               <CircleMarker key={l.id} center={[l.latitude, l.longitude]} radius={l.recommande ? 9 : 6.5} bubblingMouseEvents={false} pathOptions={{ color: '#fff', weight: 2, fillColor: l.recommande ? '#f2b01e' : '#d9581c', fillOpacity: 1 }} eventHandlers={{ click: () => choisir(l) }}><Tooltip>{l.nom}</Tooltip></CircleMarker>))}
-            {route && <><Polyline positions={route.trace} pathOptions={{ color: '#fff', weight: 9, opacity: .9 }} /><Polyline positions={route.trace} pathOptions={{ color: '#33408b', weight: 5, dashArray: route.source === 'droite' ? '4 9' : undefined }} /></>}
+            {route && <><Polyline positions={route.trace} pathOptions={{ color: '#fff', weight: 9, opacity: .9 }} /><Polyline positions={route.trace} pathOptions={{ color: '#33408b', weight: 5}} /></>}
             {maisons.map(m => <Marker key={`m${m.id}`} position={[m.latitude, m.longitude]} icon={pointArrivee(true)} opacity={!g || m.id === g.id ? 1 : .55} eventHandlers={{ click: () => choisir({ guest: true, nom: m.nom, latitude: m.latitude, longitude: m.longitude }) }}><Tooltip direction="top" offset={[0, -42]}>{m.nom}</Tooltip></Marker>)}
             {dest && !dest.guest && <Marker position={[dest.latitude, dest.longitude]} icon={pointArrivee(false)} />}
             {moi && <Marker position={moi} icon={iconeMoi} />}

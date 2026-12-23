@@ -128,7 +128,7 @@ class OccupationGHSerializer(serializers.ModelSerializer):
         model = OccupationGH
         fields = ["id", "appartement", "appartement_code", "piece", "piece_code", "personnel", "occupant_nom",
                   "personnel_societe", "demande", "type_resident", "type_resident_label",
-                  "date_arrivee", "date_depart", "statut", "preparee", "preparee_le",
+                  "date_arrivee", "date_depart", "vers", "heure_depart", "statut", "preparee", "preparee_le",
                   "notes", "date_creation"]
         read_only_fields = ["preparee", "preparee_le", "date_creation"]
         extra_kwargs = {"appartement": {"required": False}}
@@ -139,6 +139,9 @@ class OccupationGHSerializer(serializers.ModelSerializer):
         dep = attrs.get("date_depart", getattr(inst, "date_depart", None))
         if arr and dep and dep < arr:
             raise serializers.ValidationError("La date de départ ne peut pas précéder la date d'arrivée.")
+        type_r = attrs.get("type_resident", getattr(inst, "type_resident", ""))
+        if type_r == "transitoire" and not dep and (not inst or "type_resident" in attrs or "date_depart" in attrs):
+            raise serializers.ValidationError("Un résident transitoire est de passage : indiquez sa date de départ.")
         piece = attrs.get("piece", getattr(inst, "piece", None))
         # On ne loge que dans une CHAMBRE (une personne par chambre) : l'appartement découle de la chambre.
         if not piece:

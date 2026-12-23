@@ -261,7 +261,8 @@ class NiveauGHViewSet(viewsets.ModelViewSet):
 def suivre_code(ancien, nouveau):
     """Reporte un nouveau code sur ce qui y fait référence par son texte (maintenance, chambre attribuée)."""
     from maintenance.models import Incident
-    from residences.models import Demande
+    from residences.models import Demande, Plainte
+    Plainte.objects.filter(chambre_gh=ancien).update(chambre_gh=nouveau)
     Incident.objects.filter(residence=ancien).update(residence=nouveau)
     Demande.objects.filter(residence_attribuee=ancien, donnees__hebergement="guesthouse").update(residence_attribuee=nouveau)
 
@@ -562,6 +563,15 @@ def transit_guesthouse(d):
     return arr, dep
 
 
+def vers_apres_transit(d):
+    """Passage en transit : il repart vers le camp ou vers l'aéroport, selon la destination de son voyage."""
+    from voyages.trajets import est_camp
+    don = d.donnees if isinstance(d.donnees, dict) else {}
+    if est_camp(don.get("destination")):
+        return "camp"
+    return "aeroport" if est_camp(don.get("origine")) or don.get("numero_vol") or don.get("heure_embarquement") else ""
+
+
 def besoin_hebergement(d):
     """(arrivée, départ, transit) du logement à prévoir pour une demande, sinon None."""
     t = transit_guesthouse(d)
@@ -729,7 +739,8 @@ def attribuer_demande(request, demande_id):
         "occupant_nom": d.demandeur.get_full_name() or d.demandeur.username,
         "demande": d.id, "date_arrivee": request.data.get("date_arrivee") or arr,
         "date_depart": request.data.get("date_depart") or dep, "notes": request.data.get("notes", ""),
-        "type_resident": request.data.get("type_resident") or "",
+        "type_resident": request.data.get("type_resident") or ("transitoire" if transit else ""),
+        "vers": vers_apres_transit(d) if transit else "", "heure_depart": request.data.get("heure_depart") or None,
     }
     ser = OccupationGHSerializer(data=data)
     ser.is_valid(raise_exception=True)
@@ -858,7 +869,8 @@ def residents(request):
     croissante, séjours sans date de départ à la fin (à renseigner). ?type=transitoire|semi_resident|permanent|aucun."""
     j = timezone.localdate()
     qs = (OccupationGH.objects.filter(statut__in=("prevue", "en_cours"))
-          .select_related("appartement", "appartement__niveau", "piece", "personnel"))
+          .select_related("appartement", "appartement__niveau", "piece", "personnel", "demande"))
+    from .sejours import vol_de
     t = request.query_params.get("type")
     if t == "aucun":
         qs = qs.filter(type_resident="")
@@ -875,6 +887,7 @@ def residents(request):
             "niveau": niv.nom or f"Niveau {niv.numero}", "niveau_numero": niv.numero,
             "statut": o.statut, "date_arrivee": o.date_arrivee, "date_depart": o.date_depart,
             "jours_restants": (o.date_depart - j).days if o.date_depart else None,
+            "vers": o.vers, "heure_depart": o.heure_depart.strftime("%H:%M") if o.heure_depart else "", "vol": vol_de(o),
         })
     lignes.sort(key=lambda x: (x["date_depart"] is None, x["date_depart"] or j, x["occupant"]))
     compte = {k: sum(1 for x in lignes if x["type_resident"] == k) for k, _ in OccupationGH.TYPES_RESIDENT}

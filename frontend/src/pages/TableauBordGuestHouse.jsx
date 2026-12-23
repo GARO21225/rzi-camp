@@ -10,7 +10,7 @@ import FicheEspace from '../components/guesthouse/FicheEspace'
 import { FenetreLoger, FenetreRefus } from '../components/guesthouse/TraiterDemande'
 import { Badge, Btn, C, Ico, messageErreur, STYLE_GH, useEtroit } from '../components/guesthouse/ui'
 import { unite } from '../utils/entrepot'
-import { aFaire, departInconnu, etatChambre, jourLocal as local, previsions } from '../utils/occupationGH'
+import { aFaire, suiteDepart, departInconnu, etatChambre, jourLocal as local, previsions } from '../utils/occupationGH'
 import { FenetreSejour, TYPE_COURT } from '../components/guesthouse/Sejour'
 import { ResidentsDeparts, STYLES_PAGE, syntheseChambres } from './GuestHouse'
 
@@ -250,7 +250,8 @@ function PlanChambres({ maquettes, residents, aujourdhui, onOuvrir, onAdmin }) {
 }
 
 const GENRES = {
-  depart: ['rouge', 'depart', x => `${x.retard ? 'Départ dépassé' : 'Départ prévu'} · ${x.lieu || 'chambre ?'}`],
+  depart: ['rouge', 'depart', x => [x.retard ? 'Départ dépassé' : 'Départ prévu', suiteDepart(x.ref), x.lieu || 'chambre ?'].filter(Boolean).join(' · ')],
+  bientot: ['ambre', 'depart', x => ['Part bientôt', suiteDepart(x.ref), x.ref.vol, x.lieu].filter(Boolean).join(' · ')], sansdate: ['ambre', 'horloge', x => `En transit, départ à renseigner · ${x.lieu}`],
   arrivee: ['vert', 'arrivee', x => `${x.retard ? 'Arrivée à confirmer' : 'Arrivée prévue'} · ${x.lieu || 'chambre ?'}`], preparer: ['ambre', 'lit', x => `Préparer ${x.lieu}`],
   loger: ['bleu', 'lit', x => (x.ref.transit ? 'À loger pendant son voyage' : 'À loger')], voyage: ['marque', 'valise', x => `Demande de voyage${x.lieu ? ` · ${x.lieu}` : ''}`],
   stock: ['bleu', 'sortie', x => `Warehouse, ${x.ref.actions.includes('valider') ? 'à valider' : 'à remettre'} · ${x.ref.demandeur}`],
@@ -278,6 +279,7 @@ function AFaire({ file, pret, indisponible, onLoger, onRefuser, onPrete, onVoyag
                 </div>
                 <div style={{ display: 'flex', gap: 6 }}>
                   {x.genre === 'depart' && <Btn petit onClick={() => onSejour(x)}>Départ</Btn>}
+                  {x.genre === 'sansdate' && <Btn petit genre="plein" onClick={() => onSejour({ ...x, genre: 'depart' })}>Renseigner</Btn>}
                   {x.genre === 'arrivee' && <Btn petit genre="plein" onClick={() => onSejour(x)}>Arrivé</Btn>}
                   {x.genre === 'preparer' && <Btn petit ico="coche" onClick={() => onPrete(x.ref)}>Prête</Btn>}
                   {x.genre === 'voyage' && <Btn petit onClick={onVoyage}>Voir</Btn>}

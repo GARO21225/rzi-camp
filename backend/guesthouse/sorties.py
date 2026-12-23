@@ -250,14 +250,15 @@ def actualiser_si_besoin():
 
 # ── Itinéraire ─────────────────────────────────────────────────────────────────────────────────
 def itineraire(de, vers):
-    """{source: 'route', distance_m, duree_s, trace, etapes} ; service en panne → {source: 'droite'} : ligne droite, sans durée.
+    """{source: 'route', distance_m, duree_s, trace, etapes} ; service en panne → None.
+    Jamais de ligne droite (Edgar, 23/12/2026) : l'écran interroge alors lui-même le service (utils/itineraire.js).
     Les étapes sont des manœuvres brutes : l'écran compose la phrase, en français ou en anglais (utils/sorties.js)."""
     cle = "gh_itineraire_%.4f_%.4f_%.4f_%.4f" % (*de, *vers)
     connu = cache.get(cle)
     if connu:
         return connu
     try:
-        r = _premier(OSRM, f"/route/v1/driving/{de[1]:.6f},{de[0]:.6f};{vers[1]:.6f},{vers[0]:.6f}?overview=full&geometries=geojson&steps=true", delai=7)["routes"][0]
+        r = _premier(OSRM, f"/route/v1/driving/{de[1]:.6f},{de[0]:.6f};{vers[1]:.6f},{vers[0]:.6f}?overview=full&geometries=geojson&steps=true", delai=6)["routes"][0]
         res = {"source": "route", "distance_m": round(r["distance"]), "duree_s": round(r["duration"]),
                "trace": [[round(y, 5), round(x, 5)] for x, y in r["geometry"]["coordinates"]],
                "etapes": [{"genre": e["maneuver"]["type"], "sens": e["maneuver"].get("modifier", ""), "sortie": e["maneuver"].get("exit"),
@@ -267,4 +268,4 @@ def itineraire(de, vers):
         return res
     except Exception:
         logger.warning("itineraire : échec ignoré (non bloquant)", exc_info=True)
-        return {"source": "droite", "distance_m": round(distance(de, vers)), "duree_s": None, "trace": [list(de), list(vers)], "etapes": []}
+        return None

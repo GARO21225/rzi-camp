@@ -114,6 +114,13 @@ export default function Demandes() {
     if (type === 'voyage' && !isAdmin) setForm(f => (f.date_debut_souhaitee < dansAuMoins48h ? { ...f, date_debut_souhaitee: dansAuMoins48h } : f))
     setCreateModal(type)
   }
+  // Lien direct depuis l'accueil : /demandes?nouveau=voyage | reservation_residence
+  useEffect(() => {
+    const n = new URLSearchParams(window.location.search).get('nouveau')
+    if (!['voyage', 'reservation_residence'].includes(n) || (n === 'voyage' && !peutVoyager)) return
+    window.history.replaceState({}, '', window.location.pathname)
+    ouvrirCreation(n)
+  }, [])   // eslint-disable-line react-hooks/exhaustive-deps
   const [actionForm, setActionForm] = useState({ commentaire:'', proposition:{} })
   // Modification d'une demande pas encore traitée (même formulaire, PATCH) — 15/12/2026
   const [editionId, setEditionId] = useState(null)

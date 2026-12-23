@@ -6,6 +6,7 @@ import { ROLE_LABELS, getRole, iconeEtLibelle } from '../constants/roleNav'
 import { nomAffiche } from '../components/MobileChrome'
 import Icon, { iconeRoute } from '../components/Icon'
 import PaysageMinier from '../components/PaysageMinier'
+import MonLogement from '../components/MonLogement'
 const SuiviTrajetDirect = lazy(() => import('../components/SuiviTrajetDirect'))
 
 // ════════════════════════════════════════════════════════════════
@@ -331,6 +332,8 @@ export default function Accueil() {
             </Carte>
           )
         )}
+
+        <MonLogement expatrie={!!user?.profile?.est_expatrie} mobilite={user?.profile?.droit_mobilite !== false} />
 
         {/* ── SORTIES EN VILLE (expatriés, personnes logées à la Guest House) ── */}
         {user?.profile?.acces_sorties && (

@@ -168,6 +168,10 @@ class OccupationGH(models.Model):
     type_resident = models.CharField(max_length=15, choices=TYPES_RESIDENT, blank=True, default="", db_index=True)
     date_arrivee = models.DateField()
     date_depart = models.DateField(null=True, blank=True)
+    # La Guest House est un lieu de transit (Edgar, 23/12/2026) : où va-t-on ensuite, et à quelle heure part-on
+    VERS = [("aeroport", "Aéroport"), ("camp", "Camp"), ("autre", "Autre")]
+    vers = models.CharField(max_length=10, choices=VERS, blank=True, default="")
+    heure_depart = models.TimeField(null=True, blank=True)
     statut = models.CharField(max_length=10, choices=STATUTS, default="prevue", db_index=True)
     preparee = models.BooleanField(default=False, help_text="Logement préparé pour l'arrivée")
     preparee_le = models.DateTimeField(null=True, blank=True)

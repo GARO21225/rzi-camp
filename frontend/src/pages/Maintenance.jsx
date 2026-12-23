@@ -231,7 +231,7 @@ export default function Maintenance() {
       .then(r=>r.json())
       .then(d=>{
         const resids = [...new Set((d.residences||[]).map(b=>b.residence).filter(Boolean))].sort()
-        if(resids.length) setResidences(resids)
+        if(resids.length) setResidences(r => [...new Set([...r, ...resids])])
       }).catch(()=>{})
     // Sa propre chambre, proposée d'office (modifiable) quand le formulaire est vide.
     fetch(`${BASE}/api/batiments/?page_size=5&mon_residence=1`, {headers:h})
@@ -240,6 +240,14 @@ export default function Maintenance() {
         const mine = (d.results || d || [])
         if (mine.length === 1 && mine[0].residence) setForm(f => f.residence ? f : { ...f, residence: mine[0].residence, bloc: f.bloc || mine[0].bloc || '' })
       }).catch(()=>{})
+    // Expatrié ou agent de passage : sa chambre de la Guest House, en tête de liste
+    guesthouseAPI.monLogement().then(r => {
+      const siennes = r.data.guest_house.filter(s => s.chambre)
+      if (!siennes.length) return
+      setResidences(l => [...new Set([...siennes.map(s => s.chambre), ...l])])
+      const ici = siennes.find(s => s.en_cours)
+      if (ici) setForm(f => f.residence && f.residence !== r.data.camp?.chambre ? f : { ...f, residence: ici.chambre, bloc: '' })
+    }).catch(() => {})
   },[])
 
   const load = useCallback(async (silencieux) => {

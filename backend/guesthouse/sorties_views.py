@@ -104,7 +104,8 @@ class LieuSortieViewSet(viewsets.ModelViewSet):
             return Response({"error": "Départ ou arrivée invalide."}, status=400)
         if self._trop("itineraire", 30):
             return Response({"error": "Trop de demandes. Réessayez dans une minute."}, status=429)
-        return Response(itineraire(de, vers))
+        r = itineraire(de, vers)
+        return Response(r) if r else Response({"error": "Le service d'itinéraire ne répond pas."}, status=503)
 
     @action(detail=False, methods=["post"])
     def actualiser(self, request):
