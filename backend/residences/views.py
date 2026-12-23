@@ -2321,8 +2321,8 @@ class PlainteViewSet(viewsets.ModelViewSet):
 
     @staticmethod
     def _perimetre(u, qs):
-        from accounts.perimetres import est_admin_guesthouse_seul, q_personnel_guesthouse
-        return qs.filter(q_personnel_guesthouse("occupant")) if est_admin_guesthouse_seul(u) else qs
+        from accounts.perimetres import liste_guesthouse, q_personnel_guesthouse
+        return qs.filter(q_personnel_guesthouse("occupant")) if liste_guesthouse(u) else qs
 
     def _peut_traiter(self, u, p):
         """Superviseur/admin, ou la personne (ex. technicien) à qui CETTE plainte est affectée."""
@@ -2332,7 +2332,9 @@ class PlainteViewSet(viewsets.ModelViewSet):
         qs = sans_photos(super().get_queryset(), self, "photo_base64", "photo_resolution_base64").defer("occupant__qr_code_data")
         u = self.request.user
         if self._habilite(u):
-            qs = self._perimetre(u, qs)
+            from accounts.perimetres import est_admin_guesthouse_seul
+            if self.action == "list" or est_admin_guesthouse_seul(u):
+                qs = self._perimetre(u, qs)
             statut = self.request.query_params.get("statut")
             categorie = self.request.query_params.get("categorie")
             priorite = self.request.query_params.get("priorite")
@@ -3307,19 +3309,17 @@ class DemandeViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         user = self.request.user
         is_admin = user.is_staff or user.is_superuser
-        from accounts.perimetres import role_de, ROLE_ADMIN_GUESTHOUSE
+        from accounts.perimetres import espace_de, q_demandes_guesthouse, role_de, ROLE_ADMIN_GUESTHOUSE
         if is_admin:
             qs = Demande.objects.select_related("demandeur","traite_par").all()
+            if self.action == "list" and espace_de(user) == "guesthouse":
+                qs = qs.filter(q_demandes_guesthouse())
         elif role_de(user) == ROLE_ADMIN_GUESTHOUSE:
             # Admin Guest House (16/12/2026, Edgar : « ne voir que les voyages des expatriés et les demandes
             # de la Guest House ») : voyages des expatriés + leurs demandes d'hébergement à la Guest House
             # (+ les siennes). Les demandes d'hébergement au CAMP restent à l'admin du camp.
             from django.db.models import Q
-            expat = Q(demandeur__personnel__est_expatrie=True)
-            qs = Demande.objects.select_related("demandeur","traite_par").filter(
-                (expat & Q(type_demande="voyage"))
-                | (expat & Q(type_demande="reservation_residence", donnees__hebergement="guesthouse"))
-                | Q(demandeur=user))
+            qs = Demande.objects.select_related("demandeur","traite_par").filter(q_demandes_guesthouse() | Q(demandeur=user))
         else:
             qs = Demande.objects.select_related("demandeur","traite_par").filter(demandeur=user)
 

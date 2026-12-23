@@ -1,0 +1,33 @@
+// Calculs de l'entrepôt Guest House (23/12/2026) : uniquement à partir des mouvements et prix saisis.
+export const etatArticle = a => (!a.actif ? 'retire' : a.stock <= 0 ? 'epuise' : a.stock_bas ? 'bas' : 'ok')
+export const aCommander = articles => articles.filter(a => ['epuise', 'bas'].includes(etatArticle(a)))
+
+/** « 49 rouleaux », « 1 rouleau », « 3 kg » : pluriel des unités écrites en toutes lettres. */
+export const unite = (n, u) => (Math.abs(n) < 2 || !u || u.length <= 3 || /[^a-zà-ÿ]/i.test(u) || /[sxz]$/i.test(u) ? u || '' : /eau$/i.test(u) ? `${u}x` : `${u}s`)
+
+/** Valeur au DERNIER prix d'achat saisi ; les articles sans prix sont comptés à part, jamais estimés. */
+export function valeurStock(articles) {
+  const l = articles.filter(a => a.actif && a.stock > 0)
+  return { total: l.reduce((n, a) => n + (a.dernier_prix ?? 0) * a.stock, 0), sansPrix: l.filter(a => a.dernier_prix == null).length }
+}
+
+/** Jours de stock restants au rythme des sorties des 30 derniers jours (null si aucune sortie). */
+export const autonomie = a => (a.sorties_30j > 0 && a.stock > 0 ? Math.floor(a.stock / (a.sorties_30j / 30)) : null)
+
+/** Stock après un mouvement en cours de saisie, ou null si la saisie est impossible (même règle que le serveur). */
+export function stockApres(article, type, quantite) {
+  if (!article || String(quantite).trim() === '') return null
+  const q = Number(quantite)
+  if (!Number.isInteger(q) || q < 0 || (q === 0 && type !== 'correction')) return null
+  if (type === 'correction') return q
+  const n = type === 'entree' ? article.stock + q : article.stock - q
+  return n < 0 ? null : n
+}
+
+/** Points [temps, stock] d'un article, du plus ancien au plus récent, prolongés jusqu'à maintenant. */
+export function courbeStock(mouvements, maintenant = Date.now()) {
+  const l = [...mouvements].sort((a, b) => new Date(a.date) - new Date(b.date) || a.id - b.id)
+  if (!l.length) return []
+  const p = [[+new Date(l[0].date), l[0].stock_avant], ...l.map(m => [+new Date(m.date), m.stock_apres])]
+  return [...p, [maintenant, p[p.length - 1][1]]]
+}

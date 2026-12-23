@@ -1,0 +1,26 @@
+import { describe, it, expect } from 'vitest'
+import { aCommander, autonomie, courbeStock, etatArticle, stockApres, unite, valeurStock } from './entrepot'
+
+const A = [
+  { id: 1, actif: true, stock: 0, stock_bas: true, dernier_prix: 500, sorties_30j: 9 },
+  { id: 2, actif: true, stock: 4, stock_bas: true, dernier_prix: 1000, sorties_30j: 12 },
+  { id: 3, actif: true, stock: 10, stock_bas: false, dernier_prix: null, sorties_30j: 0 },
+  { id: 4, actif: false, stock: 7, stock_bas: false, dernier_prix: 100, sorties_30j: 0 },
+]
+describe('entrepôt', () => {
+  it('états et liste à commander', () => {
+    expect(A.map(etatArticle)).toEqual(['epuise', 'bas', 'ok', 'retire'])
+    expect(aCommander(A).map(a => a.id)).toEqual([1, 2])
+  })
+  it('accorde les unités', () => { expect([unite(1, 'rouleau'), unite(49, 'rouleau'), unite(6, 'pièce'), unite(3, 'kg'), unite(4, 'colis'), unite(5, 'sac 25 kg')]).toEqual(['rouleau', 'rouleaux', 'pièces', 'kg', 'colis', 'sac 25 kg']) })
+  it('valeur : dernier prix saisi, sans prix signalé, retirés exclus', () => { expect(valeurStock(A)).toEqual({ total: 4000, sansPrix: 1 }) })
+  it('autonomie au rythme des sorties', () => { expect(A.map(autonomie)).toEqual([null, 10, null, null]) })
+  it('stock après : mêmes refus que le serveur', () => {
+    expect([stockApres(A[1], 'entree', '6'), stockApres(A[1], 'sortie', 4), stockApres(A[1], 'correction', 0)]).toEqual([10, 0, 0])
+    expect([stockApres(A[1], 'sortie', 5), stockApres(A[1], 'entree', 0), stockApres(A[1], 'entree', '1.5'), stockApres(A[1], 'sortie', ''), stockApres(null, 'entree', 1)]).toEqual([null, null, null, null, null])
+  })
+  it('courbe dans l\'ordre du temps', () => {
+    const p = courbeStock([{ id: 2, date: '2026-12-02T00:00:00Z', stock_avant: 5, stock_apres: 3 }, { id: 1, date: '2026-12-01T00:00:00Z', stock_avant: 0, stock_apres: 5 }], +new Date('2026-12-03T00:00:00Z'))
+    expect(p.map(x => x[1])).toEqual([0, 5, 3, 3]); expect(courbeStock([])).toEqual([])
+  })
+})

@@ -41,6 +41,13 @@ def revoquer_sessions(user):
 
 
 class JWTAuthenticationRevocable(JWTAuthentication):
+    def authenticate(self, request):
+        r = super().authenticate(request)
+        if r:
+            from .perimetres import poser_espace
+            poser_espace(request, r[0])
+        return r
+
     def get_user(self, validated_token):
         user = super().get_user(validated_token)
         if jeton_revoque(user.pk, validated_token.get("iat")):

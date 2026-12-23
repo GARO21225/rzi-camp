@@ -5,7 +5,7 @@
 import React, { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import { useStore } from '../store'
 import { accesGuestHouse } from '../constants/roleNav'
-import { guesthouseAPI, incidents as incidentsAPI } from '../api'
+import { guesthouseAPI } from '../api'
 import { useNavigate } from 'react-router-dom'
 import { toast, confirmDialog } from '../toast'
 import { COULEURS_ETAT, LIBELLES_ETAT } from '../utils/guestHouse3d'
@@ -18,12 +18,12 @@ const PlanEditeur = lazy(() => import('../components/guesthouse/PlanEditeur'))
 const CarteGuestHouse = lazy(() => import('../components/guesthouse/CarteGuestHouse'))
 
 const attente = <div role="status" style={{ padding: 40, textAlign: 'center', color: '#64748b' }}>⏳ Chargement…</div>
-const inp = { padding: '8px 10px', border: '1px solid #cbd5e1', borderRadius: 8, fontSize: 13, width: '100%', boxSizing: 'border-box', background: '#fff' }
+export const inp = { padding: '8px 10px', border: '1px solid #cbd5e1', borderRadius: 8, fontSize: 13, width: '100%', boxSizing: 'border-box', background: '#fff' }
 const carte = { background: '#fff', border: '1px solid #e2e8f0', borderRadius: 14, padding: 14 }
 const btn = (fond = '#1e3a8a', texte = '#fff') => ({ padding: '8px 13px', borderRadius: 9, border: fond === '#fff' ? '1px solid #cbd5e1' : 'none', background: fond, color: texte, fontWeight: 700, fontSize: 13, cursor: 'pointer', transition: 'background-color .15s ease-out, transform .1s ease-out' })
-const fmtJ = d => d ? new Date(d).toLocaleDateString('fr-FR', { weekday: 'short', day: '2-digit', month: 'short' }) : '—'
-const fmtH = d => d ? new Date(d).toLocaleString('fr-FR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : ''
-const erreur = e => {
+export const fmtJ = d => d ? new Date(d).toLocaleDateString('fr-FR', { weekday: 'short', day: '2-digit', month: 'short' }) : '—'
+export const fmtH = d => d ? new Date(d).toLocaleString('fr-FR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : ''
+export const erreur = e => {
   const d = e?.response?.data
   if (!d) return 'Action impossible.'
   if (typeof d === 'string') return d
@@ -34,7 +34,7 @@ const erreur = e => {
 
 // Styles de la page (ui-ux-pro-max, 16/12/2026) : anneau de focus visible au clavier, survol seulement
 // avec une souris, cibles tactiles ≥ 44 px au doigt, aucune animation si l'utilisateur les réduit.
-const STYLES_PAGE = `
+export const STYLES_PAGE = `
 .gh-page button:not(:disabled), .gh-page select, .gh-page label:has(input) { cursor: pointer; }
 .gh-page button:focus-visible, .gh-page select:focus-visible, .gh-page input:focus-visible, .gh-page textarea:focus-visible,
 .gh-page [role=dialog] :focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
@@ -65,7 +65,7 @@ const STYLES_PAGE = `
 @media (prefers-reduced-motion: reduce) { .gh-page * { transition: none !important; scroll-behavior: auto !important; } }
 `
 // Fenêtre modale : Échap ferme, focus placé dans la fenêtre à l'ouverture
-function Fenetre({ titre, onClose, largeur = 440, children }) {
+export function Fenetre({ titre, onClose, largeur = 440, children }) {
   const id = React.useId()
   const ref = React.useRef(null)
   useEffect(() => {
@@ -89,7 +89,7 @@ function Fenetre({ titre, onClose, largeur = 440, children }) {
 }
 
 // Synthèse des chambres (données réelles de la maquette : une personne par chambre)
-function syntheseChambres(maquette) {
+export function syntheseChambres(maquette) {
   const c = { total: 0, occupe: 0, reserve: 0, disponible: 0, indisponible: 0 }
   ;(maquette?.niveaux || []).forEach(n => n.appartements.forEach(a => (a.pieces || []).forEach(p => {
     if (!p.est_chambre) return
@@ -102,12 +102,8 @@ function syntheseChambres(maquette) {
   return c
 }
 
-// Admin Guest House (pas Super Admin) : la supervision EST son tableau de bord (« / ») ; la page Guest House ne
-// garde que le bâtiment (16/12/2026, Edgar : « tableau de bord et Guest House, tout est mélangé »)
-const estAdminGHSeul = user => user?.profile?.role === 'admin_guesthouse' && !user?.is_staff && !user?.is_superuser
-
 // Chargement partagé : page Guest House (3D + carte) et Paramétrage (Administration / Modélisation)
-function useDonneesGuestHouse(autorise) {
+export function useDonneesGuestHouse(autorise) {
   const [batiments, setBatiments] = useState(null)
   const [bId, setBId] = useState(null)
   const [maquette, setMaquette] = useState(null)
@@ -144,7 +140,7 @@ function ErreurChargement({ texte, onReessayer }) {
 // Les 3 types de résidents de la Guest House (réunion du 17/12/2026) — simple classement, aucune règle de durée
 export const TYPES_RESIDENT = [['transitoire', 'Résident transitoire'], ['semi_resident', 'Semi-résident'], ['permanent', 'Résident permanent']]
 const libelleType = c => (TYPES_RESIDENT.find(([k]) => k === c) || [])[1] || ''
-function ChoixTypeResident({ valeur, onChange, style }) {
+export function ChoixTypeResident({ valeur, onChange, style }) {
   return (
     <label style={{ fontSize: 12, display: 'grid', gap: 3, ...style }}>Type de résident
       <select value={valeur || ''} onChange={e => onChange(e.target.value)} style={inp}>
@@ -155,6 +151,7 @@ function ChoixTypeResident({ valeur, onChange, style }) {
   )
 }
 
+const ligne = { padding: '8px 0', borderBottom: '1px solid #f1f5f9', fontSize: 13 }
 const titreSection = { fontSize: 15, fontWeight: 800, color: '#0f172a', margin: '22px 0 10px', display: 'flex', alignItems: 'center', gap: 8 }
 
 // Page Guest House (16/12/2026, Edgar : « Carte SIG et Bâtiment 3D sur la même page, je ne veux pas de
@@ -208,15 +205,6 @@ export default function GuestHouse() {
             </Suspense>
           </section>
         </>
-      )}
-      {/* Super Admin : la supervision (demandes, préparatifs, voyages) reste sur sa page Guest House, sous le
-          bâtiment ; l'Admin GH l'a sur son tableau de bord. */}
-      {!estAdminGHSeul(user) && (
-        <section aria-labelledby="gh-titre-sup">
-          <h2 id="gh-titre-sup" style={titreSection}>📊 Supervision</h2>
-          <ResidentsDeparts />
-          <Supervision batiment={batiment} maquette={maquette} onMaj={chargerMaquette} />
-        </section>
       )}
       {fiche && (
         <FicheEspace type={fiche.type} id={fiche.id} onClose={() => setFiche(null)} onOuvrir={(type, id) => setFiche({ type, id })}
@@ -342,192 +330,6 @@ function CreationBatiment({ onCree }) {
       </div>
       <textarea placeholder="Description (facultatif)" rows={2} value={f.description} onChange={e => setF({ ...f, description: e.target.value })} style={{ ...inp, marginTop: 8 }} />
       <button type="button" onClick={creer} style={{ ...btn(), marginTop: 10 }} disabled={!f.code || !f.nom}>Créer le bâtiment</button>
-    </div>
-  )
-}
-
-// ── Supervision ────────────────────────────────────────────────────────────────────────────────
-function Liste({ id, titre, vide, children, nb }) {
-  const plein = React.Children.toArray(children).length > 0
-  return (
-    <section id={id} aria-label={titre} style={{ ...carte, minWidth: 0, scrollMarginTop: 80 }}>
-      <h2 style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 800, fontSize: 14, margin: '0 0 8px', color: '#0f172a' }}>
-        <span style={{ flex: 1, minWidth: 0 }}>{titre}</span>
-        {nb != null && <span style={{ background: nb ? '#eff6ff' : '#f1f5f9', color: nb ? '#1d4ed8' : '#64748b', borderRadius: 99, padding: '2px 9px', fontSize: 12, fontWeight: 800, fontVariantNumeric: 'tabular-nums' }}>{nb}</span>}
-      </h2>
-      {plein ? children : <div style={{ fontSize: 13, color: '#64748b', padding: '10px 0', textAlign: 'center' }}>✓ {vide}</div>}
-    </section>
-  )
-}
-const ligne = { padding: '8px 0', borderBottom: '1px solid #f1f5f9', fontSize: 13 }
-
-function Supervision({ maquette, onMaj }) {
-  const [t, setT] = useState(null)
-  const [attrib, setAttrib] = useState(null)
-  const [refus, setRefus] = useState(null)   // { demande, motif }
-  // Attribution : chambres RÉELLEMENT libres sur les dates ; si aucune → hôtel ou « se loge lui-même »
-  const ouvrirAttribution = async d => {
-    setAttrib({ demande: d, piece: '', libres: null, externe: null })
-    try {
-      const r = await guesthouseAPI.chambresLibres(d.date_debut, d.date_fin || d.date_debut)
-      const libres = r.data.chambres || []
-      setAttrib(a => a && a.demande.id === d.id ? { ...a, libres, externe: libres.length ? null : { solution: 'hotel', nom_hotel: '', adresse: '', notes: '' } } : a)
-    } catch (e) { toast.error(erreur(e)); setAttrib(null) }
-  }
-  const validerExterne = async () => {
-    const x = attrib.externe
-    try {
-      await guesthouseAPI.horsGuestHouse(attrib.demande.id, x)
-      toast.success(x.solution === 'hotel' ? 'Hébergement à l\'hôtel enregistré — la personne est prévenue.' : 'Enregistré : la personne se loge par ses propres moyens (prévenue).')
-      setAttrib(null); charger()
-    } catch (e) { toast.error(erreur(e)) }
-  }
-  const charger = useCallback(() => guesthouseAPI.tableau().then(r => setT(r.data)).catch(e => toast.error(erreur(e))), [])
-  useEffect(() => { charger(); const i = setInterval(charger, 60000); return () => clearInterval(i) }, [charger])
-  if (!t) return attente
-  const c = t.compteurs
-  const apts = (maquette?.niveaux || []).flatMap(n => n.appartements.map(a => ({ ...a, niveau: n.nom })))
-  const prete = async (o, fait) => { try { await guesthouseAPI.occupations.preparee(o.id, fait); charger(); onMaj() } catch (e) { toast.error(erreur(e)) } }
-  const attribuer = async () => {
-    if (!attrib.piece) { toast.error('Choisissez la chambre.'); return }
-    try { await guesthouseAPI.attribuer(attrib.demande.id, { piece: attrib.piece, type_resident: attrib.type_resident || '' }); toast.success(attrib.demande.transit ? 'Chambre attribuée — le voyageur est prévenu.' : 'Chambre attribuée — demande validée, le résident est prévenu.'); setAttrib(null); charger(); onMaj() }
-    catch (e) { toast.error(erreur(e)) }
-  }
-  const tuiles = [['📝', 'Nouvelles demandes', c.nouvelles_demandes, '#1d4ed8', 'gh-l-demandes'], ['⚠️', 'Modifications (30 j)', c.modifications_30j, '#b45309', 'gh-l-modifs'],
-    ['🛬', 'Arrivées à venir', c.arrivees, '#047857', 'gh-l-voyages'], ['🛫', 'Départs à venir', c.departs, '#7c3aed', 'gh-l-voyages'],
-    ['🛏️', 'Hébergements à attribuer', c.demandes_hebergement, '#0e7490', 'gh-l-hebergement'], ['🧹', 'Logements à préparer', c.a_preparer, '#b91c1c', 'gh-l-preparer']]
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 10 }}>
-        {tuiles.map(([i, l, n, col, cible]) => (
-          // Tuile = raccourci vers la liste détaillée (motif « chiffres puis détail »)
-          <button key={l} type="button" className="gh-tuile" onClick={() => document.getElementById(cible)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
-            aria-label={`${l} : ${n}. Voir la liste`}
-            style={{ ...carte, padding: '12px 12px 12px 14px', textAlign: 'left', borderLeft: `4px solid ${n ? col : '#e2e8f0'}`, font: 'inherit', color: 'inherit',
-              transition: 'border-color .15s ease-out, box-shadow .15s ease-out' }}>
-            <div style={{ fontSize: 12, color: '#475569', fontWeight: 600 }}><span aria-hidden="true">{i}</span> {l}</div>
-            <div style={{ fontSize: 26, fontWeight: 800, color: n ? col : '#64748b', fontVariantNumeric: 'tabular-nums', lineHeight: 1.2 }}>{n}</div>
-          </button>
-        ))}
-      </div>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 380px), 1fr))', gap: 12 }}>
-        <Liste id="gh-l-preparer" titre="🧹 Préparatifs restant à faire (14 j)" nb={t.a_preparer.length} vide="Rien à préparer.">
-          {t.a_preparer.map(o => (
-            <div key={o.id} style={{ ...ligne, display: 'flex', gap: 8, alignItems: 'center' }}>
-              <div style={{ flex: 1, minWidth: 0 }}><b>{o.appartement_code}{o.piece_code ? ` · ${o.piece_code}` : ''}</b> — {o.occupant_nom}<div style={{ color: '#64748b', fontSize: 12 }}>arrivée {fmtJ(o.date_arrivee)}</div></div>
-              <button type="button" onClick={() => prete(o, true)} style={btn('#047857')}>✅ Prêt</button>
-            </div>
-          ))}
-        </Liste>
-        <Liste id="gh-l-modifs" titre="⚠️ Modifications de voyages / hébergements" nb={t.modifications.length} vide="Aucune modification sur 30 jours.">
-          {t.modifications.map((m, i) => (
-            <div key={i} style={ligne}>
-              <b>{m.nom || '—'}</b> <span style={{ color: '#64748b', fontSize: 12 }}>· {m.genre === 'demande' ? 'sa demande' : 'voyage'} · {fmtH(m.date)} par {m.par}</span>
-              {m.changements.map((x, j) => <div key={j} style={{ fontSize: 12, color: '#334155' }}>• {x.champ} : <s style={{ color: '#64748b' }}>{String(x.avant ?? '—')}</s> → <b>{String(x.apres ?? '—')}</b></div>)}
-            </div>
-          ))}
-        </Liste>
-        <Liste id="gh-l-demandes" titre="📝 Nouvelles demandes d'expatriés" nb={t.nouvelles_demandes.length} vide="Aucune demande en attente.">
-          {t.nouvelles_demandes.map(d => (
-            <div key={d.id} style={ligne}>
-              <b>{d.nom}</b> <span style={{ color: '#64748b', fontSize: 12 }}>· {d.type_demande === 'voyage' ? '✈️ voyage' : '🛏️ hébergement'} · {d.statut_label}</span>
-              <div style={{ fontSize: 12, color: '#334155' }}>
-                {fmtJ(d.date_debut)}{d.heure_embarquement ? ` · embarquement ${d.heure_embarquement}` : ''}{d.lieu_embarquement ? ` · ${d.lieu_embarquement}` : ''}
-                {d.type_demande === 'voyage' && (d.origine || d.destination) ? ` · ${d.origine || '—'} → ${d.destination || '—'}` : ''}
-                {d.numero_vol ? ` · vol ${d.numero_vol}` : ''}{d.arrivee_estimee ? ` · arrivée estimée ${fmtH(d.arrivee_estimee)}` : ''}
-              </div>
-            </div>
-          ))}
-        </Liste>
-        <Liste id="gh-l-voyages" titre="🧳 Voyages des expatriés (30 j)" nb={t.voyages.length} vide="Aucun voyage prévu.">
-          {t.voyages.map(v => (
-            <div key={v.id} style={ligne}>
-              <b>{v.sens === 'arrivee' ? '🛬' : '🛫'} {v.nom}</b> <span style={{ color: '#64748b', fontSize: 12 }}>· {v.societe}{v.pays_origine ? ` · ${v.pays_origine}` : ''}</span>
-              <div style={{ fontSize: 12, color: '#334155' }}>{fmtJ(v.date_depart)}{v.heure_embarquement ? ` · ${v.heure_embarquement}` : ''}{v.lieu_embarquement ? ` · ${v.lieu_embarquement}` : ''} · {v.origine || '—'} → {v.destination || '—'}{v.numero_vol ? ` · vol ${v.numero_vol}` : ''}{v.arrivee_estimee ? ` · arrivée ${fmtH(v.arrivee_estimee)}` : ''}</div>
-            </div>
-          ))}
-        </Liste>
-        <Liste id="gh-l-hebergement" titre="🛏️ Demandes d'hébergement" nb={t.demandes_hebergement.length} vide="Aucune demande d'hébergement.">
-          {t.demandes_hebergement.map(d => (
-            <div key={d.id} style={{ ...ligne, display: 'flex', gap: 8, alignItems: 'center' }}>
-              <div style={{ flex: 1, minWidth: 0 }}><b>{d.nom}</b> <span style={{ color: '#64748b', fontSize: 12 }}>· {d.transit ? '🧳 transit (voyage)' : d.hebergement === 'guesthouse' ? 'Guest House' : 'Camp'} · {d.statut_label}</span>
-                <div style={{ fontSize: 12 }}>{fmtJ(d.date_debut)} → {fmtJ(d.date_fin)}{d.transit && (d.origine || d.destination) ? ` · ${d.origine || '—'} → ${d.destination || '—'}` : ''}</div></div>
-              {d.attribuee ? <span style={{ fontSize: 12, color: d.solution?.type === 'chambre' ? '#047857' : '#b45309', fontWeight: 700, textAlign: 'right' }}>{d.solution?.libelle || 'Attribué'}</span>
-                : <span style={{ display: 'inline-flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-                  <button type="button" onClick={() => ouvrirAttribution(d)} style={btn('#0e7490')}>Loger</button>
-                  {['en_attente', 'proposition'].includes(d.statut) && <button type="button" onClick={() => setRefus({ demande: d, motif: '' })} style={btn('#fff', '#b91c1c')}>Refuser</button>}
-                </span>}
-            </div>
-          ))}
-        </Liste>
-        <Liste titre="🏨 Arrivées / départs Guest House" nb={t.arrivees_guesthouse.length + t.departs_guesthouse.length} vide="Aucun mouvement prévu.">
-          {t.arrivees_guesthouse.map(o => <div key={`a${o.id}`} style={ligne}>🛬 <b>{fmtJ(o.date_arrivee)}</b> — {o.occupant_nom} · {o.appartement_code}{o.preparee ? ' · ✅ prêt' : ' · à préparer'}</div>)}
-          {t.departs_guesthouse.map(o => <div key={`d${o.id}`} style={ligne}>🛫 <b>{fmtJ(o.date_depart)}</b> — {o.occupant_nom} · {o.appartement_code}</div>)}
-        </Liste>
-      </div>
-      {refus && (
-        <Fenetre titre={`Refuser la demande de ${refus.demande.nom}`} onClose={() => setRefus(null)} largeur={420}>
-            <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginTop: 10 }}>Motif du refus (obligatoire, transmis au demandeur)
-              <textarea rows={3} value={refus.motif} onChange={e => setRefus({ ...refus, motif: e.target.value })} placeholder="Ex. dates indisponibles…" style={{ ...inp, marginTop: 4, fontWeight: 400 }} />
-            </label>
-            <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
-              <button type="button" style={{ ...btn('#b91c1c'), flex: 1 }} onClick={async () => {
-                if (!refus.motif.trim()) { toast.error('Indiquez le motif du refus.'); return }
-                try { await guesthouseAPI.refuser(refus.demande.id, refus.motif.trim()); toast.success('Demande refusée, le demandeur est prévenu.'); setRefus(null); charger() } catch (e) { toast.error(erreur(e)) }
-              }}>Refuser</button>
-              <button type="button" onClick={() => setRefus(null)} style={btn('#fff', '#0f172a')}>Annuler</button>
-            </div>
-        </Fenetre>
-      )}
-      {attrib && (
-        <Fenetre titre={`Loger ${attrib.demande.nom}`} onClose={() => setAttrib(null)}>
-            <div style={{ fontSize: 12, color: '#64748b', margin: '2px 0 10px' }}>
-              {attrib.demande.transit ? '🧳 Passage par la Guest House pendant son voyage · ' : ''}du {fmtJ(attrib.demande.date_debut)} au {fmtJ(attrib.demande.date_fin)}
-            </div>
-            {attrib.libres === null && <div style={{ fontSize: 13, color: '#64748b' }}>Recherche des chambres libres…</div>}
-            {attrib.libres && !attrib.externe && (
-              <>
-                <select value={attrib.piece} onChange={e => setAttrib({ ...attrib, piece: e.target.value })} style={inp} aria-label="Chambre libre">
-                  <option value="">— Choisir une chambre libre ({attrib.libres.length}) —</option>
-                  {attrib.libres.map(c => <option key={c.id} value={c.id}>{c.code} · appartement {c.appartement_code} · {c.niveau}</option>)}
-                </select>
-                <ChoixTypeResident valeur={attrib.type_resident} onChange={v => setAttrib({ ...attrib, type_resident: v })} style={{ marginTop: 8 }} />
-                <div style={{ fontSize: 12, color: '#047857', marginTop: 6 }}>
-                  {attrib.demande.transit ? 'Le voyageur est prévenu de sa chambre ; son voyage garde sa propre validation.' : 'La demande est validée en même temps et le résident est prévenu.'}
-                </div>
-                <div style={{ display: 'flex', gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
-                  <button type="button" onClick={attribuer} style={{ ...btn(), flex: 1 }}>Attribuer la chambre</button>
-                  <button type="button" onClick={() => setAttrib({ ...attrib, externe: { solution: 'hotel', nom_hotel: '', adresse: '', notes: '' } })} style={btn('#fff', '#b45309')}>Pas de chambre…</button>
-                </div>
-              </>
-            )}
-            {attrib.externe && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                <div style={{ fontSize: 13, color: '#b45309', fontWeight: 700, background: '#fffbeb', borderRadius: 10, padding: '8px 10px' }}>
-                  {attrib.libres?.length === 0 ? '🏨 Guest House complète sur ces dates.' : 'Pas de chambre à la Guest House pour cette demande.'} Solution :
-                </div>
-                {[['hotel', '🏨 Hébergé à l\'hôtel'], ['autonome', '🏠 Se loge par ses propres moyens']].map(([v, l]) => (
-                  <label key={v} style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 14, cursor: 'pointer' }}>
-                    <input type="radio" name="sol-gh" checked={attrib.externe.solution === v} onChange={() => setAttrib({ ...attrib, externe: { ...attrib.externe, solution: v } })} /> {l}
-                  </label>
-                ))}
-                {attrib.externe.solution === 'hotel' && (
-                  <>
-                    <input value={attrib.externe.nom_hotel} onChange={e => setAttrib({ ...attrib, externe: { ...attrib.externe, nom_hotel: e.target.value } })} placeholder="Nom de l'hôtel (conseillé)" style={inp} />
-                    <input value={attrib.externe.adresse} onChange={e => setAttrib({ ...attrib, externe: { ...attrib.externe, adresse: e.target.value } })} placeholder="Adresse / quartier (facultatif)" style={inp} />
-                  </>
-                )}
-                <textarea rows={2} value={attrib.externe.notes} onChange={e => setAttrib({ ...attrib, externe: { ...attrib.externe, notes: e.target.value } })} placeholder="Message pour la personne (facultatif)" style={inp} />
-                <div style={{ fontSize: 12, color: '#64748b' }}>La personne est prévenue.{attrib.demande.transit ? '' : ' Sa demande d\'hébergement est traitée avec cette solution.'}</div>
-                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                  <button type="button" onClick={validerExterne} style={{ ...btn('#b45309'), flex: 1 }}>Valider cette solution</button>
-                  {attrib.libres?.length > 0 && <button type="button" onClick={() => setAttrib({ ...attrib, externe: null })} style={btn('#fff', '#0f172a')}>← Chambres libres</button>}
-                </div>
-              </div>
-            )}
-            <button type="button" onClick={() => setAttrib(null)} style={{ ...btn('#fff', '#0f172a'), marginTop: 10, width: '100%' }}>Fermer</button>
-        </Fenetre>
-      )}
     </div>
   )
 }
@@ -1029,6 +831,7 @@ export function ResidentsDeparts() {
   const [filtre, setFiltre] = useState('')
   const [enCours, setEnCours] = useState(null)
   const mobile = useIsMobile()
+  const [tout, setTout] = useState(false)
   const charger = useCallback(() => guesthouseAPI.residents().then(r => setData(r.data)).catch(e => { setData(false); toast.error(erreur(e)) }), [])
   useEffect(() => { charger() }, [charger])
   const modifier = async (r, champ, valeur) => {
@@ -1039,6 +842,7 @@ export function ResidentsDeparts() {
   if (data === null) return <section style={carte}>{attente}</section>
   if (data === false) return <section style={carte}>Liste des résidents indisponible.</section>
   const liste = data.residents.filter(r => !filtre || (filtre === 'aucun' ? !r.type_resident : r.type_resident === filtre))
+  const LIMITE = mobile ? 4 : 8, affiches = tout ? liste : liste.slice(0, LIMITE)
   const puces = [['', 'Tous', data.residents.length], ...TYPES_RESIDENT.map(([k, l]) => [k, l, data.par_type[k] || 0]), ['aucun', 'Non précisé', data.par_type.aucun || 0]]
   const exporter = () => {
     const lignes = [['Résident', 'Société', 'Type', 'Chambre', 'Résidence', 'Étage', 'Arrivée', 'Départ', 'Jours restants']]
@@ -1057,22 +861,22 @@ export function ResidentsDeparts() {
     <section style={{ ...carte, marginBottom: 12 }} aria-labelledby="gh-residents-titre">
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
         <h2 id="gh-residents-titre" style={{ margin: 0, fontSize: 15, fontWeight: 800, color: '#0f172a', flex: 1 }}>
-          🛏️ Résidents et dates de départ <span style={{ color: '#475569', fontWeight: 600 }}>({data.residents.length})</span>
+          Résidents et dates de départ <span style={{ color: '#475569', fontWeight: 600 }}>({data.residents.length})</span>
         </h2>
-        {data.sans_date_depart > 0 && <span style={{ fontSize: 12.5, color: '#b45309', fontWeight: 700 }}>⚠️ {data.sans_date_depart} sans date de départ</span>}
-        <button type="button" onClick={exporter} style={btn('#fff', '#1e3a8a')} disabled={!liste.length}>⬇️ CSV</button>
+        {data.sans_date_depart > 0 && <span style={{ fontSize: 12.5, color: '#b45309', fontWeight: 700 }}>{data.sans_date_depart} sans date de départ</span>}
+        <button type="button" onClick={exporter} style={{ ...btn('#fff', '#13211f'), fontFamily: 'inherit', fontWeight: 600 }} disabled={!liste.length}>Exporter (CSV)</button>
       </div>
       <div role="group" aria-label="Filtrer par type de résident" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
         {puces.map(([k, l, n]) => (
           <button key={k || 'tous'} type="button" aria-pressed={filtre === k} onClick={() => setFiltre(k)}
-            style={{ minHeight: 36, padding: '0 12px', borderRadius: 999, border: '1px solid ' + (filtre === k ? '#1e3a8a' : '#cbd5e1'),
-              background: filtre === k ? '#1e3a8a' : '#fff', color: filtre === k ? '#fff' : '#334155', fontWeight: 700, fontSize: 12.5, cursor: 'pointer',
+            style={{ minHeight: 36, padding: '0 12px', borderRadius: 999, border: '1px solid ' + (filtre === k ? '#0f5c52' : '#cbd5e1'),
+              background: filtre === k ? '#0f5c52' : '#fff', color: filtre === k ? '#fff' : '#334155', fontFamily: 'inherit', fontWeight: 600, fontSize: 13, cursor: 'pointer',
               transition: 'background-color .15s ease-out, color .15s ease-out' }}>{l} · {n}</button>
         ))}
       </div>
       {!liste.length ? <div style={{ fontSize: 13, color: '#475569' }}>Aucun résident {filtre ? 'de ce type ' : ''}en cours ou prévu.</div> : mobile ? (
         <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 8 }}>
-          {liste.map(r => (
+          {affiches.map(r => (
             <li key={r.id} style={{ border: '1px solid #e2e8f0', borderRadius: 12, padding: 12, opacity: enCours === r.id ? 0.6 : 1 }}>
               <div style={{ display: 'flex', gap: 8, alignItems: 'baseline' }}>
                 <b style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>{r.occupant || '—'}</b>
@@ -1101,7 +905,7 @@ export function ResidentsDeparts() {
             <thead><tr>{['Résident', 'Type', 'Chambre', 'Arrivée', 'Départ', 'Échéance'].map(h => (
               <th key={h} scope="col" style={{ textAlign: 'left', padding: '8px 8px', color: '#334155', borderBottom: '1px solid #e2e8f0', whiteSpace: 'nowrap' }}>{h}</th>))}</tr></thead>
             <tbody>
-              {liste.map(r => (
+              {affiches.map(r => (
                 <tr key={r.id} style={{ opacity: enCours === r.id ? 0.6 : 1 }}>
                   <td style={{ padding: '7px 8px', borderBottom: '1px solid #f1f5f9' }}><b>{r.occupant || '—'}</b>{r.societe ? <div style={{ fontSize: 12, color: '#475569' }}>{r.societe}</div> : null}
                     {r.statut === 'prevue' ? <div style={{ fontSize: 11.5, color: '#1d4ed8', fontWeight: 700 }}>Arrivée prévue</div> : null}</td>
@@ -1122,64 +926,10 @@ export function ResidentsDeparts() {
           </table>
         </div>
       )}
+      {liste.length > LIMITE && <button type="button" onClick={() => setTout(v => !v)} style={{ ...btn('#fff', '#0f5c52'), border: 'none', marginTop: 8, fontFamily: 'inherit' }}>{tout ? 'Réduire' : `Tout afficher (${liste.length})`}</button>}
     </section>
   )
 }
-
-export function TableauBordGuestHouse() {
-  const navigate = useNavigate()
-  const [batiments, setBatiments] = useState(null)
-  const [maquette, setMaquette] = useState(null)
-  const [maint, setMaint] = useState(null)
-  const [stock, setStock] = useState(null)
-  const bId = batiments?.[0]?.id
-  const chargerMaquette = useCallback(() => {
-    if (bId) guesthouseAPI.batiments.maquette(bId).then(r => setMaquette(r.data)).catch(() => {})
-  }, [bId])
-  useEffect(() => {
-    guesthouseAPI.batiments.list().then(r => setBatiments(r.data.results || r.data)).catch(() => setBatiments([]))
-    incidentsAPI.stats().then(r => setMaint(r.data)).catch(() => setMaint(false))
-    // Warehouse de la Guest House (séparé du bar du camp, 18/12/2026) : seuils propres à chaque article
-    guesthouseAPI.warehouse.articles.list({ actifs: 1 }).then(r => {
-      const l = r.data.results || r.data || []
-      setStock({ rupture: l.filter(a => Number(a.stock) <= 0).length, faible: l.filter(a => a.stock_bas && Number(a.stock) > 0).length, total: l.length })
-    }).catch(() => setStock(false))
-  }, [])
-  useEffect(() => { chargerMaquette() }, [chargerMaquette])
-  const modules = [
-    { titre: '🛠️ Maintenance Guest House', lien: '/maintenance', vide: maint === false ? 'Indisponible' : null,
-      chiffres: maint ? [['Ouvertes', maint.ouverts ?? 0, '#1d4ed8'], ['SLA dépassé', maint.sla_depasse ?? 0, '#b91c1c'], ['Critiques', maint.critique ?? 0, '#b45309']] : null },
-    { titre: '🏬 Warehouse', lien: '/warehouse', vide: stock === false ? 'Indisponible' : null,
-      chiffres: stock ? [['Articles', stock.total, '#0f172a'], ['Épuisés', stock.rupture, '#b91c1c'], ['Stock bas', stock.faible, '#b45309']] : null },
-  ]
-  return (
-    <div className="gh-page" style={{ padding: '16px 16px 40px', maxWidth: 1400, margin: '0 auto' }}>
-      <style>{STYLES_PAGE}</style>
-      <EnTete batiment={batiments?.[0]} batiments={null} maquette={maquette} surtitre="Tableau de bord · Guest House" />
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 300px), 1fr))', gap: 12, marginBottom: 12 }}>
-        {modules.map(m => (
-          <button key={m.lien} type="button" className="gh-tuile" onClick={() => navigate(m.lien)} aria-label={`${m.titre} — ouvrir`}
-            style={{ ...carte, textAlign: 'left', font: 'inherit', color: 'inherit', transition: 'border-color .15s ease-out, box-shadow .15s ease-out' }}>
-            <div style={{ display: 'flex', alignItems: 'center', fontWeight: 800, fontSize: 14, color: '#0f172a', marginBottom: 8 }}>
-              <span style={{ flex: 1 }}>{m.titre}</span><span aria-hidden="true" style={{ color: '#64748b' }}>›</span>
-            </div>
-            {m.vide ? <div style={{ fontSize: 13, color: '#64748b' }}>{m.vide}</div> : !m.chiffres ? <div style={{ fontSize: 13, color: '#64748b' }}>⏳</div> : (
-              <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap' }}>
-                {m.chiffres.map(([l, n, col]) => (
-                  <div key={l}><div style={{ fontSize: 24, fontWeight: 800, color: n ? col : '#64748b', fontVariantNumeric: 'tabular-nums', lineHeight: 1.2 }}>{n}</div>
-                    <div style={{ fontSize: 12, color: '#475569', fontWeight: 600 }}>{l}</div></div>
-                ))}
-              </div>
-            )}
-          </button>
-        ))}
-      </div>
-      <ResidentsDeparts />
-      <Supervision maquette={maquette} onMaj={chargerMaquette} />
-    </div>
-  )
-}
-
 
 // ── Résidences de la Guest House (« Hébergement & Mobilité › Résidences », 16/12/2026) ─────────────────
 // Même rubrique que le camp ; les chambres viennent du jumeau numérique (BIM) — créer une chambre dans

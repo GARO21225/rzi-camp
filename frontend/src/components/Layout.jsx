@@ -11,6 +11,8 @@ import { useNotifications } from '../hooks/useNotifications'
 import ConfirmDialogContainer from './ConfirmDialogContainer'
 import { toast } from '../toast'
 import { MobileHeader, MobileDrawer } from './MobileChrome'
+import ChoixEspace from './ChoixEspace'
+import { espaceDe, espaceDeLaPage, estSuperAdmin } from '../utils/espace'
 import { prechargerPages } from '../prechargement'
 import ChoixLangue from './ChoixLangue'
 import { demarrerPulse, arreterPulse, sonNotifActif, activerSonNotif } from '../utils/pulse'
@@ -401,6 +403,21 @@ export default function Layout() {
   // pouvoir s'afficher comme 'Agent Terrain' a cause d'un profil oublie.
   const role = getRole(user)
   const isAdmin = isAdminUser(user)
+  // Espace affiché : Camp ou Guest House (utils/espace.js). Couleurs de l'en-tête et du menu : index.css [data-espace]
+  const choixEspace = useStore(s => s.espace), setEspace = useStore(s => s.setEspace)
+  const superAdmin = estSuperAdmin(user)
+  const espace = espaceDe(user, choixEspace)
+  useEffect(() => {
+    document.documentElement.setAttribute('data-espace', espace)
+    return () => document.documentElement.removeAttribute('data-espace')
+  }, [espace])
+  // Une notification ou un lien vers une page de l'autre espace y emmène
+  useEffect(() => {
+    if (!superAdmin) return
+    const dans = e => isPathAllowed(location.pathname, buildNav('admin', true, null, null, e))
+    const cible = espaceDeLaPage(location.pathname, espace, dans('camp'), dans('guesthouse'))
+    if (cible && cible !== espace) setEspace(cible)
+  }, [superAdmin, location.pathname, espace, setEspace])
 
   // Menu par role configurable depuis Parametrage (sans toucher au code) -
   // repli sur ROLE_NAV code en dur si le role custom est absent/invalide,
@@ -452,7 +469,7 @@ export default function Layout() {
     suiviConvois.mesConvois().then(r => setEstConducteur((r.data || []).length > 0)).catch(() => {})
   }, [userCharge, isAdmin])
 
-  const navRole = buildNav(role, isAdmin, roleMenuOverride, agentMenuOverride)
+  const navRole = buildNav(role, isAdmin, roleMenuOverride, agentMenuOverride, espace)
     .filter(i => !['/guesthouse', '/warehouse'].includes(i.to) || accesGuestHouse(user))
   const navAvecConduite = estConducteur && !navRole.some(i => i.to === '/conduite')
     ? [{ to:'/conduite', label:'🚐 Ma conduite' }, ...navRole]
@@ -566,14 +583,14 @@ export default function Layout() {
       `}</style>
 
       {isMobile ? (<>
-        <MobileHeader user={user} logoUrl={logoUrl} nav={nav}
+        <MobileHeader user={user} logoUrl={logoUrl} nav={nav} espace={espace}
           notifRef={notifRef} notifOpen={notifOpen} onNotif={() => setNotifOpen(o => !o)} notifCount={notifCount}
           notifPanel={notifOpen && <NotifPanel items={notifItems} count={notifCount} onClose={() => setNotifOpen(false)} onMarkAll={() => marquerToutLu()} onRead={marquerLue} navigate={navigate} />}
           searchOpen={mobileSearchOpen} onSearch={() => setMobileSearchOpen(o => !o)}
           onMenu={() => setSidebarOpen(true)} />
         {showWelcome && <WelcomeToast user={user} roleCustomLabel={roleCustomLabel} onClose={() => setShowWelcome(false)} />}
       </>) : (
-      <header style={{
+      <header className="entete-app" style={{
         height: 56,
         background: 'var(--rzc-navy-dark)',
         borderBottom: '3px solid var(--rzc-ore-gold)',
@@ -596,9 +613,11 @@ export default function Layout() {
 
         {!isMobile && !compact && (
         <div style={{ fontFamily: 'var(--font-mono)', fontSize: 11, fontWeight: 700, color: '#A3A3A3', letterSpacing: '0.08em', textTransform: 'uppercase', flexShrink: 0 }}>
-          RÉSIDENCE <span style={{ color: 'var(--rzc-bright-gold)' }}>ROXGOLD SANGO</span>
+          {espace === 'guesthouse' ? <>GUEST HOUSE <span style={{ color: 'var(--rzc-bright-gold)' }}>EXPATRIÉS</span></>
+            : <>RÉSIDENCE <span style={{ color: 'var(--rzc-bright-gold)' }}>ROXGOLD SANGO</span></>}
         </div>
         )}
+        {superAdmin && <ChoixEspace />}
 
         {/* ── Recherche globale ── */}
         {!isMobile && <div style={{ flex: 1, display: 'flex', justifyContent: 'center' }}><GlobalSearch /></div>}
@@ -641,7 +660,7 @@ export default function Layout() {
           <div style={{ width: 28, height: 28, borderRadius: '50%', background: 'var(--rzc-bright-gold)', color: 'var(--rzc-navy-dark)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 800, fontSize: 11 }}>
             {(user?.first_name?.[0] || user?.username?.[0] || 'U').toUpperCase()}{(user?.last_name?.[0] || '').toUpperCase()}
           </div>
-          {!isMobile && (
+          {!isMobile && !(compact && superAdmin) && (
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start' }}>
             <span style={{ color: '#F1F5F9', fontSize: 12, fontWeight: 600, lineHeight: 1.2, maxWidth: 110, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
               {(user?.first_name && user?.last_name) ? `${user.first_name}` : user?.username || ''}
@@ -675,12 +694,13 @@ export default function Layout() {
         {isMobile && (
           <MobileDrawer open={sidebarOpen} onClose={() => setSidebarOpen(false)} user={user}
             roleLabel={roleCustomLabel || ROLE_LABELS[role] || role} nav={nav}
+            choixEspace={superAdmin && <ChoixEspace large onChange={() => setSidebarOpen(false)} />}
             onCompte={() => { setSidebarOpen(false); navigate('/mon-compte') }}
             onLogout={() => { logout(); navigate('/login') }} />
         )}
 
         {!isMobile && (
-        <nav style={{
+        <nav className="menu-app" style={{
             width: isMobile ? 'min(300px, 86vw)' : 240,
             background: 'var(--rzc-navy-dark)',
             borderRight: 'none',
@@ -746,11 +766,11 @@ export default function Layout() {
                           fontSize:10, fontWeight:800, letterSpacing:1.5,
                           textTransform:'uppercase', color:'#64748b', cursor: isMobile ? 'default' : 'pointer',
                           padding:'4px 10px', display:'flex', alignItems:'center', gap:6, justifyContent:'space-between',
-                          borderBottom:'1px solid rgba(240,165,0,.25)', paddingBottom:6,
+                          borderBottom:'1px solid var(--filet-menu, rgba(240,165,0,.25))', paddingBottom:6,
                         }}>
                           <span style={{display:'flex', alignItems:'center', gap:6}}>
                             <span style={{display:'inline-block',width:3,height:10,
-                              background:'#f0a500',borderRadius:99}}/>
+                              background:'var(--accent-menu, #f0a500)',borderRadius:99}}/>
                             {item.group}
                           </span>
                           {!isMobile && (
@@ -774,9 +794,9 @@ export default function Layout() {
                         textDecoration: 'none',
                         fontSize: isMobile ? 14 : 13,
                         fontWeight: isActive ? 700 : 400,
-                        background: isActive ? 'rgba(240,165,0,.18)' : 'transparent',
+                        background: isActive ? 'var(--fond-actif, rgba(240,165,0,.18))' : 'transparent',
                         color: isActive ? '#ffffff' : '#94a3b8',
-                        borderLeft: isActive ? '3px solid #f0a500' : '3px solid transparent',
+                        borderLeft: isActive ? '3px solid var(--accent-menu, #f0a500)' : '3px solid transparent',
                         transition: 'background-color .15s ease-out, color .15s ease-out, border-color .15s ease-out, box-shadow .15s ease-out, opacity .15s ease-out, transform .15s ease-out',
                       } }}>
                       {item.label}
@@ -790,11 +810,12 @@ export default function Layout() {
 
         <main className="main-scroll" style={{ flex:1, minWidth:0, background: 'var(--rzc-fond-app, #f1f5f9)', overflowY:'auto', paddingBottom: isMobile ? 'calc(100px + var(--zone-bas))' : 0 }}>
             {/* Sur l'accueil résident, la bannière est placée sous le hero (par l'écran lui-même) */}
+            {isMobile && superAdmin && location.pathname === '/' && <div className="bande-espace"><ChoixEspace large /></div>}
             {location.pathname !== '/accueil' && <MonDepartBanner role={role} isMobile={isMobile} />}
             {!accesPret
               ? <div style={{ padding: 40, textAlign: 'center', color: '#94a3b8' }}>⏳ Chargement...</div>
               : pageAutorisee
-              ? <Outlet context={{ nav, banniereDepart: <MonDepartBanner role={role} isMobile={isMobile} /> }} />
+              ? <Outlet key={espace} context={{ nav, banniereDepart: <MonDepartBanner role={role} isMobile={isMobile} /> }} />
               : <Navigate to={homePathFor(nav)} replace />}
           </main>
       </div>
@@ -804,7 +825,7 @@ export default function Layout() {
           ci-dessus) — sinon elle peut se retrouver clipée/masquée selon le navigateur mobile,
           ce qui masquait la barre (et ce qu'elle devait montrer) chez l'utilisateur. */}
       {isMobile && createPortal(
-        <BottomTabBar isAdmin={isAdmin} role={role} nav={nav} menuOpen={sidebarOpen} onOpenMenu={() => setSidebarOpen(true)} />,
+        <BottomTabBar isAdmin={isAdmin && espace === 'camp'} role={espace === 'guesthouse' ? 'admin_guesthouse' : role} nav={nav} menuOpen={sidebarOpen} onOpenMenu={() => setSidebarOpen(true)} />,
         document.body
       )}
       <ConfirmDialogContainer />

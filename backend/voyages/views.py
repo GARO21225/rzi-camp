@@ -1,5 +1,6 @@
 from rest_framework import viewsets, filters, status
 from rzi_camp.allegement import sans_photos
+from accounts.perimetres import espace_de
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.permissions import AllowAny, IsAuthenticated
@@ -265,6 +266,8 @@ class VoyageViewSet(viewsets.ModelViewSet):
             qs = qs.filter(Q(personnel__est_expatrie=True) | Q(personnel__user=u))
         elif not is_admin:
             qs = qs.filter(personnel__user=u)
+        elif self.action == "list" and espace_de(u) == "guesthouse":
+            qs = qs.filter(personnel__est_expatrie=True)
         return qs
 
     def create(self, request, *args, **kwargs):

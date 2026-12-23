@@ -133,7 +133,7 @@ CORS_ALLOW_METHODS = [
 CORS_ALLOW_HEADERS = [
     'accept', 'accept-encoding', 'authorization',
     'content-type', 'dnt', 'origin', 'user-agent',
-    'x-csrftoken', 'x-requested-with', 'cache-control',
+    'x-csrftoken', 'x-requested-with', 'cache-control', 'x-espace',
 ]
 CORS_EXPOSE_HEADERS = ['content-type', 'authorization']
 CORS_PREFLIGHT_MAX_AGE = 86400

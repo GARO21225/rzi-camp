@@ -74,8 +74,10 @@ def _est_admin(u):
 
 def _filtrer_perimetre(qs, user):
     """Même périmètre que IncidentViewSet.get_queryset (accounts/perimetres.py)."""
-    from accounts.perimetres import perimetre_maintenance, codes_guesthouse
+    from accounts.perimetres import perimetre_maintenance, codes_guesthouse, ses_incidents_aussi
     p = perimetre_maintenance(user)
+    if p == "guesthouse" and not ses_incidents_aussi(user):
+        return qs.filter(residence__in=codes_guesthouse())
     if p == "tout":
         return qs
     if p == "camp":
@@ -89,7 +91,7 @@ def _portee_sql(request, alias="i"):
     """Fragment SQL + paramètres limitant un NON-admin à ses incidents (déclarés par lui ou à lui assignés).
     Les endpoints SQL directs contournaient get_queryset() de IncidentViewSet : tout utilisateur
     connecté voyait donc tous les incidents du camp."""
-    from accounts.perimetres import perimetre_maintenance, codes_guesthouse
+    from accounts.perimetres import perimetre_maintenance, codes_guesthouse, ses_incidents_aussi
     p = perimetre_maintenance(request.user)
     if p == "tout":
         return "", []
@@ -98,6 +100,8 @@ def _portee_sql(request, alias="i"):
         marques = ", ".join(["%s"] * len(codes))
         if p == "camp":   # Admin Camp : tout le camp, sauf la Guest House
             return f" AND ({alias}.residence IS NULL OR {alias}.residence NOT IN ({marques}))", codes
+        if not ses_incidents_aussi(request.user):
+            return f" AND {alias}.residence IN ({marques})", codes
         # Admin Guest House : la Guest House + ce qu'il a déclaré / ce qui lui est assigné
         return (f" AND ({alias}.residence IN ({marques}) OR {alias}.auteur_id = %s OR {alias}.assigne_a_id = %s)",
                 codes + [request.user.id, request.user.id])
@@ -443,12 +447,13 @@ class IncidentViewSet(viewsets.ModelViewSet):
         # explicite). S'applique a TOUT role non-admin (technicien, hse,
         # etc.), pas seulement 'technicien'.
         # Périmètres (16/12/2026) : Admin Camp sans la Guest House, Admin Guest House seulement la Guest House.
-        from accounts.perimetres import perimetre_maintenance, codes_guesthouse
-        p = perimetre_maintenance(req.user)
+        from accounts.perimetres import perimetre_maintenance, codes_guesthouse, ses_incidents_aussi
+        p = perimetre_maintenance(req.user, fiche=self.action != "list")
         if p == "camp":
             qs = qs.exclude(residence__in=codes_guesthouse())
         elif p == "guesthouse":
-            qs = qs.filter(Q(residence__in=codes_guesthouse()) | Q(assigne_a=req.user) | Q(auteur=req.user))
+            a_lui = Q(assigne_a=req.user) | Q(auteur=req.user) if ses_incidents_aussi(req.user) else Q()
+            qs = qs.filter(Q(residence__in=codes_guesthouse()) | a_lui)
         elif p is None:
             qs = qs.filter(Q(assigne_a=req.user) | Q(auteur=req.user))
 

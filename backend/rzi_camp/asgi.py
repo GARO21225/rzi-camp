@@ -68,7 +68,7 @@ class CORSMiddleware:
                     ),
                     (
                         b"access-control-allow-headers",
-                        b"accept, authorization, content-type, origin, x-requested-with",
+                        b"accept, authorization, content-type, origin, x-requested-with, x-espace",
                     ),
                     (b"access-control-max-age", b"86400"),
                     (b"vary", b"Origin"),
@@ -96,7 +96,7 @@ class CORSMiddleware:
                         ),
                         (
                             b"access-control-allow-headers",
-                            b"accept, authorization, content-type, origin, x-requested-with",
+                            b"accept, authorization, content-type, origin, x-requested-with, x-espace",
                         ),
                         (b"access-control-max-age", b"86400"),
                         (b"vary", b"Origin"),

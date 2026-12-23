@@ -1,6 +1,7 @@
 
 import React, { lazy, Suspense, Component, useState, useEffect } from 'react'
 import { Routes, Route, Navigate, useNavigate } from 'react-router-dom'
+import { espaceDe } from './utils/espace'
 import { useStore } from './store'
 import { useInactivityLogout } from './hooks/useInactivityLogout'
 import { auth, parametres } from './api'
@@ -45,7 +46,7 @@ const Presences = lazy(() => import('./pages/Presences'))
 const Demandes = lazy(() => import('./pages/Demandes'))
 const GuestHouse = lazy(() => import('./pages/GuestHouse'))
 const WarehouseGuestHouse = lazy(() => import('./pages/WarehouseGuestHouse'))   // entrepôt de la Guest House (18/12/2026)
-const TableauBordGuestHouse = lazy(() => import('./pages/GuestHouse').then(m => ({ default: m.TableauBordGuestHouse })))
+const TableauBordGuestHouse = lazy(() => import('./pages/TableauBordGuestHouse'))
 const ResidencesGuestHouse = lazy(() => import('./pages/GuestHouse').then(m => ({ default: m.ResidencesGuestHouse })))
 const RapportsGuestHouse = lazy(() => import('./pages/GuestHouse').then(m => ({ default: m.RapportsGuestHouse })))
 const HistoriqueGuestHouse = lazy(() => import('./pages/GuestHouse').then(m => ({ default: m.HistoriqueGuestHouse })))
@@ -155,10 +156,10 @@ function PrivateRoute({ children }) {
 // (avant, seuls 4 roles etaient rediriges - boutique, hse, manager...
 // atterrissaient sur le Dashboard admin).
 function RoleHome() {
-  const { user } = useStore()
-  // Admin Guest House : son accueil est un tableau de bord d'ADMINISTRATEUR (la supervision Guest House),
+  const { user, espace } = useStore()
+  // Espace Guest House (Admin Guest House, ou Super Admin qui l'a choisi) : son accueil est un tableau de bord d'ADMINISTRATEUR (la supervision Guest House),
   // jamais l'accueil résident / agent (16/12/2026).
-  if (user?.profile?.role === 'admin_guesthouse' && !isAdminUser(user)) {
+  if (espaceDe(user, espace) === 'guesthouse') {
     return <Suspense fallback={<div style={{padding:40,textAlign:'center',color:'#64748b'}}>Chargement...</div>}><TableauBordGuestHouse /></Suspense>
   }
   if (user && !isAdminUser(user)) return <Navigate to="/accueil" replace />
@@ -167,8 +168,8 @@ function RoleHome() {
 
 // Admin Guest House : même rubrique que le camp, mais la page de SON périmètre (Résidences, Rapports — 16/12/2026)
 function SelonAdminGH({ gh, children }) {
-  const { user } = useStore()
-  return user?.profile?.role === 'admin_guesthouse' && !isAdminUser(user) ? gh : children
+  const { user, espace } = useStore()
+  return espaceDe(user, espace) === 'guesthouse' ? gh : children
 }
 
 // /accueil = espace résident ; un Admin Guest House est renvoyé vers son tableau de bord d'admin.
