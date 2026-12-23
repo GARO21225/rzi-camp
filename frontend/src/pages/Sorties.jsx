@@ -49,11 +49,16 @@ const STYLE = `
 }
 `
 
-function Vue({ cadre, sel, onPoint }) {
+// Au doigt on touche rarement un point de 6 pixels au pixel près : le lieu le plus proche à moins de 24 pixels est celui qu'on voulait
+function Vue({ cadre, sel, onPoint, lieux }) {
   const map = useMap()
   useEffect(() => { if (cadre?.length > 1) map.fitBounds(L.latLngBounds(cadre), { padding: [46, 46], maxZoom: 17 }); else if (cadre?.length) map.setView(cadre[0], 14) }, [cadre, map])
   useEffect(() => { if (sel && !map.getBounds().contains(sel)) map.panTo(sel) }, [sel, map])
-  useMapEvents({ click: e => onPoint([+e.latlng.lat.toFixed(6), +e.latlng.lng.toFixed(6)]) })
+  useMapEvents({ click: e => {
+    let pres = null, d = 24
+    for (const l of lieux) { const x = map.latLngToContainerPoint([l.latitude, l.longitude]).distanceTo(e.containerPoint); if (x < d) { d = x; pres = l } }
+    onPoint(pres, [+e.latlng.lat.toFixed(6), +e.latlng.lng.toFixed(6)])
+  } })
   return null
 }
 
@@ -144,6 +149,9 @@ export default function Sorties() {
       setRoute({ ...r, depuisGuest: de === guest }); return { r, de }
     } catch { setPanneRoute(true); return { r: null, de } }
   }, [moi, guest, prepare, localiser, etroit])
+  // Toucher un lieu (carte, liste, recherche) ouvre sa fiche ; SEUL « Y aller » calcule un trajet (Edgar, 23/12/2026)
+  const consulter = l => { setVu(l); setRepliYango(''); setEcran(false); setCentre([[l.latitude, l.longitude]]); if (etroit) haut.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }) }
+  const points = useMemo(() => lieux.filter(l => l.categorie !== 'quartier').slice(0, 400), [lieux])
   const rentrer = depuis => { if (depuis) setMoi(depuis); setNav(null); choisir({ guest: true, nom: g.nom, latitude: g.latitude, longitude: g.longitude }) }
   const demarrer = async () => {
     debloquerVoix()   // l'iPhone n'autorise la voix qu'après un geste
@@ -234,7 +242,7 @@ export default function Sorties() {
           <button type="button" className="ghx-btn" data-petit onClick={() => { ecrire(CLE_YANGO, 1); setYangoVu(true) }}>C'est fait</button></div>}
 
         {eloignes && <div style={{ padding: '14px 16px', color: C.texte }}>Aucun lieu connu à moins de 20 km. Voici les plus proches.</div>}
-        {lieux.slice(0, max).map(l => <LigneLieu key={l.id} l={l} q={filtre.q} libelle={libelle} actif={dest?.id === l.id} onClick={() => choisir(l)} />)}
+        {lieux.slice(0, max).map(l => <LigneLieu key={l.id} l={l} q={filtre.q} libelle={libelle} actif={(vu || dest)?.id === l.id} onClick={() => consulter(l)} />)}
         {proches.etat === 'recherche' && !prepare && <div role="status" style={{ padding: '20px 16px', textAlign: 'center', color: C.doux }}>Recherche des lieux autour de vous…</div>}
         {proches.etat === 'panne' && !prepare && !lieux.length && <div style={{ padding: '20px 16px', textAlign: 'center', color: C.texte }}><div style={{ marginBottom: 10 }}>La liste des lieux n'a pas pu être chargée. Vous pouvez toucher la carte à l'endroit où vous allez.</div><Btn petit onClick={() => autour(moi)}>Réessayer</Btn></div>}
         {!lieux.length && !['recherche', 'panne'].includes(proches.etat) && (moi || g || mot) && <div style={{ padding: 28, textAlign: 'center', color: C.doux }}>{vide}</div>}
@@ -248,13 +256,13 @@ export default function Sorties() {
         <MapSafe libelle="La carte des sorties">
           <MapContainer center={base || [5.354, -4.002]} zoom={13} zoomControl={!etroit} preferCanvas style={{ height: '100%', width: '100%' }}>
             <TileLayer url={TUILES_RUES} maxZoom={19} attribution="Esri, © OpenStreetMap" />
-            {lieux.filter(l => l.categorie !== 'quartier').slice(0, 400).map(l => (
+            {points.map(l => (
               <CircleMarker key={l.id} center={[l.latitude, l.longitude]} radius={vu?.id === l.id ? 11 : l.recommande ? 9 : 6.5} bubblingMouseEvents={false} pathOptions={{ color: '#fff', weight: 2, fillColor: vu?.id === l.id ? '#33408b' : l.recommande ? '#f2b01e' : '#d9581c', fillOpacity: 1 }} eventHandlers={{ click: () => setVu(l) }}><Tooltip>{l.nom}</Tooltip></CircleMarker>))}
             {route && <><Polyline positions={route.trace} pathOptions={{ color: '#fff', weight: 9, opacity: .9 }} /><Polyline positions={route.trace} pathOptions={{ color: '#33408b', weight: 5}} /></>}
             {maisons.map(m => <Marker key={`m${m.id}`} position={[m.latitude, m.longitude]} icon={pointArrivee(true)} opacity={!g || m.id === g.id ? 1 : .55} eventHandlers={{ click: () => setVu({ guest: true, nom: m.nom, latitude: m.latitude, longitude: m.longitude }) }}><Tooltip direction="top" offset={[0, -42]}>{m.nom}</Tooltip></Marker>)}
             {dest && !dest.guest && <Marker position={[dest.latitude, dest.longitude]} icon={pointArrivee(false)} />}
             {moi && <Marker position={moi} icon={iconeMoi} />}
-            <Vue cadre={cadre} sel={dest && !route ? [dest.latitude, dest.longitude] : null} onPoint={p => setVu(vu ? null : { nom: 'Point sur la carte', latitude: p[0], longitude: p[1] })} />
+            <Vue cadre={cadre} sel={dest && !route ? [dest.latitude, dest.longitude] : null} lieux={points} onPoint={(l, p) => setVu(l || (vu ? null : { nom: 'Point sur la carte', latitude: p[0], longitude: p[1] }))} />
             {vu && !vu.id && !vu.guest && <CircleMarker center={[vu.latitude, vu.longitude]} radius={9} pathOptions={{ color: '#fff', weight: 2, fillColor: '#33408b', fillOpacity: 1 }} />}
           </MapContainer>
         </MapSafe>
@@ -271,7 +279,7 @@ export default function Sorties() {
       </section>
 
       {nav && dest && <NavigationSortie key={`${dest.latitude},${dest.longitude}`} depart={nav.depart} dest={dest} routeInitiale={nav.route} yango={yango} onRentrer={g ? rentrer : null} onFermer={() => setNav(null)} />}
-      {ecran && <EcranRecherche {...{ filtre, setFiltre, categories, lieux, libelle, vide, eloignes }} recents={recents.map(i => tous.find(l => l.id === i && l.actif)).filter(Boolean)} onChoisir={choisir} onFermer={() => setEcran(false)} />}
+      {ecran && <EcranRecherche {...{ filtre, setFiltre, categories, lieux, libelle, vide, eloignes }} recents={recents.map(i => tous.find(l => l.id === i && l.actif)).filter(Boolean)} onChoisir={consulter} onFermer={() => setEcran(false)} />}
       {edition && <Edition initial={edition} categories={data.categories.filter(c => c.code !== 'quartier')} onClose={() => setEdition(null)} onFait={l => { setEdition(null); setDest(l); recharger() }} />}
     </div>
   )
