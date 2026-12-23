@@ -974,7 +974,7 @@ def residents(request):
     for o in qs:
         niv = o.appartement.niveau
         lignes.append({
-            "id": o.id, "occupant": o.occupant_nom or (f"{o.personnel.nom} {o.personnel.prenom}".strip() if o.personnel else ""),
+            "id": o.id, "personnel": o.personnel_id, "occupant": o.occupant_nom or (f"{o.personnel.nom} {o.personnel.prenom}".strip() if o.personnel else ""),
             "societe": getattr(o.personnel, "societe", "") or "", "type_resident": o.type_resident,
             "type_resident_label": o.get_type_resident_display() if o.type_resident else "",
             "chambre": o.piece.code if o.piece else "", "appartement": o.appartement.code,

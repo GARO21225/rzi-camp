@@ -457,6 +457,8 @@ export const guesthouseAPI = {
   refuser: (demandeId, commentaire) => api.post(`/api/guesthouse/demandes/${demandeId}/refuser/`, { commentaire }),
   horsGuestHouse: (demandeId, d) => api.post(`/api/guesthouse/demandes/${demandeId}/hors-guest-house/`, d),
   suivreDemande: (sejour, d) => api.post(`/api/guesthouse/sejours/${sejour}/suivre-demande/`, d),
+  planning: (p) => api.get('/api/guesthouse/planning/', { params: p }),
+  fiches: { liste: () => api.get('/api/guesthouse/fiches/'), lire: (id) => api.get(`/api/guesthouse/fiches/${id}/`) },
   chambresLibres: (du, au) => api.get('/api/guesthouse/chambres-libres/', { params: { du, au } }),
   monDepart: (d) => api.post('/api/guesthouse/mon-depart/', d),
   hotels: { sejours: () => api.get('/api/guesthouse/hotels/sejours/'), proposes: () => api.get('/api/guesthouse/hotels/'), loger: (d) => api.post('/api/guesthouse/hotels/', d), lire: (id) => api.get(`/api/guesthouse/hotels/${id}/`),

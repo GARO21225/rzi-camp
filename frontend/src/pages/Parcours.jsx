@@ -65,7 +65,7 @@ export default function Parcours() {
       {!p ? !panne && <div role="status" className="ghx-doux">Chargement…</div> : !vus.length ? <div className="ghx-carte" style={{ color: C.texte }}>{p.length ? 'Personne ne correspond à cette recherche.' : 'Aucun parcours en cours. Il commence dès qu’un voyage ou un séjour est enregistré.'}</div> : (
         <div style={{ display: 'grid', gap: 12 }}>{vus.map(x => (
           <article key={x.personnel} className="ghx-carte" aria-label={`Parcours de ${x.nom}`}>
-            <div className="ghx-tete" style={{ marginBottom: 14 }}><div style={{ flex: 1, minWidth: 0 }}><h3 style={{ margin: 0, fontSize: 15, overflowWrap: 'anywhere' }}>{x.nom}</h3><div className="ghx-doux">{[x.societe, x.pays].filter(Boolean).join(', ')}</div></div>
+            <div className="ghx-tete" style={{ marginBottom: 14 }}><div style={{ flex: 1, minWidth: 0 }}><h3 style={{ margin: 0, fontSize: 15, overflowWrap: 'anywhere' }}><button type="button" className="pc-lien" style={{ fontSize: 15 }} onClick={() => navigate(`/expatries/${x.personnel}`)}>{x.nom}</button></h3><div className="ghx-doux">{[x.societe, x.pays].filter(Boolean).join(', ')}</div></div>
               {x.etapes.filter(e => e.hotel && e.cle.startsWith('guest') && ['prevu', 'en_cours'].includes(e.etat)).map(e => <Btn key={e.cle} petit onClick={() => setOuvert({ genre: 'hotel', id: e.sejour })}>Modifier l'hôtel</Btn>)}
               {x.a_faire > 0 ? <Badge ton="ambre">{x.a_faire} à compléter</Badge> : <Badge ton="vert" ico="coche">Complet</Badge>}</div>
             <Fil etapes={x.etapes} horizontal={!etroit} actions={['billet', 'transfert', 'voyage', 'chambre', 'hotel', 'preciser']} onAction={e => agir(e, x)} />
