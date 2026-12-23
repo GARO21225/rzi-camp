@@ -152,6 +152,8 @@ class OccupationGHSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError("Un résident transitoire est de passage : indiquez sa date de départ.")
         piece = attrs.get("piece", getattr(inst, "piece", None))
         # On ne loge que dans une CHAMBRE (une personne par chambre) : l'appartement découle de la chambre.
+        if inst and inst.hotel:      # hôtel : pas de chambre ici (création et contrôles : guesthouse/hotels.py)
+            return attrs
         if not piece:
             raise serializers.ValidationError("Choisissez la chambre : on loge uniquement dans les chambres.")
         if not piece.type_piece.est_chambre:

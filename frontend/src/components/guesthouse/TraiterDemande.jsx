@@ -13,7 +13,8 @@ export function FenetreLoger({ demande, onClose, onFait }) {
   const [piece, setPiece] = useState('')
   const [type, setType] = useState(demande.transit ? 'transitoire' : '')
   const [ext, setExt] = useState(null)
-  const [occupe, setOccupe] = useState(false)
+  const [occupe, setOccupe] = useState(false), [hotels, setHotels] = useState([])
+  useEffect(() => { guesthouseAPI.hotels.proposes().then(r => setHotels(r.data)).catch(() => {}) }, [])
   useEffect(() => {
     let vivant = true
     guesthouseAPI.chambresLibres(demande.date_debut, demande.date_fin || demande.date_debut).then(r => {
@@ -60,8 +61,10 @@ export function FenetreLoger({ demande, onClose, onFait }) {
                 <input type="radio" name="sol-gh" checked={ext.solution === v} onChange={() => maj('solution', v)} style={{ accentColor: C.marque, width: 18, height: 18 }} />{l}</label>))}
           </fieldset>
           {ext.solution === 'hotel' && <>
-            <Champ label="Nom de l'hôtel (conseillé)"><input className="ghx-in" value={ext.nom_hotel} onChange={e => maj('nom_hotel', e.target.value)} /></Champ>
-            <Champ label="Adresse ou quartier (facultatif)"><input className="ghx-in" value={ext.adresse} onChange={e => maj('adresse', e.target.value)} /></Champ></>}
+            <Champ label="Nom de l'hôtel (conseillé)"><input className="ghx-in" value={ext.nom_hotel} list="gh-hotels-proposes" onChange={e => { const h = hotels.find(x => x.nom === e.target.value); setExt(x => ({ ...x, nom_hotel: e.target.value, ...(h ? { adresse: h.adresse, telephone: h.telephone } : {}) })) }} /><datalist id="gh-hotels-proposes">{hotels.map(h => <option key={h.id} value={h.nom} />)}</datalist></Champ>
+            <Champ label="Adresse ou quartier (facultatif)"><input className="ghx-in" value={ext.adresse} onChange={e => maj('adresse', e.target.value)} /></Champ>
+            <Champ label="Numéro de chambre à l'hôtel (facultatif)"><input className="ghx-in" value={ext.chambre_hotel || ''} onChange={e => maj('chambre_hotel', e.target.value)} /></Champ>
+            <Champ label="Téléphone de l'hôtel (facultatif)"><input type="tel" className="ghx-in" value={ext.telephone || ''} onChange={e => maj('telephone', e.target.value)} /></Champ></>}
           <Champ label="Message pour la personne (facultatif)"><textarea className="ghx-in" rows={2} value={ext.notes} onChange={e => maj('notes', e.target.value)} /></Champ>
         </div>
       )}

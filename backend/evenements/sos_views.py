@@ -139,7 +139,7 @@ def sos(request):
     if pers and not sos.chambre:
         from guesthouse.logement import lieu_actuel      # là où la personne dort : camp OU Guest House
         b, o = lieu_actuel(pers)
-        sos.chambre = b.residence if b else (o.piece.code if o and o.piece else "")
+        sos.chambre = b.residence if b else ((o.lieu + (f", ch. {o.hotel_chambre}" if o.hotel_chambre else ""))[:50] if o and o.hotel else o.piece.code if o and o.piece else "")
     lat, lng = _nombre(request.data.get("latitude"), -90, 90), _nombre(request.data.get("longitude"), -180, 180)
     if lat is not None and lng is not None:
         _noter_position(sos, lat, lng, _nombre(request.data.get("precision"), 0, 100000))

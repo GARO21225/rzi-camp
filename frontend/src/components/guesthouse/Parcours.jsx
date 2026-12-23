@@ -4,7 +4,7 @@ import React, { useEffect, useState } from 'react'
 import { guesthouseAPI } from '../../api'
 import { toast } from '../../toast'
 import { VERS } from '../../utils/occupationGH'
-import { ACTIONS_ETAPE, ETAPES, ETATS_ETAPE, quandEtape, resumeEtapes } from '../../utils/parcours'
+import { ACTIONS_ETAPE, ETAPES, ETATS_ETAPE, nomEtape, quandEtape, resumeEtapes } from '../../utils/parcours'
 import { Btn, C, Champ, Fenetre, messageErreur } from './ui'
 
 const TRACES = {
@@ -37,7 +37,7 @@ export function Fil({ etapes, horizontal, actions, onAction, deplie = false }) {
     <>
       <ol className="pc-fil" data-sens={horizontal ? 'h' : 'v'}>
         {vues.map(e => {
-          const [libelle, ico] = ETAPES[e.cle], [fond, encre, bord] = TON[e.etat], w = quandEtape(e)
+          const libelle = nomEtape(e.cle, e.hotel), ico = ETAPES[e.cle][1], [fond, encre, bord] = TON[e.etat], w = quandEtape(e)
           return (
             <li key={e.cle} data-etat={e.etat} aria-current={e.etat === 'en_cours' ? 'step' : undefined}>
               <span className="pc-rond" style={{ background: fond, color: encre, borderColor: bord }}><Trace n={e.etat === 'fait' ? 'coche' : ico} /></span>
@@ -92,12 +92,12 @@ export function FenetreTransfert({ transfert: t, donnees, onClose, onFait }) {
   const corps = { ...f, sejours: [t.sejour, ...avec], sens: t.sens, chauffeur: libre ? '' : f.chauffeur, chauffeur_nom: libre ? f.chauffeur_nom : '' }
   const choisi = donnees.chauffeurs.find(c => c.id === f.chauffeur)
   return (
-    <Fenetre titre={ETAPES[`transfert_${t.sens}`][0]} sous={[t.nom, quandEtape({ date: t.date }), t.numero_vol && `vol ${t.numero_vol}`, t.sens === 'depart' && t.heure_vol && `embarquement ${t.heure_vol}`].filter(Boolean).join(' · ')} onClose={onClose}
+    <Fenetre titre={nomEtape(`transfert_${t.sens}`, t.hotel)} sous={[t.nom, t.hotel && t.maison, quandEtape({ date: t.date }), t.numero_vol && `vol ${t.numero_vol}`, t.sens === 'depart' && t.heure_vol && `embarquement ${t.heure_vol}`].filter(Boolean).join(' · ')} onClose={onClose}
       pied={<><Btn genre="plein" disabled={occupe || (v && !(libre ? f.chauffeur_nom?.trim() : f.chauffeur))} onClick={() => envoyer(() => guesthouseAPI.transferts.organiser(corps), 'Transfert enregistré, les personnes concernées sont prévenues.')} style={{ flex: 1 }}>{t.id ? 'Modifier le transfert' : 'Confirmer le transfert'}</Btn>
         {t.id && <Btn genre="danger" disabled={occupe} onClick={() => envoyer(() => guesthouseAPI.transferts.organiser({ sejours: [t.sejour], sens: t.sens, retirer: true }), 'Transfert retiré, les personnes concernées sont prévenues.')}>Retirer</Btn>}</>}>
       <div style={{ display: 'grid', gap: 14 }}>
         <div role="group" aria-label="Moyen de transport" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>{donnees.moyens.map(m => <Btn key={m.code} aria-pressed={f.moyen === m.code} onClick={() => maj('moyen', m.code)}>{m.label}</Btn>)}</div>
-        <Champ label={t.sens === 'arrivee' ? "Heure d'arrivée à l'aéroport" : 'Heure de départ de la Guest House'}><input type="time" className="ghx-in" value={f.heure} onChange={e => maj('heure', e.target.value)} style={{ maxWidth: 160 }} /></Champ>
+        <Champ label={t.sens === 'arrivee' ? "Heure d'arrivée à l'aéroport" : t.hotel ? "Heure de départ de l'hôtel" : 'Heure de départ de la Guest House'}><input type="time" className="ghx-in" value={f.heure} onChange={e => maj('heure', e.target.value)} style={{ maxWidth: 160 }} /></Champ>
         {v && !libre && <div style={{ display: 'grid', gap: 8 }}>
           {donnees.chauffeurs.length > 0 && <Champ label="Chauffeur"><select className="ghx-in" value={f.chauffeur} onChange={e => { const c = donnees.chauffeurs.find(x => String(x.id) === e.target.value); setF(x => ({ ...x, chauffeur: c?.id || '', chauffeur_tel: c?.telephone || '' })) }}>
             <option value="">Choisir…</option>{f.chauffeur && !choisi && <option value={f.chauffeur}>{f.chauffeur_nom}</option>}{donnees.chauffeurs.map(c => <option key={c.id} value={c.id}>{c.nom}</option>)}</select></Champ>}
@@ -131,6 +131,40 @@ export function FenetrePreciser({ sejour: s, onClose, onFait }) {
         <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,3fr) minmax(0,2fr)', gap: 10 }}><Champ label="Date de départ"><input type="date" className="ghx-in" value={f.date_depart} onChange={e => setF({ ...f, date_depart: e.target.value })} /></Champ>
           <Champ label="Heure"><input type="time" className="ghx-in" value={f.heure_depart} onChange={e => setF({ ...f, heure_depart: e.target.value })} /></Champ></div>
       </div>
+    </Fenetre>
+  )
+}
+
+/** Dans quel hôtel dort la personne. id : séjour à modifier ; admin : choisit la personne ; sinon la personne l'indique elle-même. */
+export function FenetreHotel({ id, admin, onClose, onFait }) {
+  const [liste, setListe] = useState([]), [f, setF] = useState(id ? null : { hotel_nom: '', hotel_adresse: '', hotel_tel: '', hotel_chambre: '', date_arrivee: '', date_depart: '', provenance: '', vers: '' })
+  const [autre, setAutre] = useState(false), [q, setQ] = useState(''), [trouves, setTrouves] = useState([]), [qui, setQui] = useState(null), [occupe, envoyer] = useEnvoi(onFait)
+  useEffect(() => {
+    guesthouseAPI.hotels.proposes().then(r => setListe(r.data)).catch(() => {})
+    if (id) guesthouseAPI.hotels.lire(id).then(r => setF({ ...r.data, date_depart: r.data.date_depart || '' })).catch(e => { toast.error(messageErreur(e)); onClose() })
+  }, [id])   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (q.trim().length < 2) { setTrouves([]); return } const m = setTimeout(() => guesthouseAPI.personnes(q.trim()).then(r => setTrouves(r.data.slice(0, 6))).catch(() => setTrouves([])), 250); return () => clearTimeout(m) }, [q])
+  const maj = k => e => setF({ ...f, [k]: e.target.value })
+  const connu = f && liste.find(h => h.nom === f.hotel_nom), libre = autre || !liste.length || (f?.hotel_nom && !connu)
+  const choisir = e => { if (e.target.value === '+') { setAutre(true); setF({ ...f, hotel_nom: '', hotel_adresse: '', hotel_tel: '' }) } else { setAutre(false); const h = liste.find(x => String(x.id) === e.target.value); setF({ ...f, hotel_nom: h?.nom || '', hotel_adresse: h?.adresse || '', hotel_tel: h?.telephone || '' }) } }
+  const direction = (k, titre) => <Champ label={titre}><select className="ghx-in" value={f[k]} onChange={maj(k)}><option value="">Non précisé</option>{VERS.map(([c, l]) => <option key={c} value={c}>{l}</option>)}</select></Champ>
+  const DEUX = { display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 10 }
+  const valider = () => envoyer(() => (id ? guesthouseAPI.hotels.modifier(id, f) : guesthouseAPI.hotels.loger({ ...f, personnel: qui?.id })), admin ? 'Hôtel enregistré, la personne est prévenue.' : 'Hôtel enregistré, la Guest House est prévenue.')
+  return (
+    <Fenetre titre={admin ? "Loger à l'hôtel" : 'Mon hôtel'} sous={f?.occupant && admin ? f.occupant : undefined} onClose={onClose} largeur={460}
+      pied={<><Btn genre="plein" disabled={occupe || !f || !f.hotel_nom.trim() || !f.date_arrivee || !f.date_depart || (admin && !id && !qui)} onClick={valider} style={{ flex: 1 }}>{admin ? 'Enregistrer et prévenir' : 'Enregistrer mon hôtel'}</Btn>
+        {id && <Btn genre="danger" disabled={occupe} onClick={() => envoyer(() => guesthouseAPI.hotels.annuler(id), "Séjour à l'hôtel annulé.")}>Annuler le séjour</Btn>}</>}>
+      {!f ? <div role="status" className="ghx-doux">Chargement…</div> : <div style={{ display: 'grid', gap: 14 }}>
+        {admin && !id && (qui ? <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}><b style={{ flex: 1 }}>{qui.prenom} {qui.nom}</b><Btn petit onClick={() => setQui(null)}>Changer</Btn></div>
+          : <div style={{ display: 'grid', gap: 6 }}><Champ label="Personne"><input className="ghx-in" value={q} placeholder="Nom ou prénom" onChange={e => setQ(e.target.value)} /></Champ>{trouves.map(p => <Btn key={p.id} petit onClick={() => { setQui(p); setQ('') }} style={{ justifyContent: 'flex-start' }}>{p.prenom} {p.nom}{p.societe ? `, ${p.societe}` : ''}</Btn>)}</div>)}
+        {liste.length > 0 && <Champ label="Hôtel"><select className="ghx-in" value={libre && (autre || f.hotel_nom) ? '+' : connu?.id || ''} onChange={choisir}><option value="">Choisir…</option>{liste.map(h => <option key={h.id} value={h.id}>{h.nom}</option>)}<option value="+">Autre hôtel</option></select></Champ>}
+        {libre && <><Champ label="Nom de l'hôtel"><input className="ghx-in" value={f.hotel_nom} onChange={maj('hotel_nom')} /></Champ>
+          <Champ label="Adresse ou quartier"><input className="ghx-in" value={f.hotel_adresse} onChange={maj('hotel_adresse')} /></Champ><Champ label="Téléphone de l'hôtel"><input type="tel" className="ghx-in" value={f.hotel_tel} onChange={maj('hotel_tel')} /></Champ></>}
+        {!libre && connu && (connu.adresse || connu.telephone) && <div className="ghx-doux">{[connu.adresse, connu.telephone].filter(Boolean).join(', ')}</div>}
+        <Champ label="Numéro de chambre (dès qu'il est connu)"><input className="ghx-in" value={f.hotel_chambre} onChange={maj('hotel_chambre')} style={{ maxWidth: 180 }} /></Champ>
+        <div style={DEUX}><Champ label="Arrivée"><input type="date" className="ghx-in" value={f.date_arrivee} onChange={maj('date_arrivee')} /></Champ><Champ label="Départ"><input type="date" className="ghx-in" value={f.date_depart} min={f.date_arrivee} onChange={maj('date_depart')} /></Champ></div>
+        <div style={DEUX}>{direction('provenance', 'Arrive de')}{direction('vers', 'Repart vers')}</div>
+      </div>}
     </Fenetre>
   )
 }

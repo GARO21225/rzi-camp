@@ -52,6 +52,7 @@ const RapportsGuestHouse = lazy(() => import('./pages/GuestHouse').then(m => ({ 
 const HistoriqueGuestHouse = lazy(() => import('./pages/GuestHouse').then(m => ({ default: m.HistoriqueGuestHouse })))
 const Conduite = lazy(() => import('./pages/Conduite'))
 const Sos = lazy(() => import('./pages/Sos'))
+const SejoursHotel = lazy(() => import('./pages/SejoursHotel'))
 const Parcours = lazy(() => import('./pages/Parcours'))
 const Sorties = lazy(() => import('./pages/Sorties'))
 const Guides = lazy(() => import('./pages/Guides'))
@@ -333,6 +334,7 @@ export default function App() {
           <Route path="boutique-pos" element={<Suspense fallback={<div style={{padding:40,textAlign:"center",color:"#94a3b8"}}>⏳ Chargement...</div>}><BoutiquePOS /></Suspense>} />
           <Route path="accueil" element={<AccueilSelonRole />} />
           <Route path="guides" element={<Suspense fallback={<div style={{padding:40,textAlign:"center",color:"#94a3b8"}}>⏳ Chargement...</div>}><Guides /></Suspense>} />
+          <Route path="hotels" element={<Suspense fallback={<div style={{padding:40,textAlign:"center",color:"#64748b"}}>Chargement…</div>}><SejoursHotel /></Suspense>} />
           <Route path="parcours" element={<Suspense fallback={<div style={{padding:40,textAlign:"center",color:"#64748b"}}>Chargement…</div>}><Parcours /></Suspense>} />
           <Route path="sorties" element={<Suspense fallback={<div style={{padding:40,textAlign:"center",color:"#64748b"}}>Chargement…</div>}><Sorties /></Suspense>} />
           <Route path="sos" element={<Suspense fallback={<div style={{padding:40,textAlign:"center",color:"#94a3b8"}}>⏳ Chargement...</div>}><Sos /></Suspense>} />

@@ -6,7 +6,9 @@ export const ETAPES = {
   guest_depart: ['Guest House', 'lit'], transfert_depart: ['Guest House → Aéroport', 'voiture'], vol_depart: ['Vol retour', 'avion'],
 }
 export const ETATS_ETAPE = { fait: 'Fait', en_cours: 'En cours', prevu: 'Prévu', a_organiser: 'À organiser', vide: 'Non prévu' }
-export const ACTIONS_ETAPE = { billet: 'Billet à renseigner', transfert: 'Organiser le transfert', voyage: 'Prévoir le trajet', chambre: 'Prévoir une chambre', preciser: "Préciser d'où il vient et où il va" }
+export const ACTIONS_ETAPE = { billet: 'Billet à renseigner', transfert: 'Organiser le transfert', voyage: 'Prévoir le trajet', chambre: 'Prévoir une chambre', hotel: "Indiquer l'hôtel", preciser: "Préciser d'où il vient et où il va" }
+/** Nom de l'étape ; à l'hôtel, « Guest House » devient « Hôtel ». */
+export const nomEtape = (cle, hotel) => (hotel ? ETAPES[cle][0].replace('Guest House', 'Hôtel') : ETAPES[cle][0])
 export const jourCourt = d => (d ? new Date(`${d}T12:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }) : '')
 /** « 24 déc. à 14:30 », « 24 déc. au 26 déc. » ou ''. */
 export const quandEtape = e => (!e.date ? '' : e.fin && e.fin !== e.date ? `${jourCourt(e.date)} au ${jourCourt(e.fin)}` : `${jourCourt(e.date)}${e.heure ? ` à ${e.heure}` : ''}`)

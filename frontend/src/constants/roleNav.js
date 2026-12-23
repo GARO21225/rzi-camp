@@ -23,6 +23,7 @@ export const ROLE_NAV = {
     { to:'/residences', label:'🏠 Résidences' },
     { to:'/rotations', label:'🧭 Centre de Mobilité' },
     { to:'/conduite', label:'🚐 Ma conduite' },
+    { to:'/hotels', label:"🛎️ Séjours à l'hôtel" },
     { to:'/parcours', label:'✈️ Parcours et transferts' },
     { to:'/guesthouse', label:'🏨 Guest House' },
     { to:'/warehouse', label:'🏬 Warehouse Guest House' },
@@ -203,12 +204,12 @@ const PAGES_ADMIN_GH = {
   '/boutique': '/warehouse',
   '/rapports': '/rapports', '/historique': '/historique', '/annuaire': '/annuaire',
   // Centre de Mobilité (voyages des expatriés) et Plaintes (expatriés / logés GH) — 16/12/2026
-  '/parcours': '/parcours',   // boucle pays → aéroport → Guest House → camp et transferts aéroport (23/12/2026)
+  '/hotels': '/hotels', '/parcours': '/parcours',   // boucle pays → aéroport → Guest House → camp et transferts aéroport (23/12/2026)
   '/rotations': '/rotations', '/plaintes': '/plaintes',
   '/maintenance': '/maintenance', '/sos': '/sos', '/evenements': '/evenements', '/demandes': '/demandes',
   '/parametrage': '/parametrage', '/guides': '/guides',
 }
-const TOUJOURS_ADMIN_GH = ['/', '/sos', '/guides', '/parcours']
+const TOUJOURS_ADMIN_GH = ['/', '/sos', '/guides', '/parcours', '/hotels']
 export function menuAdminGuestHouse(menuPages) {
   const choisies = menuPages?.length ? new Set([...menuPages, ...TOUJOURS_ADMIN_GH]) : null
   const items = ROLE_NAV.admin
@@ -282,7 +283,7 @@ const LIBELLES_COURTS = {
   '/historique':'Historique', '/voyages':'Voyages', '/plaintes':'Plaintes',
   '/personnel':'Personnel', '/presences':'Présences', '/rotations':'Mobilité',
   '/reservations':'Réservations', '/operations':'Centre Op.', '/workflows':'Workflows', '/boutique-pos':'POS', '/induction-admin':'QHSE', '/induction-camp':'Induction', '/conduite':'Conduite',
-  '/mon-compte':'Mon compte', '/sos':'SOS', '/sorties':'Sorties', '/guides':'Guides', '/guesthouse':'Guest House', '/parcours':'Parcours', '/warehouse':'Warehouse',
+  '/mon-compte':'Mon compte', '/sos':'SOS', '/sorties':'Sorties', '/guides':'Guides', '/guesthouse':'Guest House', '/parcours':'Parcours', '/hotels':'Hôtels', '/warehouse':'Warehouse',
 }
 
 export function iconeEtLibelle(item) {

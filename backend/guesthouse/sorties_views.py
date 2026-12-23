@@ -10,7 +10,7 @@ from rest_framework.response import Response
 from accounts.perimetres import est_admin_guesthouse
 
 from .models import LieuSortieGH
-from .sorties import RAYON_M, acces_sorties, actualiser_lieux, itineraire, lieux_autour, maisons, pres_de
+from .sorties import RAYON_M, acces_sorties, actualiser_lieux, itineraire, lieux_autour, maisons, mon_hotel, pres_de
 
 logger = logging.getLogger(__name__)
 
@@ -53,10 +53,11 @@ class LieuSortieViewSet(viewsets.ModelViewSet):
     def list(self, request, *args, **kwargs):
         """Lieux de la ville de la Guest House ; ceux autour de la personne : POST autour/. Un lieu ajouté à la main est toujours là."""
         toutes, mienne = maisons(request.user)
+        hotel = mon_hotel(request.user)
         ids = {x.pk for b in toutes for x in pres_de((b.latitude, b.longitude), RAYON_M + 8000)}
         qs = self.get_queryset().filter(Q(pk__in=ids) | Q(osm_id__isnull=True) | Q(recommande=True))
         return Response({
-            "guest_houses": [{"id": b.id, "nom": b.nom, "latitude": b.latitude, "longitude": b.longitude, "mienne": b == mienne} for b in toutes],
+            "guest_houses": [{"id": b.id, "nom": b.nom, "latitude": b.latitude, "longitude": b.longitude, "mienne": b == mienne and not hotel} for b in toutes] + ([hotel] if hotel else []),
             "categories": [{"code": c, "libelle": l} for c, l in LieuSortieGH.CATEGORIES],
             "lieux": self.get_serializer(qs, many=True).data, "admin": est_admin_guesthouse(request.user)})
 

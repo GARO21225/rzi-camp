@@ -454,6 +454,8 @@ export const guesthouseAPI = {
   horsGuestHouse: (demandeId, d) => api.post(`/api/guesthouse/demandes/${demandeId}/hors-guest-house/`, d),
   chambresLibres: (du, au) => api.get('/api/guesthouse/chambres-libres/', { params: { du, au } }),
   monDepart: (d) => api.post('/api/guesthouse/mon-depart/', d),
+  hotels: { sejours: () => api.get('/api/guesthouse/hotels/sejours/'), proposes: () => api.get('/api/guesthouse/hotels/'), loger: (d) => api.post('/api/guesthouse/hotels/', d), lire: (id) => api.get(`/api/guesthouse/hotels/${id}/`),
+    modifier: (id, d) => api.patch(`/api/guesthouse/hotels/${id}/`, d), annuler: (id) => api.delete(`/api/guesthouse/hotels/${id}/`), liste: ghCrud('liste-hotels') },
   monBillet: (d) => api.post('/api/guesthouse/mon-billet/', d),
   parcours: () => api.get('/api/guesthouse/parcours/'),
   transferts: {

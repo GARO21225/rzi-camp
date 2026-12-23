@@ -51,7 +51,7 @@ def acces_sorties(user):
         return False
     p = personnel_de(user)
     return est_admin_guesthouse(user) or est_expatrie(p) or bool(
-        p and OccupationGH.objects.filter(personnel=p, statut__in=("prevue", "en_cours")).exists()) or _en_transit(user)
+        p and OccupationGH.tous.filter(personnel=p, statut__in=("prevue", "en_cours")).exists()) or _en_transit(user)
 
 
 def _en_transit(user):
@@ -90,6 +90,17 @@ def maisons(user=None):
         if m:
             return places, m
     return places, None
+
+
+def mon_hotel(user):
+    """L'hôtel où la personne dort (ou dormira) s'il est placé sur la carte : on rentre là, pas à la Guest House."""
+    from .logement import sejours_ouverts
+    from .notifications import personnel_de
+    p = personnel_de(user)
+    o = sejours_ouverts(p).first() if p else None
+    if not o or not o.hotel or o.hotel_lat is None or o.hotel_lng is None:
+        return None
+    return {"id": -o.pk, "nom": o.hotel_nom, "latitude": o.hotel_lat, "longitude": o.hotel_lng, "mienne": True, "hotel": True}
 
 
 def distance(a, b):

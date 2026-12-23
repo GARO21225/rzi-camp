@@ -500,8 +500,11 @@ class OccupationGHViewSet(viewsets.ModelViewSet):
 # ── Recherche de personnes (création d'un séjour) ──────────────────────────────────────────────
 
 @api_view(["GET"])
-@permission_classes([AccesGuestHouse])
+@permission_classes([permissions.IsAuthenticated])
 def personnes(request):
+    from .hotels import gere_hotels
+    if not gere_hotels(request.user):      # Admin Guest House, et Admin Camp pour loger quelqu'un à l'hôtel
+        return Response({"detail": AccesGuestHouse.message}, status=403)
     from residences.models import Personnel
     q = (request.query_params.get("q") or "").strip()
     qs = Personnel.objects.filter(actif=True)
@@ -718,6 +721,13 @@ def tableau(request):
     })
 
 
+def annuler_hotels(demande):
+    """Une autre solution est choisie : le séjour à l'hôtel de cette demande est annulé (le chauffeur est prévenu par suivre_sejour)."""
+    for o in OccupationGH.tous.filter(demande=demande, hotel=True, statut__in=("prevue", "en_cours")):
+        o.statut = "annulee"
+        o.save(update_fields=["statut"])
+
+
 def _demande_hebergement_expatrie(demande_id, transit_accepte=True):
     """Demande d'hébergement d'un expatrié, ou demande de voyage avec passage par la Guest House."""
     from residences.models import Demande
@@ -782,6 +792,7 @@ def attribuer_demande(request, demande_id):
     with transaction.atomic():
         o = ser.save(enregistre_par=request.user)
         HebergementExterneGH.objects.filter(demande=d, annule=False).update(annule=True)
+        annuler_hotels(d)
         if transit:
             # Passage par la Guest House pendant un voyage : la demande de voyage garde son propre circuit
             # de validation (Centre de mobilité) ; on prévient seulement le voyageur de sa chambre.
@@ -846,11 +857,19 @@ def hebergement_externe(request, demande_id):
     pers = getattr(d.demandeur, "personnel", None)
     with transaction.atomic():
         HebergementExterneGH.objects.filter(demande=d, annule=False).update(annule=True)
+        annuler_hotels(d)
         e = HebergementExterneGH.objects.create(
             demande=d, personnel=pers, occupant_nom=d.demandeur.get_full_name() or d.demandeur.username,
             solution=solution, nom_hotel=nom_hotel, adresse=str(request.data.get("adresse") or "").strip()[:250],
             date_arrivee=arr, date_depart=dep, notes=str(request.data.get("notes") or "")[:2000], cree_par=request.user)
         if solution == "hotel":
+            if arr:      # un vrai séjour : visible dans son parcours et son accueil, avec ses transferts aéroport
+                o = OccupationGH(hotel=True, hotel_nom=nom_hotel, hotel_adresse=e.adresse, hotel_chambre=str(request.data.get("chambre_hotel") or "").strip()[:30], hotel_tel=str(request.data.get("telephone") or "").strip()[:40], personnel=pers, occupant_nom=e.occupant_nom,
+                                 demande=d, date_arrivee=arr, date_depart=dep, type_resident="transitoire" if transit else "", provenance=provenance_transit(d) if transit else "",
+                                 vers=vers_apres_transit(d) if transit else "", heure_arrivee=_heure_arrivee_vol(d, arr) if transit and provenance_transit(d) == "aeroport" else None, enregistre_par=request.user)
+                from .hotels import completer
+                completer(o)
+                o.save()
             texte = (f"La Guest House n'a pas de chambre libre du {_fr(arr)} au {_fr(dep)} : vous serez hébergé à "
                      f"l'hôtel{(' ' + nom_hotel) if nom_hotel else ''}{(' (' + e.adresse + ')') if e.adresse else ''}.")
         else:

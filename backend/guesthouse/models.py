@@ -142,6 +142,32 @@ class PieceGH(models.Model):
         return self.nom or self.code
 
 
+class HotelGH(models.Model):
+    """Hôtels proposés quand on ne loge pas à la Guest House (Paramétrage → Guest House · Administration). Le séjour garde sa propre
+    copie du nom, de l'adresse et du téléphone : supprimer un hôtel de la liste n'efface l'historique de personne."""
+    nom = models.CharField(max_length=150, unique=True)
+    adresse = models.CharField(max_length=250, blank=True, default="")
+    telephone = models.CharField(max_length=40, blank=True, default="")
+    # Position sur la carte : itinéraire du chauffeur, et « Rentrer à mon hôtel » dans Sorties
+    latitude = models.FloatField(null=True, blank=True)
+    longitude = models.FloatField(null=True, blank=True)
+    history = HistoricalRecords()
+
+    class Meta:
+        ordering = ["nom"]
+        verbose_name = "Hôtel"
+
+    def __str__(self):
+        return self.nom
+
+
+class SejoursGuestHouse(models.Manager):
+    """Séjours DANS la Guest House : tout ce qui compte des chambres (occupation, plan, rapports) ignore donc l'hôtel."""
+
+    def get_queryset(self):
+        return super().get_queryset().filter(hotel=False)
+
+
 class OccupationGH(models.Model):
     """Séjour (réel ou prévu) dans une CHAMBRE d'un appartement (une personne par chambre).
     Créé depuis une demande d'hébergement existante (residences.Demande) ou saisi par l'Admin GH."""
@@ -151,7 +177,16 @@ class OccupationGH(models.Model):
         ("terminee", "Terminée"),
         ("annulee", "Annulée"),
     ]
-    appartement = models.ForeignKey(AppartementGH, on_delete=models.PROTECT, related_name="occupations")
+    appartement = models.ForeignKey(AppartementGH, on_delete=models.PROTECT, null=True, blank=True, related_name="occupations")
+    # Pas à la Guest House ? à l'HÔTEL, et on sait lequel (Edgar, 23/12/2026). Même séjour, donc mêmes billets, transferts et
+    # parcours ; `objects` n'en voit aucun, `tous` les voit tous (guesthouse/hotels.py)
+    hotel = models.BooleanField(default=False, db_index=True)
+    hotel_nom = models.CharField(max_length=150, blank=True, default="")
+    hotel_adresse = models.CharField(max_length=250, blank=True, default="")
+    hotel_tel = models.CharField(max_length=40, blank=True, default="")
+    hotel_chambre = models.CharField(max_length=30, blank=True, default="", help_text="Numéro de chambre à l'hôtel, souvent connu à l'arrivée")
+    hotel_lat = models.FloatField(null=True, blank=True)
+    hotel_lng = models.FloatField(null=True, blank=True)
     piece = models.ForeignKey(PieceGH, on_delete=models.PROTECT, null=True, blank=True, related_name="occupations")
     personnel = models.ForeignKey("residences.Personnel", on_delete=models.SET_NULL, null=True, blank=True,
                                   related_name="occupations_guesthouse")
@@ -189,14 +224,24 @@ class OccupationGH(models.Model):
     notes = models.TextField(blank=True, default="")
     enregistre_par = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
     date_creation = models.DateTimeField(auto_now_add=True)
+    objects = SejoursGuestHouse()
+    tous = models.Manager()
     history = HistoricalRecords()
 
     class Meta:
         ordering = ["-date_arrivee"]
         verbose_name = "Occupation Guest House"
+        constraints = [models.CheckConstraint(check=models.Q(hotel=True) | models.Q(appartement__isnull=False), name="hotel_ou_appartement")]
+
+    @property
+    def lieu(self):
+        """« chambre A1-2 », « hôtel Ivoire » : où l'on dort, en clair."""
+        if self.hotel:
+            return self.hotel_nom if self.hotel_nom.lower().startswith(("hôtel", "hotel")) else f"hôtel {self.hotel_nom}".strip()
+        return f"chambre {self.piece.code}" if self.piece_id else "sans chambre"
 
     def __str__(self):
-        return f"{self.occupant_nom} — {self.appartement.code} ({self.date_arrivee})"
+        return f"{self.occupant_nom} — {self.lieu} ({self.date_arrivee})"
 
 
 class TransfertGH(models.Model):

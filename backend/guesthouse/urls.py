@@ -1,7 +1,7 @@
 from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
-from . import demandes_views, sorties_views, transferts, views, logement
+from . import demandes_views, hotels, sorties_views, transferts, views, logement
 
 router = DefaultRouter()
 router.register("batiments", views.BatimentGHViewSet, basename="gh-batiment")
@@ -10,6 +10,7 @@ router.register("appartements", views.AppartementGHViewSet, basename="gh-apparte
 router.register("pieces", views.PieceGHViewSet, basename="gh-piece")
 router.register("types-pieces", views.TypePieceGHViewSet, basename="gh-type-piece")
 router.register("occupations", views.OccupationGHViewSet, basename="gh-occupation")
+router.register("liste-hotels", hotels.HotelViewSet, basename="gh-liste-hotels")
 router.register("sorties", sorties_views.LieuSortieViewSet, basename="gh-sortie")
 router.register("warehouse/demandes", demandes_views.DemandeStockViewSet, basename="gh-stock-demande")
 router.register("warehouse/articles", views.ArticleStockGHViewSet, basename="gh-stock-article")
@@ -26,6 +27,9 @@ urlpatterns = [
     path("residences/", views.residences, name="gh-residences"),
     path("mon-depart/", logement.mon_depart, name="gh-mon-depart"),
     path("mon-logement/", logement.mon_logement, name="gh-mon-logement"),
+    path("hotels/", hotels.hotels, name="gh-hotels"),
+    path("hotels/sejours/", hotels.sejours_hotel, name="gh-hotels-sejours"),
+    path("hotels/<int:pk>/", hotels.hotel, name="gh-hotel"),
     path("parcours/", transferts.liste_parcours, name="gh-parcours"),
     path("mon-billet/", transferts.mon_billet, name="gh-mon-billet"),
     path("transferts/", transferts.liste, name="gh-transferts"),
