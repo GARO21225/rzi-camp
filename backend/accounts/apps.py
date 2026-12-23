@@ -4,3 +4,6 @@ class AccountsConfig(AppConfig):
     name = 'accounts'
     def ready(self):
         import accounts.signals
+        from django.db.backends.signals import connection_created
+        from rzi_camp.pulse import surveiller_ecritures
+        connection_created.connect(surveiller_ecritures, dispatch_uid="pouls")

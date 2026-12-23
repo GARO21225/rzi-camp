@@ -1,4 +1,6 @@
 from rest_framework import viewsets, filters, status
+from rzi_camp.allegement import non_lus, sans_photos
+from django.db.models import Prefetch
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from django.utils import timezone
@@ -413,8 +415,11 @@ class IncidentViewSet(viewsets.ModelViewSet):
         return [IsAuthenticated()]
 
     def get_queryset(self):
-        qs  = super().get_queryset()
+        qs  = sans_photos(super().get_queryset(), self, "photo_base64", "photo_resolution_base64")
         req = self.request
+        if self.action == "list":      # photos des commentaires : pas lues non plus
+            qs = qs.prefetch_related(None).prefetch_related(Prefetch(
+                "commentaires", non_lus(CommentaireIncident.objects.select_related("auteur"), "photo_base64")))
 
         # Filtres query params
         statut   = req.query_params.get('statut')

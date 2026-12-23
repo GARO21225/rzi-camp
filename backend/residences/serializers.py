@@ -1,6 +1,6 @@
 import logging
-from rzi_camp.allegement import SansPhotosEnListe
 from rest_framework import serializers
+from rzi_camp.allegement import Libelle, SansPhotosEnListe
 from .models import (Departement, Entreprise, Batiment, Personnel, OccupationHistory, InductionRecord, ResidentPrincipal, Plainte, PlainteCategorie, ControleChambre,
     InductionCampConfig, InductionInfra, InductionRegle, InductionQuizQuestion, PointInteret, CheminCirculation, EquipementEPI)
 
@@ -8,7 +8,7 @@ logger = logging.getLogger(__name__)
 
 
 class PointInteretSerializer(serializers.ModelSerializer):
-    categorie_label = serializers.CharField(source="get_categorie_display", read_only=True)
+    categorie_label = Libelle("categorie")
 
     class Meta:
         model = PointInteret
@@ -17,7 +17,7 @@ class PointInteretSerializer(serializers.ModelSerializer):
         read_only_fields = ["date_creation"]
 
 class CheminCirculationSerializer(serializers.ModelSerializer):
-    type_chemin_label = serializers.CharField(source="get_type_chemin_display", read_only=True)
+    type_chemin_label = Libelle("type_chemin")
 
     class Meta:
         model = CheminCirculation
@@ -25,8 +25,8 @@ class CheminCirculationSerializer(serializers.ModelSerializer):
         read_only_fields = ["date_creation"]
 
 class EquipementEPISerializer(serializers.ModelSerializer):
-    type_epi_label   = serializers.CharField(source="get_type_epi_display", read_only=True)
-    etat_label       = serializers.CharField(source="get_etat_display", read_only=True)
+    type_epi_label   = Libelle("type_epi")
+    etat_label       = Libelle("etat")
     statut_peremption= serializers.ReadOnlyField()
     personnel_nom    = serializers.SerializerMethodField()
 
@@ -364,7 +364,6 @@ class ResidentPrincipalSerializer(serializers.ModelSerializer):
         return "—"
 
 
-from rzi_camp.allegement import SansPhotosEnListe
 
 
 class PlainteSerializer(SansPhotosEnListe, serializers.ModelSerializer):
@@ -379,8 +378,8 @@ class PlainteSerializer(SansPhotosEnListe, serializers.ModelSerializer):
     # (categorie.replace("_"," ")), comme avant pour les categories issues
     # du seed historique ; plus besoin de get_categorie_display().
     categorie_label = serializers.SerializerMethodField()
-    statut_label = serializers.CharField(source="get_statut_display", read_only=True)
-    priorite_label = serializers.CharField(source="get_priorite_display", read_only=True)
+    statut_label = Libelle("statut")
+    priorite_label = Libelle("priorite")
     incident_lie_statut = serializers.CharField(source="incident_lie.get_statut_display", read_only=True, default=None)
     sla_depasse = serializers.BooleanField(read_only=True)
 

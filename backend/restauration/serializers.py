@@ -1,8 +1,9 @@
 from rest_framework import serializers
+from rzi_camp.allegement import Libelle
 from .models import QRToken, RepasLog, AuditLog, AvisRestauration, QuestionAvis, ReponseAvis
 
 class QRTokenSerializer(serializers.ModelSerializer):
-    type_repas_label = serializers.CharField(source="get_type_repas_display", read_only=True)
+    type_repas_label = Libelle("type_repas")
     class Meta:
         model  = QRToken
         fields = ["id","token","personnel","residence","resident",
@@ -75,7 +76,7 @@ class AuditLogSerializer(serializers.ModelSerializer):
         fields = "__all__"
 
 class QuestionAvisSerializer(serializers.ModelSerializer):
-    type_question_label = serializers.CharField(source="get_type_question_display", read_only=True)
+    type_question_label = Libelle("type_question")
 
     class Meta:
         model = QuestionAvis
@@ -90,7 +91,7 @@ class ReponseAvisSerializer(serializers.ModelSerializer):
         fields = ["question","question_label","question_type","valeur_etoiles","valeur_texte","valeur_choix","valeur_oui_non"]
 
 class AvisRestaurationSerializer(serializers.ModelSerializer):
-    repas_label     = serializers.CharField(source="get_repas_display", read_only=True)
+    repas_label     = Libelle("repas")
     personnel_nom   = serializers.SerializerMethodField()
     reponses        = ReponseAvisSerializer(many=True, read_only=True)
     menu_jour       = serializers.SerializerMethodField()

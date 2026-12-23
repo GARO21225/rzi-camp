@@ -1,4 +1,5 @@
 from rest_framework import serializers
+from rzi_camp.allegement import Libelle
 from django.contrib.auth.models import User
 from .models import Profile, RoleCustom, RapportPlanifie
 
@@ -20,7 +21,7 @@ class RoleCustomSerializer(serializers.ModelSerializer):
         read_only_fields = ["est_systeme","date_creation"]
 
 class RapportPlanifieSerializer(serializers.ModelSerializer):
-    frequence_label = serializers.CharField(source="get_frequence_display", read_only=True)
+    frequence_label = Libelle("frequence")
     class Meta:
         model = RapportPlanifie
         fields = ["id","nom","type_rapport","options","frequence","frequence_label","jour_semaine","jour_mois","heure",

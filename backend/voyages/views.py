@@ -1,4 +1,5 @@
 from rest_framework import viewsets, filters, status
+from rzi_camp.allegement import sans_photos
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.permissions import AllowAny, IsAuthenticated
@@ -240,7 +241,9 @@ class VoyageViewSet(viewsets.ModelViewSet):
         qs = (Voyage.objects
               .select_related("personnel", "batiment", "valide_par", "enregistre_par",
                               "conducteur_personnel", "conducteur_secondaire_personnel")
-              .prefetch_related("etapes__vehicule_flotte"))
+              .prefetch_related("etapes__vehicule_flotte")
+              .defer("personnel__qr_code_data", "conducteur_personnel__qr_code_data", "conducteur_secondaire_personnel__qr_code_data"))
+        qs = sans_photos(qs, self, "vehicule_photo")
         statut = self.request.query_params.get("statut")
         statut_validation = self.request.query_params.get("statut_validation")
         personnel = self.request.query_params.get("personnel")

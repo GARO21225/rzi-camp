@@ -1,4 +1,5 @@
 from rest_framework import serializers
+from rzi_camp.allegement import Libelle
 from .models import Evenement, Notification, AlerteCampus, QREvenement, GroupeDiffusion
 
 MAX_BOISSONS_PAR_QR = 50   # boissons (= scans) par QR / ticket
@@ -122,7 +123,7 @@ class AlerteSerializer(serializers.ModelSerializer):
 class QREvenementSerializer(serializers.ModelSerializer):
     personnel_nom = serializers.SerializerMethodField()
     evenement_titre = serializers.CharField(source="evenement.titre", read_only=True)
-    preference_boisson_label = serializers.CharField(source="get_preference_boisson_display", read_only=True)
+    preference_boisson_label = Libelle("preference_boisson")
     boissons_total = serializers.IntegerField(read_only=True)
     boissons_restantes = serializers.IntegerField(read_only=True)
     class Meta:
