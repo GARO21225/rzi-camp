@@ -1,4 +1,4 @@
-// Accueil : ma chambre au camp ET à la Guest House, et ce que je peux signaler ou demander (23/12/2026, Edgar : profil expatrié).
+// Accueil : où je dors MAINTENANT (camp ou Guest House, jamais les deux) et ce que je peux signaler ou demander (23/12/2026, Edgar : profil expatrié).
 // Affiché aux expatriés et à tout agent qui a un séjour à la Guest House. Données : guesthouse/logement.py (son logement seulement).
 import React, { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -32,14 +32,14 @@ function MonDepart({ s, onClose, onFait }) {
       </Fenetre></div>, document.body)
 }
 
-function Ligne({ ico, titre, chambre, detail, onProbleme }) {
+function Ligne({ ico, titre, chambre, detail, ici, onProbleme }) {
   return (
-    <div style={{ display: 'flex', gap: 12, alignItems: 'center', padding: '12px 0', borderTop: '1px solid #eceff6' }}>
-      <span style={{ width: 44, height: 44, borderRadius: 13, display: 'grid', placeItems: 'center', background: chambre ? '#eceef8' : '#f3f4f8', color: chambre ? BLEU : DOUX, flexShrink: 0 }}><Ico n={ico} /></span>
-      <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontSize: 12.5, color: DOUX }}>{titre}</div>
-        <div style={{ fontWeight: 700, fontSize: chambre ? 17 : 14, color: chambre ? ENCRE : DOUX, overflowWrap: 'anywhere' }}>{chambre || 'Aucune chambre pour le moment'}</div>
-        {detail && <div style={{ fontSize: 13, color: DOUX }}>{detail}</div>}</div>
-      {chambre && onProbleme && <button type="button" onClick={onProbleme} aria-label={`Signaler une panne dans la chambre ${chambre}`} style={{ minHeight: 44, padding: '0 12px', borderRadius: 11, border: '1px solid #dfe3ee', background: '#fff', color: BLEU, fontWeight: 600, fontSize: 13, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6 }}><Ico n="outil" t={16} />Panne</button>}
+    <div style={{ display: 'flex', gap: 12, alignItems: 'center', padding: ici ? 14 : '12px 0', ...(ici ? { borderRadius: 14, background: '#eceef8', marginBottom: 8 } : { borderTop: '1px solid #eceff6' }) }}>
+      <span style={{ width: 44, height: 44, borderRadius: 13, display: 'grid', placeItems: 'center', background: ici ? BLEU : '#f3f4f8', color: ici ? '#fff' : DOUX, flexShrink: 0 }}><Ico n={ico} /></span>
+      <div style={{ flex: 1, minWidth: 0 }}>{ici && <div style={{ fontSize: 12.5, fontWeight: 700, color: BLEU }}>Vous êtes ici</div>}
+        <div style={{ fontWeight: 700, fontSize: ici ? 19 : 15, color: ENCRE, overflowWrap: 'anywhere' }}>{chambre}</div>
+        <div style={{ fontSize: 13, color: DOUX }}><span>{titre}</span>{detail && <>, <span>{detail}</span></>}</div></div>
+      {onProbleme && <button type="button" onClick={onProbleme} aria-label={`Signaler une panne dans la chambre ${chambre}`} style={{ minHeight: 44, padding: '0 12px', borderRadius: 11, border: '1px solid #dfe3ee', background: '#fff', color: BLEU, fontWeight: 600, fontSize: 13, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6 }}><Ico n="outil" t={16} />Panne</button>}
     </div>
   )
 }
@@ -50,16 +50,20 @@ export default function MonLogement({ expatrie, mobilite }) {
   useEffect(() => { charger() }, [])
   if (!d || (!expatrie && !d.guest_house.length)) return null
   const panne = c => () => aller(`/maintenance?residence=${encodeURIComponent(c)}`)
-  const periode = s => `${s.en_cours ? 'Depuis le' : 'À partir du'} ${jour(s.arrivee)}${s.depart ? `, jusqu'au ${jour(s.depart)}` : ''}`
+  const periode = s => <><span>{s.en_cours ? 'Depuis le' : 'À partir du'}</span> {jour(s.arrivee)}{s.depart && <> <span>jusqu'au</span> {jour(s.depart)}</>}</>
   const loge = d.camp?.occupee || d.guest_house.some(s => s.en_cours)
   const actions = [mobilite && ['voyage', 'Signaler un voyage', '/demandes?nouveau=voyage'], ['lit', 'Demander une chambre', '/demandes?nouveau=reservation_residence'], loge && ['bulle', 'Faire une plainte', '/plaintes']].filter(Boolean)
+  // Une personne dort à un seul endroit : le lieu actuel d'abord, l'autre (chambre gardée, séjour à venir) ensuite
+  const camp = d.camp && <Ligne ico="camp" titre={['Camp', d.camp.bloc].filter(Boolean).join(' · ')} chambre={d.camp.chambre} ici={d.camp.occupee} detail={d.camp.occupee ? '' : 'gardée pendant votre absence'} onProbleme={d.camp.occupee ? panne(d.camp.chambre) : null} />
   return (
     <section className="acc-reveal" aria-labelledby="mon-logement" style={{ animationDelay: '170ms', background: '#fff', borderRadius: 18, padding: '14px 16px 16px', border: '1px solid rgba(15,26,46,.06)', boxShadow: '0 6px 18px -10px rgba(6,20,46,.22)' }}>
       <h2 id="mon-logement" style={{ margin: '0 0 8px', fontSize: 15, color: ENCRE }}>Mon logement</h2>
-      <Ligne ico="camp" titre="Camp" chambre={d.camp?.chambre} detail={d.camp ? [d.camp.bloc, d.camp.occupee ? '' : 'gardée pendant votre absence'].filter(Boolean).join(', ') : ''} onProbleme={d.camp && panne(d.camp.chambre)} />
-      {d.guest_house.length ? d.guest_house.map(s => <React.Fragment key={s.id}><Ligne ico="maison" titre={s.maison} chambre={s.chambre || s.appartement} detail={periode(s)} onProbleme={s.en_cours && s.chambre ? panne(s.chambre) : null} />
-        <button type="button" onClick={() => setDepart(s)} style={{ width: '100%', minHeight: 48, display: 'flex', alignItems: 'center', gap: 10, padding: '8px 14px', marginBottom: 10, borderRadius: 12, border: 0, background: s.depart ? '#eceef8' : '#fff3d1', color: s.depart ? ENCRE : '#7a4c00', font: "600 14px/1.3 'IBM Plex Sans', sans-serif", textAlign: 'left', cursor: 'pointer' }}><Ico n="voyage" t={19} />
-          <span style={{ flex: 1 }}>{s.depart ? <><span>Départ</span> {jour(s.depart)} {suiteDepart(s)}</> : 'Indiquez quand vous repartez'}</span><span style={{ color: BLEU }}>{s.depart ? 'Modifier' : 'Indiquer'}</span></button></React.Fragment>) : <Ligne ico="maison" titre="Guest House" />}
+      {!d.camp && !d.guest_house.length && <p style={{ margin: '0 0 8px', fontSize: 14, color: DOUX }}>Aucune chambre pour le moment</p>}
+      {d.camp?.occupee && camp}
+      {d.guest_house.map(s => <React.Fragment key={s.id}><Ligne ico="maison" titre={s.maison} chambre={s.chambre || s.appartement} detail={periode(s)} ici={s.en_cours} onProbleme={s.en_cours && s.chambre ? panne(s.chambre) : null} />
+        <button type="button" onClick={() => setDepart(s)} style={{ width: '100%', minHeight: 48, display: 'flex', alignItems: 'center', gap: 10, padding: '8px 14px', marginBottom: 10, borderRadius: 12, border: 0, background: s.depart ? '#f3f4f8' : '#fff3d1', color: s.depart ? ENCRE : '#7a4c00', font: "600 14px/1.3 'IBM Plex Sans', sans-serif", textAlign: 'left', cursor: 'pointer' }}><Ico n="voyage" t={19} />
+          <span style={{ flex: 1 }}>{s.depart ? <><span>Départ</span> {jour(s.depart)} {suiteDepart(s)}</> : 'Indiquez quand vous repartez'}</span><span style={{ color: BLEU }}>{s.depart ? 'Modifier' : 'Indiquer'}</span></button></React.Fragment>)}
+      {d.camp && !d.camp.occupee && camp}
       <div style={{ display: 'grid', gridTemplateColumns: `repeat(${actions.length}, minmax(0, 1fr))`, gap: 8, marginTop: 6 }}>{actions.map(([i, l, u], k) => (
         <button key={u} type="button" onClick={() => aller(u)} style={{ minHeight: 74, padding: '10px 6px', borderRadius: 13, border: k ? '1px solid #dfe3ee' : `1px solid ${BLEU}`, background: k ? '#fff' : BLEU, color: k ? ENCRE : '#fff', font: "600 12.5px/1.25 'IBM Plex Sans', sans-serif", cursor: 'pointer', display: 'grid', justifyItems: 'center', alignContent: 'center', gap: 6 }}><span style={{ color: k ? BLEU : '#f2b01e', display: 'flex' }}><Ico n={i} /></span>{l}</button>))}</div>
       {depart && <MonDepart s={depart} onClose={() => setDepart(null)} onFait={() => { setDepart(null); charger() }} />}

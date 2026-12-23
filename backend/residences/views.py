@@ -1621,7 +1621,7 @@ class BatimentViewSet(viewsets.ModelViewSet):
             return Response({"error":"Admin requis pour modifier une résidence"}, status=403)
         # Use standard queryset for object lookup
         instance = Batiment.objects.get(pk=kwargs["pk"])
-        old_personnel = instance.personnel
+        old_personnel, ancien_statut = instance.personnel, instance.statut
         data = request.data.copy()
 
         # Resolve personnel
@@ -1687,6 +1687,12 @@ class BatimentViewSet(viewsets.ModelViewSet):
             serializer = self.get_serializer(instance, data=data, partial=True)
             serializer.is_valid(raise_exception=True)
             obj = serializer.save()
+            etait_la = old_personnel is not None and old_personnel.pk == obj.personnel_id and ancien_statut == "Occupé"
+            # Nouvelle installation au camp : son séjour à la Guest House se termine (une personne dort à un seul endroit)
+            guesthouse_liberee = []
+            if obj.statut == "Occupé" and obj.personnel_id and not etait_la:
+                from guesthouse.logement import quitter_guesthouse
+                guesthouse_liberee = quitter_guesthouse(obj.personnel, obj.date_arrivee, f"chambre {obj.residence}")
 
         today = datetime.date.today()
         if obj.statut == "Libre":
@@ -1715,7 +1721,7 @@ class BatimentViewSet(viewsets.ModelViewSet):
                     }
                 )
 
-        return Response(self.get_serializer(obj).data)
+        return Response({**self.get_serializer(obj).data, "guesthouse_liberee": guesthouse_liberee})
 
     @action(detail=False, methods=["get"])
     def geojson(self, request):

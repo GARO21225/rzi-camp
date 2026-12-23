@@ -163,6 +163,11 @@ class OccupationGHSerializer(serializers.ModelSerializer):
         statut = attrs.get("statut", getattr(inst, "statut", "prevue"))
         if inst and statut != inst.statut and statut in ("en_cours", "terminee"):
             raise serializers.ValidationError("Utilisez « Arrivé » ou « Parti » : la date réelle est enregistrée avec le changement.")
+        if statut == "en_cours" and pers:
+            from .sejours import deja_en_sejour
+            autre = deja_en_sejour(pers.pk, inst.pk if inst else None)
+            if autre:
+                raise serializers.ValidationError(f"{pers.prenom} {pers.nom} loge déjà dans la chambre {autre.piece.code if autre.piece else '—'} : confirmez d'abord son départ.")
         if apt and arr and statut in ("prevue", "en_cours"):
             self._controle_capacite(apt, piece, arr, dep, inst)
         return attrs

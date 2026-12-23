@@ -28,7 +28,7 @@ export function FenetreSejour({ sejour: s, genre, onClose, onFait }) {
   }[choix]
   const valider = async () => {
     setOccupe(true)
-    try { await faire[0](); toast.success(faire[1]); onFait() } catch (e) { toast.error(messageErreur(e)); setOccupe(false) }
+    try { const r = await faire[0](); toast.success(faire[1]); if (r.data?.camp_libere?.length) toast.info(`Sa chambre au camp (${r.data.camp_libere.join(', ')}) est libérée.`); onFait() } catch (e) { toast.error(messageErreur(e)); setOccupe(false) }
   }
   return (
     <div className="ghx" style={{ padding: 0 }}><style>{STYLE_GH}</style>

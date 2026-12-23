@@ -442,12 +442,20 @@ class OccupationGHViewSet(viewsets.ModelViewSet):
 
     def perform_create(self, serializer):
         from .sorties import annoncer_acces
-        annoncer_acces(serializer.save(enregistre_par=self.request.user))
+        from .logement import quitter_camp
+        with transaction.atomic():
+            o = serializer.save(enregistre_par=self.request.user)
+            quitter_camp(o)
+        annoncer_acces(o)
 
     def perform_update(self, serializer):
         from .sorties import annoncer_acces
         avant = serializer.instance.personnel_id
-        o = serializer.save()
+        from .logement import quitter_camp
+        with transaction.atomic():
+            o = serializer.save()
+            if o.personnel_id != avant:
+                quitter_camp(o)
         if o.personnel_id != avant:
             annoncer_acces(o)
 
@@ -461,7 +469,8 @@ class OccupationGHViewSet(viewsets.ModelViewSet):
         from .sejours import SejourRefuse
         self.get_object()
         try:
-            return Response(OccupationGHSerializer(agir(pk, request.data.get("date"))).data)
+            o = agir(pk, request.data.get("date"))
+            return Response({**OccupationGHSerializer(o).data, "camp_libere": getattr(o, "camp_libere", [])})
         except SejourRefuse as e:
             return Response({"error": str(e)}, status=400)
 
