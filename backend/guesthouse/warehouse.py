@@ -236,8 +236,12 @@ def enregistrer(article_id, type_mouvement, quantite, user=None, motif=None, **d
             if type_mouvement == "sortie" and q > ici:
                 raise MouvementRefuse(f"Il n'y a que {texte(ici)} {art.unite} de « {art.nom} » dans « {e.nom} » ({_ou(r)}).")
             ecart = {"entree": q, "sortie": -q}.get(type_mouvement, q - ici)
+            fiche = None
+            if type_mouvement == "entree" and details.get("fournisseur"):
+                from .achats import fiche_fournisseur
+                fiche = fiche_fournisseur(details["fournisseur"])      # nouveau nom = nouvelle fiche, à compléter
             return _ecrire(art, type_mouvement, motif, ecart, e, ici, user, prix_unitaire=prix, montant=montant, date_reelle=date_reelle, cle=cle,
-                           fournisseur=(details.get("fournisseur") or "")[:150], reference=(details.get("reference") or "")[:80],
+                           fournisseur=fiche.nom if fiche else (details.get("fournisseur") or "")[:150], fournisseur_fiche=fiche, reference=(details.get("reference") or "")[:80],
                            destination=(details.get("destination") or "")[:80], commentaire=commentaire,
                            import_achat=details.get("import_achat"), ligne_demande=details.get("ligne_demande"), **cond)
     except IntegrityError:

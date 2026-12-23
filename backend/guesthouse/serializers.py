@@ -246,7 +246,7 @@ class ConditionnementGHSerializer(serializers.ModelSerializer):
     class Meta:
         from .models import ConditionnementGH
         model = ConditionnementGH
-        fields = ["id", "nom", "quantite"]
+        fields = ["id", "nom", "quantite", "achat"]
 
 
 class ArticleStockGHSerializer(serializers.ModelSerializer):
@@ -261,13 +261,17 @@ class ArticleStockGHSerializer(serializers.ModelSerializer):
     dernier_fournisseur = serializers.CharField(read_only=True, default=None)
     sorties_30j = Nombre(read_only=True, default=0)
     reserve = serializers.SerializerMethodField()
+    stock_cible = Nombre(min_value=0, max_value=1_000_000, required=False)
+    fournisseur_habituel_nom = serializers.CharField(source="fournisseur_habituel.nom", read_only=True, default="")
+    famille = serializers.SerializerMethodField()
+    en_commande = serializers.SerializerMethodField()
 
     class Meta:
         from .models import ArticleStockGH
         model = ArticleStockGH
         fields = ["id", "code", "nom", "categorie", "unite", "fractionnable", "reference", "seuil_alerte", "stock", "stock_bas", "description",
                   "actif", "date_creation", "nb_mouvements", "dernier_mouvement", "dernier_prix", "dernier_fournisseur", "sorties_30j", "reserve",
-                  "emplacement", "emplacements", "conditionnements"]
+                  "emplacement", "emplacements", "conditionnements", "stock_cible", "delai_appro", "fournisseur_habituel", "fournisseur_habituel_nom", "famille", "en_commande"]
         # le stock ne change QUE par un mouvement (guesthouse/warehouse.py) ; stock initial : voir la vue
         read_only_fields = ["code", "date_creation"]
 
@@ -275,6 +279,19 @@ class ArticleStockGHSerializer(serializers.ModelSerializer):
         """Validé pas encore remis (demandes_stock.reserves), calculé une fois par la vue."""
         from .warehouse import nombre
         return nombre(self.context.get("reserves", {}).get(a.pk, 0))
+
+    def get_en_commande(self, a):
+        """Commandé, pas encore clôturé (achats.en_commande), calculé une fois par la vue."""
+        from .warehouse import nombre
+        return nombre(self.context.get("en_commande", {}).get(a.pk, 0))
+
+    def get_famille(self, a):
+        return self.context.get("familles", {}).get(a.categorie.lower(), "")
+
+    def validate_fournisseur_habituel(self, f):
+        if f and not f.actif and f.pk != getattr(self.instance, "fournisseur_habituel_id", None):
+            raise serializers.ValidationError(f"« {f.nom} » est retiré de la liste des fournisseurs.")
+        return f
 
     def get_emplacements(self, a):
         return par_emplacement(a)
@@ -297,8 +314,8 @@ class ArticleStockGHSerializer(serializers.ModelSerializer):
                 c.delete()
         for brut, l in zip(self.initial_data["conditionnements"], lignes):
             c = actuels.get(brut.get("id")) or ConditionnementGH(article=art)
-            if (c.nom, c.quantite) != (l["nom"], l["quantite"]):
-                c.nom, c.quantite = l["nom"], l["quantite"]
+            if (c.nom, c.quantite, c.achat) != (l["nom"], l["quantite"], l.get("achat", c.achat)):
+                c.nom, c.quantite, c.achat = l["nom"], l["quantite"], l.get("achat", c.achat)
                 c.save()
 
     def create(self, d):
@@ -339,6 +356,11 @@ class ArticleStockGHSerializer(serializers.ModelSerializer):
             if meme_unite(c["nom"], unite, strict=True) or any(meme_unite(c["nom"], v, strict=True) for v in vus):
                 raise serializers.ValidationError({"conditionnements": f"« {c['nom']} » est déjà utilisé pour cet article."})
             vus.append(c["nom"])
+        if sum(bool(c.get("achat")) for c in d.get("conditionnements") or []) > 1:
+            raise serializers.ValidationError({"conditionnements": "Une seule unité d'achat habituelle par article."})
+        cible, seuil = d.get("stock_cible", a.stock_cible if a else 0), d.get("seuil_alerte", a.seuil_alerte if a else 0)
+        if cible and cible < seuil:
+            raise serializers.ValidationError({"stock_cible": "Le stock cible doit être au moins égal au seuil d'alerte."})
         e = d.get("emplacement")
         if e and not e.actif and (not a or a.emplacement_id != e.pk):
             raise serializers.ValidationError({"emplacement": f"« {e.nom} » n'est plus utilisé."})

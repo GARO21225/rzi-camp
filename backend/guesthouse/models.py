@@ -328,6 +328,61 @@ class EmplacementStockGH(models.Model):
         return self.nom
 
 
+class FamilleGH(models.Model):
+    """Grande famille d'articles (lot 2a). Les six du cahier des charges sont créées par la migration ; on peut en ajouter."""
+    nom = models.CharField(max_length=60, unique=True)
+    ordre = models.PositiveSmallIntegerField(default=100)
+
+    class Meta:
+        ordering = ["ordre", "nom"]
+        verbose_name = "Famille d'articles Guest House"
+
+    def __str__(self):
+        return self.nom
+
+
+class CategorieGH(models.Model):
+    """Fiche d'une catégorie (lot 2a). L'article garde le NOM de sa catégorie ; renommer la fiche renomme ses articles
+    (guesthouse/achats_views.py). famille vide = « à classer », jamais devinée."""
+    nom = models.CharField(max_length=60, unique=True)
+    famille = models.ForeignKey(FamilleGH, on_delete=models.PROTECT, null=True, blank=True, related_name="categories")
+    history = HistoricalRecords()
+
+    class Meta:
+        ordering = ["nom"]
+        verbose_name = "Catégorie d'articles Guest House"
+
+    def __str__(self):
+        return self.nom
+
+
+class FournisseurGH(models.Model):
+    code = models.CharField(max_length=20, unique=True, null=True, blank=True, editable=False)
+    nom = models.CharField(max_length=150, help_text="Raison sociale")
+    contact = models.CharField(max_length=150, blank=True, default="")
+    telephone = models.CharField(max_length=40, blank=True, default="")
+    email = models.EmailField(blank=True, default="")
+    adresse = models.CharField(max_length=250, blank=True, default="")
+    categories = models.ManyToManyField(CategorieGH, blank=True, related_name="fournisseurs")
+    conditions = models.TextField(blank=True, default="", help_text="Conditions commerciales : paiement, remise, livraison")
+    actif = models.BooleanField(default=True, db_index=True)
+    date_creation = models.DateTimeField(auto_now_add=True)
+    history = HistoricalRecords()
+
+    class Meta:
+        ordering = ["nom"]
+        verbose_name = "Fournisseur Guest House"
+
+    def save(self, *args, **kwargs):
+        super().save(*args, **kwargs)
+        if not self.code:
+            self.code = f"FO-{self.pk:05d}"
+            type(self).objects.filter(pk=self.pk).update(code=self.code)
+
+    def __str__(self):
+        return self.nom
+
+
 class ArticleStockGH(models.Model):
     code = models.CharField(max_length=20, unique=True, null=True, blank=True, editable=False, help_text="Code permanent, attribué par le système")
     nom = models.CharField(max_length=150)
@@ -337,6 +392,10 @@ class ArticleStockGH(models.Model):
     fractionnable = models.BooleanField(default=False, help_text="Se mesure (2,5 kg, 0,5 litre) au lieu de se compter")
     seuil_alerte = models.DecimalField(max_digits=12, decimal_places=3, default=0, help_text="Alerte « stock bas » à ce niveau ou en dessous (0 = aucune)")
     stock = models.DecimalField(max_digits=12, decimal_places=3, default=0)
+    # Approvisionnement (lot 2a), tout est facultatif et saisi, jamais calculé d'office
+    stock_cible = models.DecimalField(max_digits=12, decimal_places=3, default=0, help_text="Niveau à atteindre quand on commande (0 = non défini)")
+    delai_appro = models.PositiveSmallIntegerField(null=True, blank=True, help_text="Délai habituel d'approvisionnement, en jours")
+    fournisseur_habituel = models.ForeignKey(FournisseurGH, on_delete=models.SET_NULL, null=True, blank=True, related_name="articles_habituels")
     emplacement = models.ForeignKey(EmplacementStockGH, on_delete=models.SET_NULL, null=True, blank=True, related_name="+", help_text="Emplacement habituel (vide = magasin principal)")
     description = models.TextField(blank=True, default="")
     actif = models.BooleanField(default=True, db_index=True)
@@ -348,6 +407,10 @@ class ArticleStockGH(models.Model):
         verbose_name = "Article du warehouse Guest House"
 
     def save(self, *args, **kwargs):
+        self.categorie = " ".join((self.categorie or "").split())
+        if self.categorie:      # une fiche par catégorie, à la même écriture (« boissons » = « Boissons »)
+            fiche = CategorieGH.objects.filter(nom__iexact=self.categorie).first() or CategorieGH.objects.get_or_create(nom=self.categorie)[0]
+            self.categorie = fiche.nom
         super().save(*args, **kwargs)
         if not self.code:
             self.code = f"GH-{self.pk:05d}"
@@ -367,6 +430,7 @@ class ConditionnementGH(models.Model):
     article = models.ForeignKey(ArticleStockGH, on_delete=models.CASCADE, related_name="conditionnements")
     nom = models.CharField(max_length=30)
     quantite = models.DecimalField(max_digits=10, decimal_places=3, help_text="Nombre d'unités de stock dans un conditionnement")
+    achat = models.BooleanField(default=False, help_text="Unité d'achat habituelle, proposée dans les demandes et commandes")
     history = HistoricalRecords()
 
     class Meta:
@@ -431,6 +495,7 @@ class MouvementStockGH(models.Model):
     stock_apres = models.DecimalField(max_digits=12, decimal_places=3)
     prix_unitaire = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True, help_text="Prix d'achat unitaire (FCFA)")
     fournisseur = models.CharField(max_length=150, blank=True, default="")
+    fournisseur_fiche = models.ForeignKey(FournisseurGH, on_delete=models.SET_NULL, null=True, blank=True, related_name="mouvements", help_text="Fiche du fournisseur nommé (lot 2a)")
     reference = models.CharField(max_length=80, blank=True, default="", help_text="Facture, bon de livraison…")
     destination = models.CharField(max_length=80, blank=True, default="", help_text="Appartement / chambre / service (sorties)")
     commentaire = models.TextField(blank=True, default="")
@@ -524,6 +589,107 @@ class LigneDemandeStockGH(models.Model):
 class EtapeDemandeStockGH(models.Model):
     """Qui a fait quoi, quand : jamais modifié ni effacé."""
     demande = models.ForeignKey(DemandeStockGH, on_delete=models.CASCADE, related_name="etapes")
+    action = models.CharField(max_length=20)
+    detail = models.CharField(max_length=300, blank=True, default="")
+    par = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    par_nom = models.CharField(max_length=150, blank=True, default="")
+    le = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["id"]
+
+
+# ── Achats (lot 2a) : demande d'achat → validation → commande fournisseur. Transitions : guesthouse/achats.py SEULEMENT.
+# Aucune de ces tables ne change le stock : l'entrée viendra de la réception (lot 2b).
+class DemandeAchatGH(models.Model):
+    STATUTS = [
+        ("brouillon", "Brouillon"), ("en_attente", "En attente de validation"), ("validee", "Validée"), ("rejetee", "Rejetée"),
+        ("commandee_partie", "Commandée en partie"), ("commandee", "Commandée"), ("cloturee", "Clôturée"), ("annulee", "Annulée"),
+    ]
+    PRIORITES = [("basse", "Basse"), ("normale", "Normale"), ("urgente", "Urgente")]
+    statut = models.CharField(max_length=16, choices=STATUTS, default="brouillon", db_index=True)
+    motif = models.CharField(max_length=250, blank=True, default="")
+    priorite = models.CharField(max_length=8, choices=PRIORITES, default="normale")
+    date_souhaitee = models.DateField(null=True, blank=True)
+    demandeur = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, related_name="demandes_achat_gh")
+    demandeur_nom = models.CharField(max_length=150, blank=True, default="")
+    cle = models.CharField(max_length=64, unique=True, null=True, blank=True)
+    date_creation = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        ordering = ["-id"]
+        verbose_name = "Demande d'achat Guest House"
+
+    @property
+    def numero(self):
+        return f"DA-{self.pk:06d}"
+
+
+class LigneDemandeAchatGH(models.Model):
+    demande = models.ForeignKey(DemandeAchatGH, on_delete=models.CASCADE, related_name="lignes")
+    article = models.ForeignKey(ArticleStockGH, on_delete=models.PROTECT, related_name="lignes_achat")
+    quantite = models.DecimalField(max_digits=12, decimal_places=3, help_text="Souhaitée, dans l'unité de l'article")
+    validee = models.DecimalField(max_digits=12, decimal_places=3, null=True, blank=True)
+
+    class Meta:
+        ordering = ["id"]
+        constraints = [models.UniqueConstraint(fields=["demande", "article"], name="gh_ligne_achat_unique")]
+
+
+class PieceAchatGH(models.Model):
+    """Pièce justificative (devis, photo). Servie seulement par l'API, aux personnes qui voient la demande."""
+    demande = models.ForeignKey(DemandeAchatGH, on_delete=models.CASCADE, related_name="pieces")
+    fichier = models.FileField(upload_to="guesthouse/achats/")
+    nom = models.CharField(max_length=150)
+    par_nom = models.CharField(max_length=150, blank=True, default="")
+    le = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["id"]
+
+
+class CommandeAchatGH(models.Model):
+    STATUTS = [("brouillon", "Brouillon"), ("passee", "Commandée"), ("cloturee", "Clôturée"), ("annulee", "Annulée")]
+    statut = models.CharField(max_length=10, choices=STATUTS, default="brouillon", db_index=True)
+    fournisseur = models.ForeignKey(FournisseurGH, on_delete=models.PROTECT, related_name="commandes")
+    date_commande = models.DateField(null=True, blank=True)
+    date_livraison_prevue = models.DateField(null=True, blank=True)
+    conditions = models.TextField(blank=True, default="", help_text="Copie des conditions du fournisseur au moment de la commande")
+    notes = models.CharField(max_length=250, blank=True, default="")
+    par = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, related_name="+")
+    par_nom = models.CharField(max_length=150, blank=True, default="")
+    cle = models.CharField(max_length=64, unique=True, null=True, blank=True)
+    date_creation = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-id"]
+        verbose_name = "Commande fournisseur Guest House"
+
+    @property
+    def numero(self):
+        return f"BC-{self.pk:06d}"
+
+
+class LigneCommandeGH(models.Model):
+    commande = models.ForeignKey(CommandeAchatGH, on_delete=models.CASCADE, related_name="lignes")
+    ligne_demande = models.ForeignKey(LigneDemandeAchatGH, on_delete=models.PROTECT, related_name="commandes")
+    article = models.ForeignKey(ArticleStockGH, on_delete=models.PROTECT, related_name="lignes_commande")
+    quantite = models.DecimalField(max_digits=12, decimal_places=3, help_text="Dans l'unité de l'article")
+    conditionnement = models.CharField(max_length=30, blank=True, default="")
+    conditionnement_nb = models.DecimalField(max_digits=12, decimal_places=3, null=True, blank=True)
+    conditionnement_quantite = models.DecimalField(max_digits=10, decimal_places=3, null=True, blank=True)
+    prix = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True, help_text="Par conditionnement s'il y en a un, sinon par unité")
+    montant = models.DecimalField(max_digits=16, decimal_places=2, null=True, blank=True)
+
+    class Meta:
+        ordering = ["id"]
+        constraints = [models.UniqueConstraint(fields=["commande", "ligne_demande"], name="gh_ligne_commande_unique")]
+
+
+class EtapeAchatGH(models.Model):
+    """Qui a fait quoi, quand, sur une demande d'achat ou une commande : jamais modifié ni effacé."""
+    demande = models.ForeignKey(DemandeAchatGH, on_delete=models.CASCADE, null=True, blank=True, related_name="etapes")
+    commande = models.ForeignKey(CommandeAchatGH, on_delete=models.CASCADE, null=True, blank=True, related_name="etapes")
     action = models.CharField(max_length=20)
     detail = models.CharField(max_length=300, blank=True, default="")
     par = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")

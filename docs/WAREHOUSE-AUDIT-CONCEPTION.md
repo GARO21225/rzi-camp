@@ -172,4 +172,10 @@ House, jamais d'office. Un transfert ne passe pas par la double validation (il n
 et « Délivrer », et journalisé. Une correction porte sur UN emplacement et applique l'écart constaté au comptage. Restent à
 faire avec le lot 2a : stock cible, délai et fournisseur habituel, familles et catégories en fiches.
 
+**Lot 2a livré** : `achats.py`, `achats_views.py`, tests `tests_achats.py`, écran `components/guesthouse/Achats.jsx`, réglage des
+catégories dans `ParametrageWarehouse.jsx`. Migrations `0016` (tables) et `0017` (fiches reprises des catégories et fournisseurs déjà
+saisis ; stocks et mouvements inchangés). Choix : « Soumise » et « En validation » = un seul statut, comme pour les sorties ; toute commande
+vient d'une demande validée ; seuls des articles du catalogue se commandent ; priorité basse, normale ou urgente (le cahier
+ne donne pas les niveaux). La réception liée à la commande, les écarts, le CMP et la facture viennent au lot 2b.
+
 Q1 à Q3 sont nécessaires pour le lot 1b. Le lot 1a peut commencer dès la validation de ce document. Q5 et Q6 peuvent attendre la phase 3.

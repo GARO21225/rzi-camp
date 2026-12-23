@@ -501,6 +501,24 @@ export const guesthouseAPI = {
     mouvements: (p) => api.get('/api/guesthouse/warehouse/mouvements/', { params: p }),
     annuler: (id, justification) => api.post(`/api/guesthouse/warehouse/mouvements/${id}/annuler/`, { justification }),
     emplacements: ghCrud('warehouse/emplacements'),   // lot 1c
+    // Lot 2a : achats
+    categories: ghCrud('warehouse/categories'), familles: ghCrud('warehouse/familles'),
+    fournisseurs: { ...ghCrud('warehouse/fournisseurs'), historique: (id) => api.get(`/api/guesthouse/warehouse/fournisseurs/${id}/historique/`) },
+    achats: {
+      list: (p) => api.get('/api/guesthouse/warehouse/achats/', { params: p }),
+      get: (id) => api.get(`/api/guesthouse/warehouse/achats/${id}/`),
+      create: (d) => api.post('/api/guesthouse/warehouse/achats/', d),
+      agir: (id, action, d) => api.post(`/api/guesthouse/warehouse/achats/${id}/${action}/`, d || {}),
+      joindre: (id, fichier) => { const f = new FormData(); f.append('fichier', fichier); return api.post(`/api/guesthouse/warehouse/achats/${id}/joindre/`, f) },
+      piece: (id, piece) => api.get(`/api/guesthouse/warehouse/achats/${id}/pieces/${piece}/`, { responseType: 'blob' }),
+      retirerPiece: (id, piece) => api.delete(`/api/guesthouse/warehouse/achats/${id}/pieces/${piece}/`),
+    },
+    commandes: {
+      list: (p) => api.get('/api/guesthouse/warehouse/commandes/', { params: p }),
+      get: (id) => api.get(`/api/guesthouse/warehouse/commandes/${id}/`),
+      create: (d) => api.post('/api/guesthouse/warehouse/commandes/', d),
+      agir: (id, action, d) => api.post(`/api/guesthouse/warehouse/commandes/${id}/${action}/`, d || {}),
+    },
     // Lot 1b : demandes de sortie et de correction, fonctions de chacun
     demandes: {
       list: (p) => api.get('/api/guesthouse/warehouse/demandes/', { params: p }),

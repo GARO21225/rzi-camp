@@ -40,6 +40,32 @@ function Emplacements() {
   )
 }
 
+const K = guesthouseAPI.warehouse.categories, FA = guesthouseAPI.warehouse.familles
+
+/** Catégories d'articles, rangées par famille (lot 2a). Une catégorie sans famille reste « à classer » : jamais devinée. */
+function Categories() {
+  const [l, setL] = useState(null), [fam, setFam] = useState([]), [n, setN] = useState({ nom: '', famille: '' }), [nf, setNf] = useState(''), [modif, setModif] = useState(null), [occupe, setOccupe] = useState(false)
+  const charger = () => Promise.all([K.list(), FA.list()]).then(([a, b]) => { setL(a.data); setFam(b.data) }).catch(e => { setL([]); toast.error(messageErreur(e)) })
+  useEffect(() => { charger() }, [])
+  const faire = async (p, message) => { setOccupe(true); try { await p(); toast.success(message); setModif(null); await charger(); return true } catch (e) { toast.error(messageErreur(e)); return false } finally { setOccupe(false) } }
+  const ligne = { display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', padding: '9px 0', borderTop: `1px solid ${C.filet}` }
+  const choix = (valeur, onChange, nom) => <select className="ghx-in" style={{ flex: '0 1 190px', width: 'auto' }} aria-label={nom} value={valeur || ''} disabled={occupe} onChange={onChange}><option value="">À classer</option>{fam.map(f => <option key={f.id} value={f.id}>{f.nom}</option>)}</select>
+  const aClasser = (l || []).filter(c => !c.famille).length
+  return (
+    <section className="ghx-carte" style={{ marginTop: 14 }}>
+      <div className="ghx-tete"><h2 style={{ flex: 1 }}>Catégories et familles</h2>{aClasser > 0 && <Badge ton="ambre">{aClasser} à classer</Badge>}</div>
+      <p style={{ margin: '6px 0 12px', color: C.texte, lineHeight: 1.5, maxWidth: 640 }}>Rangez chaque catégorie dans une famille. Renommer une catégorie renomme celle de tous ses articles.</p>
+      {!l ? <div role="status">Chargement…</div> : l.map(c => <div key={c.id} style={ligne}>
+        {modif?.id === c.id ? <><input className="ghx-in" autoFocus style={{ flex: '1 1 180px', width: 'auto' }} aria-label="Nom de la catégorie" maxLength={60} value={modif.nom} onChange={e => setModif({ ...modif, nom: e.target.value })} /><Btn petit genre="plein" disabled={occupe || !modif.nom.trim()} onClick={() => faire(() => K.update(c.id, { nom: modif.nom.trim() }), 'Catégorie renommée.')}>Enregistrer</Btn><Btn petit onClick={() => setModif(null)}>Retour</Btn></>
+          : <><span style={{ flex: '1 1 160px', minWidth: 0, overflowWrap: 'anywhere' }}><b style={{ fontWeight: 600 }}>{c.nom}</b> <span className="ghx-doux">{c.nb_articles ? `${c.nb_articles} article${c.nb_articles > 1 ? 's' : ''}` : 'vide'}</span></span>
+            {choix(c.famille, e => faire(() => K.update(c.id, { famille: e.target.value || null }), 'Famille enregistrée.'), `Famille de ${c.nom}`)}<Btn petit ico="crayon" onClick={() => setModif({ id: c.id, nom: c.nom })}>Renommer</Btn>{!c.nb_articles && <Btn petit genre="danger" disabled={occupe} onClick={() => faire(() => K.delete(c.id), 'Catégorie supprimée.')}>Supprimer</Btn>}</>}</div>)}
+      <form style={{ ...ligne, alignItems: 'flex-end' }} onSubmit={async e => { e.preventDefault(); if (n.nom.trim() && await faire(() => K.create({ nom: n.nom.trim(), famille: n.famille || null }), 'Catégorie ajoutée.')) setN({ nom: '', famille: '' }) }}><Champ label="Nouvelle catégorie" style={{ flex: '1 1 180px' }}><input className="ghx-in" maxLength={60} value={n.nom} onChange={e => setN({ ...n, nom: e.target.value })} /></Champ>{choix(n.famille, e => setN({ ...n, famille: e.target.value }), 'Famille de la nouvelle catégorie')}<button type="submit" className="ghx-btn" disabled={occupe || !n.nom.trim()}>Ajouter</button></form>
+      <form style={{ ...ligne, alignItems: 'flex-end' }} onSubmit={async e => { e.preventDefault(); if (nf.trim() && await faire(() => FA.create({ nom: nf.trim() }), 'Famille ajoutée.')) setNf('') }}><Champ label="Nouvelle famille" style={{ flex: '1 1 180px' }}><input className="ghx-in" maxLength={60} value={nf} onChange={e => setNf(e.target.value)} /></Champ><button type="submit" className="ghx-btn" disabled={occupe || !nf.trim()}>Ajouter</button></form>
+      <div style={{ ...ligne, gap: 6 }}><span className="ghx-doux">Familles :</span>{fam.map(f => { const vide = !(l || []).some(c => c.famille === f.id); return <span key={f.id} style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}><Badge ton="marque">{f.nom}</Badge>{vide && <Btn petit genre="lien" ico="fermer" aria-label={`Supprimer la famille ${f.nom}`} disabled={occupe} onClick={() => faire(() => FA.delete(f.id), 'Famille supprimée.')} style={{ padding: 0, width: 34 }} />}</span> })}</div>
+    </section>
+  )
+}
+
 export default function ParametrageWarehouse() {
   const { user } = useStore()
   const [d, setD] = useState(null), [erreur, setErreur] = useState(''), [occupe, setOccupe] = useState(false)
@@ -88,7 +114,7 @@ export default function ParametrageWarehouse() {
             {presents.has(c.id) ? <span className="ghx-doux">déjà dans la liste</span> : <Btn petit ico="plus" disabled={occupe} onClick={() => poser(c, ['demander'], `${c.nom} peut maintenant demander.`).then(() => setQ(''))}>Peut demander</Btn>}</li>))}</ul>
           : <p className="ghx-doux" style={{ margin: '10px 0 0' }}>Aucun compte trouvé. La personne doit d'abord avoir un compte dans l'application.</p>)}
       </section>
-      <Emplacements />
+      <Emplacements /><Categories />
     </div>
   )
 }

@@ -178,7 +178,7 @@ export function accesGuestHouse(user) {
 // valider, delivrer, gerer. Un assistant sans accès à la Guest House voit quand même la page Warehouse.
 export function droitsWarehouse(user) {
   const d = user?.profile?.droits_warehouse
-  return new Set(Array.isArray(d) ? d : accesGuestHouse(user) ? ['consulter', 'demander', 'valider', 'delivrer', 'gerer'] : [])
+  return new Set(Array.isArray(d) ? d : accesGuestHouse(user) ? ['consulter', 'demander', 'valider', 'delivrer', 'approvisionner', 'gerer'] : [])
 }
 
 // Menu configuré dans Paramétrage (menu_pages) -> entrées canoniques.

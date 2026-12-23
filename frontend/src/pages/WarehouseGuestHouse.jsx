@@ -3,7 +3,7 @@
 // article avec courbe de stock, journal, import des achats. Le stock ne change que par un mouvement
 // (serveur : guesthouse/warehouse.py) ; une sortie ou une correction passe par une DEMANDE validée par quelqu'un d'autre
 // (lot 1b, components/guesthouse/DemandesStock.jsx). Boutons selon profile.droits_warehouse. Valeurs au dernier prix d'achat saisi, jamais estimées.
-import React, { useCallback, useEffect, useMemo, useState } from 'react'
+import React, { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import { useStore } from '../store'
 import { useSearchParams } from 'react-router-dom'
 import { droitsWarehouse } from '../constants/roleNav'
@@ -13,7 +13,7 @@ import ImportTableau from '../components/ImportTableau'
 import { Badge, Btn, C, Champ, Fenetre, Ico, messageErreur, STYLE_GH, telechargerCsv, useEtroit, useTranche } from '../components/guesthouse/ui'
 import { aFaire, Demandes, FicheDemande, FormDemande } from '../components/guesthouse/DemandesStock'
 import { imprimerHtml } from '../utils/impression'
-import { aCommander, autonomie, convertir, courbeStock, dans, enConditionnement, enNombre, etatArticle, nouvelleCle, quantiteValable, stockApres, unite, valeurStock } from '../utils/entrepot'
+import { aCommander, autonomie, convertir, courbeStock, dans, enConditionnement, enNombre, etatArticle, nouvelleCle, pourCible, quantiteValable, stockApres, unite, valeurStock } from '../utils/entrepot'
 
 const W = guesthouseAPI.warehouse
 const nombre = n => Number(n || 0).toLocaleString('fr-FR')
@@ -26,7 +26,10 @@ const html = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': 
 const MOTIFS_ENTREE = [['achat', 'Achat'], ['don', 'Don ou dotation'], ['retour', 'Retour en stock'], ['autre', 'Autre']]
 const TYPES = [['entree', 'Entrée', 'entree'], ['sortie', 'Sortie', 'sortie'], ['correction', 'Inventaire', 'compter'], ['transfert', 'Transfert', 'depart']]
 const ETAT = { epuise: ['rouge', 'Épuisé'], bas: ['ambre', 'Stock bas'], ok: ['vert', 'En stock'], retire: ['gris', 'Retiré'] }
-const NOUVEAU = { nom: '', categorie: '', unite: 'unité', fractionnable: false, reference: '', seuil_alerte: '', stock_initial: '', description: '', actif: true, conditionnements: [], emplacement: '' }
+// Achats (lot 2a) : chargés seulement quand on les ouvre
+const morceau = nom => lazy(() => import('../components/guesthouse/Achats').then(m => ({ default: m[nom] })))
+const Achats = morceau('default'), FormAchat = morceau('FormAchat'), FicheAchat = morceau('FicheAchat'), FicheCommande = morceau('FicheCommande')
+const NOUVEAU = { nom: '', categorie: '', unite: 'unité', fractionnable: false, reference: '', seuil_alerte: '', stock_initial: '', description: '', actif: true, conditionnements: [], emplacement: '', stock_cible: '', delai_appro: '', fournisseur_habituel: '' }
 
 const STYLE = `
 .wh-chiffres { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 0; margin-bottom: 16px; }
@@ -66,9 +69,10 @@ export default function WarehouseGuestHouse() {
   const { user } = useStore()
   const mobile = useEtroit(999)
   const [params, setParams] = useSearchParams()
-  const [vue, setVue] = useState(() => (params.get('demande') ? 'demandes' : 'stock'))
+  const [vue, setVue] = useState(() => (params.get('demande') ? 'demandes' : params.get('achat') || params.get('commande') ? 'achats' : 'stock'))
   const [demandes, setDemandes] = useState(null)  // demandes en cours
   const [demande, setDemande] = useState(null)    // demande en cours de saisie
+  const [achats, setAchats] = useState(null), [achat, setAchat] = useState(null)   // demandes d'achat en cours ; celle en cours de saisie
   const [articles, setArticles] = useState(() => (memoire.compte === user?.id ? memoire.articles : null))
   const [categories, setCategories] = useState([])
   const [filtre, setFiltre] = useState({ q: '', cat: '', etat: '' })
@@ -85,19 +89,23 @@ export default function WarehouseGuestHouse() {
     W.articles.categories().then(r => setCategories(r.data)).catch(() => {})
     W.emplacements.list().then(r => setLieux(r.data.filter(l => l.actif))).catch(() => {})
     W.demandes.list({ ouvertes: 1 }).then(r => setDemandes(r.data)).catch(() => setDemandes(d => d || []))
+    W.achats.list({ ouvertes: 1 }).then(r => setAchats(r.data)).catch(() => setAchats(d => d || []))
     setVersion(v => v + 1)
   }, [user?.id])
   const droits = droitsWarehouse(user), autorise = droits.size > 0, voitTout = [...droits].some(d => d !== 'demander')
   // Demande ouverte par l'adresse (?demande=12, lien des notifications)
   const ouverte = Number(params.get('demande')) || null, ouvrirDemande = id => setParams(id ? { demande: id } : {}, { replace: true })
+  const achatOuvert = Number(params.get('achat')) || null, commandeOuverte = Number(params.get('commande')) || null, ouvrir = (k, id) => setParams(id ? { [k]: id } : {}, { replace: true })
+  useEffect(() => { if (achatOuvert || commandeOuverte) setVue('achats') }, [achatOuvert, commandeOuverte])
   useEffect(() => { if (autorise) charger() }, [autorise, charger])
   useEffect(() => { if (ouverte) setVue('demandes') }, [ouverte])
   if (!autorise) return <div style={{ padding: 24 }}>Votre compte n'a pas de fonction dans le warehouse de la Guest House.</div>
 
   const tous = articles || [], actifs = tous.filter(a => a.actif), manque = aCommander(actifs), valeur = valeurStock(tous)
   const ouvert = tous.find(a => a.id === fiche)
-  const onglets = [['stock', 'Stock'], ['demandes', 'Demandes', (demandes || []).filter(aFaire).length], ...(voitTout ? [['commander', 'À commander', manque.length], ['mouvements', 'Mouvements']] : []), ...(droits.has('gerer') ? [['import', 'Importer des achats']] : [])]
+  const onglets = [['stock', 'Stock'], ['demandes', 'Demandes', (demandes || []).filter(aFaire).length], ['achats', 'Achats', (achats || []).filter(d => d.actions.includes('valider') || d.actions.includes('commander')).length], ...(voitTout ? [['commander', 'À commander', manque.length], ['mouvements', 'Mouvements']] : []), ...(droits.has('gerer') ? [['import', 'Importer des achats']] : [])]
   const demander = droits.has('demander') ? (genre, article) => setDemande({ genre, lignes: article ? [{ article }] : [] }) : null
+  const acheter = droits.has('demander') ? lignes => setAchat({ lignes }) : null
   const entrer = droits.has('gerer') ? article => setMvt({ article }) : null, nouveau = droits.has('gerer') ? () => setForm(NOUVEAU) : null
   const deplacer = (droits.has('gerer') || droits.has('delivrer')) && lieux.length > 1 ? setTransfert : null
   const annulable = droits.has('valider') ? setAnnule : null
@@ -128,12 +136,13 @@ export default function WarehouseGuestHouse() {
         const i = (onglets.findIndex(o => o[0] === vue) + pas + onglets.length) % onglets.length
         setVue(onglets[i][0]); e.currentTarget.children[i].focus()
       }}>
-        {onglets.map(([k, l, n]) => <button key={k} type="button" role="tab" aria-selected={vue === k} tabIndex={vue === k ? 0 : -1} onClick={() => setVue(k)}>{l}{n > 0 && <Badge ton={k === 'demandes' ? 'marque' : 'rouge'}>{n}</Badge>}</button>)}
+        {onglets.map(([k, l, n]) => <button key={k} type="button" role="tab" aria-selected={vue === k} tabIndex={vue === k ? 0 : -1} onClick={() => setVue(k)}>{l}{n > 0 && <Badge ton={k === 'commander' ? 'rouge' : 'marque'}>{n}</Badge>}</button>)}
       </div>
 
       {vue === 'stock' && <Stock {...{ articles, categories, lieux, filtre, setFiltre, mobile, manque, onFiche: setFiche, entrer, demander, onNouveau: nouveau, onImporter: () => setVue('import') }} />}
       {vue === 'demandes' && <Demandes ouvertes={demandes} version={version} onOuvrir={ouvrirDemande} onNouvelle={demander && actifs.length ? () => demander('sortie') : null} />}
-      {vue === 'commander' && <Commander articles={manque} pret={!!articles} mobile={mobile} onFiche={setFiche} />}
+      {vue === 'achats' && <Suspense fallback={<div role="status" className="ghx-doux">Chargement…</div>}><Achats droits={droits} articles={actifs} demandes={achats} version={version} onChange={charger} onNouvelle={acheter && actifs.length ? () => acheter([]) : null} onAchat={id => ouvrir('achat', id)} onCommande={id => ouvrir('commande', id)} /></Suspense>}
+      {vue === 'commander' && <Commander onAcheter={acheter} articles={manque} pret={!!articles} mobile={mobile} onFiche={setFiche} />}
       {vue === 'mouvements' && <Journal lieux={lieux} articles={tous} mobile={mobile} version={version} onAnnuler={annulable} />}
       {vue === 'import' && (
         <ImportTableau titre="Importer la liste des achats"
@@ -151,6 +160,12 @@ export default function WarehouseGuestHouse() {
       {ouvert && <FicheArticle a={ouvert} version={version} lieux={lieux} deplacer={deplacer} journal={voitTout} onClose={() => setFiche(null)} entrer={entrer} demander={demander} onModifier={droits.has('gerer') ? () => setForm({ ...ouvert }) : null} onAnnuler={annulable} />}
       {ouverte && <FicheDemande key={ouverte} id={ouverte} onClose={() => ouvrirDemande(null)} onChange={charger} onModifier={d => { ouvrirDemande(null); setDemande(d) }} />}
       {demande && <FormDemande lieux={lieux} initial={demande} articles={actifs} onClose={() => setDemande(null)} onFait={d => { setDemande(null); setFiche(null); charger(); ouvrirDemande(d.id) }} />}
+      <Suspense fallback={null}>
+        {achatOuvert && <FicheAchat key={achatOuvert} id={achatOuvert} articles={actifs} onClose={() => ouvrir()} onChange={charger} onModifier={d => { ouvrir(); setAchat(d) }} onCommande={id => ouvrir('commande', id)} />}
+        {commandeOuverte && <FicheCommande key={commandeOuverte} id={commandeOuverte} articles={actifs} onClose={() => ouvrir()} onChange={charger} onAchat={id => ouvrir('achat', id)}
+          onEntrer={droits.has('gerer') ? (l, c) => { const a = actifs.find(x => x.id === l.article), k = a?.conditionnements.find(x => x.nom === l.conditionnement); setMvt({ article: l.article, quantite: String((k ? l.conditionnement_nb : l.quantite)).replace('.', ','), conditionnement: k?.id || '', prix: l.prix != null && (k || !l.conditionnement) ? String(l.prix).replace('.', ',') : '', fournisseur: c.fournisseur_nom, reference: c.numero }) } : null} />}
+        {achat && <FormAchat initial={achat} articles={actifs} onClose={() => setAchat(null)} onFait={d => { setAchat(null); charger(); ouvrir('achat', d.id) }} />}
+      </Suspense>
       {transfert && <FormTransfert a={transfert} lieux={lieux} onClose={() => setTransfert(null)} onFait={() => { setTransfert(null); charger() }} />}
       {form && <FormArticle lieux={lieux} initial={form} categories={categories} onClose={() => setForm(null)} onFait={retire => { setForm(null); if (retire) setFiche(null); charger() }} />}
       {annule && <FormAnnulation m={annule} onClose={() => setAnnule(null)} onFait={() => { setAnnule(null); charger() }} />}
@@ -220,8 +235,9 @@ function Stock({ articles, categories, lieux, filtre, setFiltre, mobile, manque,
 }
 
 // Liste d'achats : les quantités sont SAISIES (rien n'est proposé d'office), puis imprimées ou exportées.
-function Commander({ articles, pret, mobile, onFiche }) {
-  const [q, setQ] = useState({})
+function Commander({ articles, pret, mobile, onFiche, onAcheter }) {
+  const [saisies, setQ] = useState({})
+  const q = useMemo(() => ({ ...Object.fromEntries(articles.map(a => [a.id, pourCible(a) ?? ''])), ...saisies }), [articles, saisies])
   const l = useMemo(() => [...articles].sort((a, b) => (a.dernier_fournisseur || '~').localeCompare(b.dernier_fournisseur || '~') || a.nom.localeCompare(b.nom)), [articles])
   const [vus, suite] = useTranche(l)
   const total = l.reduce((n, a) => n + (Number(q[a.id]) || 0) * (a.dernier_prix || 0), 0)
@@ -235,20 +251,20 @@ function Commander({ articles, pret, mobile, onFiche }) {
     ...liste.map(a => [a.nom, a.reference, a.dernier_fournisseur, a.stock, a.unite, a.seuil_alerte, q[a.id] || '', a.dernier_prix ?? ''])])
   if (!pret) return <div role="status" className="ghx-doux">Chargement…</div>
   if (!l.length) return <section className="ghx-carte" style={{ textAlign: 'center', padding: '40px 20px' }}><h2>Rien à commander</h2><p style={{ color: C.texte, margin: '6px 0 0' }}>Tous les articles sont au-dessus de leur seuil d'alerte.</p></section>
-  const saisie = a => <input type="number" inputMode="numeric" min="0" className="ghx-in ghx-num" style={{ width: mobile ? '100%' : 110, textAlign: 'right' }} value={q[a.id] || ''} onChange={e => setQ({ ...q, [a.id]: e.target.value })} aria-label={`Quantité à commander de ${a.nom}`} />
+  const saisie = a => <input type="number" inputMode="numeric" min="0" className="ghx-in ghx-num" style={{ width: mobile ? '100%' : 110, textAlign: 'right' }} value={q[a.id] || ''} onChange={e => setQ({ ...saisies, [a.id]: e.target.value })} aria-label={`Quantité à commander de ${a.nom}`} />
   const reste = a => { const j = autonomie(a); return a.stock <= 0 ? 'épuisé' : j == null ? '—' : `environ ${j} j` }
   return (
     <section className="ghx-carte" style={{ padding: 0 }} aria-label="Articles à commander">
-      <div className="wh-filtres"><div style={{ flex: '1 1 240px', color: C.texte }}>Indiquez les quantités voulues, puis imprimez la liste d'achats.</div>
-        <Btn ico="export" onClick={exporter}>Exporter</Btn><Btn genre="plein" ico="imprimer" onClick={imprimer}>Imprimer la liste</Btn></div>
+      <div className="wh-filtres"><div style={{ flex: '1 1 240px', color: C.texte }}>Vérifiez les quantités, puis demandez l'achat. Elles sont proposées quand l'article a un stock cible.</div>
+        <Btn ico="export" onClick={exporter}>Exporter</Btn><Btn ico="imprimer" onClick={imprimer}>Imprimer la liste</Btn>{onAcheter && <Btn genre="plein" disabled={!choisis.length} onClick={() => onAcheter(choisis.slice(0, 100).map(a => ({ article: a.id, quantite: q[a.id] })))}>Demander l'achat ({choisis.length})</Btn>}</div>
       {mobile ? <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>{vus.map(a => (
         <li key={a.id} style={{ padding: 14, borderTop: '1px solid #eceff6', display: 'grid', gap: 8 }}>
           <div style={{ display: 'flex', gap: 10 }}><button type="button" className="wh-nom" style={{ flex: 1 }} onClick={() => onFiche(a.id)}>{a.nom}</button><Etat a={a} /></div>
-          <Niveau a={a} /><div className="ghx-doux">{a.dernier_fournisseur || 'Fournisseur non renseigné'} · {a.dernier_prix != null ? fcfa(a.dernier_prix) : 'sans prix'} · reste {reste(a)}</div>
+          <Niveau a={a} /><div className="ghx-doux">{a.fournisseur_habituel_nom || a.dernier_fournisseur || 'Fournisseur non renseigné'} · {a.dernier_prix != null ? fcfa(a.dernier_prix) : 'sans prix'} · reste {reste(a)}</div>
           <Champ label="Quantité à commander">{saisie(a)}</Champ></li>))}</ul>
         : <div style={{ overflowX: 'auto' }}><table className="ghx-table"><thead><tr><th scope="col">Article</th><th scope="col">Niveau</th><th scope="col">Reste</th><th scope="col">Dernier fournisseur</th><th scope="col" className="d">Dernier prix</th><th scope="col" className="d">Quantité à commander</th></tr></thead>
           <tbody>{vus.map(a => (<tr key={a.id} className="ghx-ligne"><td><button type="button" className="wh-nom" onClick={() => onFiche(a.id)}>{a.nom}</button><div className="ghx-doux">{a.categorie}</div></td><td><Niveau a={a} /></td>
-            <td style={{ color: a.stock <= 0 ? C.rouge : C.texte, whiteSpace: 'nowrap' }}>{reste(a)}</td><td>{a.dernier_fournisseur || '—'}</td><td className="d ghx-num" style={{ whiteSpace: 'nowrap' }}>{a.dernier_prix != null ? fcfa(a.dernier_prix) : '—'}</td><td className="d">{saisie(a)}</td></tr>))}</tbody></table></div>}
+            <td style={{ color: a.stock <= 0 ? C.rouge : C.texte, whiteSpace: 'nowrap' }}>{reste(a)}</td><td>{a.fournisseur_habituel_nom || a.dernier_fournisseur || '—'}</td><td className="d ghx-num" style={{ whiteSpace: 'nowrap' }}>{a.dernier_prix != null ? fcfa(a.dernier_prix) : '—'}</td><td className="d">{saisie(a)}</td></tr>))}</tbody></table></div>}
       {suite}
       <div className="ghx-doux" style={{ padding: '10px 16px', borderTop: `1px solid ${C.filet}`, display: 'flex', gap: 12, flexWrap: 'wrap' }}><span style={{ flex: 1, minWidth: 200 }}>« Reste » : au rythme des sorties des 30 derniers jours.</span>{total > 0 && <b style={{ color: C.encre }}>Total au dernier prix : {fcfa(total)}</b>}</div>
     </section>
@@ -265,7 +281,7 @@ function FicheArticle({ a, version, lieux, deplacer, journal, onClose, entrer, d
   }, [a.id, version, journal])
   const reste = autonomie(a)
   const faits = [["Seuil d'alerte", a.seuil_alerte ? `${a.seuil_alerte} ${unite(a.seuil_alerte, a.unite)}` : 'non défini'], ['Sorties sur 30 jours', `${nombre(a.sorties_30j)} ${unite(a.sorties_30j, a.unite)}`], ...(reste != null ? [['Stock restant', `environ ${reste} jour${reste > 1 ? 's' : ''} à ce rythme`]] : []),
-    ["Dernier prix d'achat", a.dernier_prix != null ? fcfa(a.dernier_prix) : 'non renseigné'], ['Dernier fournisseur', a.dernier_fournisseur || 'non renseigné'], ...(a.conditionnements.length ? [['Conditionnement', a.conditionnements.map(c => `1 ${c.nom} = ${nombre(c.quantite)} ${unite(c.quantite, a.unite)}`).join(', ')]] : []), ...(a.description ? [['Description', a.description]] : [])]
+    ["Dernier prix d'achat", a.dernier_prix != null ? fcfa(a.dernier_prix) : 'non renseigné'], ['Dernier fournisseur', a.dernier_fournisseur || 'non renseigné'], ...(a.famille ? [['Famille', a.famille]] : []), ...(a.stock_cible ? [['Stock cible', `${nombre(a.stock_cible)} ${unite(a.stock_cible, a.unite)}`]] : []), ...(a.en_commande ? [['En commande', `${nombre(a.en_commande)} ${unite(a.en_commande, a.unite)}`]] : []), ...(a.fournisseur_habituel_nom ? [['Fournisseur habituel', a.fournisseur_habituel_nom]] : []), ...(a.delai_appro ? [['Délai habituel', `${a.delai_appro} jour${a.delai_appro > 1 ? 's' : ''}`]] : []), ...(a.conditionnements.length ? [['Conditionnement', a.conditionnements.map(c => `1 ${c.nom} = ${nombre(c.quantite)} ${unite(c.quantite, a.unite)}`).join(', ')]] : []), ...(a.description ? [['Description', a.description]] : [])]
   return (
     <Fenetre panneau titre={a.nom} sous={[a.code, a.categorie, a.reference].filter(Boolean).join(' · ')} onClose={onClose} largeur={480}
       pied={<>{demander && <Btn ico="sortie" genre="plein" disabled={!a.actif || a.stock <= 0} onClick={() => demander('sortie', a.id)} style={{ flex: '1 1 150px' }}>Demander une sortie</Btn>}
@@ -308,7 +324,8 @@ function Courbe({ mouvements, seuil, mesure }) {
 
 function FormArticle({ initial, lieux, categories, onClose, onFait }) {
   const [f, setF] = useState(() => ({ ...initial, conditionnements: (initial.conditionnements || []).map(c => ({ ...c, quantite: String(c.quantite).replace('.', ',') })) }))
-  const [connus, setConnus] = useState({ unites: [], conditionnements: [] })
+  const [connus, setConnus] = useState({ unites: [], conditionnements: [] }), [fournisseurs, setFournisseurs] = useState([])
+  useEffect(() => { W.fournisseurs.list().then(r => setFournisseurs(r.data)).catch(() => {}) }, [])
   useEffect(() => { W.articles.unites().then(r => setConnus(r.data)).catch(() => {}) }, [])
   const cond = f.conditionnements, majCond = (i, p) => setF({ ...f, conditionnements: cond.map((c, k) => (k === i ? { ...c, ...p } : c)) })
   const condOk = cond.every(c => c.nom.trim() && enNombre(c.quantite) > 0)
@@ -316,7 +333,7 @@ function FormArticle({ initial, lieux, categories, onClose, onFait }) {
   const maj = k => e => setF({ ...f, [k]: e.target.value })
   const enregistrer = async (_, confirmer_doublon) => {
     setOccupe(true)
-    const d = { confirmer_doublon: confirmer_doublon === true, fractionnable: !!f.fractionnable, nom: f.nom.trim(), categorie: f.categorie || '', unite: f.unite || 'unité', reference: f.reference || '', seuil_alerte: enNombre(f.seuil_alerte) || 0, description: f.description || '', actif: f.actif !== false, emplacement: f.emplacement || null, conditionnements: cond.map(c => ({ ...(c.id ? { id: c.id } : {}), nom: c.nom.trim(), quantite: enNombre(c.quantite) })) }
+    const d = { confirmer_doublon: confirmer_doublon === true, fractionnable: !!f.fractionnable, nom: f.nom.trim(), categorie: f.categorie || '', unite: f.unite || 'unité', reference: f.reference || '', seuil_alerte: enNombre(f.seuil_alerte) || 0, description: f.description || '', actif: f.actif !== false, emplacement: f.emplacement || null, conditionnements: cond.map(c => ({ ...(c.id ? { id: c.id } : {}), nom: c.nom.trim(), quantite: enNombre(c.quantite), achat: !!c.achat })), stock_cible: enNombre(f.stock_cible) || 0, delai_appro: Number(f.delai_appro) || null, fournisseur_habituel: f.fournisseur_habituel || null }
     try {
       if (f.id) await W.articles.update(f.id, d); else await W.articles.create({ ...d, stock_initial: enNombre(f.stock_initial) || 0 })
       toast.success(f.id ? 'Article modifié.' : 'Article ajouté au catalogue.'); onFait()
@@ -343,6 +360,9 @@ function FormArticle({ initial, lieux, categories, onClose, onFait }) {
           <Champ label="Référence (facultatif)"><input className="ghx-in" value={f.reference} onChange={maj('reference')} /></Champ>
           <Champ label="Unité"><input className="ghx-in" list="wh-unite" value={f.unite} onChange={maj('unite')} placeholder="pièce, bouteille, litre" disabled={!!f.id && f.nb_mouvements > 0} title={f.nb_mouvements > 0 ? "L'unité ne change plus : cet article a déjà des mouvements." : undefined} /></Champ>
           <Champ label="Seuil d'alerte"><input inputMode="decimal" className="ghx-in" value={f.seuil_alerte} onChange={maj('seuil_alerte')} placeholder="0 = aucune alerte" /></Champ>
+          <Champ label="Stock cible"><input inputMode="decimal" className="ghx-in" value={f.stock_cible || ''} onChange={maj('stock_cible')} placeholder="niveau à atteindre" /></Champ>
+          <Champ label="Fournisseur habituel"><select className="ghx-in" value={f.fournisseur_habituel || ''} onChange={maj('fournisseur_habituel')}><option value="">Aucun</option>{fournisseurs.filter(x => x.actif || x.id === f.fournisseur_habituel).map(x => <option key={x.id} value={x.id}>{x.nom}</option>)}</select></Champ>
+          <Champ label="Délai d'approvisionnement (jours)"><input inputMode="numeric" className="ghx-in" value={f.delai_appro || ''} onChange={e => setF({ ...f, delai_appro: e.target.value.replace(/\D/g, '').slice(0, 3) })} /></Champ>
           {lieux.length > 1 && <Champ label="Emplacement habituel"><select className="ghx-in" value={f.emplacement || lieux.find(l => l.principal)?.id || ''} onChange={maj('emplacement')}>{lieux.map(l => <option key={l.id} value={l.id}>{l.nom}</option>)}</select></Champ>}
           {!f.id && <Champ label="Quantité déjà en stock"><input inputMode="decimal" className="ghx-in" value={f.stock_initial} onChange={maj('stock_initial')} /></Champ>}
         </div>
@@ -351,6 +371,7 @@ function FormArticle({ initial, lieux, categories, onClose, onFait }) {
           {cond.map((c, i) => <div key={c.id || `n${i}`} style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 8, flexWrap: 'wrap' }}><span>1</span><input className="ghx-in" list="wh-cond" style={{ flex: '1 1 150px', width: 'auto' }} aria-label={`Conditionnement ${i + 1}`} placeholder="carton" value={c.nom} onChange={e => majCond(i, { nom: e.target.value })} /><span style={{ display: 'flex', gap: 8, alignItems: 'center', flex: '1 1 210px' }}><span>=</span>
             <input className="ghx-in ghx-num" style={{ flex: '0 0 74px', width: 74 }} inputMode="decimal" aria-label={`Contenu du conditionnement ${i + 1}`} placeholder="24" value={c.quantite} onChange={e => majCond(i, { quantite: e.target.value })} /><span className="ghx-doux" style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>{unite(2, f.unite)}</span>
             <Btn ico="fermer" aria-label={`Retirer le conditionnement ${i + 1}`} onClick={() => setF({ ...f, conditionnements: cond.filter((_, k) => k !== i) })} style={{ width: 40, padding: 0 }} /></span></div>)}
+          {cond.length > 0 && <Champ label="Unité d'achat habituelle" style={{ marginTop: 10, maxWidth: 260 }}><select className="ghx-in" value={cond.findIndex(c => c.achat)} onChange={e => setF({ ...f, conditionnements: cond.map((c, k) => ({ ...c, achat: k === Number(e.target.value) })) })}><option value={-1}>{f.unite || 'unité'}</option>{cond.map((c, i) => <option key={i} value={i}>{c.nom || 'conditionnement'}</option>)}</select></Champ>}
           <Btn genre="lien" petit ico="plus" onClick={() => setF({ ...f, conditionnements: [...cond, { nom: '', quantite: '' }] })} style={{ marginTop: 4 }}>Ajouter un conditionnement</Btn></fieldset>
         <label style={{ display: 'flex', alignItems: 'center', gap: 10, minHeight: 44, fontSize: 14 }}><input type="checkbox" checked={!!f.fractionnable} onChange={e => setF({ ...f, fractionnable: e.target.checked })} style={{ width: 18, height: 18, accentColor: C.marque }} />Se pèse ou se mesure (2,5 kg, 0,5 litre)</label>
         <Champ label="Description (facultatif)"><textarea className="ghx-in" rows={2} value={f.description} onChange={maj('description')} /></Champ>
@@ -362,6 +383,8 @@ function FormArticle({ initial, lieux, categories, onClose, onFait }) {
 function FormEntree({ initial, articles, lieux, onClose, onFait }) {
   const parDefaut = id => { const x = articles.find(y => y.id === Number(id)); return x?.emplacement || lieux.find(l => l.principal)?.id || '' }
   const [f, setF] = useState(() => ({ quantite: '', date_reelle: jour(new Date()), prix: '', fournisseur: '', reference: '', commentaire: '', article: '', motif: 'achat', conditionnement: '', emplacement: parDefaut(initial.article), ...initial }))
+  const [fournisseurs, setFournisseurs] = useState([])
+  useEffect(() => { W.fournisseurs.list().then(r => setFournisseurs(r.data.filter(x => x.actif))).catch(() => {}) }, [])
   const [occupe, setOccupe] = useState(false), [cle, setCle] = useState(nouvelleCle)
   const change = d => { setF({ ...f, ...d }); setCle(nouvelleCle()) }   // autre saisie = autre clé
   const maj = k => e => change({ [k]: e.target.value })
@@ -393,7 +416,7 @@ function FormEntree({ initial, articles, lieux, onClose, onFait }) {
           En stock : <b>{nombre(a.stock)}</b>{apres !== null && <> → <b style={{ color: C.encre }}>{nombre(apres)}</b></>} {unite(apres ?? a.stock, a.unite)}</div>}
         <div style={deux}>
           <Champ label={`Prix d'achat ${c ? `d'un ${c.nom}` : "à l'unité"} (FCFA)`}><input inputMode="decimal" className="ghx-in" value={f.prix} onChange={maj('prix')} /></Champ>
-          <Champ label="Fournisseur"><input className="ghx-in" value={f.fournisseur} onChange={maj('fournisseur')} /></Champ>
+          <Champ label="Fournisseur"><input className="ghx-in" list="wh-four" value={f.fournisseur} onChange={maj('fournisseur')} /><datalist id="wh-four">{fournisseurs.map(x => <option key={x.id} value={x.nom} />)}</datalist></Champ>
           <Champ label="Facture ou bon de livraison"><input className="ghx-in" value={f.reference} onChange={maj('reference')} /></Champ></div>
         <Champ label="Commentaire (facultatif)"><input className="ghx-in" value={f.commentaire} onChange={maj('commentaire')} /></Champ>
       </div>

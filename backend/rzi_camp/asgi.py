@@ -225,6 +225,8 @@ def _boucle_planificateur():
             # Warehouse Guest House : stock affiché = somme du journal (contrôle quotidien, signale sans corriger)
             from guesthouse.warehouse import controler_journal
             controler_journal()
+            from guesthouse.achats import rappeler_commandes
+            rappeler_commandes()
         except Exception:
             _journal.exception("Planificateur : contrôle du stock Guest House en échec")
         try:
