@@ -45,7 +45,7 @@ services:
   backend:
     build: ./backend
     command: >
-      sh -c "python manage.py migrate && gunicorn rzi_camp.asgi:application -k uvicorn.workers.UvicornWorker -w ${WEB_CONCURRENCY:-4} -b 0.0.0.0:8000 --timeout 60 --keep-alive 30 --graceful-timeout 30 --max-requests 1000 --max-requests-jitter 100"
+      sh -c "python manage.py migrate && gunicorn rzi_camp.asgi:application -k uvicorn.workers.UvicornWorker -w ${WEB_CONCURRENCY:-4} -b 0.0.0.0:8000 --timeout 60 --keep-alive 30 --graceful-timeout 30 --max-requests 20000 --max-requests-jitter 4000"
     # env_file (pas environment: SECRET_KEY: ${SECRET_KEY}) : lit .env
     # DIRECTEMENT sans passer par la substitution de variables shell de
     # Docker Compose, qui donne toujours la priorité a une variable shell
