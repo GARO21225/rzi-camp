@@ -40,6 +40,9 @@ function Etoiles({ value, onChange, readOnly }) {
   )
 }
 
+// Mêmes motifs que Plainte.MOTIF_ATTENTE_CHOICES (serveur), qui refuse tout autre texte
+const MOTIFS_ATTENTE = [['piece_indisponible','Pièce indisponible'],['fournisseur_attendu','Fournisseur attendu'],['resident_absent','Résident absent'],['acces_impossible','Accès impossible'],['autre_service','Autre service nécessaire'],['autre','Autre']]
+
 export default function Plaintes() {
   const navigate = useNavigate()
   const isMobile = useIsMobile()
@@ -574,7 +577,7 @@ export default function Plaintes() {
                 que sa plainte n'a pas encore ete traitee ("nouvelle") -
                 au-dela un traitement est deja engage, modifier le contenu
                 sous le traitant n'a plus de sens. */}
-            {(isAdmin || detailModal.statut === 'nouvelle') && (
+            {(isAdmin || (['nouvelle', 'a_qualifier'].includes(detailModal.statut) && !detailModal.affecte_a)) && (
               <div style={{display:'flex', gap:6, marginBottom:12}}>
                 <button onClick={()=>ouvrirEdition(detailModal)}
                   style={{background:'#f1f5f9', color:'#334155', border:'1px solid #e2e8f0', padding:'7px 12px', borderRadius:7, cursor:'pointer', fontWeight:700, fontSize:12}}>
@@ -653,10 +656,9 @@ export default function Plaintes() {
                 <textarea placeholder="Résultat / action réalisée" onChange={e=>setActionForm(f=>({...f, resultat_resolution:e.target.value, action_resolution:e.target.value}))} rows={2} style={{width:'100%', padding:8, borderRadius:7, border:'1px solid #e2e8f0', marginBottom:6}}/>
                 <PhotoCapture label="Photo après intervention" requis value={photoResolution} onChange={setPhotoResolution} />
                 <div style={{display:'flex', gap:6}}>
-                  <button onClick={()=>{
-                      const motif = prompt('Motif de mise en attente (obligatoire) :')
-                      if (motif) actionAdmin(detailModal.id, 'mettreEnAttente', motif, 'Mise en attente')
-                    }} style={{background:'#94a3b8', color:'#fff', border:'none', padding:'8px 12px', borderRadius:7, cursor:'pointer', fontWeight:700}}>En attente</button>
+                  <select aria-label="Mettre en attente, motif" value="" onChange={e=>{ if (e.target.value) actionAdmin(detailModal.id, 'mettreEnAttente', e.target.value, 'Mise en attente') }}
+                    style={{flex:1, minWidth:0, minHeight:40, border:'1px solid #cbd5e1', background:'#fff', color:'#334155', padding:'8px 10px', borderRadius:7, fontWeight:700}}>
+                    <option value="">Mettre en attente…</option>{MOTIFS_ATTENTE.map(([k,l])=><option key={k} value={k}>{l}</option>)}</select>
                   <button disabled={!photoResolution} title={photoResolution ? '' : 'Photo après intervention obligatoire'} onClick={()=>actionAdmin(detailModal.id, 'resoudre', {...actionForm, photo_resolution_base64: photoResolution}, 'Résolue')} style={{opacity: photoResolution ? 1 : .5, background:'#22c55e', color:'#fff', border:'none', padding:'8px 12px', borderRadius:7, cursor:'pointer', fontWeight:700}}>Résoudre</button>
                 </div>
               </div>
@@ -671,6 +673,12 @@ export default function Plaintes() {
                 }} style={{width:'100%', background:'transparent', color:'#dc2626', border:'1px solid #fecaca', padding:9, borderRadius:7, cursor:'pointer', fontWeight:700}}>
                 ✕ Rejeter
               </button>
+            )}
+            {isAdmin && detailModal.statut === 'resolue' && (
+              <button onClick={()=>{
+                  const motif = prompt("L'occupant n'a pas encore confirmé. Pourquoi la clôturer sans sa réponse ? (obligatoire)")
+                  if (motif?.trim()) actionAdmin(detailModal.id, 'cloturer', motif.trim(), "Plainte clôturée, l'occupant est prévenu")
+                }} style={{width:'100%', background:'#15803D', color:'#fff', border:'none', padding:9, borderRadius:7, cursor:'pointer', fontWeight:700, marginTop:8}}>Clôturer sans réponse de l'occupant</button>
             )}
             {!isAdmin && detailModal.statut === 'resolue' && (
               <div style={{display:'flex', gap:8}}>

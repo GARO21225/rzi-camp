@@ -706,6 +706,7 @@ class Plainte(models.Model):
 
     # Cloture
     date_cloture = models.DateTimeField(null=True, blank=True)
+    motif_cloture = models.TextField(blank=True, default="", help_text="Fermée par l'administration sans réponse de l'occupant : pourquoi")
 
     date_creation = models.DateTimeField(auto_now_add=True)
     date_qualification = models.DateTimeField(null=True, blank=True)
