@@ -4,9 +4,9 @@ import React, { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { guesthouseAPI } from '../api'
 import { toast } from '../toast'
-import { FenetreBillet, FenetrePreciser, FenetreTransfert, Fil, STYLE_PARCOURS } from '../components/guesthouse/Parcours'
+import { FenetreBillet, FenetreHotel, FenetrePreciser, FenetreTransfert, Fil, STYLE_PARCOURS } from '../components/guesthouse/Parcours'
 import { Badge, Btn, C, messageErreur, STYLE_GH, useEtroit } from '../components/guesthouse/ui'
-import { ETAPES, jourCourt } from '../utils/parcours'
+import { jourCourt, nomEtape } from '../utils/parcours'
 
 const STATUT = { a_organiser: ['ambre', 'À organiser'], organise: ['marque', 'Organisé'], en_route: ['bleu', 'En route'], fait: ['gris', 'Terminé'] }
 const FILTRES = [['tous', 'Tous'], ['a_faire', 'À compléter'], ['transit', 'En transit'], ['resident', 'Résidents']]
@@ -21,6 +21,7 @@ export default function Parcours() {
   const agir = (e, x) => {
     if (e.action === 'billet') setOuvert({ genre: 'billet', e, nom: x.nom })
     else if (e.action === 'transfert') setOuvert({ genre: 'transfert', t: t.transferts.find(y => y.sejour === e.sejour && y.sens === e.sens) })
+    else if (e.action === 'hotel' || (e.action === 'preciser' && e.hotel)) setOuvert({ genre: 'hotel', id: e.sejour })
     else if (e.action === 'preciser') setOuvert({ genre: 'preciser', s: sejours.find(s => s.id === e.sejour) })
     else navigate(e.action === 'voyage' ? '/rotations' : '/parametrage?onglet=gh-admin')
   }
@@ -32,7 +33,7 @@ export default function Parcours() {
   const vus = (p || []).filter(x => (filtre === 'tous' || (filtre === 'a_faire' ? x.a_faire : x.genre === filtre)) && (!cherche || `${x.nom} ${x.societe} ${x.pays}`.toLowerCase().includes(cherche)))
   return (
     <div className="ghx"><style>{STYLE_GH + STYLE_PARCOURS}</style>
-      <header style={{ marginBottom: 18 }}><h1>Parcours</h1><div className="ghx-doux" style={{ marginTop: 3 }}>Chaque personne, de l'aéroport à la Guest House, au camp si elle y va, jusqu'à son départ</div></header>
+      <header className="ghx-tete" style={{ marginBottom: 18 }}><div style={{ flex: '1 1 260px' }}><h1>Parcours</h1><div className="ghx-doux" style={{ marginTop: 3 }}>Chaque personne, de l'aéroport à la Guest House, au camp si elle y va, jusqu'à son départ</div></div><Btn genre="plein" ico="lit" onClick={() => setOuvert({ genre: 'hotel' })}>Loger à l'hôtel</Btn></header>
       {panne && <div role="alert" className="ghx-carte ghx-tete" style={{ background: C.rougeClair, borderColor: '#f0c4bf', marginBottom: 16 }}><span style={{ flex: 1, color: C.rouge, fontWeight: 600 }}>Les parcours n'ont pas pu être chargés.</span><Btn petit onClick={charger}>Réessayer</Btn></div>}
 
       <section className="ghx-carte" aria-labelledby="pc-tr" style={{ marginBottom: 16 }}>
@@ -44,7 +45,7 @@ export default function Parcours() {
               <li key={`${x.sejour}${x.sens}`} style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px 16px', padding: '12px 0', borderTop: '1px solid #eceff6' }}>
                 <div className="ghx-num" style={{ width: 74, fontWeight: 700 }}>{x.date === t.date ? "Aujourd'hui" : jourCourt(x.date) || 'Sans date'}<div className="ghx-doux" style={{ fontWeight: 400 }}>{x.heure || 'heure ?'}</div></div>
                 <div style={{ flex: '1 1 210px', minWidth: 0 }}><div style={{ fontWeight: 600, overflowWrap: 'anywhere' }}>{x.nom}</div>
-                  <div style={{ fontSize: 13, color: C.texte }}><span>{ETAPES[`transfert_${x.sens}`][0]}</span>{x.numero_vol ? `, vol ${x.numero_vol}` : ''}{x.sens === 'depart' && x.heure_vol ? `, embarquement ${x.heure_vol}` : ''}</div>
+                  <div style={{ fontSize: 13, color: C.texte }}><span>{nomEtape(`transfert_${x.sens}`, x.hotel)}</span>{x.hotel ? `, ${x.maison}` : ''}{x.numero_vol ? `, vol ${x.numero_vol}` : ''}{x.sens === 'depart' && x.heure_vol ? `, embarquement ${x.heure_vol}` : ''}</div>
                   {x.id && <div className="ghx-doux" style={{ overflowWrap: 'anywhere' }}>{[x.chauffeur_nom || x.moyen_label, x.chauffeur_tel, x.vehicule].filter(Boolean).join(', ')}</div>}</div>
                 <Badge ton={ton}>{lib}</Badge>
                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
@@ -65,10 +66,12 @@ export default function Parcours() {
         <div style={{ display: 'grid', gap: 12 }}>{vus.map(x => (
           <article key={x.personnel} className="ghx-carte" aria-label={`Parcours de ${x.nom}`}>
             <div className="ghx-tete" style={{ marginBottom: 14 }}><div style={{ flex: 1, minWidth: 0 }}><h3 style={{ margin: 0, fontSize: 15, overflowWrap: 'anywhere' }}>{x.nom}</h3><div className="ghx-doux">{[x.societe, x.pays].filter(Boolean).join(', ')}</div></div>
+              {x.etapes.filter(e => e.hotel && e.cle.startsWith('guest') && ['prevu', 'en_cours'].includes(e.etat)).map(e => <Btn key={e.cle} petit onClick={() => setOuvert({ genre: 'hotel', id: e.sejour })}>Modifier l'hôtel</Btn>)}
               {x.a_faire > 0 ? <Badge ton="ambre">{x.a_faire} à compléter</Badge> : <Badge ton="vert" ico="coche">Complet</Badge>}</div>
-            <Fil etapes={x.etapes} horizontal={!etroit} actions={['billet', 'transfert', 'voyage', 'chambre', 'preciser']} onAction={e => agir(e, x)} />
+            <Fil etapes={x.etapes} horizontal={!etroit} actions={['billet', 'transfert', 'voyage', 'chambre', 'hotel', 'preciser']} onAction={e => agir(e, x)} />
           </article>))}</div>)}
 
+      {ouvert?.genre === 'hotel' && <FenetreHotel id={ouvert.id} admin onClose={() => setOuvert(null)} onFait={fait} />}
       {ouvert?.genre === 'billet' && <FenetreBillet etape={ouvert.e} nom={ouvert.nom} onClose={() => setOuvert(null)} onFait={fait} />}
       {ouvert?.genre === 'transfert' && ouvert.t && <FenetreTransfert transfert={ouvert.t} donnees={t} onClose={() => setOuvert(null)} onFait={fait} />}
       {ouvert?.genre === 'preciser' && ouvert.s && <FenetrePreciser sejour={ouvert.s} onClose={() => setOuvert(null)} onFait={fait} />}

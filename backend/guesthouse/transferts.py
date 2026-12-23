@@ -79,7 +79,17 @@ def billet_manquant(o, sens):
 
 
 def _maison(o):
-    return o.appartement.niveau.batiment.nom or "Guest House"
+    return o.lieu[:1].upper() + o.lieu[1:] if o.hotel else o.appartement.niveau.batiment.nom or "Guest House"
+
+
+def _position(o):
+    lat, lng = (o.hotel_lat, o.hotel_lng) if o.hotel else (o.appartement.niveau.batiment.latitude, o.appartement.niveau.batiment.longitude)
+    return [lat, lng] if lat is not None and lng is not None else None
+
+
+def libelle_sens(o, sens):
+    ou = "Hôtel" if o.hotel else "Guest House"
+    return f"Aéroport → {ou}" if sens == "arrivee" else f"{ou} → Aéroport"
 
 
 def _tel(p):
@@ -91,7 +101,7 @@ def en_json(o, sens, t=None):
     num, vd, vh = billet(o, sens)
     return {
         "id": t.id if t else None, "sejour": o.id, "sens": sens, "nom": _nom(o), "telephone": _tel(o.personnel), "societe": getattr(o.personnel, "societe", "") or "",
-        "chambre": o.piece.code if o.piece else "", "maison": _maison(o), "date": d, "heure": _hm(h),
+        "chambre": o.piece.code if o.piece else "", "maison": _maison(o), "hotel": o.hotel, "adresse": o.hotel_adresse, "position": _position(o), "date": d, "heure": _hm(h),
         "numero_vol": num, "date_vol": vd, "heure_vol": _hm(vh), "billet_manquant": billet_manquant(o, sens), "statut": etat_transfert(t) if t else "a_organiser",
         "moyen": t.moyen if t else "", "moyen_label": t.get_moyen_display() if t else "", "chauffeur": t.chauffeur_id if t else None,
         "chauffeur_nom": t.chauffeur_nom if t else "", "chauffeur_tel": t.chauffeur_tel if t else "", "vehicule": t.vehicule if t else "", "point_rdv": t.point_rdv if t else "",
@@ -99,7 +109,7 @@ def en_json(o, sens, t=None):
 
 
 def _qs():
-    return OccupationGH.objects.select_related("piece", "personnel__user", "demande", "appartement__niveau__batiment").prefetch_related("transferts")
+    return OccupationGH.tous.select_related("piece", "personnel__user", "demande", "appartement__niveau__batiment").prefetch_related("transferts")
 
 
 # ── Notifications ──────────────────────────────────────────────────────────────────────────────
@@ -108,7 +118,7 @@ def _texte(o, t):
     d, h = quand(o, t.sens)
     num, vd, vh = billet(o, t.sens)
     emb = f", embarquement {'le ' + _j(vd) + ' ' if vd and vd != d else ''}à {_hm(vh)}" if vh and t.sens == "depart" else ""
-    return f"{t.get_sens_display()}, {_j(d) if d else 'date à préciser'}" + (f" à {_hm(h)}" if h else "") + (f", vol {num}" if num else "") + emb
+    return f"{libelle_sens(o, t.sens)}{f' ({_maison(o)})' if o.hotel else ''}, {_j(d) if d else 'date à préciser'}" + (f" à {_hm(h)}" if h else "") + (f", vol {num}" if num else "") + emb
 
 
 def _prevenir(user, titre, message):
@@ -166,7 +176,7 @@ def rappeler_transferts(j):
         for s in manquants(o):
             d, h = quand(o, s)
             if d and j <= d <= fin:
-                l.append((d, _hm(h), f"• {_nom(o)}, {dict(TransfertGH.SENS)[s]}, {_j(d)}" + (f" à {_hm(h)}" if h else "")))
+                l.append((d, _hm(h), f"• {_nom(o)}, {libelle_sens(o, s)}, {_j(d)}" + (f" à {_hm(h)}" if h else "")))
     if l:
         notifier_guesthouse(f"Transferts à organiser ({len(l)})", "\n".join(x[2] for x in sorted(l)[:15]))
     return len(l)
@@ -318,7 +328,7 @@ def etape(request, pk):
             except SejourRefuse as err:      # ex. chambre encore occupée : le trajet, lui, a bien eu lieu
                 avertissement = str(err)
         if not _gere(request.user):
-            notifier_guesthouse("Transfert " + ("terminé" if e == "fait" else "en route"), f"{_nom(o)}, {t.get_sens_display()}. Chauffeur : {t.chauffeur_nom}."
+            notifier_guesthouse("Transfert " + ("terminé" if e == "fait" else "en route"), f"{_nom(o)}, {libelle_sens(o, t.sens)}. Chauffeur : {t.chauffeur_nom}."
                                 + (f"\nÀ régler : {avertissement}" if avertissement else ""))
     return Response({"ok": True, "avertissement": avertissement})
 
@@ -417,6 +427,9 @@ def _etapes(b, personnel, chambre_camp):
             return ligne(cle)
         etat = {"prevue": "prevu", "en_cours": "en_cours", "terminee": "fait"}[o.statut]
         flou = o.type_resident not in OccupationGH.RESIDENTS and o.statut in OUVERTS and (not o.vers or not o.provenance)
+        if o.hotel:
+            return ligne(cle, etat, o.date_arrivee, o.date_depart, detail=", ".join(x for x in (_maison(o) if o.hotel_nom else "", f"chambre {o.hotel_chambre}" if o.hotel_chambre else "", o.hotel_adresse) if x), telephone=o.hotel_tel, hotel=True,
+                         action="hotel" if not o.hotel_nom and o.statut in OUVERTS else "preciser" if flou else "", sejour=o.id)
         return ligne(cle, etat, o.date_arrivee, o.date_depart, detail=f"Chambre {o.piece.code}" if o.piece else _maison(o), action="preciser" if flou else "", sejour=o.id)
 
     def transfert(cle, o, sens):
@@ -429,7 +442,7 @@ def _etapes(b, personnel, chambre_camp):
         etat = {"a_organiser": "a_organiser", "organise": "prevu", "en_route": "en_cours", "fait": "fait"}[x["statut"]]
         qui = (x["chauffeur_nom"] or x["moyen_label"]) if t else ""
         return ligne(cle, etat, x["date"], heure=x["heure"], detail=", ".join(v for v in (qui, x["vehicule"]) if v),
-                     action="transfert" if not t else "", sejour=o.id, sens=sens, telephone=x["chauffeur_tel"])
+                     action="transfert" if not t else "", sejour=o.id, sens=sens, hotel=o.hotel, telephone=x["chauffeur_tel"])
 
     vers = trajet("vers_camp", vc, max(vc.date_depart, ga.date_depart) if vc and ga and ga.vers == "camp" and ga.date_depart else None)
     if ga and ga.vers == "camp" and not vc and ga.statut in OUVERTS:

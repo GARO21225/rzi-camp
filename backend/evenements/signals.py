@@ -12,6 +12,8 @@ def page_notification(titre):
     t = (titre or "").lower()
     if t.startswith("📷 vous scannez"):   # en premier : le titre contient le nom libre de l'événement
         return "/evenements"
+    if t.startswith("🏨 hôtel"):
+        return "/hotels"
     if t.startswith("🧳 vous partez"):
         return "/accueil"
     if t.startswith("🧭 sorties en ville"):
@@ -21,7 +23,7 @@ def page_notification(titre):
     if "guest house · warehouse" in t:
         m = re.search(r"ds-0*(\d+)", t)
         return f"/warehouse?demande={m[1]}" if m else "/warehouse"
-    if "guest house · transfert" in t:
+    if "guest house · transfert" in t or "guest house · hôtel" in t:
         return "/parcours"
     if "guest house" in t:
         return "/guesthouse"

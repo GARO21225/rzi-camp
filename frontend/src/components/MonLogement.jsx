@@ -6,8 +6,8 @@ import { useNavigate } from 'react-router-dom'
 import { guesthouseAPI } from '../api'
 import { toast } from '../toast'
 import { jourLocal, suiteDepart, VERS } from '../utils/occupationGH'
-import { ETAPES, quandEtape } from '../utils/parcours'
-import { FenetreBillet, Fil, STYLE_PARCOURS } from './guesthouse/Parcours'
+import { nomEtape, quandEtape } from '../utils/parcours'
+import { FenetreBillet, FenetreHotel, Fil, STYLE_PARCOURS } from './guesthouse/Parcours'
 import { Btn, C, Champ, Fenetre, messageErreur, STYLE_GH } from './guesthouse/ui'
 
 const jour = d => new Date(`${d}T00:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })
@@ -46,6 +46,7 @@ function Ligne({ ico, titre, chambre, detail, ici, onProbleme }) {
   )
 }
 
+const BOUTON = { flex: '1 1 90px', minHeight: 44, padding: '0 12px', borderRadius: 11, border: '1px solid #dfe3ee', background: '#fff', color: BLEU, font: "600 13px/1.2 'IBM Plex Sans', sans-serif", cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', textDecoration: 'none' }
 const CARTE = { background: '#fff', borderRadius: 18, padding: '14px 16px 16px', border: '1px solid rgba(15,26,46,.06)', boxShadow: '0 6px 18px -10px rgba(6,20,46,.22)' }
 
 /** Chauffeur : les transferts aéroport qu'il assure. « Pris en charge » puis « Déposé » mettent tout le reste à jour. */
@@ -61,9 +62,9 @@ function MesCourses({ courses, onFait }) {
       {courses.map(c => (
         <div key={c.id} style={{ padding: '12px 0', borderTop: '1px solid #eceff6', display: 'grid', gap: 8 }}>
           <div><div style={{ fontWeight: 700, fontSize: 16, overflowWrap: 'anywhere' }}>{c.nom}</div>
-            <div style={{ color: C.texte }}><span>{ETAPES[`transfert_${c.sens}`][0]}</span>, {quandEtape({ date: c.date, heure: c.heure })}</div>
-            <div className="ghx-doux" style={{ overflowWrap: 'anywhere' }}>{[c.numero_vol && `Vol ${c.numero_vol}`, c.sens === 'depart' && c.heure_vol && `embarquement ${c.heure_vol}`, c.maison, c.point_rdv, c.vehicule].filter(Boolean).join(', ')}</div></div>
-          <div style={{ display: 'flex', gap: 8 }}>{c.telephone && <a className="ghx-btn" href={`tel:${c.telephone}`}>Appeler</a>}
+            <div style={{ color: C.texte }}><span>{nomEtape(`transfert_${c.sens}`, c.hotel)}</span>, {quandEtape({ date: c.date, heure: c.heure })}</div>
+            <div className="ghx-doux" style={{ overflowWrap: 'anywhere' }}>{[c.numero_vol && `Vol ${c.numero_vol}`, c.sens === 'depart' && c.heure_vol && `embarquement ${c.heure_vol}`, c.maison, c.adresse, c.point_rdv, c.vehicule].filter(Boolean).join(', ')}</div></div>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>{c.telephone && <a className="ghx-btn" href={`tel:${c.telephone}`}>Appeler</a>}{c.position && <a className="ghx-btn" href={`https://www.google.com/maps/dir/?api=1&destination=${c.position.join(',')}`} target="_blank" rel="noreferrer">Itinéraire</a>}
             {c.possible && <Btn genre="plein" disabled={occupe === c.id} onClick={() => etape(c, c.statut === 'en_route' ? 'fait' : 'en_route')} style={{ flex: 1 }}>{c.statut === 'en_route' ? 'Déposé' : 'Pris en charge'}</Btn>}</div>
         </div>))}
     </section>
@@ -71,7 +72,7 @@ function MesCourses({ courses, onFait }) {
 }
 
 export default function MonLogement({ expatrie, mobilite }) {
-  const aller = useNavigate(), [d, setD] = useState(null), [depart, setDepart] = useState(null), [billet, setBillet] = useState(null)
+  const aller = useNavigate(), [d, setD] = useState(null), [depart, setDepart] = useState(null), [billet, setBillet] = useState(null), [hotel, setHotel] = useState(null)   // hotel : {} = nouveau, {id} = à modifier
   const charger = () => guesthouseAPI.monLogement().then(r => setD(r.data)).catch(() => {})
   useEffect(() => { charger() }, [])
   if (!d) return null
@@ -80,7 +81,7 @@ export default function MonLogement({ expatrie, mobilite }) {
   const panne = c => () => aller(`/maintenance?residence=${encodeURIComponent(c)}`)
   const periode = s => <><span>{s.en_cours ? 'Depuis le' : 'À partir du'}</span> {jour(s.arrivee)}{s.depart && <> <span>jusqu'au</span> {jour(s.depart)}</>}</>
   const loge = d.camp?.occupee || d.guest_house.some(s => s.en_cours)
-  const actions = [mobilite && ['voyage', 'Signaler un voyage', '/demandes?nouveau=voyage'], ['lit', 'Demander une chambre', '/demandes?nouveau=reservation_residence'], loge && ['bulle', 'Faire une plainte', '/plaintes']].filter(Boolean)
+  const actions = [mobilite && ['voyage', 'Signaler un voyage', '/demandes?nouveau=voyage'], ['lit', 'Demander une chambre', '/demandes?nouveau=reservation_residence'], !d.guest_house.some(s => s.hotel) && ['maison', 'Indiquer mon hôtel', 'hotel'], loge && ['bulle', 'Faire une plainte', '/plaintes']].filter(Boolean)
   // Une personne dort à un seul endroit : le lieu actuel d'abord, l'autre (chambre gardée, séjour à venir) ensuite
   const camp = d.camp && <Ligne ico="camp" titre={['Camp', d.camp.bloc].filter(Boolean).join(' · ')} chambre={d.camp.chambre} ici={d.camp.occupee} detail={d.camp.occupee ? '' : 'gardée pendant votre absence'} onProbleme={d.camp.occupee ? panne(d.camp.chambre) : null} />
   return (
@@ -89,14 +90,17 @@ export default function MonLogement({ expatrie, mobilite }) {
       <h2 id="mon-logement" style={{ margin: '0 0 8px', fontSize: 15, color: ENCRE }}>Mon logement</h2>
       {!d.camp && !d.guest_house.length && <p style={{ margin: '0 0 8px', fontSize: 14, color: DOUX }}>Aucune chambre pour le moment</p>}
       {d.camp?.occupee && camp}
-      {d.guest_house.map(s => <React.Fragment key={s.id}><Ligne ico="maison" titre={s.maison} chambre={s.chambre || s.appartement} detail={periode(s)} ici={s.en_cours} onProbleme={s.en_cours && s.chambre ? panne(s.chambre) : null} />
+      {d.guest_house.map(s => s.hotel ? <React.Fragment key={s.id}><Ligne ico="lit" titre={s.hotel_adresse || 'Hôtel'} chambre={s.hotel_nom ? <>{s.hotel_nom}{s.hotel_chambre && <span style={{ display: 'block', fontSize: 15 }}><span>Chambre</span> {s.hotel_chambre}</span>}</> : 'Hôtel à préciser'} detail={periode(s)} ici={s.en_cours} />
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>{s.hotel_tel && <a href={`tel:${s.hotel_tel}`} style={BOUTON}>Appeler l'hôtel</a>}
+          {s.hotel_nom && <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(s.position ? s.position.join(',') : `${s.hotel_nom} ${s.hotel_adresse}`)}`} target="_blank" rel="noreferrer" style={BOUTON}>Voir sur la carte</a>}<button type="button" onClick={() => setHotel({ id: s.id })} style={BOUTON}>Modifier</button></div></React.Fragment> : <React.Fragment key={s.id}><Ligne ico="maison" titre={s.maison} chambre={s.chambre || s.appartement} detail={periode(s)} ici={s.en_cours} onProbleme={s.en_cours && s.chambre ? panne(s.chambre) : null} />
         <button type="button" onClick={() => setDepart(s)} style={{ width: '100%', minHeight: 48, display: 'flex', alignItems: 'center', gap: 10, padding: '8px 14px', marginBottom: 10, borderRadius: 12, border: 0, background: s.depart ? '#f3f4f8' : '#fff3d1', color: s.depart ? ENCRE : '#7a4c00', font: "600 14px/1.3 'IBM Plex Sans', sans-serif", textAlign: 'left', cursor: 'pointer' }}><Ico n="voyage" t={19} />
           <span style={{ flex: 1 }}>{s.depart ? <><span>Départ</span> {jour(s.depart)} {suiteDepart(s)}</> : 'Indiquez quand vous repartez'}</span><span style={{ color: BLEU }}>{s.depart ? 'Modifier' : 'Indiquer'}</span></button></React.Fragment>)}
       {d.camp && !d.camp.occupee && camp}
-      <div style={{ display: 'grid', gridTemplateColumns: `repeat(${actions.length}, minmax(0, 1fr))`, gap: 8, marginTop: 6 }}>{actions.map(([i, l, u], k) => (
-        <button key={u} type="button" onClick={() => aller(u)} style={{ minHeight: 74, padding: '10px 6px', borderRadius: 13, border: k ? '1px solid #dfe3ee' : `1px solid ${BLEU}`, background: k ? '#fff' : BLEU, color: k ? ENCRE : '#fff', font: "600 12.5px/1.25 'IBM Plex Sans', sans-serif", cursor: 'pointer', display: 'grid', justifyItems: 'center', alignContent: 'center', gap: 6 }}><span style={{ color: k ? BLEU : '#f2b01e', display: 'flex' }}><Ico n={i} /></span>{l}</button>))}</div>
+      <div style={{ display: 'grid', gridTemplateColumns: `repeat(${actions.length > 3 ? 2 : actions.length}, minmax(0, 1fr))`, gap: 8, marginTop: 6 }}>{actions.map(([i, l, u], k) => (
+        <button key={u} type="button" onClick={() => (u === 'hotel' ? setHotel({}) : aller(u))} style={{ minHeight: 74, padding: '10px 6px', borderRadius: 13, border: k ? '1px solid #dfe3ee' : `1px solid ${BLEU}`, background: k ? '#fff' : BLEU, color: k ? ENCRE : '#fff', font: "600 12.5px/1.25 'IBM Plex Sans', sans-serif", cursor: 'pointer', display: 'grid', justifyItems: 'center', alignContent: 'center', gap: 6 }}><span style={{ color: k ? BLEU : '#f2b01e', display: 'flex' }}><Ico n={i} /></span>{l}</button>))}</div>
       {d.parcours && <div style={{ marginTop: 16, paddingTop: 14, borderTop: '1px solid #eceff6' }}><style>{STYLE_PARCOURS}</style>
-        <h2 style={{ margin: '0 0 12px', fontSize: 15, color: ENCRE }}>Mon parcours</h2><Fil etapes={d.parcours.etapes} actions={['billet']} onAction={setBillet} /></div>}
+        <h2 style={{ margin: '0 0 12px', fontSize: 15, color: ENCRE }}>Mon parcours</h2><Fil etapes={d.parcours.etapes} actions={['billet', 'hotel']} onAction={e => (e.action === 'hotel' ? setHotel({ id: e.sejour }) : setBillet(e))} /></div>}
+      {hotel && createPortal(<div className="ghx" style={{ padding: 0 }}><style>{STYLE_GH}</style><FenetreHotel id={hotel.id} onClose={() => setHotel(null)} onFait={() => { setHotel(null); charger() }} /></div>, document.body)}
       {billet && createPortal(<div className="ghx" style={{ padding: 0 }}><style>{STYLE_GH}</style><FenetreBillet etape={billet} onClose={() => setBillet(null)} onFait={() => { setBillet(null); charger() }} /></div>, document.body)}
       {depart && <MonDepart s={depart} onClose={() => setDepart(null)} onFait={() => { setDepart(null); charger() }} />}
     </section></>

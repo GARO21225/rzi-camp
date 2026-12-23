@@ -20,7 +20,8 @@ function Carte({ point, onPoint }) {
   return null
 }
 
-function Placer({ b, onClose, onFait }) {
+/** Placer un lieu sur la carte. envoyer(b, {latitude, longitude}) : enregistre ailleurs que sur une Guest House (hôtels). */
+export function Placer({ b, onClose, onFait, envoyer = (x, d) => B.geometrie(x.id, d) }) {
   const [p, setP] = useState(b.latitude != null ? [b.latitude, b.longitude] : null)
   const [texte, setTexte] = useState(''), [info, setInfo] = useState(''), [occupe, setOccupe] = useState(false)
   const icone = React.useMemo(() => pointArrivee(true), [])
@@ -34,7 +35,7 @@ function Placer({ b, onClose, onFait }) {
   const coller = t => { setTexte(t); const c = lireCoordonnees(t); if (c) { setP(c); setInfo('') } }
   const enregistrer = async () => {
     setOccupe(true)
-    try { await B.geometrie(b.id, { latitude: p[0], longitude: p[1] }); toast.success(`${b.nom} est placée sur la carte.`); onFait() } catch (e) { toast.error(messageErreur(e)); setOccupe(false) }
+    try { await envoyer(b, { latitude: p[0], longitude: p[1] }); toast.success(`${b.nom} : position enregistrée.`); onFait() } catch (e) { toast.error(messageErreur(e)); setOccupe(false) }
   }
   return (
     <Fenetre titre={`Placer ${b.nom}`} sous="Touchez la carte à l'endroit exact." onClose={onClose} largeur={640} pied={<Btn genre="plein" disabled={!p || occupe} onClick={enregistrer} style={{ flex: 1 }}>Enregistrer cette position</Btn>}>

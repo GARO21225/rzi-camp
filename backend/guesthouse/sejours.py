@@ -57,7 +57,7 @@ def _date(valeur, defaut):
 
 def _verrouiller(pk):
     from .models import OccupationGH, PieceGH
-    o = OccupationGH.objects.select_related("piece", "personnel", "appartement").get(pk=pk)
+    o = OccupationGH.tous.select_related("piece", "personnel", "appartement").get(pk=pk)
     if o.piece_id:      # deux clics simultanés sur la même chambre passent l'un après l'autre
         PieceGH.objects.select_for_update().get(pk=o.piece_id)
     o.refresh_from_db()
@@ -95,7 +95,8 @@ def arriver(pk, date=None):
             raise SejourRefuse(f"{_nom(o)} loge déjà dans la chambre {ailleurs.piece.code if ailleurs.piece else '—'} : confirmez d'abord son départ.")
         o.statut, o.date_arrivee = "en_cours", d
         o.save(update_fields=["statut", "date_arrivee"])
-        from .logement import quitter_camp
+        from .logement import quitter_camp, quitter_hotels
+        quitter_hotels(o)
         o.camp_libere = quitter_camp(o)      # une personne dort à un seul endroit
         return o
 
@@ -161,7 +162,7 @@ def vol_de(o):
 
 def resume_depart(o):
     vol = vol_de(o)
-    return (f"{_nom(o)}, {o.piece.code if o.piece else 'sans chambre'}, {_j(o.date_depart)}" + (f" à {o.heure_depart:%H:%M}" if o.heure_depart else "")
+    return (f"{_nom(o)}, {o.lieu if o.hotel or not o.piece else o.piece.code}, {_j(o.date_depart)}" + (f" à {o.heure_depart:%H:%M}" if o.heure_depart else "")
             + (f" → {o.get_vers_display().lower()}" if o.vers else "") + (f" ({vol})" if vol else ""))
 
 
@@ -176,7 +177,7 @@ def annoncer_departs():
     j = maintenant.date()
     if maintenant.hour < 8 or not cache.add(f"gh_departs_{j.isoformat()}", 1, 26 * 3600):
         return 0
-    qs = OccupationGH.objects.filter(statut__in=OUVERTS).select_related("piece", "personnel__user", "demande")
+    qs = OccupationGH.tous.filter(statut__in=OUVERTS).select_related("piece", "personnel__user", "demande")
     demain = j + datetime.timedelta(days=1)
     bientot = list(qs.filter(date_depart__gte=j, date_depart__lte=j + datetime.timedelta(days=2)).order_by("date_depart", "heure_depart"))
     sans_date = list(qs.filter(type_resident="transitoire", date_depart__isnull=True))
@@ -184,9 +185,11 @@ def annoncer_departs():
         p = o.personnel
         if o.date_depart == demain and p and p.user_id and p.user.is_active:
             SimpleNotification.objects.create(user=p.user, titre="🧳 Vous partez demain", type_notif="info", message=(
-                f"Chambre {o.piece.code if o.piece else ''}" + (f", à {o.heure_depart:%H:%M}" if o.heure_depart else "") + (f", vers : {o.get_vers_display().lower()}" if o.vers else "")
+                o.lieu[:1].upper() + o.lieu[1:] + (f", à {o.heure_depart:%H:%M}" if o.heure_depart else "") + (f", vers : {o.get_vers_display().lower()}" if o.vers else "")
                 + ". Si cela change, indiquez-le sur votre accueil, dans « Mon logement »."))
+    from .hotels import hotels_du_jour
     from .transferts import rappeler_transferts
+    hotels_du_jour(j)
     rappeler_transferts(j)
     if not bientot and not sans_date:
         return 0

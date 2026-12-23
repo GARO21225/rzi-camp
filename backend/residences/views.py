@@ -3778,7 +3778,9 @@ class DemandeViewSet(viewsets.ModelViewSet):
         # 15/12/2026 : l'annulation n'était annoncée à personne (logement / transport préparés pour rien).
         try:
             from guesthouse.models import OccupationGH
-            OccupationGH.objects.filter(demande=demande, statut="prevue").update(statut="annulee")
+            for o in OccupationGH.tous.filter(demande=demande, statut="prevue"):      # un par un : le chauffeur d'un transfert est prévenu
+                o.statut = "annulee"
+                o.save(update_fields=["statut"])
             from guesthouse.models import HebergementExterneGH
             HebergementExterneGH.objects.filter(demande=demande).update(annule=True)
             from accounts.destinataires import comptes_admin
