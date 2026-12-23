@@ -146,7 +146,7 @@ export default function Chambres({ droits, articles, version, preparation, onOuv
   const charger = useCallback(() => P.list().then(r => setD(r.data)).catch(e => { toast.error(messageErreur(e)); setD({ a_preparer: [], en_cours: [], a_controler: [] }) }), [])
   useEffect(() => { charger() }, [charger, version])
   if (!d) return <div role="status" className="ghx-doux">Chargement…</div>
-  const demain = isoJour(1), sections = [['a_controler', 'À contrôler après un départ', 'Aucun contrôle en attente.'], ['a_preparer', 'Arrivées à préparer', 'Aucune arrivée à préparer dans les 14 jours.'], ['en_cours', 'En préparation et prêtes', 'Aucune préparation en cours.']]
+  const demain = isoJour(1), sections = [['a_controler', 'À contrôler après un départ', 'Aucun contrôle en attente.'], ['a_preparer', 'Arrivées à préparer', `Aucune arrivée à préparer dans les ${d.jours} jours.`], ['en_cours', 'En préparation et prêtes', 'Aucune préparation en cours.']]
   return (
     <>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 14 }}>{droits.has('gerer') && <Btn onClick={() => setVue('modeles')}>Modèles de préparation</Btn>}<Btn onClick={() => setVue('conso')}>Consommations par chambre</Btn></div>

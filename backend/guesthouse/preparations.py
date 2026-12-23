@@ -14,6 +14,7 @@ from django.db.models import Count, Q, Sum
 from django.utils import timezone
 
 from . import biens as _biens
+from .reglages import reglage
 from .demandes_stock import PasLeDroit, actions_possibles, annuler_demande, creer as creer_demande, reserves
 from .droits_warehouse import comptes_ayant, droits_de
 from .lots import inutilisables
@@ -22,7 +23,6 @@ from .warehouse import MouvementRefuse, _nom, _quantite, en_decimal, enregistrer
 
 logger = logging.getLogger(__name__)
 ZERO = Decimal(0)
-AVANCE = 14                     # jours : arrivées à préparer affichées
 PRESENTS = ("disponible", "en_stock")
 RESULTATS = {"linge": {"laver": "blanchir", "plus_tard": None, "abime": "endommager", "manquant": "manquer"}, "durable": {"bon": None, "panne": "reparation", "abime": "indisponible", "manquant": "manquer"}}
 
@@ -341,7 +341,7 @@ def travail(jour=None):
     """(à préparer, en préparation ou prêtes, à contrôler)"""
     j = jour or timezone.localdate()
     qs = OccupationGH.objects.exclude(piece=None).select_related("piece", "personnel", "preparation__demande")
-    a_faire = list(qs.filter(statut="prevue", preparee=False, date_arrivee__lte=j + datetime.timedelta(days=AVANCE)).filter(Q(preparation=None) | Q(preparation__statut="annulee")).order_by("date_arrivee", "pk"))
+    a_faire = list(qs.filter(statut="prevue", preparee=False, date_arrivee__lte=j + datetime.timedelta(days=reglage("gh_jours_preparation"))).filter(Q(preparation=None) | Q(preparation__statut="annulee")).order_by("date_arrivee", "pk"))
     en_cours = list(qs.filter(preparation__statut__in=("en_cours", "prete"), statut="prevue").order_by("date_arrivee", "pk")) + list(qs.filter(preparation__statut="en_cours", statut="en_cours").order_by("date_arrivee", "pk"))
     controle = list(qs.filter(preparation__statut__in=("en_cours", "prete"), statut__in=("terminee", "annulee")).order_by("date_depart", "pk"))
     return a_faire, en_cours, controle
@@ -361,14 +361,14 @@ def consommations(debut, fin):
 
 
 def rappeler_preparations():
-    """Planificateur, une fois par jour dès 8 h : chambres des deux prochains jours pas encore prêtes, et contrôles en attente."""
+    """Planificateur, une fois par jour dès 8 h : chambres pas encore prêtes des prochains jours, et contrôles en attente."""
     from django.core.cache import cache
     from evenements.models import SimpleNotification
     from .notifications import PREFIXE
     m = timezone.localtime()
-    if m.hour < 8 or not cache.add(f"gh_preparations_{m.date().isoformat()}", 1, 26 * 3600):
+    if m.hour < reglage("gh_heure_rappels") or not cache.add(f"gh_preparations_{m.date().isoformat()}", 1, 26 * 3600):
         return 0
-    limite = m.date() + datetime.timedelta(days=2)
+    limite = m.date() + datetime.timedelta(days=reglage("gh_jours_rappel_chambre"))
     a_faire, en_cours, controle = travail(m.date())
     chambres = [o for o in [*a_faire, *en_cours] if o.statut == "prevue" and not o.preparee and o.date_arrivee <= limite]
     if not chambres and not controle:

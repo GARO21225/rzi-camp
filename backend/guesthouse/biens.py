@@ -154,6 +154,12 @@ def agir(donnees, user):
     """{action, biens: [id], lieu?, etat?, commentaire?, incident?} : tout ou rien. Renvoie les objets."""
     if not _agit(droits_de(user)):
         raise PasLeDroit("Votre compte n'a pas la fonction « Gérer » ou « Préparer et délivrer » dans le warehouse.")
+    return appliquer(donnees, user)
+
+
+@transaction.atomic
+def appliquer(donnees, user):
+    """agir() sans contrôle de fonction : aussi appelé à la clôture d'un inventaire, validé par ailleurs."""
     action, commentaire, etat = str(donnees.get("action") or ""), str(donnees.get("commentaire") or "").strip(), donnees.get("etat") or None
     if etat and etat not in dict(BienGH.ETATS):
         raise MouvementRefuse("État inconnu.")

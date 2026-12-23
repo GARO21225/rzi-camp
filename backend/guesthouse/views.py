@@ -699,7 +699,8 @@ def tableau(request):
           for v in voyages]
     occs = (OccupationGH.objects.filter(statut__in=("prevue", "en_cours"))
             .select_related("appartement", "piece", "personnel"))
-    a_preparer = occs.filter(statut="prevue", preparee=False, date_arrivee__lte=j + datetime.timedelta(days=14)) \
+    from .reglages import reglage
+    a_preparer = occs.filter(statut="prevue", preparee=False, date_arrivee__lte=j + datetime.timedelta(days=reglage("gh_jours_preparation"))) \
         .order_by("date_arrivee")
     arrivees_gh = occs.filter(date_arrivee__gte=j, date_arrivee__lte=horizon).order_by("date_arrivee")
     departs_gh = occs.filter(date_depart__gte=j, date_depart__lte=horizon).order_by("date_depart")
@@ -1058,7 +1059,7 @@ class ArticleStockGHViewSet(viewsets.ModelViewSet):
 
     def get_permissions(self):
         from .droits_warehouse import CODES, exiger
-        return [exiger(*CODES)()] if self.action in ("list", "retrieve", "categories", "unites") else [exiger("gerer", "delivrer")()] if self.action == "transfert" else [exiger("gerer")()]
+        return [exiger(*CODES)()] if self.action in ("list", "retrieve", "categories", "unites", "etiquettes") else [exiger("gerer", "delivrer")()] if self.action == "transfert" else [exiger("gerer")()]
 
     def get_serializer_context(self):
         from .demandes_stock import reserves
@@ -1149,6 +1150,17 @@ class ArticleStockGHViewSet(viewsets.ModelViewSet):
         except MouvementRefuse as e:
             return Response({"error": str(e)}, status=400)
         return Response(MouvementStockGHSerializer(m).data, status=200 if getattr(m, "deja", False) else 201)
+
+    @action(detail=False, methods=["post"])
+    def etiquettes(self, request):
+        """{articles: [id]} → codes QR des articles (le code permanent, rien d'autre) à coller sur les étagères."""
+        from .biens import LOT_MAX
+        from .biens_views import etiquette
+        from .models import ArticleStockGH
+        ids = request.data.get("articles")
+        if not isinstance(ids, list) or not ids or len(ids) > LOT_MAX or not all(str(i).isdigit() for i in ids):
+            return Response({"error": f"Choisissez de 1 à {LOT_MAX} articles."}, status=400)
+        return Response([etiquette(a.code, a.nom) for a in ArticleStockGH.objects.filter(pk__in=ids).order_by("nom")])
 
     @action(detail=False, methods=["get"])
     def unites(self, request):

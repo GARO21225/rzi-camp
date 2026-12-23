@@ -15,6 +15,7 @@ from django.db import IntegrityError, transaction
 from django.db.models import Q, Sum
 from django.utils import timezone
 
+from .reglages import reglage
 from .demandes_stock import PasLeDroit, _prevenir
 from .droits_warehouse import comptes_ayant, droits_de
 from .models import ArticleStockGH, CommandeAchatGH, DemandeAchatGH, EtapeAchatGH, FournisseurGH, LigneCommandeGH, LigneDemandeAchatGH, LigneFactureGH, LigneReceptionGH, MouvementStockGH, RetourFournisseurGH
@@ -504,7 +505,7 @@ def rappeler_commandes():
     from evenements.models import SimpleNotification
     from .notifications import PREFIXE
     m = timezone.localtime()
-    if m.hour < 8 or not cache.add(f"gh_commandes_{m.date().isoformat()}", 1, 26 * 3600):
+    if m.hour < reglage("gh_heure_rappels") or not cache.add(f"gh_commandes_{m.date().isoformat()}", 1, 26 * 3600):
         return 0
     l = list(CommandeAchatGH.objects.filter(statut__in=ATTENDUES, date_livraison_prevue__lt=m.date()).select_related("fournisseur").order_by("date_livraison_prevue"))
     if l:

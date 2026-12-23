@@ -199,4 +199,10 @@ préparation passent par une demande validée par une autre personne ; « prête
 d'état tout seul à l'arrivée et au départ ; au contrôle, chaque objet de la chambre est vu un par un. Reste le lot 5 : inventaires
 complets, tableau de bord, exports, lecture des QR.
 
+**Lot 5 livré** : `InventaireGH`, `LigneInventaireGH`, `inventaires.py`, `synthese.py`, `exports.py`, `reglages.py`, tests `tests_inventaires.py`,
+écrans `Inventaires.jsx`, `SyntheseWarehouse.jsx`, `LecteurQR.jsx`, `Reglages.jsx`. Migration `0023`. Choix à confirmer : comptage à l'aveugle ;
+celui qui valide n'a pas compté ; une ligne pas comptée ne change rien ; un objet absent est déclaré manquant, pas réformé ; un quatrième
+type d'inventaire s'ajoute aux trois du cahier, pour les objets d'un lieu. Tous les lots du cahier des charges sont livrés ; reste la recette
+avec les vraies données.
+
 Q1 à Q3 sont nécessaires pour le lot 1b. Le lot 1a peut commencer dès la validation de ce document. Q5 et Q6 peuvent attendre la phase 3.

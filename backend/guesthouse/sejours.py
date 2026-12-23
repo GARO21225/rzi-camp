@@ -10,6 +10,8 @@ from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
+from .reglages import reglage
+
 logger = logging.getLogger(__name__)
 OUVERTS = ("prevue", "en_cours")
 
@@ -145,7 +147,7 @@ def rappeler_confirmations():
     from django.core.cache import cache
     from .notifications import notifier_guesthouse
     maintenant = timezone.localtime()
-    if maintenant.hour < 8 or not cache.add(f"gh_confirmations_{maintenant.date().isoformat()}", 1, 26 * 3600):
+    if maintenant.hour < reglage("gh_heure_rappels") or not cache.add(f"gh_confirmations_{maintenant.date().isoformat()}", 1, 26 * 3600):
         return 0
     from .logement import doublons
     arrivees, departs = a_confirmer(maintenant.date())
@@ -177,7 +179,7 @@ def resume_depart(o):
 
 
 def annoncer_departs():
-    """Planificateur, une fois par jour dès 8 h : les Admins Guest House connaissent les départs des 2 jours suivants et les
+    """Planificateur, une fois par jour dès 8 h : les Admins Guest House connaissent les départs des prochains jours (délai réglable) et les
     transitaires sans date ; chaque personne est prévenue la veille de son départ."""
     from django.core.cache import cache
     from evenements.models import SimpleNotification
@@ -185,11 +187,11 @@ def annoncer_departs():
     from .notifications import notifier_guesthouse
     maintenant = timezone.localtime()
     j = maintenant.date()
-    if maintenant.hour < 8 or not cache.add(f"gh_departs_{j.isoformat()}", 1, 26 * 3600):
+    if maintenant.hour < reglage("gh_heure_rappels") or not cache.add(f"gh_departs_{j.isoformat()}", 1, 26 * 3600):
         return 0
     qs = OccupationGH.tous.filter(statut__in=OUVERTS).select_related("piece", "personnel__user", "demande")
     demain = j + datetime.timedelta(days=1)
-    bientot = list(qs.filter(date_depart__gte=j, date_depart__lte=j + datetime.timedelta(days=2)).order_by("date_depart", "heure_depart"))
+    bientot = list(qs.filter(date_depart__gte=j, date_depart__lte=j + datetime.timedelta(days=reglage("gh_jours_rappel_depart"))).order_by("date_depart", "heure_depart"))
     sans_date = list(qs.filter(type_resident="transitoire", date_depart__isnull=True))
     for o in bientot:
         p = o.personnel

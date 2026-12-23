@@ -151,7 +151,7 @@ function Chiffres({ d, aujourdhui }) {
     ['Chambres libres', ch(c.disponible || 0), pluriel(c.reserve || 0, 'réservée', 'réservées') + (c.indisponible ? `, ${pluriel(c.indisponible, 'indisponible', 'indisponibles')}` : ''), 'tb-plan'],
     ['Nouvelles demandes', v(k?.nouvelles_demandes), 'voyage et hébergement', 'tb-faire', 1],
     ['À loger', v(k?.demandes_hebergement), 'sans chambre attribuée', 'tb-faire', 1],
-    ['Chambres à préparer', v(k?.a_preparer), 'arrivées sous 14 jours', 'tb-faire', 1],
+    ['Chambres à préparer', v(k?.a_preparer), 'arrivées à venir', 'tb-faire', 1],
     ['Arrivées à venir', v(k?.arrivees), 'voyages et chambres, 30 jours', 'tb-voyages'],
     ['Départs à venir', v(k?.departs), 'voyages et chambres, 30 jours', 'tb-voyages'],
     ['Changements', v(k?.modifications_30j), 'sur les 30 derniers jours', 'tb-changements'],

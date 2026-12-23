@@ -13,13 +13,13 @@ Verrous toujours pris dans le même ordre : la demande, puis les articles par id
 from decimal import Decimal
 
 from django.db import IntegrityError, transaction
-from django.db.models import F, Sum
+from django.db.models import F, Q, Sum
 from django.utils import timezone
 
 from .droits_warehouse import comptes_ayant, droits_de
 from .models import ArticleStockGH, DemandeStockGH, EmplacementStockGH, EtapeDemandeStockGH, LigneDemandeStockGH, StockEmplacementGH
 from .lots import dans_lot, inutilisables, repartir, trouver_lot
-from .warehouse import MOTIFS_PAR_TYPE, MouvementRefuse, _nom, _quantite, emplacement_principal, enregistrer, texte, trouver_emplacement
+from .warehouse import MOTIFS_PAR_TYPE, MouvementRefuse, _nom, _quantite, corrige_depuis, emplacement_principal, enregistrer, texte, trouver_emplacement
 
 RESERVENT = ("validee", "en_preparation", "partielle")
 
@@ -200,6 +200,10 @@ def valider(pk, donnees, user):
         raise MouvementRefuse("Quantités invalides.")
     arts = {a.pk: a for a in ArticleStockGH.objects.select_for_update().filter(pk__in=[l.article_id for l in lignes]).order_by("pk")}
     if d.genre == "correction":
+        compte_le = d.etapes.filter(Q(action__in=("creee", "modifiee")) | Q(detail__startswith="Modifiée")).order_by("-id").values_list("le", flat=True).first() or d.date_creation
+        for l in lignes:
+            if l.theorique is not None and corrige_depuis(l.article_id, (d.emplacement or emplacement_principal()).pk, l.lot_id, compte_le):
+                raise MouvementRefuse(f"« {arts[l.article_id].nom} » a déjà été corrigé depuis ce comptage. Rejetez la demande et refaites compter.")
         for l in lignes:
             ou = d.emplacement or emplacement_principal()
             if dans_lot(arts[l.article_id], l.lot, ou.pk) + l.quantite - (l.theorique or 0) < 0:

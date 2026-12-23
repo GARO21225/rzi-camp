@@ -1,7 +1,7 @@
 from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
-from . import achats_views, biens_views, demandes_views, hotels, lots_views, preparations_views, sorties_views, transferts, views, logement
+from . import achats_views, biens_views, demandes_views, exports, hotels, inventaires_views, lots_views, preparations_views, reglages, sorties_views, synthese, transferts, views, logement
 
 router = DefaultRouter()
 router.register("batiments", views.BatimentGHViewSet, basename="gh-batiment")
@@ -19,6 +19,7 @@ router.register("warehouse/categories", achats_views.CategorieViewSet, basename=
 router.register("warehouse/familles", achats_views.FamilleViewSet, basename="gh-famille")
 router.register("warehouse/modeles", preparations_views.ModeleViewSet, basename="gh-modele")
 router.register("warehouse/preparations", preparations_views.PreparationViewSet, basename="gh-preparation")
+router.register("warehouse/inventaires", inventaires_views.InventaireViewSet, basename="gh-inventaire")
 router.register("warehouse/lots", lots_views.LotViewSet, basename="gh-lot")
 router.register("warehouse/biens", biens_views.BienViewSet, basename="gh-bien")
 router.register("warehouse/reformes", biens_views.ReformeViewSet, basename="gh-reforme")
@@ -46,8 +47,11 @@ urlpatterns = [
     path("transferts/organiser/", transferts.organiser, name="gh-transfert-organiser"),
     path("transferts/<int:pk>/etape/", transferts.etape, name="gh-transfert-etape"),
     path("residents/", views.residents, name="gh-residents"),
+    path("reglages/", reglages.reglages, name="gh-reglages"),
     path("rapport/", views.rapport, name="gh-rapport"),
     path("historique/", views.historique, name="gh-historique"),
+    path("warehouse/synthese/", synthese.synthese, name="gh-stock-synthese"),
+    path("warehouse/exports/<str:nom>/", exports.exporter, name="gh-stock-export"),
     path("warehouse/fonctions/", demandes_views.fonctions, name="gh-stock-fonctions"),
     path("", include(router.urls)),
 ]

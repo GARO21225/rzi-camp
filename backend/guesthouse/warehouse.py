@@ -12,7 +12,7 @@ import logging
 from decimal import Decimal, InvalidOperation
 
 from django.db import IntegrityError, transaction
-from django.db.models import Sum
+from django.db.models import Q, Sum
 from django.utils import timezone
 
 from .valorisation import cmp_du_journal, cout_entree, nouveau_cmp
@@ -376,6 +376,14 @@ def annuler(mouvement_id, justification, user=None):
         if commande:
             apres_annulation(commande, m, justification, user)
         return fait
+
+
+def corrige_depuis(article_id, emplacement_id, lot_id, depuis):
+    """Vrai si le stock a été RECTIFIÉ après un comptage (autre correction, ou annulation d'un mouvement d'avant) : appliquer encore
+    l'écart de ce comptage le compterait deux fois. Les entrées et sorties ordinaires ne gênent pas."""
+    ici = Q(emplacement=emplacement_id) | (Q(emplacement=None) if emplacement_id == emplacement_principal().pk else Q(pk__in=[]))
+    return MouvementStockGH.objects.filter(ici, article=article_id, lot=lot_id, date__gt=depuis).filter(
+        Q(type_mouvement="correction", annulation=None) | Q(type_mouvement="annulation", annule_de__date__lte=depuis)).exists()
 
 
 def controler_journal():

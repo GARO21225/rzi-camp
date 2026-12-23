@@ -23,10 +23,12 @@ def page_notification(titre):
     if "guest house · warehouse" in t:
         if "· chambre" in t:
             return "/warehouse?vue=chambres"
+        if "· inventaires" in t:
+            return "/warehouse?vue=inventaires"
         if "· péremptions" in t:
             return "/warehouse?vue=lots"
-        m = re.search(r"(ds|da|bc|rf)-0*(\d+)", t)
-        return f"/warehouse?{dict(ds='demande', da='achat', bc='commande', rf='reforme')[m[1]]}={m[2]}" if m else "/warehouse"
+        m = re.search(r"(ds|da|bc|rf|inv)-0*(\d+)", t)
+        return f"/warehouse?{dict(ds='demande', da='achat', bc='commande', rf='reforme', inv='inventaire')[m[1]]}={m[2]}" if m else "/warehouse"
     if "guest house · transfert" in t or "guest house · hôtel" in t:
         return "/parcours"
     if "guest house" in t:

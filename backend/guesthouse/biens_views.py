@@ -40,6 +40,13 @@ def _faire(f):
         return None, Response({"error": str(e)}, status=400)
 
 
+def etiquette(code, designation):
+    import qrcode
+    f = io.BytesIO()
+    qrcode.make(code, box_size=5, border=1).save(f, "PNG")
+    return {"code": code, "designation": designation, "qr": base64.b64encode(f.getvalue()).decode()}
+
+
 class BienViewSet(viewsets.ViewSet):
     """?hors_parc=1 : réformés et fiches annulées seulement. Le lieu et le statut ne changent que par `agir`."""
     permission_classes = [exiger(*VOIENT)]
@@ -113,16 +120,10 @@ class BienViewSet(viewsets.ViewSet):
     @action(detail=False, methods=["post"])
     def etiquettes(self, request):
         """{biens: [id]} → codes QR (le code de l'objet, rien d'autre) à imprimer."""
-        import qrcode
         ids = request.data.get("biens")
         if not isinstance(ids, list) or not ids or len(ids) > biens.LOT_MAX or not all(str(i).isdigit() for i in ids):
             return Response({"error": f"Choisissez de 1 à {biens.LOT_MAX} objets."}, status=400)
-        out = []
-        for b in BienGH.objects.filter(pk__in=ids).order_by("code"):
-            f = io.BytesIO()
-            qrcode.make(b.code, box_size=5, border=1).save(f, "PNG")
-            out.append({"code": b.code, "designation": b.designation, "qr": base64.b64encode(f.getvalue()).decode()})
-        return Response(out)
+        return Response([etiquette(b.code, b.designation) for b in BienGH.objects.filter(pk__in=ids).order_by("code")])
 
 
 class ReformeViewSet(viewsets.ViewSet):

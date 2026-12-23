@@ -983,6 +983,62 @@ class LignePreparationGH(models.Model):
         ordering = ["id"]
 
 
+# ── Inventaires (lot 5) ──
+class InventaireGH(models.Model):
+    """Comptage d'un périmètre. Le magasin reste ouvert : la quantité théorique de chaque ligne est figée au moment où ELLE est comptée, et
+    la validation applique l'écart. Tout passe par guesthouse/inventaires.py ; un inventaire clôturé ne change plus."""
+    PERIMETRES = [("general", "Général"), ("famille", "Par famille"), ("emplacement", "Par emplacement"), ("articles", "Articles choisis"), ("lieu", "Linge, équipements et meubles d'un lieu")]
+    STATUTS = [("en_cours", "Comptage en cours"), ("a_valider", "À valider"), ("cloture", "Clôturé"), ("annule", "Annulé")]
+    perimetre = models.CharField(max_length=12, choices=PERIMETRES)
+    perimetre_nom = models.CharField(max_length=150, blank=True, default="")
+    lieu = models.CharField(max_length=30, blank=True, default="", help_text="« emplacement:4 », « piece:12 »… : où l'on compte, si c'est un seul endroit")
+    statut = models.CharField(max_length=10, choices=STATUTS, default="en_cours", db_index=True)
+    agents = models.ManyToManyField(User, blank=True, related_name="inventaires_gh")
+    createur = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, related_name="+")
+    createur_nom = models.CharField(max_length=150, blank=True, default="")
+    soumis_par = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    date_creation = models.DateTimeField(auto_now_add=True)
+    cloture_le = models.DateTimeField(null=True, blank=True)
+    cle = models.CharField(max_length=64, unique=True, null=True, blank=True)
+    etapes = models.JSONField(default=list, blank=True, help_text="[{action, par, le, detail}], dans l'ordre")
+    history = HistoricalRecords()
+
+    class Meta:
+        ordering = ["-id"]
+        verbose_name = "Inventaire du warehouse Guest House"
+
+    @property
+    def numero(self):
+        return f"INV-{self.pk:06d}"
+
+
+class LigneInventaireGH(models.Model):
+    """Un article dans un emplacement (et un lot), OU un objet suivi à l'unité (comptee : 1 présent, 0 absent)."""
+    inventaire = models.ForeignKey(InventaireGH, on_delete=models.CASCADE, related_name="lignes")
+    article = models.ForeignKey(ArticleStockGH, on_delete=models.PROTECT, null=True, blank=True, related_name="+")
+    emplacement = models.ForeignKey(EmplacementStockGH, on_delete=models.PROTECT, null=True, blank=True, related_name="+")
+    lot = models.ForeignKey(LotStockGH, on_delete=models.PROTECT, null=True, blank=True, related_name="+")
+    bien = models.ForeignKey(BienGH, on_delete=models.PROTECT, null=True, blank=True, related_name="+")
+    attendu = models.CharField(max_length=150, blank=True, default="", help_text="Objet : où sa fiche le situait à la création")
+    prevu = models.BooleanField(default=True, help_text="Faux : trouvé en plus de la liste")
+    theorique = models.DecimalField(max_digits=12, decimal_places=3, null=True, blank=True, help_text="Quantité du journal au moment du comptage")
+    comptee = models.DecimalField(max_digits=12, decimal_places=3, null=True, blank=True)
+    nb_comptages = models.PositiveSmallIntegerField(default=0)
+    compte_par = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    compte_par_nom = models.CharField(max_length=150, blank=True, default="")
+    compte_le = models.DateTimeField(null=True, blank=True)
+    justification = models.CharField(max_length=250, blank=True, default="")
+    mouvement = models.OneToOneField(MouvementStockGH, on_delete=models.PROTECT, null=True, blank=True, related_name="ligne_inventaire")
+    cout = models.DecimalField(max_digits=18, decimal_places=6, null=True, blank=True, help_text="Coût unitaire à la clôture ; vide = inconnu")
+
+    class Meta:
+        ordering = ["id"]
+        constraints = [models.CheckConstraint(name="gh_inventaire_article_ou_bien", check=models.Q(bien=None, article__isnull=False, emplacement__isnull=False) | models.Q(bien__isnull=False, article=None, emplacement=None, lot=None)),
+                       models.UniqueConstraint(fields=["inventaire", "bien"], name="gh_inventaire_bien_unique"),
+                       models.UniqueConstraint(fields=["inventaire", "article", "emplacement", "lot"], name="gh_inventaire_lot_unique"),
+                       models.UniqueConstraint(fields=["inventaire", "article", "emplacement"], condition=models.Q(lot=None), name="gh_inventaire_article_unique")]
+
+
 # ── Sorties en ville (23/12/2026, Edgar : l'expatrié va au restaurant, au marché, au cinéma, au maquis… voit la
 # distance, l'itinéraire, et peut toujours rentrer à la Guest House). Lieux RÉELS repris d'OpenStreetMap autour de
 # la position du bâtiment (guesthouse/sorties.py) ou ajoutés à la main ; jamais inventés.

@@ -256,13 +256,14 @@ def delais():
 
 
 def alerter_peremptions():
-    """Planificateur, une fois par jour dès 7 h : UN récapitulatif à ceux qui gèrent. Chaque lot est annoncé une fois « bientôt », une fois « périmé »."""
+    """Planificateur, une fois par jour à l'heure des rappels : UN récapitulatif à ceux qui gèrent. Chaque lot est annoncé une fois « bientôt », une fois « périmé »."""
     from django.core.cache import cache
     from evenements.models import SimpleNotification
     from .droits_warehouse import comptes_ayant
     from .notifications import PREFIXE
     m = timezone.localtime()
-    if m.hour < 7 or not cache.add(f"gh_peremptions_{m.date().isoformat()}", 1, 26 * 3600):
+    from .reglages import reglage
+    if m.hour < reglage("gh_heure_rappels") or not cache.add(f"gh_peremptions_{m.date().isoformat()}", 1, 26 * 3600):
         return 0
     q, d, jour = quantites(), delais(), m.date()
     perimes, bientot = [], []
