@@ -662,7 +662,7 @@ export default function Plaintes() {
               </div>
             )}
             {isAdmin && detailModal.statut === 'en_attente' && (
-              <button onClick={()=>actionAdmin(detailModal.id, 'reprendre', {}, 'Reprise')} style={{width:'100%', background:'#f97316', color:'#fff', border:'none', padding:9, borderRadius:7, cursor:'pointer', fontWeight:700, marginBottom:12}}>▶ Reprendre</button>
+              <button onClick={()=>actionAdmin(detailModal.id, 'demarrer', {}, 'Reprise')} style={{width:'100%', background:'#f97316', color:'#fff', border:'none', padding:9, borderRadius:7, cursor:'pointer', fontWeight:700, marginBottom:12}}>▶ Reprendre</button>
             )}
             {isAdmin && !['cloturee','rejetee'].includes(detailModal.statut) && (
               <button onClick={()=>{
