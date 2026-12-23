@@ -147,7 +147,7 @@ def _pdf(titre, sous, colonnes, lignes, total):
     tete_d, gras_d = ParagraphStyle("td", parent=tete, alignment=2), ParagraphStyle("gd", parent=gras, alignment=2)
     chiffres = {i for i in range(len(colonnes)) if any(isinstance(l[i], (int, float, Decimal)) for l in lignes[:200])}
     P = lambda v, s=None: Paragraph(escape(_texte(v)), s or (droite if isinstance(v, (int, float, Decimal)) else corps))
-    poids = [min(34, max(len(c) * .8, *(len(_texte(l[i])) for l in lignes[:200]) + 2.5, 8)) for i, c in enumerate(colonnes)]
+    poids = [min(34, max(len(c) * .8, *(len(_texte(l[i])) + 2.5 for l in lignes[:200]), 8)) for i, c in enumerate(colonnes)]
     large = landscape(A4)[0] - 24 * mm
     t = Table([[P(c, tete_d if i in chiffres else tete) for i, c in enumerate(colonnes)], *([P(v) for v in l] for l in lignes), *([[P(v, gras_d if i in chiffres else gras) for i, v in enumerate(total)]] if total else [])], colWidths=[large * p / sum(poids) for p in poids], repeatRows=1)
     t.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#33408b")), ("VALIGN", (0, 0), (-1, -1), "TOP"), ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#f5f7fc")]),
