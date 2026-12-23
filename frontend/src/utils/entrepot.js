@@ -1,6 +1,11 @@
 // Calculs de l'entrepôt Guest House (23/12/2026) : uniquement à partir des mouvements et prix saisis.
 export const etatArticle = a => (!a.actif ? 'retire' : a.stock <= 0 ? 'epuise' : a.stock_bas ? 'bas' : 'ok')
-export const aCommander = articles => articles.filter(a => ['epuise', 'bas'].includes(etatArticle(a)))
+/** Sous le seuil (ou épuisé), même en comptant ce qui est déjà en commande. */
+export const aCommander = articles => articles.filter(a => ['epuise', 'bas'].includes(etatArticle(a)) && !(a.en_commande > 0 && a.stock + a.en_commande > (a.seuil_alerte || 0)))
+/** Quantité pour atteindre le stock cible SAISI dans la fiche ; null si aucune cible : on ne propose rien. */
+export const pourCible = a => { const n = arrondi((a.stock_cible || 0) - a.stock - (a.en_commande || 0)); return a.stock_cible > 0 && n > 0 ? (a.fractionnable ? n : Math.ceil(n)) : null }
+/** Montant d'une ligne de commande : quantité × prix saisis, ou null. */
+export const montantLigne = (q, prix) => { const n = enNombre(q), p = enNombre(prix); return n > 0 && p > 0 ? Math.round(n * p * 100) / 100 : null }
 
 /** « 49 rouleaux », « 1 rouleau », « 3 kg » : pluriel des unités écrites en toutes lettres. */
 export const unite = (n, u) => (Math.abs(n) < 2 || !u || u.length <= 3 || /[^a-zà-ÿ]/i.test(u) || /[sxz]$/i.test(u) ? u || '' : /eau$/i.test(u) ? `${u}x` : `${u}s`)

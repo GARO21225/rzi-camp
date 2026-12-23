@@ -4,7 +4,7 @@ from unittest import mock
 from django.core.cache import cache
 
 from guesthouse import sorties
-from guesthouse.models import BatimentGH, LieuSortieGH
+from guesthouse.models import BatimentGH, LieuSortieGH, ZoneSortieGH
 from guesthouse.tests import BaseGH
 
 URL = "/api/guesthouse/sorties/"
@@ -19,6 +19,7 @@ class SortiesTests(BaseGH):
         super().setUp()
         cache.clear()
         self.b = BatimentGH.objects.create(code="GH", nom="Guest House", latitude=5.35, longitude=-3.98)
+        ZoneSortieGH.objects.create(cle=sorties.VERSION_FICHIER)      # fichier de lieux : seulement dans LieuxDuFichierTests
 
     def osm(self, *elements, distances=None):
         def rep(url, donnees=None, delai=8):
@@ -173,3 +174,41 @@ class SortiesTests(BaseGH):
         self.assertEqual(self.c.get(URL).json()["guest_houses"], [])
         self.c.force_authenticate(self.gh)
         self.assertEqual(self.c.post(URL + "actualiser/").status_code, 400)
+
+
+class LieuxDuFichierTests(BaseGH):
+    """23/12/2026, Edgar : « les points d'intérêt ne marchent pas ». OpenStreetMap refuse le serveur : les lieux sont là quand même."""
+
+    def setUp(self):
+        super().setUp()
+        cache.clear()
+        self.c.force_authenticate(self.gh)
+
+    def test_lieux_sans_aucun_service_exterieur(self):
+        LieuSortieGH.objects.create(osm_id="n1", nom="PHARMACIE des Allées", categorie="sante", latitude=1, longitude=1)
+        with mock.patch.object(sorties, "_json", side_effect=OSError("coupé")) as appel:
+            r = self.c.post("/api/guesthouse/sorties/autour/", {"de": "5.354,-4.002"}, format="json").json()
+            self.assertEqual(r["etat"], "ok")
+            appel.assert_not_called()
+        self.assertGreater(len(r["lieux"]), 300)
+        for c in ("restaurant", "maquis", "hotel", "supermarche", "marche", "cafe", "loisir", "sante", "banque", "quartier"):
+            self.assertTrue(any(x["categorie"] == c for x in r["lieux"]), c)
+        n = LieuSortieGH.objects.count()
+        self.assertEqual((sorties.semer_lieux(), LieuSortieGH.objects.count()), (0, n))      # une seule fois
+
+    def test_nouvelle_version_garde_les_choix_et_pas_de_doublon(self):
+        sorties.semer_lieux()
+        a, b = LieuSortieGH.objects.filter(categorie="restaurant").order_by("id")[:2]
+        LieuSortieGH.objects.filter(pk=a.pk).update(nom="Corrigé", modifie=True)
+        LieuSortieGH.objects.filter(pk=b.pk).delete()
+        LieuSortieGH.objects.create(osm_id="n9", nom=b.nom.upper(), categorie="restaurant", latitude=b.latitude, longitude=b.longitude)
+        ZoneSortieGH.objects.all().delete()
+        self.assertEqual(sorties.semer_lieux(), 0)
+        a.refresh_from_db()
+        self.assertEqual(a.nom, "Corrigé")
+        # OpenStreetMap répond ensuite : ni doublon, ni lieu du fichier effacé
+        n = LieuSortieGH.objects.filter(osm_id__startswith="v").count()
+        el = {"type": "node", "id": 5, "lat": a.latitude, "lon": a.longitude, "tags": {"name": "Corrigé", "amenity": "restaurant"}}
+        with mock.patch.object(sorties, "_json", return_value={"elements": [el]}):
+            sorties.copier_lieux((a.latitude, a.longitude))
+        self.assertEqual((LieuSortieGH.objects.filter(osm_id__startswith="v").count(), LieuSortieGH.objects.filter(osm_id="n5").count()), (n, 0))

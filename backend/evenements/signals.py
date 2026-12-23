@@ -21,8 +21,8 @@ def page_notification(titre):
     if "sos" in t:
         return "/sos"
     if "guest house · warehouse" in t:
-        m = re.search(r"ds-0*(\d+)", t)
-        return f"/warehouse?demande={m[1]}" if m else "/warehouse"
+        m = re.search(r"(ds|da|bc)-0*(\d+)", t)
+        return f"/warehouse?{dict(ds='demande', da='achat', bc='commande')[m[1]]}={m[2]}" if m else "/warehouse"
     if "guest house · transfert" in t or "guest house · hôtel" in t:
         return "/parcours"
     if "guest house" in t:

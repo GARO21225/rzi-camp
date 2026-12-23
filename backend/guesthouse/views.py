@@ -1040,7 +1040,10 @@ class ArticleStockGHViewSet(viewsets.ModelViewSet):
 
     def get_serializer_context(self):
         from .demandes_stock import reserves
-        return {**super().get_serializer_context(), "reserves": reserves()}
+        from .achats import en_commande
+        from .models import CategorieGH
+        return {**super().get_serializer_context(), "reserves": reserves(), "en_commande": en_commande(),
+                "familles": {n.lower(): f for n, f in CategorieGH.objects.exclude(famille=None).values_list("nom", "famille__nom")}}
 
     def get_queryset(self):
         from decimal import Decimal
@@ -1058,7 +1061,7 @@ class ArticleStockGHViewSet(viewsets.ModelViewSet):
                 p=Coalesce(F("montant") / F("quantite"), F("prix_unitaire"), output_field=DecimalField(max_digits=20, decimal_places=6)))[:1]),
             dernier_fournisseur=Subquery(entrees.exclude(fournisseur="").order_by("-date_reelle", "-id").values("fournisseur")[:1]),
             sorties_30j=-Coalesce(Sum("mouvements__quantite", filter=Q(mouvements__type_mouvement="sortie", mouvements__annulation__isnull=True,
-                                                                       mouvements__date_reelle__gte=il_y_a_30j)), zero)).order_by("nom").prefetch_related("par_emplacement__emplacement", "conditionnements")
+                                                                       mouvements__date_reelle__gte=il_y_a_30j)), zero)).order_by("nom").select_related("fournisseur_habituel").prefetch_related("par_emplacement__emplacement", "conditionnements")
         p = self.request.query_params
         if p.get("q"):
             qs = qs.filter(Q(nom__icontains=p["q"]) | Q(reference__icontains=p["q"]))
@@ -1132,10 +1135,12 @@ class ArticleStockGHViewSet(viewsets.ModelViewSet):
 
     @action(detail=False, methods=["get"])
     def categories(self, request):
-        from .models import ArticleStockGH
+        from .models import ArticleStockGH, CategorieGH
         from .warehouse import CATEGORIES_PAR_DEFAUT
-        utilisees = [c for c in ArticleStockGH.objects.exclude(categorie="").values_list("categorie", flat=True).distinct()]
-        return Response(sorted(set(CATEGORIES_PAR_DEFAUT) | set(utilisees), key=str.lower))
+        noms = {}
+        for c in [*CategorieGH.objects.values_list("nom", flat=True), *ArticleStockGH.objects.exclude(categorie="").values_list("categorie", flat=True).distinct(), *CATEGORIES_PAR_DEFAUT]:
+            noms.setdefault(c.lower(), c)
+        return Response(sorted(noms.values(), key=str.lower))
 
     @action(detail=False, methods=["post"], url_path="import-achats")
     def import_achats(self, request):

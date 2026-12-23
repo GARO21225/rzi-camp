@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { aCommander, autonomie, convertir, courbeStock, dans, enConditionnement, etatArticle, quantiteValable, stockApres, unite, valeurStock } from './entrepot'
+import { aCommander, autonomie, convertir, courbeStock, dans, enConditionnement, etatArticle, montantLigne, pourCible, quantiteValable, stockApres, unite, valeurStock } from './entrepot'
 
 const A = [
   { id: 1, actif: true, stock: 0, stock_bas: true, dernier_prix: 500, sorties_30j: 9 },
@@ -35,5 +35,21 @@ describe('entrepôt', () => {
   it('courbe dans l\'ordre du temps', () => {
     const p = courbeStock([{ id: 2, date: '2026-12-02T00:00:00Z', stock_avant: 5, stock_apres: 3 }, { id: 1, date: '2026-12-01T00:00:00Z', stock_avant: 0, stock_apres: 5 }], +new Date('2026-12-03T00:00:00Z'))
     expect(p.map(x => x[1])).toEqual([0, 5, 3, 3]); expect(courbeStock([])).toEqual([])
+  })
+})
+
+describe('achats (lot 2a)', () => {
+  const a = { actif: true, stock: 2, stock_bas: true, seuil_alerte: 5 }
+  it("ne signale plus un article dont la commande suffit", () => {
+    expect(aCommander([a]).length).toBe(1)
+    expect(aCommander([{ ...a, en_commande: 3 }]).length).toBe(1)
+    expect(aCommander([{ ...a, en_commande: 10 }]).length).toBe(0)
+  })
+  it('ne propose une quantité que si une cible est saisie', () => {
+    expect(pourCible(a)).toBe(null)
+    expect(pourCible({ ...a, stock_cible: 20, en_commande: 5 })).toBe(13)
+    expect(pourCible({ ...a, stock_cible: 2 })).toBe(null)
+    expect(montantLigne('2,5', '1000')).toBe(2500)
+    expect(montantLigne('2', '')).toBe(null)
   })
 })

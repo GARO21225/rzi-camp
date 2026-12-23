@@ -12,9 +12,10 @@ from .models import FonctionWarehouseGH
 
 FONCTIONS = [
     ("consulter", "Consulter", "Voir le stock, le journal et toutes les demandes"),
-    ("demander", "Demander", "Demander une sortie ou signaler un écart de stock"),
+    ("demander", "Demander", "Demander une sortie, un achat, ou signaler un écart de stock"),
     ("valider", "Valider", "Accepter ou refuser les demandes des autres, annuler un mouvement"),
     ("delivrer", "Préparer et délivrer", "Remettre les articles validés"),
+    ("approvisionner", "Acheter", "Fournisseurs et commandes, à partir des demandes d'achat validées"),
     ("gerer", "Gérer", "Catalogue, entrées en stock et import des achats"),
 ]
 CODES = {c for c, _, _ in FONCTIONS}

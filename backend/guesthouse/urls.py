@@ -1,7 +1,7 @@
 from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
-from . import demandes_views, hotels, sorties_views, transferts, views, logement
+from . import achats_views, demandes_views, hotels, sorties_views, transferts, views, logement
 
 router = DefaultRouter()
 router.register("batiments", views.BatimentGHViewSet, basename="gh-batiment")
@@ -12,6 +12,11 @@ router.register("types-pieces", views.TypePieceGHViewSet, basename="gh-type-piec
 router.register("occupations", views.OccupationGHViewSet, basename="gh-occupation")
 router.register("liste-hotels", hotels.HotelViewSet, basename="gh-liste-hotels")
 router.register("sorties", sorties_views.LieuSortieViewSet, basename="gh-sortie")
+router.register("warehouse/achats", achats_views.DemandeAchatViewSet, basename="gh-achat")
+router.register("warehouse/commandes", achats_views.CommandeViewSet, basename="gh-commande")
+router.register("warehouse/fournisseurs", achats_views.FournisseurViewSet, basename="gh-fournisseur")
+router.register("warehouse/categories", achats_views.CategorieViewSet, basename="gh-categorie")
+router.register("warehouse/familles", achats_views.FamilleViewSet, basename="gh-famille")
 router.register("warehouse/demandes", demandes_views.DemandeStockViewSet, basename="gh-stock-demande")
 router.register("warehouse/articles", views.ArticleStockGHViewSet, basename="gh-stock-article")
 router.register("warehouse/emplacements", views.EmplacementStockGHViewSet, basename="gh-stock-emplacement")

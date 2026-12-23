@@ -10,7 +10,7 @@ from rest_framework.response import Response
 from accounts.perimetres import est_admin_guesthouse
 
 from .models import LieuSortieGH
-from .sorties import RAYON_M, acces_sorties, actualiser_lieux, itineraire, lieux_autour, maisons, mon_hotel, pres_de
+from .sorties import RAYON_M, acces_sorties, actualiser_lieux, itineraire, lieux_autour, maisons, mon_hotel, pres_de, semer_lieux
 
 logger = logging.getLogger(__name__)
 
@@ -52,6 +52,7 @@ class LieuSortieViewSet(viewsets.ModelViewSet):
 
     def list(self, request, *args, **kwargs):
         """Lieux de la ville de la Guest House ; ceux autour de la personne : POST autour/. Un lieu ajouté à la main est toujours là."""
+        semer_lieux()
         toutes, mienne = maisons(request.user)
         hotel = mon_hotel(request.user)
         ids = {x.pk for b in toutes for x in pres_de((b.latitude, b.longitude), RAYON_M + 8000)}

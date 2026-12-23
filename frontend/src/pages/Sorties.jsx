@@ -1,6 +1,6 @@
 // Sorties en ville (23/12/2026, Edgar : « fais comme pour REZI ») : la carte d'abord, une recherche (lieux et quartiers),
 // distance et durée, itinéraire et navigation dans l'appli, Yango, et « Rentrer à la Guest House » d'où que l'on soit.
-// Lieux réels (OpenStreetMap ou ajoutés par l'Admin Guest House), serveur : guesthouse/sorties.py.
+// Lieux réels (Overture Maps, OpenStreetMap ou ajoutés par l'Admin Guest House), serveur : guesthouse/sorties.py.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { CircleMarker, MapContainer, Marker, Polyline, TileLayer, Tooltip, useMap, useMapEvents } from 'react-leaflet'
@@ -216,7 +216,7 @@ export default function Sorties() {
         {lieux.length > max && <div style={{ padding: 16, textAlign: 'center' }}><Btn onClick={() => setMax(m => m + 40)}>Voir plus de lieux</Btn></div>}
         <div className="ghx-doux" style={{ padding: '14px 16px 24px', fontSize: 12.5, marginTop: 'auto' }}>
           {data.admin && g && <div style={{ marginBottom: 10 }}><Btn petit onClick={actualiser} disabled={maj}>{maj ? 'Mise à jour en cours…' : 'Mettre à jour les lieux'}</Btn></div>}
-          <span>Lieux et itinéraires : © contributeurs OpenStreetMap, OSRM. Vérifiez les horaires avant de vous déplacer.</span></div>
+          <span>Lieux et itinéraires : Overture Maps, © contributeurs OpenStreetMap, OSRM. Vérifiez les horaires avant de vous déplacer.</span></div>
       </section>
 
       <section className="so-carte" aria-label="Carte" ref={haut}>

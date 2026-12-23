@@ -32,7 +32,7 @@ function pageNotif(n) {
   if (t.startsWith('🧳 vous partez')) return '/accueil'
   if (t.startsWith('🧭 sorties en ville')) return '/sorties'
   if (t.includes('sos')) return '/sos'   // carte SOS en direct dans l'appli
-  if (t.includes('guest house · warehouse')) { const m = /ds-0*(\d+)/.exec(t); return m ? `/warehouse?demande=${m[1]}` : '/warehouse' }
+  if (t.includes('guest house · warehouse')) { const m = /(ds|da|bc)-0*(\d+)/.exec(t); return m ? `/warehouse?${{ ds: 'demande', da: 'achat', bc: 'commande' }[m[1]]}=${m[2]}` : '/warehouse' }
   if (t.includes('guest house · transfert') || t.includes('guest house · hôtel')) return '/parcours'
   if (t.includes('guest house')) return '/guesthouse'
   if (t.includes('départ résidence') || t.includes('départ prévu')) return '/?departs=1'
