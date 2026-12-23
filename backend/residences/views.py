@@ -2630,6 +2630,8 @@ class PlainteViewSet(viewsets.ModelViewSet):
         motif = request.data.get("motif_attente")
         if not motif:
             return Response({"error":"Le motif de mise en attente est obligatoire."}, status=400)
+        if motif not in dict(Plainte.MOTIF_ATTENTE_CHOICES):
+            return Response({"error":"Choisissez un motif de la liste."}, status=400)
         p.statut = "en_attente"
         p.motif_attente = motif
         p.save()
@@ -2737,6 +2739,49 @@ class PlainteViewSet(viewsets.ModelViewSet):
         self._notifier(p.utilisateur, "🧹 Votre plainte a été rejetée", motif)
         return Response(PlainteSerializer(p).data)
 
+    @action(detail=True, methods=["post"])
+    def cloturer(self, request, pk=None):
+        """Plainte résolue que l'occupant ne confirme pas (parti, sans compte, sans réponse) : l'administration la ferme, avec une raison.
+        Ce n'est PAS une confirmation : la frise et la fiche disent qui a fermé et pourquoi (24/12/2026)."""
+        p = self.get_object()
+        if not self._habilite(request.user):
+            return Response({"error":"Non habilité."}, status=403)
+        if p.statut != "resolue":
+            return Response({"error":"Seule une plainte résolue peut être clôturée."}, status=400)
+        motif = str(request.data.get("motif") or "").strip()
+        if not motif:
+            return Response({"error":"Indiquez pourquoi vous la clôturez sans la réponse de l'occupant."}, status=400)
+        p.statut, p.date_cloture, p.motif_cloture = "cloturee", timezone.now(), motif
+        p.save()
+        self._notifier(p.utilisateur, "🧹 Votre plainte est clôturée", f"Clôturée par l'administration : {motif}\nSi le problème continue, déposez une nouvelle plainte.")
+        return Response(PlainteSerializer(p).data)
+
+    # Modification et suppression directes (PATCH / DELETE). Avant le 24/12/2026, aucune limite : un occupant pouvait changer la priorité ou
+    # le responsable de sa plainte, ou la supprimer après traitement, en appelant l'API.
+    CHAMPS_MODIFIABLES = ("categorie", "sous_categorie", "description", "commentaire")
+
+    def _refus_modification(self, u, p):
+        if self._habilite(u):
+            return None
+        if u.id not in (p.utilisateur_id, p.occupant.user_id):
+            return Response({"error":"Seul l'auteur de la plainte peut la modifier."}, status=403)
+        if p.statut not in ("nouvelle", "a_qualifier") or p.affecte_a_id:
+            return Response({"error":"Le traitement a commencé : cette plainte ne se modifie plus."}, status=400)
+        return None
+
+    def update(self, request, *args, **kwargs):
+        p = self.get_object()
+        refus = self._refus_modification(request.user, p)
+        if refus:
+            return refus
+        ser = self.get_serializer(p, data={k: request.data[k] for k in self.CHAMPS_MODIFIABLES if k in request.data}, partial=True)
+        ser.is_valid(raise_exception=True)
+        ser.save()
+        return Response(ser.data)
+
+    def destroy(self, request, *args, **kwargs):
+        return self._refus_modification(request.user, self.get_object()) or super().destroy(request, *args, **kwargs)
+
     @action(detail=False, methods=["get"])
     def agents(self, request):
         """Responsables assignables : UNIQUEMENT le ménage et les techniciens (+ charge en cours).
@@ -2817,6 +2862,8 @@ class PlainteViewSet(viewsets.ModelViewSet):
                             detail = h.motif_reouverture or ""
                         elif h.statut == "resolue":
                             detail = h.action_resolution or ""
+                        elif h.statut == "cloturee" and h.motif_cloture:
+                            libelle, detail = "Clôturée sans réponse de l'occupant", h.motif_cloture
                         etapes.append({"cle": h.statut, "titre": libelle, "detail": detail, "date": h.history_date,
                                        "par": nom(h.resolu_par_id) if h.statut == "resolue" and h.resolu_par_id else
                                               (nom(h.prise_en_charge_par_id) if h.statut == "prise_en_charge" and h.prise_en_charge_par_id else par)})
@@ -2920,6 +2967,7 @@ class ControleChambreViewSet(viewsets.ModelViewSet):
     """
     queryset = ControleChambre.objects.select_related("batiment","occupant","plainte_generee").all()
     serializer_class = ControleChambreSerializer
+    http_method_names = ["get", "post", "head", "options"]      # un contrôle rendu ne se réécrit pas et ne s'efface pas (aucun écran ne le fait)
 
     def _habilite(self, u):
         if u.is_staff or u.is_superuser: return True

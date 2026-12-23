@@ -951,6 +951,58 @@ class PlainteAssignationEtFriseTests(TestCase):
         view = PlainteViewSet.as_view({"get": action})
         return view(req, pk=self.pk) if detail else view(req)
 
+    def _direct(self, user, methode, data=None):
+        req = getattr(self.rf, methode)(f"/api/plaintes/{self.pk}/", data or {}, format="json")
+        force_authenticate(req, user=user)
+        return PlainteViewSet.as_view({"patch": "partial_update", "delete": "destroy"})(req, pk=self.pk)
+
+    def test_cloture_par_l_administration_sans_reponse_de_l_occupant(self):
+        from evenements.models import SimpleNotification
+        from .models import Plainte
+        occ = User.objects.get(username="occup")
+        self.assertEqual(self._post("cloturer", {"motif": "x"}).status_code, 400)        # pas encore résolue
+        self._post("affecter", {"affecte_a": self.t1.id}); self._post("prendre_en_charge")
+        self.assertEqual(self._post("mettre_en_attente", {"motif_attente": "La pièce arrive la semaine prochaine par bateau"}).status_code, 400)
+        self.assertEqual(self._post("mettre_en_attente", {"motif_attente": "piece_indisponible"}).status_code, 200)
+        self.assertEqual(self._post("demarrer").status_code, 200)
+        self.assertEqual(self._post("resoudre", {"action_resolution": "Prise changée", "photo_resolution_base64": PHOTO_TEST}).status_code, 200)
+        self.assertEqual(self._post("cloturer").status_code, 400)                          # raison obligatoire
+        for u in (occ, self.t1):
+            req = self.rf.post(f"/api/plaintes/{self.pk}/cloturer/", {"motif": "x"}, format="json"); force_authenticate(req, user=u)
+            self.assertEqual(PlainteViewSet.as_view({"post": "cloturer"})(req, pk=self.pk).status_code, 403)
+        self.assertEqual(self._post("cloturer", {"motif": "A quitté le camp"}).status_code, 200)
+        p = Plainte.objects.get(pk=self.pk)
+        self.assertEqual((p.statut, p.motif_cloture, p.date_confirmation), ("cloturee", "A quitté le camp", None))
+        self.assertIsNotNone(p.date_cloture)
+        e = self._get("chronologie").data["etapes"][-1]
+        self.assertEqual((e["titre"], e["detail"]), ("Clôturée sans réponse de l'occupant", "A quitté le camp"))
+        self.assertTrue(SimpleNotification.objects.filter(user=occ, titre__contains="clôturée").exists())
+
+    def test_un_controle_de_chambre_ne_se_reecrit_pas(self):
+        from rest_framework.test import APIClient
+        from .models import ControleChambre, Personnel as Pers
+        occ = User.objects.get(username="occup")
+        x = ControleChambre.objects.create(occupant=Pers.objects.get(user=occ), batiment=Batiment.objects.get(residence="D01"))
+        c = APIClient(); c.force_authenticate(occ)
+        self.assertEqual(c.get(f"/api/controles-chambre/{x.id}/").status_code, 200)
+        self.assertEqual(c.patch(f"/api/controles-chambre/{x.id}/", {}, format="json").status_code, 405)
+        self.assertEqual(c.delete(f"/api/controles-chambre/{x.id}/").status_code, 405)
+
+    def test_modification_directe_limitee(self):
+        """Un occupant ne change ni la priorité ni le responsable, et plus rien une fois le traitement commencé."""
+        from .models import Plainte
+        occ, autre = User.objects.get(username="occup"), {"priorite": "critique", "affecte_a": self.t2.id, "date_cloture": "2026-01-01T00:00:00Z"}
+        self.assertEqual(self._direct(occ, "patch", {**autre, "description": "Prise du bureau HS"}).status_code, 200)
+        p = Plainte.objects.get(pk=self.pk)
+        self.assertEqual((p.description, p.affecte_a_id, p.date_cloture), ("Prise du bureau HS", None, None))
+        self.assertNotEqual(p.priorite, "critique")
+        self._post("affecter", {"affecte_a": self.t1.id})
+        self.assertEqual(self._direct(occ, "patch", {"description": "x"}).status_code, 400)
+        self.assertEqual(self._direct(occ, "delete").status_code, 400)
+        self.assertEqual(self._direct(self.t1, "delete").status_code, 403)                 # le technicien affecté non plus
+        self.assertEqual(self._direct(self.admin, "patch", {"description": "Corrigée"}).status_code, 200)
+        self.assertEqual(self._direct(self.admin, "delete").status_code, 204)
+
     def test_agents_liste_les_techniciens_avec_charge(self):
         self._post("affecter", {"affecte_a": self.t1.id})
         noms = {a["id"]: a for a in self._get("agents", detail=False).data}

@@ -739,6 +739,7 @@ export const plaintes = {
   resoudre: (id, d) => api.post(`/api/plaintes/${id}/resoudre/`, d),
   confirmer: (id, resolu, motif) => api.post(`/api/plaintes/${id}/confirmer/`, {resolu, motif}),
   rejeter: (id, motif) => api.post(`/api/plaintes/${id}/rejeter/`, {motif}),
+  cloturer: (id, motif) => api.post(`/api/plaintes/${id}/cloturer/`, {motif}),
   dashboard: (params) => api.get('/api/plaintes/dashboard/', {params}),
   exportCsv: (params) => `${BASE}/api/plaintes/export_csv/?${new URLSearchParams(params).toString()}`,
 }

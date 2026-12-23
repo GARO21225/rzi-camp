@@ -1222,6 +1222,12 @@ export default function Historique() {
                     </div>
                   )}
 
+                  {plainteSelectionnee.motif_cloture && (
+                    <div style={{ background:'#f8fafc', border:'1px solid #e2e8f0', borderRadius:10, padding:12, marginBottom:12 }}>
+                      <div style={{ fontSize:12, fontWeight:700, color:'#334155', marginBottom:4 }}>Clôturée sans réponse de l'occupant</div>
+                      <div style={{ fontSize:13 }}>{plainteSelectionnee.motif_cloture}</div>
+                    </div>
+                  )}
                   {plainteSelectionnee.motif_rejet && (
                     <div style={{ background:'rgba(239,68,68,.06)', border:'1px solid rgba(239,68,68,.2)', borderRadius:10, padding:12, marginBottom:12 }}>
                       <div style={{ fontSize:11, fontWeight:700, color:'#ef4444', marginBottom:4 }}>✕ MOTIF DU REJET</div>

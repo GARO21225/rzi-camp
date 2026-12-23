@@ -75,6 +75,7 @@ export function fichePlainte(p, etapes = []) {
 
   ${(p.action_resolution || p.resultat_resolution || p.commentaire_resolution) ? `<h2>Travaux réalisés</h2><div class="resol">${esc(p.action_resolution || p.resultat_resolution || p.commentaire_resolution)}</div>` : ''}
   ${p.motif_rejet ? `<h2>Motif du rejet</h2><div class="resol" style="background:#FEF2F2;border-color:#FECACA">${esc(p.motif_rejet)}</div>` : ''}
+  ${p.motif_cloture ? `<h2>Clôturée sans réponse de l'occupant</h2><div class="resol">${esc(p.motif_cloture)}</div>` : ''}
 
   <h2>Chronologie (${etapes.length})</h2>
   <div class="chrono">${etapes.map(e => `<div class="etape" style="--c:${COUL_ETAPE[e.cle] || GRIS}">

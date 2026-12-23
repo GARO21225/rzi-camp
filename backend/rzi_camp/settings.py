@@ -1,5 +1,6 @@
 from pathlib import Path
 import os
+import sys
 import dj_database_url
 from datetime import timedelta
 
@@ -239,3 +240,8 @@ DEFAULT_FROM_EMAIL = os.environ.get('DEFAULT_FROM_EMAIL', 'noreply@rzi-camp.com'
 # reflète maintenant l'adresse canonique de l'app. Pour changer le lien
 # réellement envoyé, modifier APP_URL dans .env sur le serveur, jamais ici.
 APP_URL = os.environ.get('APP_URL', 'https://app.roxgold-sitelife.com:5173')
+
+# Pendant « manage.py test » seulement : mots de passe des comptes d'essai hachés vite, pour des contrôles GitHub plus courts.
+# Jamais ailleurs : en service, le chiffrement fort de Django reste celui par défaut.
+if len(sys.argv) > 1 and sys.argv[0].endswith("manage.py") and sys.argv[1] == "test":
+    PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]

@@ -392,7 +392,7 @@ class PlainteSerializer(SansPhotosEnListe, serializers.ModelSerializer):
                   "affecte_a","affecte_a_nom","prise_en_charge_par","prise_en_charge_par_nom","date_prise_en_charge",
                   "motif_attente","resolu_par","resolu_par_nom","action_resolution","resultat_resolution",
                   "commentaire_resolution","photo_resolution_base64","date_resolution",
-                  "date_confirmation","motif_reouverture","motif_rejet","date_cloture",
+                  "date_confirmation","motif_reouverture","motif_rejet","date_cloture","motif_cloture",
                   "date_creation","date_qualification","date_affectation","sla_echeance","sla_depasse"]
         read_only_fields = ["occupant","utilisateur","batiment","type_occupant","statut","date_creation","sla_echeance"]
 
