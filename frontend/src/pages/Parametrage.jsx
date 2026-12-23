@@ -225,13 +225,13 @@ export default function Parametrage() {
     }
   }
 
-  if (loading) return <div style={{padding:40,textAlign:'center',color:'#94a3b8'}}>⏳ Chargement...</div>
+  if (loading) return <div style={{padding:40,textAlign:'center',color:'#475569'}}>⏳ Chargement...</div>
 
   if (isMobile && !mobileOpen) {
     return (
       <div style={{ padding:16 }}>
-        <h2 style={{ fontSize:20, fontWeight:700, marginBottom:4 }}>⚙️ Paramétrage</h2>
-        <p style={{ fontSize:13, color:'#64748b', marginBottom:16 }}>
+        <h1 style={{ fontSize:20, fontWeight:700, marginBottom:4 }}>⚙️ Paramétrage</h1>
+        <p style={{ fontSize:13, color:'#475569', marginBottom:16 }}>
           {!peutModifier && "Lecture seule — les modifications (valables pour toute l'application) sont réservées au Super Admin."}
         </p>
         <div style={{background:'#fff',border:'1px solid #e2e8f0',borderRadius:14,padding:'4px 14px'}}>
@@ -259,8 +259,8 @@ export default function Parametrage() {
         </div>
       ) : (
       <>
-      <h2 style={{ fontSize:20, fontWeight:700, marginBottom:4 }}>⚙️ Paramétrage</h2>
-      <p style={{ fontSize:13, color:'#64748b', marginBottom:16 }}>
+      <h1 style={{ fontSize:20, fontWeight:700, marginBottom:4 }}>⚙️ Paramétrage</h1>
+      <p style={{ fontSize:13, color:'#475569', marginBottom:16 }}>
         Réglages centraux de l'application. {!peutModifier && "Lecture seule — les modifications (valables pour toute l'application) sont réservées au Super Admin."}
       </p>
 
@@ -287,10 +287,10 @@ export default function Parametrage() {
         }}>{msg.text}</div>
       )}
 
-      {tab === 'gh-warehouse' && <Suspense fallback={<div style={{ padding: 30, textAlign: 'center', color: '#64748b' }}>⏳ Chargement…</div>}><ParametrageWarehouse /></Suspense>}
+      {tab === 'gh-warehouse' && <Suspense fallback={<div style={{ padding: 30, textAlign: 'center', color: '#475569' }}>⏳ Chargement…</div>}><ParametrageWarehouse /></Suspense>}
       {(tab === 'gh-admin' || tab === 'gh-modelisation') && (
         <MapSafe libelle="Cet onglet">
-          <Suspense fallback={<div style={{ padding: 30, textAlign: 'center', color: '#64748b' }}>⏳ Chargement…</div>}>
+          <Suspense fallback={<div style={{ padding: 30, textAlign: 'center', color: '#475569' }}>⏳ Chargement…</div>}>
             <ParametrageGuestHouse section={tab === 'gh-admin' ? 'admin' : 'modelisation'} />
           </Suspense>
         </MapSafe>
@@ -424,14 +424,14 @@ function QuestionsAvisTab() {
     try { await questionsAvisAPI.update(q.id, { actif: !q.actif }); charger() } catch { toast.error('Erreur') }
   }
 
-  if (loading) return <div style={{textAlign:'center',padding:40,color:'#94a3b8'}}>⏳ Chargement...</div>
+  if (loading) return <div style={{textAlign:'center',padding:40,color:'#475569'}}>⏳ Chargement...</div>
 
   return (
     <div style={{ background:'#fff', border:'1px solid #e2e8f0', borderRadius:12, padding:18 }}>
       <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:14 }}>
         <div>
           <div style={{ fontSize:13, fontWeight:700, color:'#1e293b' }}>⭐ Questions du sondage repas</div>
-          <div style={{ fontSize:12, color:'#64748b', marginTop:2 }}>
+          <div style={{ fontSize:12, color:'#475569', marginTop:2 }}>
             Personnalisez entièrement le questionnaire affiché après un scan de repas — étoiles, texte libre, oui/non, ou choix multiple.
           </div>
         </div>
@@ -442,7 +442,7 @@ function QuestionsAvisTab() {
       </div>
 
       {questions.length === 0 ? (
-        <div style={{ textAlign:'center', padding:30, color:'#94a3b8', fontSize:13 }}>
+        <div style={{ textAlign:'center', padding:30, color:'#475569', fontSize:13 }}>
           Aucune question configurée — le formulaire retombe sur une note globale simple à 5 étoiles.
         </div>
       ) : (
@@ -450,10 +450,10 @@ function QuestionsAvisTab() {
           {questions.sort((a,b)=>a.ordre-b.ordre).map(q => (
             <div key={q.id} style={{ display:'flex', alignItems:'center', gap:10, padding:'10px 12px',
               background:'#f8fafc', border:'1px solid #e2e8f0', borderRadius:9, opacity: q.actif?1:0.5 }}>
-              <span style={{ fontSize:11, color:'#94a3b8', fontFamily:'monospace', width:20 }}>#{q.ordre}</span>
+              <span style={{ fontSize:11, color:'#475569', fontFamily:'monospace', width:20 }}>#{q.ordre}</span>
               <div style={{ flex:1 }}>
                 <div style={{ fontSize:13, fontWeight:600 }}>{q.label}{q.obligatoire && <span style={{color:'#dc2626'}}> *</span>}</div>
-                <div style={{ fontSize:11, color:'#64748b' }}>{q.type_question_label}{q.type_question==='choix' && q.options?.length ? ` — ${q.options.join(', ')}` : ''}</div>
+                <div style={{ fontSize:11, color:'#475569' }}>{q.type_question_label}{q.type_question==='choix' && q.options?.length ? ` — ${q.options.join(', ')}` : ''}</div>
               </div>
               <button onClick={()=>toggleActif(q)}
                 style={{ background: q.actif?'#dcfce7':'#f1f5f9', color: q.actif?'#16a34a':'#94a3b8', border:'none', padding:'5px 10px', borderRadius:7, cursor:'pointer', fontSize:11, fontWeight:700 }}>
@@ -481,13 +481,13 @@ function QuestionsAvisTab() {
             </div>
             <div style={{ padding:16, display:'flex', flexDirection:'column', gap:10 }}>
               <div>
-                <label style={{ fontSize:11, fontWeight:700, color:'#64748b' }}>LIBELLÉ DE LA QUESTION</label>
+                <label style={{ fontSize:11, fontWeight:700, color:'#475569' }}>LIBELLÉ DE LA QUESTION</label>
                 <input value={form.label} onChange={e=>setForm(f=>({...f,label:e.target.value}))}
                   placeholder="Ex: Que pensez-vous de la propreté des tables ?"
                   style={{ width:'100%', border:'1px solid #e2e8f0', borderRadius:8, padding:'9px 12px', fontSize:13, boxSizing:'border-box', marginTop:4 }}/>
               </div>
               <div>
-                <label style={{ fontSize:11, fontWeight:700, color:'#64748b' }}>TYPE DE RÉPONSE</label>
+                <label style={{ fontSize:11, fontWeight:700, color:'#475569' }}>TYPE DE RÉPONSE</label>
                 <select value={form.type_question} onChange={e=>setForm(f=>({...f,type_question:e.target.value}))}
                   style={{ width:'100%', border:'1px solid #e2e8f0', borderRadius:8, padding:'9px 12px', fontSize:13, marginTop:4 }}>
                   {TYPES_QUESTION.map(([v,l]) => <option key={v} value={v}>{l}</option>)}
@@ -495,7 +495,7 @@ function QuestionsAvisTab() {
               </div>
               {form.type_question === 'choix' && (
                 <div>
-                  <label style={{ fontSize:11, fontWeight:700, color:'#64748b' }}>OPTIONS (une par ligne)</label>
+                  <label style={{ fontSize:11, fontWeight:700, color:'#475569' }}>OPTIONS (une par ligne)</label>
                   <textarea value={optionsText} onChange={e=>setOptionsText(e.target.value)}
                     placeholder={"Excellent\nBon\nMoyen\nMauvais"}
                     style={{ width:'100%', border:'1px solid #e2e8f0', borderRadius:8, padding:'9px 12px', fontSize:13, boxSizing:'border-box', marginTop:4, minHeight:80 }}/>
@@ -512,13 +512,13 @@ function QuestionsAvisTab() {
                 </label>
               </div>
               <div>
-                <label style={{ fontSize:11, fontWeight:700, color:'#64748b' }}>ORDRE D'AFFICHAGE</label>
+                <label style={{ fontSize:11, fontWeight:700, color:'#475569' }}>ORDRE D'AFFICHAGE</label>
                 <input type="number" value={form.ordre} onChange={e=>setForm(f=>({...f,ordre:Number(e.target.value)}))}
                   style={{ width:'100%', border:'1px solid #e2e8f0', borderRadius:8, padding:'9px 12px', fontSize:13, boxSizing:'border-box', marginTop:4 }}/>
               </div>
               <div style={{ display:'flex', gap:8, marginTop:6 }}>
                 <button onClick={()=>setShowForm(false)}
-                  style={{ flex:1, background:'#f1f5f9', color:'#64748b', border:'none', padding:10, borderRadius:9, cursor:'pointer', fontWeight:700 }}>
+                  style={{ flex:1, background:'#f1f5f9', color:'#475569', border:'none', padding:10, borderRadius:9, cursor:'pointer', fontWeight:700 }}>
                   Annuler
                 </button>
                 <button onClick={enregistrer}
@@ -620,14 +620,14 @@ function ItinerairesTab({ isAdmin }) {
     try { await etapesItineraireAPI.delete(et.id); charger() } catch { toast.error('Erreur suppression') }
   }
 
-  if (loading) return <div style={{textAlign:'center',padding:40,color:'#94a3b8'}}>⏳ Chargement...</div>
+  if (loading) return <div style={{textAlign:'center',padding:40,color:'#475569'}}>⏳ Chargement...</div>
 
   return (
     <div style={{ background:'#fff', border:'1px solid #e2e8f0', borderRadius:12, padding:18 }}>
       <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:14 }}>
         <div>
           <div style={{ fontSize:13, fontWeight:700, color:'#1e293b' }}>🗺️ Itinéraires types — Centre de Mobilité</div>
-          <div style={{ fontSize:12, color:'#64748b', marginTop:2 }}>
+          <div style={{ fontSize:12, color:'#475569', marginTop:2 }}>
             Proposés au choix à la création d'une rotation ; leurs étapes remplissent automatiquement le tableau
             "Côte de sécurité de route" du document JMP. Un itinéraire désactivé n'apparaît plus dans ce choix mais reste modifiable ici.
           </div>
@@ -641,7 +641,7 @@ function ItinerairesTab({ isAdmin }) {
       </div>
 
       {itineraires.length === 0 ? (
-        <div style={{ textAlign:'center', padding:30, color:'#94a3b8', fontSize:13 }}>
+        <div style={{ textAlign:'center', padding:30, color:'#475569', fontSize:13 }}>
           Aucun itinéraire type — la création de rotation retombe sur la saisie manuelle d'adresses.
         </div>
       ) : (
@@ -651,7 +651,7 @@ function ItinerairesTab({ isAdmin }) {
               <div style={{ display:'flex', alignItems:'center', gap:10, padding:'10px 12px', background:'#f8fafc' }}>
                 <div style={{ flex:1, cursor:'pointer' }} onClick={()=>setOuvert(ouvert===it.id?null:it.id)}>
                   <div style={{ fontSize:13, fontWeight:600 }}>{ouvert===it.id?'▾':'▸'} {it.nom}</div>
-                  <div style={{ fontSize:11, color:'#64748b' }}>{it.origine} → {it.destination} · {(it.etapes||[]).length} étape(s) · 📅 {(it.jours_voyage||[]).length ? libelleJours(it.jours_voyage) : 'tous les jours'}</div>
+                  <div style={{ fontSize:11, color:'#475569' }}>{it.origine} → {it.destination} · {(it.etapes||[]).length} étape(s) · 📅 {(it.jours_voyage||[]).length ? libelleJours(it.jours_voyage) : 'tous les jours'}</div>
                 </div>
                 {isAdmin && <>
                   <button onClick={()=>toggleActif(it)}
@@ -668,11 +668,11 @@ function ItinerairesTab({ isAdmin }) {
               {ouvert===it.id && (
                 <div style={{ padding:12 }}>
                   {(it.etapes||[]).length === 0 ? (
-                    <div style={{ fontSize:12, color:'#94a3b8', marginBottom:8 }}>Aucune étape — le tableau JMP restera vide pour cet itinéraire.</div>
+                    <div style={{ fontSize:12, color:'#475569', marginBottom:8 }}>Aucune étape — le tableau JMP restera vide pour cet itinéraire.</div>
                   ) : (
                     <table style={{ width:'100%', borderCollapse:'collapse', marginBottom:10 }}>
                       <thead>
-                        <tr style={{ fontSize:11, color:'#64748b', textAlign:'left' }}>
+                        <tr style={{ fontSize:11, color:'#475569', textAlign:'left' }}>
                           <th style={{padding:'4px 6px'}}>#</th><th style={{padding:'4px 6px'}}>Ville</th>
                           <th style={{padding:'4px 6px'}}>Distance (km)</th><th style={{padding:'4px 6px'}}>Départ</th>
                           <th style={{padding:'4px 6px'}}>Arrivée</th><th style={{padding:'4px 6px'}}>Pause</th>
@@ -682,7 +682,7 @@ function ItinerairesTab({ isAdmin }) {
                       <tbody>
                         {[...(it.etapes||[])].sort((a,b)=>a.ordre-b.ordre).map(et => (
                           <tr key={et.id} style={{ fontSize:12, borderTop:'1px solid #f1f5f9' }}>
-                            <td style={{padding:'4px 6px', color:'#94a3b8'}}>{et.ordre}</td>
+                            <td style={{padding:'4px 6px', color:'#475569'}}>{et.ordre}</td>
                             <td style={{padding:'4px 6px', fontWeight:600}}>{et.ville}</td>
                             <td style={{padding:'4px 6px'}}>{et.distance_km ?? '—'}</td>
                             <td style={{padding:'4px 6px'}}>{et.heure_depart || '—'}</td>
@@ -721,25 +721,25 @@ function ItinerairesTab({ isAdmin }) {
             </div>
             <div style={{ padding:16, display:'flex', flexDirection:'column', gap:10 }}>
               <div>
-                <label style={{ fontSize:11, fontWeight:700, color:'#64748b' }}>NOM</label>
+                <label style={{ fontSize:11, fontWeight:700, color:'#475569' }}>NOM</label>
                 <input value={form.nom} onChange={e=>setForm(f=>({...f,nom:e.target.value}))}
                   placeholder="Ex: Camp → Abidjan"
                   style={{ width:'100%', border:'1px solid #e2e8f0', borderRadius:8, padding:'9px 12px', fontSize:13, boxSizing:'border-box', marginTop:4 }}/>
               </div>
               <div>
-                <label style={{ fontSize:11, fontWeight:700, color:'#64748b' }}>ORIGINE</label>
+                <label style={{ fontSize:11, fontWeight:700, color:'#475569' }}>ORIGINE</label>
                 <input value={form.origine} onChange={e=>setForm(f=>({...f,origine:e.target.value}))}
                   placeholder="Ex: CAMP"
                   style={{ width:'100%', border:'1px solid #e2e8f0', borderRadius:8, padding:'9px 12px', fontSize:13, boxSizing:'border-box', marginTop:4 }}/>
               </div>
               <div>
-                <label style={{ fontSize:11, fontWeight:700, color:'#64748b' }}>DESTINATION</label>
+                <label style={{ fontSize:11, fontWeight:700, color:'#475569' }}>DESTINATION</label>
                 <input value={form.destination} onChange={e=>setForm(f=>({...f,destination:e.target.value}))}
                   placeholder="Ex: ABIDJAN"
                   style={{ width:'100%', border:'1px solid #e2e8f0', borderRadius:8, padding:'9px 12px', fontSize:13, boxSizing:'border-box', marginTop:4 }}/>
               </div>
               <div>
-                <label style={{ fontSize:11, fontWeight:700, color:'#64748b' }}>JOURS DE VOYAGE <span style={{fontWeight:400}}>(aucun coché = tous les jours)</span></label>
+                <label style={{ fontSize:11, fontWeight:700, color:'#475569' }}>JOURS DE VOYAGE <span style={{fontWeight:400}}>(aucun coché = tous les jours)</span></label>
                 <div style={{ display:'flex', gap:6, flexWrap:'wrap', marginTop:6 }}>
                   {JOURS_COURTS.map((j,i)=>{ const on=(form.jours_voyage||[]).includes(i); return (
                     <button type="button" key={j} onClick={()=>setForm(f=>({...f,jours_voyage: on ? f.jours_voyage.filter(x=>x!==i) : [...(f.jours_voyage||[]),i].sort()}))}
@@ -752,7 +752,7 @@ function ItinerairesTab({ isAdmin }) {
               </label>
               <div style={{ display:'flex', gap:8, marginTop:6 }}>
                 <button onClick={()=>setShowForm(false)}
-                  style={{ flex:1, background:'#f1f5f9', color:'#64748b', border:'none', padding:10, borderRadius:9, cursor:'pointer', fontWeight:700 }}>
+                  style={{ flex:1, background:'#f1f5f9', color:'#475569', border:'none', padding:10, borderRadius:9, cursor:'pointer', fontWeight:700 }}>
                   Annuler
                 </button>
                 <button onClick={enregistrer}
@@ -775,43 +775,43 @@ function ItinerairesTab({ isAdmin }) {
             <div style={{ padding:16, display:'flex', flexDirection:'column', gap:10 }}>
               <div style={{display:'grid',gridTemplateColumns:'1fr 100px',gap:10}}>
                 <div>
-                  <label style={{ fontSize:11, fontWeight:700, color:'#64748b' }}>VILLE ATTEINTE</label>
+                  <label style={{ fontSize:11, fontWeight:700, color:'#475569' }}>VILLE ATTEINTE</label>
                   <input value={etapeForm.ville} onChange={e=>setEtapeForm(f=>({...f,ville:e.target.value}))}
                     placeholder="Ex: SEGUELA"
                     style={{ width:'100%', border:'1px solid #e2e8f0', borderRadius:8, padding:'9px 12px', fontSize:13, boxSizing:'border-box', marginTop:4 }}/>
                 </div>
                 <div>
-                  <label style={{ fontSize:11, fontWeight:700, color:'#64748b' }}>ORDRE</label>
+                  <label style={{ fontSize:11, fontWeight:700, color:'#475569' }}>ORDRE</label>
                   <input type="number" value={etapeForm.ordre} onChange={e=>setEtapeForm(f=>({...f,ordre:e.target.value}))}
                     style={{ width:'100%', border:'1px solid #e2e8f0', borderRadius:8, padding:'9px 12px', fontSize:13, boxSizing:'border-box', marginTop:4 }}/>
                 </div>
               </div>
               <div>
-                <label style={{ fontSize:11, fontWeight:700, color:'#64748b' }}>DISTANCE DEPUIS L'ÉTAPE PRÉCÉDENTE (KM)</label>
+                <label style={{ fontSize:11, fontWeight:700, color:'#475569' }}>DISTANCE DEPUIS L'ÉTAPE PRÉCÉDENTE (KM)</label>
                 <input type="number" step="0.1" value={etapeForm.distance_km} onChange={e=>setEtapeForm(f=>({...f,distance_km:e.target.value}))}
                   style={{ width:'100%', border:'1px solid #e2e8f0', borderRadius:8, padding:'9px 12px', fontSize:13, boxSizing:'border-box', marginTop:4 }}/>
               </div>
               <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:10}}>
                 <div>
-                  <label style={{ fontSize:11, fontWeight:700, color:'#64748b' }}>HEURE DÉPART</label>
+                  <label style={{ fontSize:11, fontWeight:700, color:'#475569' }}>HEURE DÉPART</label>
                   <input type="time" value={etapeForm.heure_depart||''} onChange={e=>setEtapeForm(f=>({...f,heure_depart:e.target.value}))}
                     style={{ width:'100%', border:'1px solid #e2e8f0', borderRadius:8, padding:'9px 12px', fontSize:13, boxSizing:'border-box', marginTop:4 }}/>
                 </div>
                 <div>
-                  <label style={{ fontSize:11, fontWeight:700, color:'#64748b' }}>HEURE ARRIVÉE</label>
+                  <label style={{ fontSize:11, fontWeight:700, color:'#475569' }}>HEURE ARRIVÉE</label>
                   <input type="time" value={etapeForm.heure_arrivee||''} onChange={e=>setEtapeForm(f=>({...f,heure_arrivee:e.target.value}))}
                     style={{ width:'100%', border:'1px solid #e2e8f0', borderRadius:8, padding:'9px 12px', fontSize:13, boxSizing:'border-box', marginTop:4 }}/>
                 </div>
               </div>
               <div>
-                <label style={{ fontSize:11, fontWeight:700, color:'#64748b' }}>PAUSE FATIGUE (optionnel)</label>
+                <label style={{ fontSize:11, fontWeight:700, color:'#475569' }}>PAUSE FATIGUE (optionnel)</label>
                 <input value={etapeForm.pause_fatigue||''} onChange={e=>setEtapeForm(f=>({...f,pause_fatigue:e.target.value}))}
                   placeholder="Ex: 15 MIN DE PAUSE"
                   style={{ width:'100%', border:'1px solid #e2e8f0', borderRadius:8, padding:'9px 12px', fontSize:13, boxSizing:'border-box', marginTop:4 }}/>
               </div>
               <div style={{ display:'flex', gap:8, marginTop:6 }}>
                 <button onClick={()=>setEtapeForm(null)}
-                  style={{ flex:1, background:'#f1f5f9', color:'#64748b', border:'none', padding:10, borderRadius:9, cursor:'pointer', fontWeight:700 }}>
+                  style={{ flex:1, background:'#f1f5f9', color:'#475569', border:'none', padding:10, borderRadius:9, cursor:'pointer', fontWeight:700 }}>
                   Annuler
                 </button>
                 <button onClick={enregistrerEtape}
@@ -885,14 +885,14 @@ function PlaintesConfigTab({ isAdmin }) {
     try { await plaintesCategoriesAPI.delete(c.id); charger() } catch { toast.error('Erreur suppression') }
   }
 
-  if (loading) return <div style={{textAlign:'center',padding:40,color:'#94a3b8'}}>⏳ Chargement...</div>
+  if (loading) return <div style={{textAlign:'center',padding:40,color:'#475569'}}>⏳ Chargement...</div>
 
   return (
     <div style={{ background:'#fff', border:'1px solid #e2e8f0', borderRadius:12, padding:18 }}>
       <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:14 }}>
         <div>
           <div style={{ fontSize:13, fontWeight:700, color:'#1e293b' }}>🚨 Catégories de plaintes</div>
-          <div style={{ fontSize:12, color:'#64748b', marginTop:2 }}>
+          <div style={{ fontSize:12, color:'#475569', marginTop:2 }}>
             Proposées au choix dans le formulaire de plainte (module Résidences / Plaintes, distinct de Maintenance).
             Une catégorie désactivée n'apparaît plus dans ce choix mais reste visible sur les plaintes déjà déposées.
           </div>
@@ -906,7 +906,7 @@ function PlaintesConfigTab({ isAdmin }) {
       </div>
 
       {categories.length === 0 ? (
-        <div style={{ textAlign:'center', padding:30, color:'#94a3b8', fontSize:13 }}>
+        <div style={{ textAlign:'center', padding:30, color:'#475569', fontSize:13 }}>
           Aucune catégorie configurée — le formulaire de plainte retombe sur une liste par défaut intégrée à l'application.
         </div>
       ) : (
@@ -915,7 +915,7 @@ function PlaintesConfigTab({ isAdmin }) {
             <div key={c.id} style={{ display:'flex', alignItems:'center', gap:10, padding:'10px 12px', background:'#f8fafc', border:'1px solid #e2e8f0', borderRadius:9, opacity: c.actif?1:0.55 }}>
               <div style={{ flex:1 }}>
                 <div style={{ fontSize:13, fontWeight:600 }}>{c.nom.replace('_',' ')}</div>
-                <div style={{ fontSize:11, color:'#64748b' }}>{(c.sous_categories||[]).join(', ')}</div>
+                <div style={{ fontSize:11, color:'#475569' }}>{(c.sous_categories||[]).join(', ')}</div>
               </div>
               {isAdmin && <>
                 <button onClick={()=>toggleActif(c)}
@@ -941,19 +941,19 @@ function PlaintesConfigTab({ isAdmin }) {
             </div>
             <div style={{ padding:16, display:'flex', flexDirection:'column', gap:10 }}>
               <div>
-                <label style={{ fontSize:11, fontWeight:700, color:'#64748b' }}>NOM</label>
+                <label style={{ fontSize:11, fontWeight:700, color:'#475569' }}>NOM</label>
                 <input value={form.nom} onChange={e=>setForm(f=>({...f,nom:e.target.value}))}
                   placeholder="Ex: Proprete"
                   style={{ width:'100%', border:'1px solid #e2e8f0', borderRadius:8, padding:'9px 12px', fontSize:13, boxSizing:'border-box', marginTop:4 }}/>
               </div>
               <div>
-                <label style={{ fontSize:11, fontWeight:700, color:'#64748b' }}>SOUS-CATÉGORIES (séparées par des virgules)</label>
+                <label style={{ fontSize:11, fontWeight:700, color:'#475569' }}>SOUS-CATÉGORIES (séparées par des virgules)</label>
                 <input value={form.sousCategoriesTexte} onChange={e=>setForm(f=>({...f,sousCategoriesTexte:e.target.value}))}
                   placeholder="Ex: sol, plafond, murs, autre"
                   style={{ width:'100%', border:'1px solid #e2e8f0', borderRadius:8, padding:'9px 12px', fontSize:13, boxSizing:'border-box', marginTop:4 }}/>
               </div>
               <div>
-                <label style={{ fontSize:11, fontWeight:700, color:'#64748b' }}>ORDRE D'AFFICHAGE</label>
+                <label style={{ fontSize:11, fontWeight:700, color:'#475569' }}>ORDRE D'AFFICHAGE</label>
                 <input type="number" value={form.ordre} onChange={e=>setForm(f=>({...f,ordre:e.target.value}))}
                   style={{ width:'100%', border:'1px solid #e2e8f0', borderRadius:8, padding:'9px 12px', fontSize:13, boxSizing:'border-box', marginTop:4 }}/>
               </div>
@@ -963,7 +963,7 @@ function PlaintesConfigTab({ isAdmin }) {
               </label>
               <div style={{ display:'flex', gap:8, marginTop:6 }}>
                 <button onClick={()=>setShowForm(false)}
-                  style={{ flex:1, background:'#f1f5f9', color:'#64748b', border:'none', padding:10, borderRadius:9, cursor:'pointer', fontWeight:700 }}>
+                  style={{ flex:1, background:'#f1f5f9', color:'#475569', border:'none', padding:10, borderRadius:9, cursor:'pointer', fontWeight:700 }}>
                   Annuler
                 </button>
                 <button onClick={enregistrer}
@@ -988,7 +988,7 @@ function ChampsSections({ sections, isAdmin, valeurs, handleChange }) {
           <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit,minmax(220px,1fr))', gap:14 }}>
             {sec.items.map(champ => (
               <div key={champ.cle}>
-                <label style={{ display:'block', fontSize:11, fontWeight:700, color:'#64748b', marginBottom:4 }}>
+                <label style={{ display:'block', fontSize:11, fontWeight:700, color:'#475569', marginBottom:4 }}>
                   {champ.label.toUpperCase()}
                 </label>
                 <div style={{ display:'flex', alignItems:'center', gap:8 }}>
@@ -999,9 +999,9 @@ function ChampsSections({ sections, isAdmin, valeurs, handleChange }) {
                     onChange={e => handleChange(champ.cle, e.target.value)}
                     style={inputStyle(isAdmin)}
                   />
-                  {champ.suffix && <span style={{ fontSize:12, color:'#94a3b8', whiteSpace:'nowrap' }}>{champ.suffix}</span>}
+                  {champ.suffix && <span style={{ fontSize:12, color:'#475569', whiteSpace:'nowrap' }}>{champ.suffix}</span>}
                 </div>
-                {champ.hint && <div style={{ fontSize:11, color:'#94a3b8', marginTop:4 }}>{champ.hint}</div>}
+                {champ.hint && <div style={{ fontSize:11, color:'#475569', marginTop:4 }}>{champ.hint}</div>}
               </div>
             ))}
           </div>
@@ -1041,7 +1041,7 @@ function GeneralTab({ isAdmin, valeurs, handleChange, saving, sauvegarder, navig
               <span style={{ fontSize:18 }}>{l.icon}</span>
               <div>
                 <div style={{ fontSize:13, fontWeight:700 }}>{l.label}</div>
-                <div style={{ fontSize:11, color:'#64748b' }}>{l.desc}</div>
+                <div style={{ fontSize:11, color:'#475569' }}>{l.desc}</div>
               </div>
             </a>
           ))}
@@ -1200,7 +1200,7 @@ function RolesTab({ isAdmin, isMobile }) {
     )
   }
 
-  if (loading) return <div style={{padding:20,textAlign:'center',color:'#94a3b8'}}>⏳ Chargement des rôles...</div>
+  if (loading) return <div style={{padding:20,textAlign:'center',color:'#475569'}}>⏳ Chargement des rôles...</div>
 
   if (isMobile) {
     const selRole = roles.find(r => r.id === selRoleId) || roles[0]
@@ -1246,7 +1246,7 @@ function RolesTab({ isAdmin, isMobile }) {
         {selRole && panneauCopie(selRole)}
 
         {selRole && selRole.est_systeme && (
-          <div style={{fontSize:12,color:'#94a3b8',fontStyle:'italic'}}>Rôle système, protégé — accès complet non modifiable.</div>
+          <div style={{fontSize:12,color:'#475569',fontStyle:'italic'}}>Rôle système, protégé — accès complet non modifiable.</div>
         )}
 
         {selRole && !selRole.est_systeme && (
@@ -1320,7 +1320,7 @@ function RolesTab({ isAdmin, isMobile }) {
         <div key={role.id} style={{border:'1px solid #e2e8f0',borderRadius:12,padding:16, opacity: role.est_systeme ? .7 : 1}}>
           <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',marginBottom:10,flexWrap:'wrap',gap:8}}>
             <div style={{fontWeight:700,fontSize:14,color:'#0f172a',display:'flex',alignItems:'center',gap:10,flexWrap:'wrap'}}>
-              {renommage?.id === role.id ? champRenommage() : <>{role.label} {role.est_systeme && <span style={{fontSize:11,color:'#94a3b8',fontWeight:400}}>(rôle système, protégé)</span>}</>}
+              {renommage?.id === role.id ? champRenommage() : <>{role.label} {role.est_systeme && <span style={{fontSize:11,color:'#475569',fontWeight:400}}>(rôle système, protégé)</span>}</>}
               {isAdmin && role.code !== 'admin' && renommage?.id !== role.id && (
                 <button onClick={()=>setRenommage({id:role.id,label:role.label})} aria-label={`Renommer ${role.label}`}
                   style={{background:'#F3F5F9',color:'#0F2A5C',border:'1px solid #D8DEE9',padding:'4px 10px',borderRadius:7,cursor:'pointer',fontSize:11,fontWeight:700}}>
@@ -1343,7 +1343,7 @@ function RolesTab({ isAdmin, isMobile }) {
           </div>
           {!role.est_systeme && (
             <>
-              <div style={{fontSize:10,color:'#94a3b8',marginBottom:6,textTransform:'uppercase',letterSpacing:.5}}>
+              <div style={{fontSize:10,color:'#475569',marginBottom:6,textTransform:'uppercase',letterSpacing:.5}}>
                 Voir la page · Modifier (créer/éditer/supprimer)
               </div>
               <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fill,minmax(230px,1fr))',gap:8,marginBottom:12}}>
@@ -1466,7 +1466,7 @@ export function RapportsPlanifiesTab({ isAdmin, typeImpose = null }) {
     catch(e) { toast.error('Erreur') }
   }
 
-  if (loading) return <div style={{padding:20,textAlign:'center',color:'#94a3b8'}}>⏳ Chargement...</div>
+  if (loading) return <div style={{padding:20,textAlign:'center',color:'#475569'}}>⏳ Chargement...</div>
 
   return (
     <div style={{display:'flex',flexDirection:'column',gap:20}}>
@@ -1480,18 +1480,18 @@ export function RapportsPlanifiesTab({ isAdmin, typeImpose = null }) {
           <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(160px,1fr))',gap:10,marginBottom:10}}>
             <input value={form.nom} onChange={e=>setForm(f=>({...f,nom:e.target.value}))} placeholder="Nom (ex: Rapport direction)"
               style={{border:'1px solid #e2e8f0',borderRadius:8,padding:'8px 12px',fontSize:13}}/>
-            {!typeImpose && <select value={form.type_rapport} onChange={e=>setForm(f=>({...f,type_rapport:e.target.value}))}
+            {!typeImpose && <select aria-label="Type de rapport" value={form.type_rapport} onChange={e=>setForm(f=>({...f,type_rapport:e.target.value}))}
               style={{border:'1px solid #e2e8f0',borderRadius:8,padding:'8px 12px',fontSize:13}}>
               {Object.entries(types).map(([k,l])=><option key={k} value={k}>{l}</option>)}
             </select>}
-            <select value={form.frequence} onChange={e=>setForm(f=>({...f,frequence:e.target.value}))}
+            <select aria-label="Fréquence" value={form.frequence} onChange={e=>setForm(f=>({...f,frequence:e.target.value}))}
               style={{border:'1px solid #e2e8f0',borderRadius:8,padding:'8px 12px',fontSize:13}}>
               <option value="quotidien">Quotidien</option>
               <option value="hebdomadaire">Hebdomadaire</option>
               <option value="mensuel">Mensuel</option>
             </select>
             {form.frequence==='hebdomadaire' && (
-              <select value={form.jour_semaine} onChange={e=>setForm(f=>({...f,jour_semaine:Number(e.target.value)}))}
+              <select aria-label="Jour de la semaine" value={form.jour_semaine} onChange={e=>setForm(f=>({...f,jour_semaine:Number(e.target.value)}))}
                 style={{border:'1px solid #e2e8f0',borderRadius:8,padding:'8px 12px',fontSize:13}}>
                 {JOURS_SEMAINE_OPTS.map(([v,l])=><option key={v} value={v}>{l}</option>)}
               </select>
@@ -1500,7 +1500,7 @@ export function RapportsPlanifiesTab({ isAdmin, typeImpose = null }) {
               <input type="number" min={1} max={28} value={form.jour_mois} onChange={e=>setForm(f=>({...f,jour_mois:Number(e.target.value)}))}
                 placeholder="Jour du mois (1-28)" style={{border:'1px solid #e2e8f0',borderRadius:8,padding:'8px 12px',fontSize:13}}/>
             )}
-            <input type="time" value={form.heure} onChange={e=>setForm(f=>({...f,heure:e.target.value}))}
+            <input type="time" aria-label="Heure d'envoi" value={form.heure} onChange={e=>setForm(f=>({...f,heure:e.target.value}))}
               style={{border:'1px solid #e2e8f0',borderRadius:8,padding:'8px 12px',fontSize:13}}/>
           </div>
           <div style={{display:'flex',gap:14,flexWrap:'wrap',alignItems:'center',marginBottom:10,fontSize:12.5,color:'#475569'}}>
@@ -1562,7 +1562,7 @@ export function RapportsPlanifiesTab({ isAdmin, typeImpose = null }) {
         </div>
       )}
 
-      {liste.length === 0 && <div style={{color:'#94a3b8',fontSize:13,textAlign:'center',padding:20}}>Aucun rapport planifié pour l'instant.</div>}
+      {liste.length === 0 && <div style={{color:'#475569',fontSize:13,textAlign:'center',padding:20}}>Aucun rapport planifié pour l'instant.</div>}
 
       {apercu && (
         <div onClick={()=>setApercu(null)} style={{position:'fixed',inset:0,background:'rgba(15,23,42,.6)',backdropFilter:'blur(4px)',zIndex:2000,display:'flex',alignItems:'center',justifyContent:'center',padding:16}}>
@@ -1578,7 +1578,7 @@ export function RapportsPlanifiesTab({ isAdmin, typeImpose = null }) {
         <div key={r.id} style={{border:'1px solid #e2e8f0',borderRadius:12,padding:16,display:'flex',justifyContent:'space-between',alignItems:'center',flexWrap:'wrap',gap:10}}>
           <div>
             <div style={{fontWeight:700,fontSize:14,color:'#0f172a'}}>{r.nom}</div>
-            <div style={{fontSize:12,color:'#64748b',marginTop:3}}>
+            <div style={{fontSize:12,color:'#475569',marginTop:3}}>
               {r.frequence_label} à {r.heure?.slice(0,5)}
               {r.frequence==='hebdomadaire' && r.jour_semaine!=null && ` · ${JOURS_SEMAINE_OPTS.find(j=>j[0]===r.jour_semaine)?.[1]}`}
               {r.frequence==='mensuel' && r.jour_mois && ` · le ${r.jour_mois}`}
@@ -1587,8 +1587,8 @@ export function RapportsPlanifiesTab({ isAdmin, typeImpose = null }) {
               {types[r.type_rapport] || r.type_rapport}
               {r.options?.horizon_jours > 1 ? ` · ${r.options.horizon_jours} j` : ''}{r.options?.details ? ' · détaillé' : ''}
             </div>
-            <div style={{fontSize:11.5,color:'#94a3b8',marginTop:3}}>📧 {r.destinataires?.join(', ')}</div>
-            {r.derniere_execution && <div style={{fontSize:11,color:'#94a3b8',marginTop:2}}>Dernier envoi : {new Date(r.derniere_execution).toLocaleString('fr-FR')}</div>}
+            <div style={{fontSize:11.5,color:'#475569',marginTop:3}}>📧 {r.destinataires?.join(', ')}</div>
+            {r.derniere_execution && <div style={{fontSize:11,color:'#475569',marginTop:2}}>Dernier envoi : {new Date(r.derniere_execution).toLocaleString('fr-FR')}</div>}
           </div>
           {isAdmin && (
             <div style={{display:'flex',gap:8,alignItems:'center',flexWrap:'wrap'}}>
@@ -1658,7 +1658,7 @@ function GroupesDiffusionTab({ isAdmin }) {
     catch(e) { toast.error('Erreur') }
   }
 
-  if (loading) return <div style={{padding:20,textAlign:'center',color:'#94a3b8'}}>⏳ Chargement...</div>
+  if (loading) return <div style={{padding:20,textAlign:'center',color:'#475569'}}>⏳ Chargement...</div>
 
   return (
     <div style={{display:'flex',flexDirection:'column',gap:20}}>
@@ -1669,7 +1669,7 @@ function GroupesDiffusionTab({ isAdmin }) {
       {cats.categories.length > 0 && (
         <div style={{border:'1px solid #e2e8f0',borderRadius:12,padding:16,background:'#fff'}}>
           <div style={{fontWeight:700,fontSize:14,color:'#0f172a'}}>📨 Copie de TOUS les événements</div>
-          <div style={{fontSize:12,color:'#64748b',margin:'4px 0 10px'}}>
+          <div style={{fontSize:12,color:'#475569',margin:'4px 0 10px'}}>
             Ces catégories reçoivent chaque événement publié (cloche + notification téléphone), quel que soit le groupe choisi. Aucune case cochée = personne en plus.
           </div>
           <div style={{display:'flex',flexWrap:'wrap',gap:8}}>
@@ -1739,8 +1739,8 @@ function GroupesDiffusionTab({ isAdmin }) {
               {g.nom}
               {g.est_defaut && <span style={{fontSize:10,background:'#dcfce7',color:'#15803d',padding:'2px 8px',borderRadius:20,fontWeight:700}}>PAR DÉFAUT</span>}
             </div>
-            {g.description && <div style={{fontSize:12,color:'#64748b',marginTop:2}}>{g.description}</div>}
-            <div style={{fontSize:11,color:'#94a3b8',marginTop:4}}>
+            {g.description && <div style={{fontSize:12,color:'#475569',marginTop:2}}>{g.description}</div>}
+            <div style={{fontSize:11,color:'#475569',marginTop:4}}>
               👥 {g.nb_personnes} personne(s) actuellement ciblée(s)
               {g.filtre_societe && ` · Société: ${g.filtre_societe}`}
               {g.filtre_type_personnel && ` · Type: ${g.filtre_type_personnel}`}
@@ -1860,12 +1860,12 @@ function ApparenceTab({ isAdmin, valeurs, sauvegarder, saving }) {
     <>
       <div style={{ background:'#fff', border:'1px solid #e2e8f0', borderRadius:12, padding:18, marginBottom:16 }}>
         <div style={{ fontSize:13, fontWeight:700, color:'#1e293b', marginBottom:4 }}>🎨 Couleurs de l'application</div>
-        <div style={{ fontSize:12, color:'#64748b', marginBottom:14 }}>
+        <div style={{ fontSize:12, color:'#475569', marginBottom:14 }}>
           S'applique immédiatement à toutes les pages (headers, boutons, accents actifs).
         </div>
         <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit,minmax(220px,1fr))', gap:20 }}>
           <div>
-            <label style={{ display:'block', fontSize:11, fontWeight:700, color:'#64748b', marginBottom:6 }}>COULEUR PRIMAIRE</label>
+            <label style={{ display:'block', fontSize:11, fontWeight:700, color:'#475569', marginBottom:6 }}>COULEUR PRIMAIRE</label>
             <div style={{ display:'flex', alignItems:'center', gap:10 }}>
               <input type="color" value={primaire} disabled={!isAdmin}
                 onChange={e=>setPrimaire(e.target.value)}
@@ -1875,7 +1875,7 @@ function ApparenceTab({ isAdmin, valeurs, sauvegarder, saving }) {
             </div>
           </div>
           <div>
-            <label style={{ display:'block', fontSize:11, fontWeight:700, color:'#64748b', marginBottom:6 }}>COULEUR ACCENT</label>
+            <label style={{ display:'block', fontSize:11, fontWeight:700, color:'#475569', marginBottom:6 }}>COULEUR ACCENT</label>
             <div style={{ display:'flex', alignItems:'center', gap:10 }}>
               <input type="color" value={accent} disabled={!isAdmin}
                 onChange={e=>setAccent(e.target.value)}
@@ -1886,7 +1886,7 @@ function ApparenceTab({ isAdmin, valeurs, sauvegarder, saving }) {
           </div>
 
           <div>
-            <label style={{ display:'block', fontSize:11, fontWeight:700, color:'#64748b', marginBottom:6 }}>COULEUR SUCCÈS (statuts libre / OK)</label>
+            <label style={{ display:'block', fontSize:11, fontWeight:700, color:'#475569', marginBottom:6 }}>COULEUR SUCCÈS (statuts libre / OK)</label>
             <div style={{ display:'flex', alignItems:'center', gap:10 }}>
               <input type="color" value={succes} disabled={!isAdmin}
                 onChange={e=>setSucces(e.target.value)}
@@ -1897,7 +1897,7 @@ function ApparenceTab({ isAdmin, valeurs, sauvegarder, saving }) {
           </div>
 
           <div>
-            <label style={{ display:'block', fontSize:11, fontWeight:700, color:'#64748b', marginBottom:6 }}>COULEUR DANGER (statuts occupé / critique)</label>
+            <label style={{ display:'block', fontSize:11, fontWeight:700, color:'#475569', marginBottom:6 }}>COULEUR DANGER (statuts occupé / critique)</label>
             <div style={{ display:'flex', alignItems:'center', gap:10 }}>
               <input type="color" value={danger} disabled={!isAdmin}
                 onChange={e=>setDanger(e.target.value)}
@@ -1908,7 +1908,7 @@ function ApparenceTab({ isAdmin, valeurs, sauvegarder, saving }) {
           </div>
 
           <div>
-            <label style={{ display:'block', fontSize:11, fontWeight:700, color:'#64748b', marginBottom:6 }}>COULEUR INFO (statuts réservé)</label>
+            <label style={{ display:'block', fontSize:11, fontWeight:700, color:'#475569', marginBottom:6 }}>COULEUR INFO (statuts réservé)</label>
             <div style={{ display:'flex', alignItems:'center', gap:10 }}>
               <input type="color" value={info} disabled={!isAdmin}
                 onChange={e=>setInfo(e.target.value)}
@@ -1919,7 +1919,7 @@ function ApparenceTab({ isAdmin, valeurs, sauvegarder, saving }) {
           </div>
 
           <div>
-            <label style={{ display:'block', fontSize:11, fontWeight:700, color:'#64748b', marginBottom:6 }}>POLICE DE CARACTÈRES</label>
+            <label style={{ display:'block', fontSize:11, fontWeight:700, color:'#475569', marginBottom:6 }}>POLICE DE CARACTÈRES</label>
             <select value={police} disabled={!isAdmin} onChange={e=>{ setPolice(e.target.value); chargerPolice(e.target.value) }}
               style={{...inputStyle(isAdmin), fontFamily:police}}>
               <option value="IBM Plex Sans">IBM Plex Sans (par défaut)</option>
@@ -1931,7 +1931,7 @@ function ApparenceTab({ isAdmin, valeurs, sauvegarder, saving }) {
           </div>
 
           <div>
-            <label style={{ display:'block', fontSize:11, fontWeight:700, color:'#64748b', marginBottom:6 }}>FOND DES PAGES INDUCTION</label>
+            <label style={{ display:'block', fontSize:11, fontWeight:700, color:'#475569', marginBottom:6 }}>FOND DES PAGES INDUCTION</label>
             <div style={{ display:'flex', alignItems:'center', gap:10 }}>
               <input type="color" value={fondInduction} disabled={!isAdmin}
                 onChange={e=>setFondInduction(e.target.value)}
@@ -1942,7 +1942,7 @@ function ApparenceTab({ isAdmin, valeurs, sauvegarder, saving }) {
           </div>
 
           <div>
-            <label style={{ display:'block', fontSize:11, fontWeight:700, color:'#64748b', marginBottom:6 }}>FOND DE TOUTES LES AUTRES PAGES</label>
+            <label style={{ display:'block', fontSize:11, fontWeight:700, color:'#475569', marginBottom:6 }}>FOND DE TOUTES LES AUTRES PAGES</label>
             <div style={{ display:'flex', alignItems:'center', gap:10 }}>
               <input type="color" value={fondApp} disabled={!isAdmin}
                 onChange={e=>setFondApp(e.target.value)}
@@ -1974,7 +1974,7 @@ function ApparenceTab({ isAdmin, valeurs, sauvegarder, saving }) {
 
       <div style={{ background:'#fff', border:'1px solid #e2e8f0', borderRadius:12, padding:18 }}>
         <div style={{ fontSize:13, fontWeight:700, color:'#1e293b', marginBottom:4 }}>🖼️ Logo</div>
-        <div style={{ fontSize:12, color:'#64748b', marginBottom:14 }}>
+        <div style={{ fontSize:12, color:'#475569', marginBottom:14 }}>
           Remplace le logo affiché en haut à gauche de l'application. PNG/JPG recommandé, fond transparent, moins de 1,5 Mo.
         </div>
         <div style={{ display:'flex', alignItems:'center', gap:20 }}>
@@ -1993,7 +1993,7 @@ function ApparenceTab({ isAdmin, valeurs, sauvegarder, saving }) {
                   💾 Utiliser ce logo
                 </button>
                 <button onClick={reinitialiserLogo} disabled={saving}
-                  style={{ background:'#f1f5f9', color:'#64748b', border:'1px solid #e2e8f0', padding:'8px 16px',
+                  style={{ background:'#f1f5f9', color:'#475569', border:'1px solid #e2e8f0', padding:'8px 16px',
                     borderRadius:9, cursor:'pointer', fontSize:12, fontWeight:700 }}>
                   ↺ Logo par défaut
                 </button>
@@ -2005,14 +2005,14 @@ function ApparenceTab({ isAdmin, valeurs, sauvegarder, saving }) {
 
       <div style={{ background:'#fff', border:'1px solid #e2e8f0', borderRadius:12, padding:18, marginTop:16 }}>
         <div style={{ fontSize:13, fontWeight:700, color:'#1e293b', marginBottom:4 }}>🛡️ Logo du document JMP</div>
-        <div style={{ fontSize:12, color:'#64748b', marginBottom:14 }}>
+        <div style={{ fontSize:12, color:'#475569', marginBottom:14 }}>
           En-tête imprimé sur chaque Plan de gestion de voyage (JMP) généré depuis Centre de Mobilité. Pré-rempli avec le logo Fortuna Mining / Roxgold Sango fourni.
         </div>
         <div style={{ display:'flex', alignItems:'center', gap:20 }}>
           <div style={{ width:160, height:60, borderRadius:10, background:'#f8fafc', border:'1px dashed #cbd5e1', display:'flex', alignItems:'center', justifyContent:'center', overflow:'hidden' }}>
             {jmpLogoPreview
               ? <img src={jmpLogoPreview} alt="Logo JMP" style={{ maxWidth:'90%', maxHeight:'90%', objectFit:'contain' }}/>
-              : <span style={{fontSize:11,color:'#94a3b8'}}>Aucun logo</span>}
+              : <span style={{fontSize:11,color:'#475569'}}>Aucun logo</span>}
           </div>
           {isAdmin && (
             <div style={{ display:'flex', flexDirection:'column', gap:8 }}>
@@ -2066,12 +2066,12 @@ function BadgesTab({ valeurs }) {
     ouvrirApercu(htmlBadges(gens, optionsBadges(valeurs)), 'Badges Personnel', { imprimer: true })
   }
 
-  if (loading) return <div style={{padding:40,textAlign:'center',color:'#94a3b8'}}>⏳ Chargement du personnel...</div>
+  if (loading) return <div style={{padding:40,textAlign:'center',color:'#475569'}}>⏳ Chargement du personnel...</div>
 
   return (
     <div style={{ background:'#fff', border:'1px solid #e2e8f0', borderRadius:12, padding:18 }}>
       <div style={{ fontSize:13, fontWeight:700, color:'#1e293b', marginBottom:4 }}>🪪 Badges QR — Personnel (Restauration)</div>
-      <div style={{ fontSize:12, color:'#64748b', marginBottom:14 }}>
+      <div style={{ fontSize:12, color:'#475569', marginBottom:14 }}>
         Génère un badge imprimable par personne, avec le QR code déjà utilisé pour le pointage au restaurant —
         aucune donnée supplémentaire à saisir. Sélectionnez le personnel puis imprimez ; découpez au format carte.
       </div>
@@ -2096,10 +2096,10 @@ function BadgesTab({ valeurs }) {
           <thead>
             <tr style={{ background:'#f8fafc' }}>
               <th style={{ padding:'8px 12px', width:30 }}></th>
-              <th style={{ padding:'8px 12px', textAlign:'left', fontSize:10, color:'#64748b' }}>NOM</th>
-              <th style={{ padding:'8px 12px', textAlign:'left', fontSize:10, color:'#64748b' }}>SOCIÉTÉ</th>
-              <th style={{ padding:'8px 12px', textAlign:'left', fontSize:10, color:'#64748b' }}>TYPE</th>
-              <th style={{ padding:'8px 12px', textAlign:'left', fontSize:10, color:'#64748b' }}>QR</th>
+              <th style={{ padding:'8px 12px', textAlign:'left', fontSize:10, color:'#475569' }}>NOM</th>
+              <th style={{ padding:'8px 12px', textAlign:'left', fontSize:10, color:'#475569' }}>SOCIÉTÉ</th>
+              <th style={{ padding:'8px 12px', textAlign:'left', fontSize:10, color:'#475569' }}>TYPE</th>
+              <th style={{ padding:'8px 12px', textAlign:'left', fontSize:10, color:'#475569' }}>QR</th>
             </tr>
           </thead>
           <tbody>
@@ -2110,8 +2110,8 @@ function BadgesTab({ valeurs }) {
                     style={{ width:15, height:15, cursor:'pointer' }}/>
                 </td>
                 <td style={{ padding:'7px 12px', fontWeight:600 }}>{p.nom} {p.prenom}</td>
-                <td style={{ padding:'7px 12px', color:'#64748b' }}>{p.societe||'—'}</td>
-                <td style={{ padding:'7px 12px', color:'#64748b' }}>{p.type_label||p.type_personnel||'—'}</td>
+                <td style={{ padding:'7px 12px', color:'#475569' }}>{p.societe||'—'}</td>
+                <td style={{ padding:'7px 12px', color:'#475569' }}>{p.type_label||p.type_personnel||'—'}</td>
                 <td style={{ padding:'7px 12px' }}>{p.qr_code_data ? '✅' : '—'}</td>
               </tr>
             ))}

@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react'
 import { useSurPulse } from '../hooks/useSurPulse'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { villesDescente, joursPour, libelleJours, messageJour } from '../utils/itineraires'
 import { demandes as demandesAPI, batiments as batAPI, personnel as personnelAPI, voyages as voyagesAPI, inductionAPI, incidents as incidentsAPI, itinerairesModeles as itinerairesAPI, plaintes as plaintesAPI } from '../api'
 import { useStore } from '../store'
@@ -153,6 +153,19 @@ export default function Demandes() {
     ['voyage','🚌 Voyage'],
     ['maintenance_plaintes','🛠️🧹 Maintenance & Plaintes'],
   ]
+
+  // Lien d'une notification : /demandes?demande=<id> → cette demande seule, quel que soit l'onglet
+  const [params, setParams] = useSearchParams()
+  const cible = params.get('demande')
+  const [ciblee, setCiblee] = useState(null)
+  const quitterCible = () => { setCiblee(null); setParams({}, { replace: true }) }
+  useEffect(() => {
+    if (!/^\d+$/.test(cible || '')) { setCiblee(null); return }
+    let vivant = true
+    demandesAPI.get(cible).then(r => vivant && setCiblee(r.data))
+      .catch(e => { if (vivant && e?.response?.status === 404) { toast.error('Cette demande n’existe plus'); quitterCible() } })
+    return () => { vivant = false }
+  }, [cible, data])   // eslint-disable-line react-hooks/exhaustive-deps
 
   const load = (silencieux) => {
     if (silencieux !== true) setLoading(true)
@@ -360,6 +373,7 @@ export default function Demandes() {
   const AGENT_TABS = [['mes_demandes','📋 Mes demandes'],['proposition_recue','💬 Propositions reçues']]
 
   const filterData = () => {
+    if (ciblee) return [ciblee]
     let base
     if (!vueAdmin && tab === 'proposition_recue') base = data.filter(d=>d.statut==='proposition')
     else if (isAdmin && tab === 'pending') {
@@ -441,7 +455,7 @@ export default function Demandes() {
       {/* Header */}
       <div style={{ display:'flex', justifyContent:'space-between', alignItems:'flex-start', marginBottom:16, flexWrap:'wrap', gap:10 }}>
         <div>
-          <h2 style={{ ...TITRE, fontSize:isMobile?26:32, fontWeight:700, color:NAVY, margin:0, lineHeight:1.1, textTransform:'uppercase' }}>Demandes & Workflow</h2>
+          <h1 style={{ ...TITRE, fontSize:isMobile?26:32, fontWeight:700, color:NAVY, margin:0, lineHeight:1.1, textTransform:'uppercase' }}>Demandes & Workflow</h1>
           <div style={{ width:44, height:3, background:GOLD, borderRadius:2, marginTop:6 }}/>
           <p style={{ fontSize:13, color:INK, marginTop:8, marginBottom:0 }}>
             {estAdminGH ? 'Voyages des expatriés · demandes d\'hébergement Guest House' : isAdmin ? 'Validation admin · Suivi complet des demandes' : 'Soumettez vos demandes · Suivez leur statut'}
@@ -537,6 +551,12 @@ export default function Demandes() {
         ))}
       </div>
 
+      {ciblee && (
+        <div role="status" style={{ display:'flex', gap:12, alignItems:'center', flexWrap:'wrap', background:'#EEF2FB', border:'1px solid #C5D0EA', borderRadius:12, padding:'10px 14px', marginBottom:14, fontSize:14, color:NAVY }}>
+          <span style={{ flex:1, minWidth:200 }}>Demande ouverte depuis une notification.</span>
+          <button className="dm-btn" onClick={quitterCible} style={{ minHeight:40, padding:'8px 14px', borderRadius:10, border:'1px solid '+NAVY, background:'#fff', color:NAVY, fontWeight:700, fontFamily:'inherit', cursor:'pointer' }}>Voir toutes les demandes</button>
+        </div>
+      )}
       {/* List */}
       {loading ? <div style={{padding:32,textAlign:'center',color:INK}}>Chargement…</div> : (
         <div style={isMobile ? { display:'flex', flexDirection:'column', gap:10 } : { display:'grid', gridTemplateColumns:'repeat(auto-fill, minmax(min(100%,560px), 1fr))', gap:14, alignItems:'start' }}>

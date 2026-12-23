@@ -4,15 +4,17 @@ import React, { useEffect, useState } from 'react'
 import { guesthouseAPI } from '../../api'
 import { toast } from '../../toast'
 import { VERS } from '../../utils/occupationGH'
-import { ACTIONS_ETAPE, ETAPES, ETATS_ETAPE, nomEtape, quandEtape, resumeEtapes } from '../../utils/parcours'
+import { ACTIONS_ETAPE, ETAPES, avancement, etatEtape, nomEtape, quandEtape, resumeEtapes } from '../../utils/parcours'
 import { Btn, C, Champ, Fenetre, messageErreur } from './ui'
 
+const VERT = '#15803d'
 const TRACES = {
   avion: 'M21 15.5v-2l-7.5-4.7V4a1.5 1.5 0 0 0-3 0v4.8L3 13.5v2l7.5-2.3v4.6L8.5 19.4V21l3.5-1 3.5 1v-1.6l-2-1.6v-4.6z', voiture: 'M4 16v-4l2-5h12l2 5v4zM4 12h16M6 16v2.5M18 16v2.5M7.5 14h.01M16.5 14h.01',
   lit: 'M3 18V6M3 14h18v4M21 14v-2a3 3 0 0 0-3-3h-7v5', camp: 'M4 20l8-15 8 15zM9.5 20l2.5-5 2.5 5', coche: 'M5 12l5 5L20 7',
 }
 const Trace = ({ n, t = 17 }) => <svg width={t} height={t} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={TRACES[n]} /></svg>
-const TON = { fait: [C.marqueClair, C.marque, C.marqueClair], en_cours: [C.marque, '#fff', C.marque], prevu: ['#fff', C.marque, '#b4bdd6'], a_organiser: [C.ambreClair, C.ambre, '#e3c48b'], vide: ['#f5f7fc', '#8b94ac', C.filet] }
+// Même langage que la jauge d'un incident (Maintenance) : fait = coche verte, en cours = bleu cerclé d'or, à venir = numéro
+const TON = { fait: [VERT, '#fff', VERT], en_cours: [C.marque, '#fff', '#f2b01e'], prevu: ['#fff', C.marque, '#b4bdd6'], a_organiser: [C.ambreClair, C.ambre, '#e3c48b'], vide: ['#f5f7fc', '#8b94ac', C.filet] }
 
 export const STYLE_PARCOURS = `
 .pc-fil { list-style: none; margin: 0; padding: 0; display: grid; }
@@ -21,10 +23,17 @@ export const STYLE_PARCOURS = `
 .pc-fil[data-sens=h] { grid-auto-flow: column; grid-auto-columns: minmax(0, 200px); }
 .pc-fil[data-sens=h] li { padding-right: 8px; }
 .pc-fil[data-sens=h] li:not(:last-child)::before { content: ''; position: absolute; left: 34px; right: 0; top: 16px; height: 2px; background: ${C.filet}; }
-.pc-fil[data-sens=h] li[data-etat=fait]:not(:last-child)::before { background: ${C.marque}; }
+.pc-fil[data-sens=h] li[data-passe=oui]:not(:last-child)::before { background: ${VERT}; }
+.pc-rond[data-courante=oui] { border-width: 2px; border-color: #f2b01e !important; box-shadow: 0 0 0 3px rgba(242,176,30,.25); }
+.pc-num { font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.pc-jauge { display: flex; align-items: center; margin: 0 0 14px; padding: 3px; }
+.pc-jauge .pc-rond { width: 24px; height: 24px; }
+.pc-jauge .pc-num { font-size: 11px; }
+.pc-jauge i { flex: 1; height: 2px; background: ${C.filet}; min-width: 3px; }
+.pc-jauge i[data-passe=oui] { background: ${VERT}; }
 .pc-fil[data-sens=v] li { display: flex; gap: 12px; padding-bottom: 12px; }
 .pc-fil[data-sens=v] li:not(:last-child)::before { content: ''; position: absolute; left: 16px; top: 34px; bottom: 0; width: 2px; background: ${C.filet}; }
-.pc-fil[data-sens=v] li[data-etat=fait]:not(:last-child)::before { background: ${C.marque}; }
+.pc-fil[data-sens=v] li[data-etat=fait]:not(:last-child)::before { background: ${VERT}; }
 .pc-lien { border: 0; background: transparent; padding: 4px 0; font: inherit; font-size: 13px; font-weight: 600; color: ${C.marque}; text-align: left; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; min-height: 28px; }
 @media (pointer: coarse) { .pc-lien { min-height: 44px; } }
 `
@@ -33,17 +42,23 @@ export const STYLE_PARCOURS = `
 export function Fil({ etapes, horizontal, actions, onAction, deplie = false }) {
   const [tout, setTout] = useState(deplie)
   const vues = horizontal || tout ? etapes : resumeEtapes(etapes)
+  const { position, courante, texte } = avancement(etapes)
+  const rond = (e, i, t) => { const [fond, encre, bord] = TON[e.etat]; return (
+    <span className="pc-rond" data-courante={i === courante ? 'oui' : undefined} style={{ background: fond, color: encre, borderColor: bord }}>
+      {e.etat === 'fait' ? <Trace n="coche" t={t} /> : e.etat === 'en_cours' ? <Trace n={ETAPES[e.cle][1]} t={t} /> : <span className="pc-num">{i + 1}</span>}</span>) }
   return (
     <>
+      {texte && <div style={{ fontSize: 13.5, fontWeight: 600, color: C.marque, marginBottom: 10 }}>{texte}</div>}
+      {!horizontal && etapes.length > 1 && <div className="pc-jauge" aria-hidden="true">{etapes.map((e, i) => <React.Fragment key={e.cle}>{i > 0 && <i data-passe={i <= position ? 'oui' : undefined} />}{rond(e, i, 13)}</React.Fragment>)}</div>}
       <ol className="pc-fil" data-sens={horizontal ? 'h' : 'v'}>
         {vues.map(e => {
-          const libelle = nomEtape(e.cle, e.hotel), ico = ETAPES[e.cle][1], [fond, encre, bord] = TON[e.etat], w = quandEtape(e)
+          const i = etapes.indexOf(e), libelle = nomEtape(e.cle, e.hotel), w = quandEtape(e)
           return (
-            <li key={e.cle} data-etat={e.etat} aria-current={e.etat === 'en_cours' ? 'step' : undefined}>
-              <span className="pc-rond" style={{ background: fond, color: encre, borderColor: bord }}><Trace n={e.etat === 'fait' ? 'coche' : ico} /></span>
+            <li key={e.cle} data-etat={e.etat} data-passe={i < position ? 'oui' : undefined} aria-current={e.etat === 'en_cours' ? 'step' : undefined}>
+              {rond(e, i, 17)}
               <div style={{ marginTop: horizontal ? 7 : 0, minWidth: 0, flex: 1 }}>
                 <div style={{ fontSize: 13, lineHeight: 1.3, fontWeight: 600, color: e.etat === 'vide' ? C.doux : C.encre }}>{libelle}</div>
-                <div style={{ fontSize: 12.5, lineHeight: 1.4, color: e.etat === 'a_organiser' ? C.ambre : e.etat === 'en_cours' ? C.marque : C.doux, fontWeight: ['en_cours', 'a_organiser'].includes(e.etat) ? 600 : 400 }}><span>{e.etat === 'a_organiser' && e.action === 'billet' ? 'À renseigner' : ETATS_ETAPE[e.etat]}</span>{w && <span className="ghx-num" style={{ fontWeight: 400, color: C.doux }}> {w}</span>}</div>
+                <div style={{ fontSize: 12.5, lineHeight: 1.4, color: e.etat === 'a_organiser' ? C.ambre : e.etat === 'en_cours' ? C.marque : e.etat === 'fait' ? VERT : C.doux, fontWeight: ['en_cours', 'a_organiser'].includes(e.etat) ? 600 : 400 }}><span>{etatEtape(e, i, position)}</span>{w && <span className="ghx-num" style={{ fontWeight: 400, color: C.doux }}> {w}</span>}</div>
                 {e.detail && <div style={{ fontSize: 12.5, lineHeight: 1.4, color: C.texte, overflowWrap: 'anywhere' }}>{e.detail}{e.telephone && <>, <a href={`tel:${e.telephone}`} style={{ color: C.marque }}>{e.telephone}</a></>}</div>}
                 {actions.includes(e.action) && <button type="button" className="pc-lien" onClick={() => onAction(e)}>{ACTIONS_ETAPE[e.action]}</button>}
               </div>

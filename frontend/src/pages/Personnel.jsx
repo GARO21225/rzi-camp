@@ -24,7 +24,7 @@ class PersonnelBoundary extends React.Component {
       <div style={{padding:40,textAlign:'center'}}>
         <div style={{fontSize:48,marginBottom:12}}>⚠️</div>
         <div style={{fontWeight:700,color:'#dc2626',fontSize:16,marginBottom:8}}>Erreur d\'affichage</div>
-        <div style={{color:'#64748b',fontSize:12,marginBottom:16,maxWidth:400,margin:'0 auto 16px'}}>
+        <div style={{color:'#475569',fontSize:12,marginBottom:16,maxWidth:400,margin:'0 auto 16px'}}>
           {this.state.err}
         </div>
         <button onClick={()=>this.setState({err:null})}
@@ -794,7 +794,9 @@ export default function Personnel() {
             const initiales = `${(p.nom||'?')[0]||''}${(p.prenom||'')[0]||''}`.toUpperCase()
             const chambre = p.residence_principale?.residence || p.chambre
             return (
-              <button key={p.id} className="rzc-liste-entree" onClick={() => {
+              <div key={p.id} className="rzc-liste-entree" style={{display:'flex',alignItems:'center',gap:4,
+                background:'#fff',border:'1px solid rgba(15,26,46,.10)',borderRadius:14,paddingRight:12,boxSizing:'border-box', '--i': Math.min(i, 14)}}>
+              <button type="button" onClick={() => {
                   setForm({
                     nom:p.nom, prenom:p.prenom, email:p.email||'',
                     telephone:p.telephone||'', telephone_2:p.telephone_2||'', numero_whatsapp:p.numero_whatsapp||'', departement:p.departement||'', societe:p.societe||'',
@@ -804,9 +806,9 @@ export default function Personnel() {
                   })
                   setErr(''); setModal(p)
                 }}
-                style={{display:'flex',alignItems:'center',gap:12,width:'100%',textAlign:'left',
-                  background:'#fff',border:'1px solid rgba(15,26,46,.10)',borderRadius:14,padding:12,
-                  boxSizing:'border-box',cursor:'pointer',fontFamily:'inherit', '--i': Math.min(i, 14)}}>
+                style={{display:'flex',alignItems:'center',gap:12,flex:1,minWidth:0,textAlign:'left',
+                  background:'none',border:'none',borderRadius:14,padding:'12px 0 12px 12px',
+                  boxSizing:'border-box',cursor:'pointer',fontFamily:'inherit'}}>
                 <div style={{width:42,height:42,borderRadius:'50%',background:'var(--rzc-navy,#0F2A5C)',color:'#fff',
                   display:'flex',alignItems:'center',justifyContent:'center',fontSize:14,fontWeight:600,flexShrink:0}}>
                   {initiales || '?'}
@@ -824,19 +826,17 @@ export default function Personnel() {
                     </p>
                   )}
                 </div>
-                {(p.qr_code_data || p.a_qr_code_data) && (
-                  <span onClick={e=>{e.stopPropagation(); ouvrirQr(p)}}
-                    style={{fontSize:16,flexShrink:0,padding:4}} role="button" aria-label="Voir le QR code" tabIndex={0}
-                    onKeyDown={e=>{if(e.key==='Enter'){e.stopPropagation(); ouvrirQr(p)}}}>
-                    🔲
-                  </span>
-                )}
                 <span className="rzc-badge" style={{fontSize:10.5,fontWeight:700,borderRadius:99,padding:'2px 9px',
                   flexShrink:0, background: p.actif ? 'rgba(22,163,74,.12)' : 'rgba(220,38,38,.10)',
-                  color: p.actif ? '#16A34A' : '#DC2626'}}>
+                  color: p.actif ? '#166534' : '#B91C1C'}}>
                   {p.actif ? 'Actif' : 'Inactif'}
                 </span>
               </button>
+              {(p.qr_code_data || p.a_qr_code_data) && (
+                <button type="button" onClick={() => ouvrirQr(p)} aria-label={`QR code de ${p.nom} ${p.prenom}`}
+                  style={{width:44,height:44,flexShrink:0,border:'none',background:'none',fontSize:16,cursor:'pointer'}}>🔲</button>
+              )}
+              </div>
             )
           })}
         </div>
@@ -859,16 +859,16 @@ export default function Personnel() {
         {/* ── HEADER ── */}
         <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:20,flexWrap:'wrap',gap:10}}>
           <div>
-            <h2 style={{fontSize:22,fontWeight:800,color:'var(--rzc-bright-gold)',margin:0}}>
+            <h1 style={{fontSize:22,fontWeight:800,color:'var(--rzc-navy)',margin:0}}>
               👤 Gestion du Personnel
-            </h2>
+            </h1>
             <p style={{fontSize:12,color:'var(--rzc-text-3)',margin:'4px 0 0'}}>
               {data.length} membres enregistrés
             </p>
           </div>
           <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
             <button onClick={()=>{setMasseResult(null);setMasseModal(true)}}
-              style={{...btn('var(--rzc-copper)')}}>
+              style={{...btn('#8A4B1C')}}>
               🎫 Badges QR en masse
             </button>
             {!lectureSeule && (
@@ -892,31 +892,31 @@ export default function Personnel() {
           <input value={search} onChange={e=>setSearch(e.target.value)}
             placeholder="🔍 Rechercher nom, email, société..."
             style={{...inp,maxWidth:300}}/>
-          <select value={typeFilter} onChange={e=>setTypeFilter(e.target.value)}
+          <select aria-label="Type de personnel" value={typeFilter} onChange={e=>setTypeFilter(e.target.value)}
             style={{...inp,maxWidth:160}}>
             <option value="">Tous les types</option>
             {TYPES.map(t => <option key={t.v} value={t.v}>{t.l}</option>)}
           </select>
-          <select value={actifFilter||''} onChange={e=>setActifFilter(e.target.value)}
+          <select aria-label="Fiches actives ou inactives" value={actifFilter||''} onChange={e=>setActifFilter(e.target.value)}
             style={{...inp,maxWidth:140}}>
             <option value="">Tous (actif)</option>
             <option value="actif">✅ Actifs</option>
             <option value="inactif">🔒 Inactifs</option>
           </select>
-          <select value={inductionFilter||''} onChange={e=>setInductionFilter(e.target.value)}
+          <select aria-label="Induction" value={inductionFilter||''} onChange={e=>setInductionFilter(e.target.value)}
             style={{...inp,maxWidth:160}}>
             <option value="">Toutes inducti.</option>
             <option value="induit">✅ Induits</option>
             <option value="en_cours">⏳ En cours</option>
             <option value="non_commence">❌ Non commencé</option>
           </select>
-          <select value={expatrieFilter} onChange={e=>setExpatrieFilter(e.target.value)}
+          <select aria-label="Expatrié" value={expatrieFilter} onChange={e=>setExpatrieFilter(e.target.value)}
             style={{...inp,maxWidth:150}}>
             <option value="">Expatrié ?</option>
             <option value="oui">✈️ Expatriés</option>
             <option value="non">🏠 Non-expatriés</option>
           </select>
-          <select value={mobiliteFilter} onChange={e=>setMobiliteFilter(e.target.value)}
+          <select aria-label="Droit à la mobilité" value={mobiliteFilter} onChange={e=>setMobiliteFilter(e.target.value)}
             style={{...inp,maxWidth:170}}>
             <option value="">Droit mobilité ?</option>
             <option value="oui">🚐 Avec droit</option>
@@ -935,7 +935,7 @@ export default function Personnel() {
               ✕ Reset
             </button>
           )}
-          <select value={profilFilter} onChange={e=>setProfilFilter(e.target.value)}
+          <select aria-label="Profil" value={profilFilter} onChange={e=>setProfilFilter(e.target.value)}
             style={{...inp,maxWidth:160}}>
             <option value="">Tous les profils</option>
             {PROFILS.map(p => <option key={p.v} value={p.v}>{p.l}</option>)}
@@ -958,7 +958,7 @@ export default function Personnel() {
             <span style={{fontWeight:700,fontSize:13}}>
               {selected_ids.size} sélectionné(s)
             </span>
-            <select value={massAction} onChange={e=>setMassAction(e.target.value)}
+            <select aria-label="Action groupée" value={massAction} onChange={e=>setMassAction(e.target.value)}
               style={{border:'none',borderRadius:8,padding:'5px 10px',fontSize:12,fontWeight:600,
                 background:'rgba(255,255,255,.15)',color:'#fff',outline:'none',cursor:'pointer'}}>
               <option value="">— Action groupée —</option>
@@ -1017,7 +1017,7 @@ export default function Personnel() {
         {loading ? (
           <div style={{textAlign:'center',padding:60,fontSize:36}}>⏳</div>
         ) : filtered.length === 0 ? (
-          <div style={{textAlign:'center',padding:60,color:'#94a3b8'}}>
+          <div style={{textAlign:'center',padding:60,color:'#475569'}}>
             <div style={{fontSize:48,marginBottom:12}}>👤</div>
             <div>Aucun membre trouvé</div>
           </div>
@@ -1033,10 +1033,10 @@ export default function Personnel() {
                         if(e.target.checked) setSelectedIds(new Set(filtered.map(p=>p.id)))
                         else setSelectedIds(new Set())
                       }}
-                      title="Tout sélectionner/désélectionner"
+                      aria-label="Tout sélectionner" title="Tout sélectionner/désélectionner"
                       style={{width:16,height:16,cursor:'pointer'}}/>
                   </th>
-                  {['Nom','Type','Rôle','Société','CIE / Département','Contact','Date création','Actions'].map(h => (
+                  {['Nom','Type','Rôle','Société','CIE / Département','Contact','Date création','QR','Actions'].map(h => (
                     <th key={h} style={{padding:'12px 14px',textAlign:'left',fontSize:11,
                       fontWeight:700,color:'var(--rzc-text-3)',textTransform:'uppercase',letterSpacing:.5}}>
                       {h}
@@ -1049,7 +1049,7 @@ export default function Personnel() {
                   <tr key={p.id} style={{borderBottom:'1px solid var(--rzc-border)',
                     background:i%2===0?'transparent':'rgba(15,26,46,.02)'}}>
                     <td style={{padding:'10px 14px',width:40}}>
-                      <input type="checkbox" checked={selected_ids.has(p.id)}
+                      <input type="checkbox" aria-label={`Sélectionner ${p.nom} ${p.prenom}`} checked={selected_ids.has(p.id)}
                         onChange={()=>toggleSelect(p.id)} onClick={e=>e.stopPropagation()}
                         style={{cursor:'pointer',width:16,height:16}}/>
                     </td>
@@ -1064,8 +1064,8 @@ export default function Personnel() {
                         background: p.type_personnel==='roxgold'?'var(--rzc-bright-gold-l)':
                           p.type_personnel==='sous_traitant'?'var(--rzc-ore-gold-l)':
                           p.type_personnel==='visiteur'?'var(--rzc-green-l)':'rgba(15,26,46,.06)',
-                        color: p.type_personnel==='roxgold'?'var(--rzc-bright-gold)':
-                          p.type_personnel==='sous_traitant'?'var(--rzc-copper)':
+                        color: p.type_personnel==='roxgold'?'#7A5200':
+                          p.type_personnel==='sous_traitant'?'#8A4B1C':
                           p.type_personnel==='visiteur'?'#15803D':'var(--rzc-text-3)',
                         padding:'3px 8px',borderRadius:99,fontSize:11,fontWeight:700
                       }}>
@@ -1105,7 +1105,7 @@ export default function Personnel() {
                         <button onClick={() => ouvrirQr(p)}
                           style={{background:'rgba(15,26,46,.04)',border:'1px solid var(--rzc-border-light)',
                             borderRadius:6,padding:'4px 8px',cursor:'pointer',
-                            fontSize:11,fontWeight:700,color:'var(--rzc-bright-gold)'}}>
+                            fontSize:11,fontWeight:700,color:'#7A5200'}}>
                           🔲 QR
                         </button>
                       ) : (
@@ -1167,14 +1167,14 @@ export default function Personnel() {
                                 setCredentialsModal({ nom: p.nom, prenom: p.prenom, login: r.data.login, password: r.data.password, envois: r.data.identifiants_envoyes })
                               } catch(e) { toast.error(e.response?.data?.error || 'Erreur') }
                             }}
-                            style={{background:'var(--rzc-bright-gold-l)',color:'var(--rzc-bright-gold)',border:'1px solid rgba(245,197,66,.3)',
+                            style={{background:'var(--rzc-bright-gold-l)',color:'#7A5200',border:'1px solid rgba(245,197,66,.3)',
                               padding:'4px 8px',borderRadius:7,cursor:'pointer',fontSize:11,fontWeight:700}}
                             title="Régénérer les identifiants de connexion">
                             🔑
                           </button>
                           <button onClick={() => handleToggleActif(p)}
                             style={{background:p.actif?'var(--rzc-bright-gold-l)':'var(--rzc-green-l)',
-                              color:p.actif?'var(--rzc-bright-gold)':'#15803D',
+                              color:p.actif?'#7A5200':'#15803D',
                               border:'1px solid '+(p.actif?'rgba(245,197,66,.3)':'rgba(74,222,128,.3)'),
                               padding:'4px 8px',borderRadius:7,cursor:'pointer',fontSize:11,fontWeight:700}}
                             title={p.actif?'Désactiver':'Activer'}>
@@ -1190,7 +1190,7 @@ export default function Personnel() {
                               } catch (e) { toast.error(e?.response?.data?.error || 'Action refusée') }
                             }}
                             style={{background: p.induction_requise===false?'var(--rzc-bright-gold-l)':'var(--rzc-green-l)',
-                              color: p.induction_requise===false?'var(--rzc-bright-gold)':'#15803D',
+                              color: p.induction_requise===false?'#7A5200':'#15803D',
                               border: `1px solid ${p.induction_requise===false?'rgba(245,197,66,.3)':'rgba(74,222,128,.3)'}`,
                               padding:'4px 8px',borderRadius:7,cursor:'pointer',fontSize:11,fontWeight:700}}
                             title={p.induction_requise===false ? "Sans induction — cliquer pour la rendre à nouveau requise" : "Marquer sans induction"}>
@@ -1426,7 +1426,7 @@ export default function Personnel() {
                     {qrModal.a_qr_code_data ? '⏳ Chargement…' : 'QR non disponible'}
                   </div>
                 )}
-                <div style={{marginTop:12,fontWeight:700,color:'var(--rzc-bright-gold)',fontSize:14}}>
+                <div style={{marginTop:12,fontWeight:700,color:'#7A5200',fontSize:14}}>
                   {qrModal.nom} {qrModal.prenom}
                 </div>
                 <div style={{fontSize:11,color:'var(--rzc-text-3)',marginTop:4}}>
@@ -1434,7 +1434,7 @@ export default function Personnel() {
                 </div>
                 {qrModal.login_genere && (
                   <div style={{marginTop:8,background:'rgba(15,26,46,.04)',borderRadius:8,padding:'8px 12px',
-                    fontFamily:'monospace',fontSize:12,color:'var(--rzc-bright-gold)'}}>
+                    fontFamily:'monospace',fontSize:12,color:'#7A5200'}}>
                     Login: {qrModal.login_genere}
                   </div>
                 )}
@@ -1483,7 +1483,7 @@ export default function Personnel() {
                           onClick={()=>set({type_personnel:v, societe: v==='roxgold' ? 'ROXGOLD' : (f.societe==='ROXGOLD' ? '' : f.societe), departement: v==='sous_traitant' ? '' : f.departement, duree_h: v==='roxgold' ? 0 : (f.duree_h || 72)})}
                           style={{flex:1,minHeight:44,borderRadius:10,cursor:'pointer',fontSize:13,fontWeight:700,
                             border:`1.5px solid ${f.type_personnel===v ? 'var(--rzc-copper)' : 'var(--rzc-border-light)'}`,
-                            background: f.type_personnel===v ? 'var(--rzc-copper)' : 'transparent', color: f.type_personnel===v ? '#fff' : 'var(--rzc-text-2)'}}>{l}</button>
+                            background: f.type_personnel===v ? '#8A4B1C' : 'transparent', color: f.type_personnel===v ? '#fff' : 'var(--rzc-text-2)'}}>{l}</button>
                       ))}
                     </div>
                     {f.type_personnel === 'sous_traitant' && (
@@ -1535,7 +1535,7 @@ export default function Personnel() {
                         </select>
                       </div>
                     </div>
-                    <div style={{background:'var(--rzc-bright-gold-l)',borderRadius:10,padding:'10px 14px',fontSize:12,color:'var(--rzc-bright-gold)'}}>
+                    <div style={{background:'var(--rzc-bright-gold-l)',borderRadius:10,padding:'10px 14px',fontSize:12,color:'#7A5200'}}>
                       💡 Logins, mots de passe et QR générés automatiquement ; badges imprimables juste après.
                     </div>
                     <button disabled={masseLoading || !pret}
@@ -1551,7 +1551,7 @@ export default function Personnel() {
                           setMasseLoading(false)
                         }
                       }}
-                      style={{background:masseLoading||!pret?'var(--rzc-rock-gray)':'var(--rzc-copper)',color:'#fff',
+                      style={{background:masseLoading||!pret?'var(--rzc-rock-gray)':'#8A4B1C',color:'#fff',
                         border:'none',padding:13,borderRadius:10,cursor:masseLoading?'wait':!pret?'not-allowed':'pointer',
                         fontSize:14,fontWeight:700,fontFamily:'inherit'}}>
                       {masseLoading ? '⏳ Création...' : `Créer ${f.nombre} badge${f.nombre>1?'s':''}${f.type_personnel==='roxgold' ? (f.departement ? ` — ROXGOLD ${f.departement}` : '') : (f.societe ? ` — ${f.societe}` : '')}`}
@@ -1577,7 +1577,7 @@ export default function Personnel() {
                           {(masseResult.agents||[]).map((a,i)=>(
                             <tr key={i} style={{borderTop:'1px solid var(--rzc-border)',background:i%2?'rgba(15,26,46,.02)':'transparent'}}>
                               <td style={{padding:'7px 12px',color:'var(--rzc-text-4)'}}>{i+1}</td>
-                              <td style={{padding:'7px 12px',fontFamily:'monospace',fontWeight:700,color:'var(--rzc-bright-gold)'}}>{a.login}</td>
+                              <td style={{padding:'7px 12px',fontFamily:'monospace',fontWeight:700,color:'#7A5200'}}>{a.login}</td>
                               <td style={{padding:'7px 12px',fontFamily:'monospace',color:'#DC2626'}}>{a.pwd}</td>
                             </tr>
                           ))}
@@ -1597,7 +1597,7 @@ export default function Personnel() {
                         📋 Copier les identifiants
                       </button>
                       <button onClick={()=>{ setMasseResult(null); setMasseForm(MASSE_VIDE) }}
-                        style={{flex:1,background:'var(--rzc-copper)',color:'#fff',border:'none',
+                        style={{flex:1,background:'#8A4B1C',color:'#fff',border:'none',
                         padding:11,borderRadius:9,cursor:'pointer',fontWeight:700,fontFamily:'inherit',fontSize:12}}>
                         🎫 Nouveaux badges
                       </button>
@@ -1624,7 +1624,7 @@ export default function Personnel() {
             <div style={{padding:20}}>
               <p style={{color:'var(--rzc-text-2)',fontSize:14,margin:'0 0 16px'}}>
                 Confirmer la suppression de <strong>{confirmDel.nom} {confirmDel.prenom}</strong> ?
-                <br/><span style={{color:'#64748b',fontSize:12}}>Si la personne a un historique (voyages, bons, plaintes, inductions, EPI), sa fiche est désactivée et archivée (filtre « Inactif ») au lieu d'être effacée. Sinon, la suppression est définitive.</span>
+                <br/><span style={{color:'#475569',fontSize:12}}>Si la personne a un historique (voyages, bons, plaintes, inductions, EPI), sa fiche est désactivée et archivée (filtre « Inactif ») au lieu d'être effacée. Sinon, la suppression est définitive.</span>
               </p>
               <div style={{display:'flex',gap:10}}>
                 <button onClick={()=>setConfirmDel(null)}
@@ -1680,7 +1680,7 @@ export default function Personnel() {
                 <span>👤 {credentialsModal.login}</span>
               </div>
               <div style={{background:'rgba(15,26,46,.04)',borderRadius:8,padding:'10px 14px',
-                fontFamily:'monospace',fontSize:15,fontWeight:700,color:'var(--rzc-bright-gold)',
+                fontFamily:'monospace',fontSize:15,fontWeight:700,color:'#7A5200',
                 display:'flex',justifyContent:'space-between',alignItems:'center'}}>
                 <span>🔒 {credentialsModal.password}</span>
               </div>
@@ -1782,12 +1782,12 @@ export default function Personnel() {
               {rpModal.residence_principale ? (
                 <div style={{background:'#f0fdf4',border:'1px solid #bbf7d0',borderRadius:9,padding:'12px 14px',marginBottom:16,fontSize:13}}>
                   Résident principal depuis le <b>{new Date(rpModal.residence_principale.date_debut).toLocaleDateString('fr-FR')}</b>, chambre <b>{rpModal.residence_principale.residence}</b>.
-                  <div style={{fontSize:11,color:'#64748b',marginTop:4}}>Cette chambre reste la sienne même en son absence (voyage en cours via le Centre de mobilité).</div>
+                  <div style={{fontSize:11,color:'#475569',marginTop:4}}>Cette chambre reste la sienne même en son absence (voyage en cours via le Centre de mobilité).</div>
                 </div>
               ) : (
-                <div style={{fontSize:13,color:'#64748b',marginBottom:16}}>Cette personne n'est pas déclarée résidente principale.</div>
+                <div style={{fontSize:13,color:'#475569',marginBottom:16}}>Cette personne n'est pas déclarée résidente principale.</div>
               )}
-              <label style={{display:'block',fontSize:11,fontWeight:700,color:'#64748b',marginBottom:6,textTransform:'uppercase'}}>
+              <label style={{display:'block',fontSize:11,fontWeight:700,color:'#475569',marginBottom:6,textTransform:'uppercase'}}>
                 {rpModal.residence_principale ? 'Changer de chambre principale' : 'Affecter une chambre principale'}
               </label>
               <select value={rpBatimentChoisi} onChange={e=>setRpBatimentChoisi(e.target.value)}

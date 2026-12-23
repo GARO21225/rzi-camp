@@ -820,6 +820,7 @@ class NotificationViewSet(viewsets.ReadOnlyModelViewSet):
                         'lu': n.lu,
                         'date_envoi': n.date_envoi.isoformat(),
                         'message': n.message,
+                        'lien': n.page,
                         'source': 'system',
                     })
             except Exception:

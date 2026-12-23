@@ -27,7 +27,7 @@ export function useOffline() {
     const timer = setTimeout(() => controller.abort(), 12000)
     let r = null
     try {
-      r = await fetch(`${BASE}/api/batiments/?page_size=1`, {
+      r = await fetch(`${BASE}/api/version/`, {
         method: 'GET', signal: controller.signal
       })
     } catch {
@@ -36,7 +36,7 @@ export function useOffline() {
       clearTimeout(timer)
     }
     if (r) {
-      // Toute réponse HTTP (même 401/403) prouve que le réseau + le serveur
+      // Toute réponse HTTP (même une erreur) prouve que le réseau + le serveur
       // sont joignables — seule une vraie panne réseau/serveur compte.
       failCount.current = 0
       setIsOffline(false)

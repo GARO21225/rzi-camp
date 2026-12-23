@@ -276,7 +276,7 @@ export default function Plaintes() {
       <div style={{display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:16}}>
         <div>
           <h1 style={{fontSize:20, fontWeight:800, margin:0}}>🧹 Gestion des Plaintes</h1>
-          <p style={{color:'#64748b', fontSize:12, margin:'4px 0 0'}}>
+          <p style={{color:'#475569', fontSize:12, margin:'4px 0 0'}}>
             {isAdmin ? 'Suivi, qualification et traitement des plaintes des occupants' : 'Ma chambre — contrôle et signalements'}
           </p>
         </div>
@@ -335,11 +335,11 @@ export default function Plaintes() {
           </div>
         ) : (
         <div style={{display:'flex', gap:8, marginBottom:14, flexWrap:'wrap'}}>
-          <select value={filtreStatut} onChange={e=>setFiltreStatut(e.target.value)} style={{padding:'7px 10px', borderRadius:8, border:'1px solid #e2e8f0', fontSize:12.5}}>
+          <select aria-label="Statut" value={filtreStatut} onChange={e=>setFiltreStatut(e.target.value)} style={{padding:'7px 10px', borderRadius:8, border:'1px solid #e2e8f0', fontSize:12.5}}>
             <option value="">Tous les statuts</option>
             {Object.entries(STATUT_LABELS).map(([k,l])=><option key={k} value={k}>{l}</option>)}
           </select>
-          <select value={filtreCategorie} onChange={e=>setFiltreCategorie(e.target.value)} style={{padding:'7px 10px', borderRadius:8, border:'1px solid #e2e8f0', fontSize:12.5}}>
+          <select aria-label="Catégorie" value={filtreCategorie} onChange={e=>setFiltreCategorie(e.target.value)} style={{padding:'7px 10px', borderRadius:8, border:'1px solid #e2e8f0', fontSize:12.5}}>
             <option value="">Toutes catégories</option>
             {Object.keys(CATEGORIES).map(c=><option key={c} value={c}>{c.replace('_',' ')}</option>)}
           </select>
@@ -358,7 +358,7 @@ export default function Plaintes() {
         <div style={{display:'flex', alignItems:'center', gap:8, marginBottom:12, background:'#eff6ff', border:'1px solid #bfdbfe', borderRadius:10, padding:'8px 12px', flexWrap:'wrap'}}>
           <span style={{fontSize:12.5, fontWeight:700, color:'#1e3a8a'}}>{selection.size} sélectionnée(s)</span>
           <button disabled={bulkRunning} onClick={()=>actionMasse('affecter', {affecte_a:user.id}, 'Affectées à moi')}
-            style={{background:'#06b6d4', color:'#fff', border:'none', padding:'6px 12px', borderRadius:7, cursor:'pointer', fontSize:11.5, fontWeight:700}}>
+            style={{background:'#0E7490', color:'#fff', border:'none', padding:'6px 12px', borderRadius:7, cursor:'pointer', fontSize:11.5, fontWeight:700}}>
             Affecter à moi
           </button>
           <button disabled={bulkRunning} onClick={()=>{
@@ -368,14 +368,14 @@ export default function Plaintes() {
             style={{background:'#fee2e2', color:'#dc2626', border:'1px solid #fecaca', padding:'6px 12px', borderRadius:7, cursor:'pointer', fontSize:11.5, fontWeight:700}}>
             Rejeter
           </button>
-          <button onClick={()=>setSelection(new Set())} style={{background:'none', border:'none', color:'#64748b', cursor:'pointer', fontSize:11.5, marginLeft:'auto'}}>✕ Annuler</button>
+          <button onClick={()=>setSelection(new Set())} style={{background:'none', border:'none', color:'#475569', cursor:'pointer', fontSize:11.5, marginLeft:'auto'}}>✕ Annuler</button>
         </div>
       )}
 
       {loading ? (
-        <div style={{padding:40, textAlign:'center', color:'#94a3b8'}}>⏳ Chargement...</div>
+        <div style={{padding:40, textAlign:'center', color:'#475569'}}>⏳ Chargement...</div>
       ) : visibles.length === 0 ? (
-        <div style={{padding:40, textAlign:'center', color:'#94a3b8', background:'#fff', borderRadius:10}}>
+        <div style={{padding:40, textAlign:'center', color:'#475569', background:'#fff', borderRadius:10}}>
           Aucune plainte active.
         </div>
       ) : (
@@ -385,18 +385,18 @@ export default function Plaintes() {
               style={{background:'#fff', border:'1px solid #e2e8f0', borderRadius:10, padding:14, cursor:'pointer', display:'flex', justifyContent:'space-between', alignItems:'center'}}>
               <div style={{display:'flex', alignItems:'flex-start', gap:10}}>
                 {isAdmin && (
-                  <input type="checkbox" checked={selection.has(p.id)} onClick={e=>e.stopPropagation()}
+                  <input type="checkbox" aria-label={`Sélectionner la plainte ${p.categorie_label || p.categorie}`} checked={selection.has(p.id)} onClick={e=>e.stopPropagation()}
                     onChange={()=>toggleSelection(p.id)} style={{marginTop:3, width:16, height:16, cursor:'pointer'}}/>
                 )}
                 <div>
                   <div style={{display:'flex', gap:8, alignItems:'center', marginBottom:4}}>
                     <span style={{fontWeight:700, fontSize:13}}>{p.categorie_label || p.categorie}{p.sous_categorie ? ` — ${p.sous_categorie}` : ''}</span>
                     {badge(p.statut)}
-                    {isAdmin && <span style={{fontSize:11, color:'#64748b'}}>📍 {p.batiment_residence}</span>}
+                    {isAdmin && <span style={{fontSize:11, color:'#475569'}}>📍 {p.batiment_residence}</span>}
                   </div>
-                  <div style={{fontSize:12, color:'#64748b'}}>{p.description}</div>
+                  <div style={{fontSize:12, color:'#475569'}}>{p.description}</div>
                   {(() => { const sl = slaInfo(p); return sl && <span style={{display:'inline-block', marginTop:4, fontSize:10.5, fontWeight:800, color:sl.c, background:`${sl.c}14`, padding:'2px 8px', borderRadius:99}}>{sl.t}</span> })()}
-                  {isAdmin && <div style={{fontSize:11, color:'#94a3b8', marginTop:2}}>{p.occupant_nom} · {new Date(p.date_creation).toLocaleDateString('fr-FR')}</div>}
+                  {isAdmin && <div style={{fontSize:11, color:'#475569', marginTop:2}}>{p.occupant_nom} · {new Date(p.date_creation).toLocaleDateString('fr-FR')}</div>}
                 </div>
               </div>
               {!isAdmin && p.statut === 'resolue' && (
@@ -431,24 +431,24 @@ export default function Plaintes() {
             <div style={{fontWeight:700, fontSize:15, marginBottom:14}}>🧹 Déposer une plainte</div>
             {isAdmin ? (
               <div style={{marginBottom:12}}>
-                <div style={{fontSize:11, fontWeight:700, color:'#64748b', textTransform:'uppercase', marginBottom:4}}>Occupant concerné <span style={{color:'#dc2626'}}>*</span></div>
+                <div style={{fontSize:11, fontWeight:700, color:'#475569', textTransform:'uppercase', marginBottom:4}}>Occupant concerné <span style={{color:'#dc2626'}}>*</span></div>
                 {pourPersonne
                   ? <div style={{display:'flex', alignItems:'center', gap:8, fontWeight:800, color:'#0F2A5C'}}>✔ {pourPersonne.nom} <button type="button" onClick={()=>setPourPersonne(null)} style={{border:'none', background:'none', color:'#dc2626', cursor:'pointer', fontWeight:700}}>×</button></div>
                   : <ChoixPersonne placeholder="Saisir un nom…" options={personnes} onChoisir={id => setPourPersonne(personnes.find(p => p.id === id) || null)} style={{maxWidth:'100%'}} />}
-                <div style={{fontSize:11, color:'#94a3b8', marginTop:4}}>La chambre est celle de son hébergement actuel.</div>
+                <div style={{fontSize:11, color:'#475569', marginTop:4}}>La chambre est celle de son hébergement actuel.</div>
               </div>
-            ) : <div style={{fontSize:11, color:'#94a3b8', marginBottom:10}}>Votre chambre actuelle sera associée automatiquement.</div>}
-            <label style={{fontSize:11, fontWeight:700, color:'#64748b', textTransform:'uppercase'}}>Catégorie</label>
+            ) : <div style={{fontSize:11, color:'#475569', marginBottom:10}}>Votre chambre actuelle sera associée automatiquement.</div>}
+            <label style={{fontSize:11, fontWeight:700, color:'#475569', textTransform:'uppercase'}}>Catégorie</label>
             <select value={nouvelleForm.categorie} onChange={e=>setNouvelleForm(f=>({...f, categorie:e.target.value, sous_categorie:CATEGORIES[e.target.value][0]}))}
               style={{width:'100%', padding:9, borderRadius:8, border:'1px solid #e2e8f0', marginBottom:10, marginTop:4}}>
               {Object.keys(CATEGORIES).map(c=><option key={c} value={c}>{c.replace('_',' ')}</option>)}
             </select>
-            <label style={{fontSize:11, fontWeight:700, color:'#64748b', textTransform:'uppercase'}}>Sous-catégorie</label>
+            <label style={{fontSize:11, fontWeight:700, color:'#475569', textTransform:'uppercase'}}>Sous-catégorie</label>
             <select value={nouvelleForm.sous_categorie} onChange={e=>setNouvelleForm(f=>({...f, sous_categorie:e.target.value}))}
               style={{width:'100%', padding:9, borderRadius:8, border:'1px solid #e2e8f0', marginBottom:10, marginTop:4}}>
               {(CATEGORIES[nouvelleForm.categorie]||[]).map(sc=><option key={sc} value={sc}>{sc}</option>)}
             </select>
-            <label style={{fontSize:11, fontWeight:700, color:'#64748b', textTransform:'uppercase'}}>Description</label>
+            <label style={{fontSize:11, fontWeight:700, color:'#475569', textTransform:'uppercase'}}>Description</label>
             <textarea value={nouvelleForm.description} onChange={e=>setNouvelleForm(f=>({...f, description:e.target.value}))}
               rows={3} style={{width:'100%', padding:9, borderRadius:8, border:'1px solid #e2e8f0', marginBottom:14, marginTop:4}}/>
             <PhotoCapture label="Photo du problème" requis value={nouvelleForm.photo_base64} onChange={v=>setNouvelleForm(f=>({...f, photo_base64:v}))} />
@@ -472,7 +472,7 @@ export default function Plaintes() {
               etoiles". */}
           <div style={{background:'#fff', borderRadius:14, maxWidth:480, width:'100%', padding:20, marginTop:8, marginBottom:8, maxHeight:'92vh', overflowY:'auto'}}>
             <div style={{fontWeight:700, fontSize:15, marginBottom:4}}>⭐ Contrôle de chambre — Propreté</div>
-            <div style={{fontSize:11, color:'#94a3b8', marginBottom:14}}>Une note inférieure à 2 sur un critère envoie automatiquement un signal de mécontentement.</div>
+            <div style={{fontSize:11, color:'#475569', marginBottom:14}}>Une note inférieure à 2 sur un critère envoie automatiquement un signal de mécontentement.</div>
             {PROPRETE_CRITERES.map(c => (
               <div key={c} style={{display:'flex', justifyContent:'space-between', alignItems:'center', padding:'8px 0', borderBottom:'1px solid #f1f5f9'}}>
                 <span style={{fontSize:13, textTransform:'capitalize'}}>{c}</span>
@@ -492,17 +492,17 @@ export default function Plaintes() {
           onClick={e=>e.target===e.currentTarget && setEditModal(false)}>
           <div style={{background:'#fff', borderRadius:14, maxWidth:440, width:'100%', padding:20, marginTop:8, marginBottom:8, maxHeight:'92vh', overflowY:'auto'}}>
             <div style={{fontWeight:700, fontSize:15, marginBottom:14}}>✏️ Modifier la plainte</div>
-            <label style={{fontSize:11, fontWeight:700, color:'#64748b', textTransform:'uppercase'}}>Catégorie</label>
+            <label style={{fontSize:11, fontWeight:700, color:'#475569', textTransform:'uppercase'}}>Catégorie</label>
             <select value={editForm.categorie} onChange={e=>setEditForm(f=>({...f, categorie:e.target.value, sous_categorie:CATEGORIES[e.target.value]?.[0] || ''}))}
               style={{width:'100%', padding:9, borderRadius:8, border:'1px solid #e2e8f0', marginBottom:10, marginTop:4}}>
               {Object.keys(CATEGORIES).map(c=><option key={c} value={c}>{c.replace('_',' ')}</option>)}
             </select>
-            <label style={{fontSize:11, fontWeight:700, color:'#64748b', textTransform:'uppercase'}}>Sous-catégorie</label>
+            <label style={{fontSize:11, fontWeight:700, color:'#475569', textTransform:'uppercase'}}>Sous-catégorie</label>
             <select value={editForm.sous_categorie} onChange={e=>setEditForm(f=>({...f, sous_categorie:e.target.value}))}
               style={{width:'100%', padding:9, borderRadius:8, border:'1px solid #e2e8f0', marginBottom:10, marginTop:4}}>
               {(CATEGORIES[editForm.categorie]||[]).map(sc=><option key={sc} value={sc}>{sc}</option>)}
             </select>
-            <label style={{fontSize:11, fontWeight:700, color:'#64748b', textTransform:'uppercase'}}>Description</label>
+            <label style={{fontSize:11, fontWeight:700, color:'#475569', textTransform:'uppercase'}}>Description</label>
             <textarea value={editForm.description} onChange={e=>setEditForm(f=>({...f, description:e.target.value}))}
               rows={3} style={{width:'100%', padding:9, borderRadius:8, border:'1px solid #e2e8f0', marginBottom:14, marginTop:4}}/>
             <div style={{display:'flex', gap:8}}>
@@ -523,7 +523,7 @@ export default function Plaintes() {
               {badge(detailModal.statut)}
             </div>
             <div style={{fontSize:13, marginBottom:10}}>{detailModal.description}</div>
-            <div style={{fontSize:11, color:'#94a3b8', marginBottom:14}}>
+            <div style={{fontSize:11, color:'#475569', marginBottom:14}}>
               {detailModal.occupant_nom} · {detailModal.batiment_residence} · {new Date(detailModal.date_creation).toLocaleString('fr-FR')}
             </div>
             {(() => { const sl = slaInfo(detailModal); return sl && (
@@ -545,8 +545,8 @@ export default function Plaintes() {
             {/* Frise des étapes */}
             <div style={{margin:'0 0 14px', padding:'12px 14px', background:'#fff', border:'1px solid #e2e8f0', borderRadius:10}}>
               <div style={{fontSize:12, fontWeight:800, marginBottom:10, color:'#0f172a'}}>Suivi de la plainte</div>
-              {!frise ? <div style={{fontSize:12, color:'#94a3b8'}}>Chargement…</div> :
-               frise.etapes.length === 0 ? <div style={{fontSize:12, color:'#94a3b8'}}>Aucune étape enregistrée.</div> : (
+              {!frise ? <div style={{fontSize:12, color:'#475569'}}>Chargement…</div> :
+               frise.etapes.length === 0 ? <div style={{fontSize:12, color:'#475569'}}>Aucune étape enregistrée.</div> : (
                 <div>
                   {frise.etapes.map((e, i) => {
                     const dernier = i === frise.etapes.length - 1
@@ -560,7 +560,7 @@ export default function Plaintes() {
                         <div style={{paddingBottom: dernier ? 0 : 12, minWidth:0}}>
                           <div style={{fontSize:12.5, fontWeight:800, color:c}}>{e.titre}</div>
                           {e.detail && <div style={{fontSize:12, color:'#334155'}}>{e.detail}</div>}
-                          <div style={{fontSize:10.5, color:'#94a3b8'}}>{new Date(e.date).toLocaleString('fr-FR', {day:'2-digit', month:'short', hour:'2-digit', minute:'2-digit'})}{e.par ? ` · ${e.par}` : ''}</div>
+                          <div style={{fontSize:10.5, color:'#475569'}}>{new Date(e.date).toLocaleString('fr-FR', {day:'2-digit', month:'short', hour:'2-digit', minute:'2-digit'})}{e.par ? ` · ${e.par}` : ''}</div>
                         </div>
                       </div>
                     )
@@ -620,7 +620,7 @@ export default function Plaintes() {
                       <button onClick={async()=>{ if (await confirmDialog(`Retirer ${detailModal.affecte_a_nom} de cette plainte ?`)) actionAdmin(detailModal.id, 'retirer', undefined, 'Affectation retirée') }}
                         style={{background:'#fff', color:'#dc2626', border:'1px solid #fecaca', padding:'5px 10px', borderRadius:7, cursor:'pointer', fontWeight:700, fontSize:11.5}}>✕ Retirer</button>
                     </>
-                  ) : <span style={{fontSize:12, color:'#94a3b8'}}>Personne d'affecté pour le moment</span>}
+                  ) : <span style={{fontSize:12, color:'#475569'}}>Personne d'affecté pour le moment</span>}
                 </div>
                 <div style={{display:'flex', gap:6, flexWrap:'wrap'}}>
                   <div style={{flex:'1 1 220px'}}>
@@ -638,7 +638,7 @@ export default function Plaintes() {
                   </button>
                   {detailModal.affecte_a !== user?.id && (
                     <button onClick={()=>actionAdmin(detailModal.id, 'affecter', {affecte_a: user.id}, 'Affectée à moi')}
-                      style={{background:'#06b6d4', color:'#fff', border:'none', padding:'8px 12px', borderRadius:7, cursor:'pointer', fontWeight:700, fontSize:12.5}}>Moi</button>
+                      style={{background:'#0E7490', color:'#fff', border:'none', padding:'8px 12px', borderRadius:7, cursor:'pointer', fontWeight:700, fontSize:12.5}}>Moi</button>
                   )}
                 </div>
               </div>

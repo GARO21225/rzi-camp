@@ -186,7 +186,7 @@ export default function Sorties() {
       <style>{STYLE_GH + STYLE_RECHERCHE + STYLE}</style>
       <section className="so-liste" aria-label="Lieux" ref={liste}>
         <div style={{ padding: 16, display: 'grid', gap: 10, borderBottom: `1px solid ${C.filet}` }}>
-          {!etroit && <h1>Sorties en ville</h1>}
+          <h1 className={etroit ? 'lecteur-ecran' : undefined}>Sorties en ville</h1>
           {erreur && <div role="alert" style={{ background: C.ambreClair, color: C.ambre, borderRadius: 9, padding: '10px 12px', fontSize: 14 }}>{erreur}</div>}
           {g ? <button type="button" className="so-rentrer" onClick={() => rentrer()} disabled={cherche}>
             <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#f2b01e" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3.5 11.5L12 4l8.5 7.5M6 9.8V20h12V9.8M10 20v-5.5h4V20" /></svg>
@@ -259,9 +259,9 @@ export default function Sorties() {
             {points.map(l => (
               <CircleMarker key={l.id} center={[l.latitude, l.longitude]} radius={vu?.id === l.id ? 11 : l.recommande ? 9 : 6.5} bubblingMouseEvents={false} pathOptions={{ color: '#fff', weight: 2, fillColor: vu?.id === l.id ? '#33408b' : l.recommande ? '#f2b01e' : '#d9581c', fillOpacity: 1 }} eventHandlers={{ click: () => setVu(l) }}><Tooltip>{l.nom}</Tooltip></CircleMarker>))}
             {route && <><Polyline positions={route.trace} pathOptions={{ color: '#fff', weight: 9, opacity: .9 }} /><Polyline positions={route.trace} pathOptions={{ color: '#33408b', weight: 5}} /></>}
-            {maisons.map(m => <Marker key={`m${m.id}`} position={[m.latitude, m.longitude]} icon={pointArrivee(true)} opacity={!g || m.id === g.id ? 1 : .55} eventHandlers={{ click: () => setVu({ guest: true, nom: m.nom, latitude: m.latitude, longitude: m.longitude }) }}><Tooltip direction="top" offset={[0, -42]}>{m.nom}</Tooltip></Marker>)}
-            {dest && !dest.guest && <Marker position={[dest.latitude, dest.longitude]} icon={pointArrivee(false)} />}
-            {moi && <Marker position={moi} icon={iconeMoi} />}
+            {maisons.map(m => <Marker key={`m${m.id}`} title={m.nom} position={[m.latitude, m.longitude]} icon={pointArrivee(true)} opacity={!g || m.id === g.id ? 1 : .55} eventHandlers={{ click: () => setVu({ guest: true, nom: m.nom, latitude: m.latitude, longitude: m.longitude }) }}><Tooltip direction="top" offset={[0, -42]}>{m.nom}</Tooltip></Marker>)}
+            {dest && !dest.guest && <Marker position={[dest.latitude, dest.longitude]} title={dest.nom} icon={pointArrivee(false)} />}
+            {moi && <Marker position={moi} icon={iconeMoi} title="Ma position" />}
             <Vue cadre={cadre} sel={dest && !route ? [dest.latitude, dest.longitude] : null} lieux={points} onPoint={(l, p) => setVu(l || (vu ? null : { nom: 'Point sur la carte', latitude: p[0], longitude: p[1] }))} />
             {vu && !vu.id && !vu.guest && <CircleMarker center={[vu.latitude, vu.longitude]} radius={9} pathOptions={{ color: '#fff', weight: 2, fillColor: '#33408b', fillOpacity: 1 }} />}
           </MapContainer>

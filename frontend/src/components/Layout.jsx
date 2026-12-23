@@ -22,28 +22,9 @@ import { rolesAPI, batiments, suiviConvois, itinerairesModeles, inductionCamp } 
 
 import { libelleProfil, getRole, isAdminUser, accesGuestHouse, droitsWarehouse, buildNav, isPathAllowed, homePathFor } from '../constants/roleNav'
 
-// Page à ouvrir pour une notification système, d'après son titre
-function pageNotif(n) {
-  const t = (n.evenement_titre || '').toLowerCase()
-  // Départ résidence (tâche quotidienne) : l'admin décide depuis le Tableau de bord (fenêtre
-  // « Il part / Il reste » ouverte directement) ; le résident répond depuis son accueil.
-  if (t.startsWith('📷 vous scannez')) return '/evenements'   // en premier : le titre contient le nom libre de l'évènement
-  if (t.startsWith('🏨 hôtel')) return '/hotels'
-  if (t.startsWith('🧳 vous partez')) return '/accueil'
-  if (t.startsWith('🧭 sorties en ville')) return '/sorties'
-  if (t.includes('sos')) return '/sos'   // carte SOS en direct dans l'appli
-  if (t.includes('guest house · warehouse')) { const m = /(ds|da|bc)-0*(\d+)/.exec(t); return m ? `/warehouse?${{ ds: 'demande', da: 'achat', bc: 'commande' }[m[1]]}=${m[2]}` : '/warehouse' }
-  if (t.includes('guest house · transfert') || t.includes('guest house · hôtel')) return '/parcours'
-  if (t.includes('guest house')) return '/guesthouse'
-  if (t.includes('départ résidence') || t.includes('départ prévu')) return '/?departs=1'
-  if (t.includes('confirmez-vous votre départ')) return '/accueil'
-  if (t.includes('serveur') || t.includes('sauvegarde')) return '/status'
-  if (t.includes('plainte') || t.includes('🧹')) return '/plaintes'
-  if (t.includes('maintenance') || t.includes('incident') || t.includes('tâche') || t.includes('🔧')) return '/maintenance'
-  if (t.includes('demande')) return '/demandes'
-  if (t.includes('convoi') || t.includes('départ') || t.includes('mobilit') || t.includes('voyage')) return '/rotations'
-  return '/accueil'
-}
+// Page calculée par le serveur (SimpleNotification.page), la même que celle de la notification du téléphone.
+// Chemin interne seulement : jamais « //site »
+const pageNotif = (n) => /^\/(?![\\/])/.test(n.lien || '') ? n.lien : '/accueil'
 
 function NotifPanel({ items, count, onClose, onMarkAll, onRead, navigate }) {
   const [son, setSon] = React.useState(sonNotifActif())
@@ -65,7 +46,7 @@ function NotifPanel({ items, count, onClose, onMarkAll, onRead, navigate }) {
         <div style={{ display: 'flex', gap: 8 }}>
           <button title={son ? 'Son activé (cliquer pour couper)' : 'Son coupé (cliquer pour activer)'} onClick={() => { activerSonNotif(!son); setSon(!son) }} style={{ background: 'rgba(255,255,255,.15)', border: 'none', color: '#ffffff', width: 26, height: 26, borderRadius: 8, cursor: 'pointer', fontSize: 13 }}>{son ? '🔊' : '🔇'}</button>
           {count > 0 && <button onClick={onMarkAll} style={{ background: 'rgba(255,255,255,.2)', border: 'none', color: '#ffffff', padding: '3px 10px', borderRadius: 20, cursor: 'pointer', fontSize: 11 }}>✓ Tout lire</button>}
-          <button onClick={onClose} style={{ background: 'rgba(255,255,255,.15)', border: 'none', color: '#ffffff', width: 26, height: 26, borderRadius: 8, cursor: 'pointer', fontSize: 16, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>✕</button>
+          <button onClick={onClose} aria-label="Fermer les notifications" style={{ background: 'rgba(255,255,255,.15)', border: 'none', color: '#ffffff', width: 26, height: 26, borderRadius: 8, cursor: 'pointer', fontSize: 16, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>✕</button>
         </div>
       </div>
       <div style={{ maxHeight: '55vh', overflowY: 'auto' }}>
@@ -75,9 +56,9 @@ function NotifPanel({ items, count, onClose, onMarkAll, onRead, navigate }) {
               {items.length ? 'Tout est lu — aucune nouvelle notification' : 'Aucune notification'}
             </div>
           : affichees.map(n => (
-            <div key={n.id}
+            <button type="button" key={n.id} className="notif-ligne"
               onClick={() => { if (!n.lu) onRead?.(n.id); onClose(); navigate(n.source === 'system' ? pageNotif(n) : n.source === 'induction_expiry' ? '/induction' : '/evenements') }}
-              style={{ padding: '12px 16px', borderBottom: '1px solid #e2e8f0', background: n.lu ? '#ffffff' : 'rgba(37,99,235,.04)', cursor: 'pointer', display: 'flex', gap: 12, alignItems: 'flex-start' }}
+              style={{ padding: '12px 16px', background: n.lu ? '#ffffff' : 'rgba(37,99,235,.04)', cursor: 'pointer', display: 'flex', gap: 12, alignItems: 'flex-start', width: '100%', textAlign: 'left', font: 'inherit', border: 'none', borderBottom: '1px solid #e2e8f0' }}
               onMouseEnter={e => e.currentTarget.style.background = '#f8fafc'}
               onMouseLeave={e => e.currentTarget.style.background = n.lu ? '#ffffff' : 'rgba(37,99,235,.04)'}>
               <div style={{ fontSize: 22, flexShrink: 0 }}>{n.source === 'system' ? '🔔' : '📅'}</div>
@@ -87,8 +68,8 @@ function NotifPanel({ items, count, onClose, onMarkAll, onRead, navigate }) {
                 {n.evenement_lieu && <div style={{ fontSize: 11, color: '#525252', marginBottom: 1 }}>📍 {n.evenement_lieu}</div>}
                 {n.evenement_date && <div style={{ fontSize: 11, color: '#525252' }}>📅 {new Date(n.evenement_date).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</div>}
               </div>
-              {!n.lu && <div style={{ width: 9, height: 9, borderRadius: '50%', background: 'var(--rzc-navy)', flexShrink: 0, marginTop: 4 }} />}
-            </div>
+              {!n.lu && <div role="img" aria-label="Non lue" style={{ width: 9, height: 9, borderRadius: '50%', background: 'var(--rzc-navy)', flexShrink: 0, marginTop: 4 }}></div>}
+            </button>
           ))
         }
         {nbLues > 0 && (
@@ -650,7 +631,7 @@ export default function Layout() {
 
           {!isMobile && <ChoixLangue sombre />}
           <div ref={notifRef} style={{ position: 'relative', flexShrink: 0 }}>
-          <button onClick={() => setNotifOpen(o => !o)}
+          <button onClick={() => setNotifOpen(o => !o)} aria-expanded={notifOpen} aria-label={notifCount ? `Notifications, ${notifCount} non lues` : 'Notifications'}
             style={{ background: notifOpen ? 'rgba(255,255,255,.15)' : 'transparent', border: 'none', color: notifOpen ? '#fff' : '#CBD5E1', width: 36, height: 36, borderRadius: 6, cursor: 'pointer', position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 16, transition: 'background-color 150ms ease-out, color 150ms ease-out, border-color 150ms ease-out, box-shadow 150ms ease-out, opacity 150ms ease-out, transform 150ms ease-out' }}
             onMouseEnter={e => { if (!notifOpen) { e.currentTarget.style.background = 'rgba(255,255,255,.08)'; e.currentTarget.style.color = '#fff' } }}
             onMouseLeave={e => { if (!notifOpen) { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = '#CBD5E1' } }}>

@@ -406,9 +406,9 @@ def controler_journal():
     if ecarts:
         logger.error("Warehouse GH : stock différent du journal pour %s", [a.code for a in ecarts])
         notifier_guesthouse("Écart de stock à vérifier", "\n".join(
-            [f"• {a.nom} : {texte(a.stock)} affiché, {texte(a.journal)} selon le journal" for a in ecarts[:10]] + ["Rien n'a été corrigé automatiquement."]))
+            [f"• {a.nom} : {texte(a.stock)} affiché, {texte(a.journal)} selon le journal" for a in ecarts[:10]] + ["Rien n'a été corrigé automatiquement."]), lien="/warehouse")
     vus = {a.pk for a in ecarts}
     deplaces = [a for a in deplaces if a.pk not in vus]
     if deplaces:
-        notifier_guesthouse("Emplacements à vérifier", "La répartition ne correspond pas au journal pour :\n" + "\n".join(f"• {a.nom}" for a in deplaces[:10]))
+        notifier_guesthouse("Emplacements à vérifier", "La répartition ne correspond pas au journal pour :\n" + "\n".join(f"• {a.nom}" for a in deplaces[:10]), lien="/warehouse")
     return len(ecarts) + len(deplaces)

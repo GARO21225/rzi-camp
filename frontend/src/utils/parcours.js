@@ -19,3 +19,13 @@ export function resumeEtapes(etapes) {
   const i = etapes.indexOf(etapeActuelle(etapes)), suite = etapes.slice(i + 1).find(e => e.etat !== 'vide')
   return etapes.filter((e, k) => k === i || e === suite || e.action)
 }
+/** La jauge, comme celle d'un incident : `position` = dernière étape atteinte, `courante` = étape en cours ou prochaine. */
+export function avancement(etapes) {
+  const position = etapes.reduce((m, e, i) => (['fait', 'en_cours'].includes(e.etat) ? i : m), -1)
+  const a = etapeActuelle(etapes), courante = etapes.indexOf(a), n = etapes.length
+  const nom = a ? nomEtape(a.cle, a.hotel) : ''
+  if (!a || a.etat === 'fait' || a.etat === 'vide') return { position, courante: -1, texte: position >= 0 ? 'Parcours terminé' : '' }
+  return { position, courante, texte: a.etat === 'en_cours' ? `Étape ${courante + 1} sur ${n}, en cours : ${nom}` : `Prochaine étape, ${courante + 1} sur ${n} : ${nom}` }
+}
+/** Une étape dépassée sans rien d'enregistré n'est pas « non prévue » : la personne est déjà plus loin. */
+export const etatEtape = (e, i, position) => (e.etat === 'vide' && i < position ? 'Non enregistré' : e.etat === 'a_organiser' && e.action === 'billet' ? 'À renseigner' : ETATS_ETAPE[e.etat])

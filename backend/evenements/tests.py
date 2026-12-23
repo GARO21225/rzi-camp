@@ -457,11 +457,31 @@ class PageNotificationTests(TestCase):
         self.assertEqual(p("🧹 Votre plainte a été traitée"), "/plaintes")
         self.assertEqual(p("🧹 Nouvelle plainte"), "/plaintes")
         self.assertEqual(p("💬 Maintenance — Clim"), "/maintenance")
-        self.assertEqual(p("🔧 Tâche assignée — incident #3"), "/maintenance")
+        self.assertEqual(p("🔧 Tâche assignée — incident #3"), "/maintenance?incident=3")
         self.assertEqual(p("🆘 SOS — demande d'aide urgente"), "/sos")
         self.assertEqual(p("📅 Convoi R1 replanifié"), "/rotations")
         self.assertEqual(p("🖥️ Serveur : disque à agrandir"), "/status")
         self.assertEqual(p("Autre chose"), "/accueil")
+
+    def test_la_cloche_et_le_telephone_ouvrent_la_meme_page(self):
+        """23/12/2026 : la cloche recopiait la règle et envoyait inventaires, réformes, lots et
+        chambres vers le Warehouse en général. Elle reçoit maintenant la page calculée ici."""
+        from unittest.mock import patch
+        from rest_framework.test import APIClient
+        from evenements.models import SimpleNotification
+        u = User.objects.create_user("cloche", password="x")
+        w = "🏨 Guest House · Warehouse · "
+        attendu = {w + "Inventaire à valider : INV-000007": "/warehouse?inventaire=7", w + "Réforme à valider : RF-000004": "/warehouse?reforme=4",
+                   w + "Péremptions": "/warehouse?vue=lots", w + "Chambre à préparer": "/warehouse?vue=chambres"}
+        with patch("evenements.push.envoyer") as envoyer:
+            for t in attendu:
+                SimpleNotification.objects.create(user=u, titre=t)
+            SimpleNotification.objects.create(user=u, titre="📋 Demande: Validée", lien="/demandes?demande=12")
+        attendu["📋 Demande: Validée"] = "/demandes?demande=12"
+        self.assertEqual({a.args[1]: a.args[3] for a in envoyer.call_args_list}, attendu)
+        c = APIClient(); c.force_authenticate(u)
+        r = c.get("/api/notifications/compteur/")
+        self.assertEqual({n["evenement_titre"]: n["lien"] for n in r.data["notifications"]}, attendu)
 
 
 class SMSEvenementTests(TestCase):

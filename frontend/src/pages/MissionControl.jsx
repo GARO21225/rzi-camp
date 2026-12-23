@@ -672,7 +672,7 @@ export default function MissionControl() {
     .mc-root::before { content:''; position:fixed; inset:0; background:repeating-linear-gradient(0deg,transparent,transparent 2px,rgba(201,151,43,.018) 2px,rgba(201,151,43,.018) 4px); pointer-events:none; z-index:0; }
     .mc-inner { position:relative; z-index:1; padding:14px 18px; }
     .mc-tab { padding:7px 18px; border-radius:7px; border:none; cursor:pointer; font-family:'Space Grotesk',sans-serif; font-size:12px; font-weight:600; transition:background-color .15s ease-out, color .15s ease-out, border-color .15s ease-out, box-shadow .15s ease-out, opacity .15s ease-out, transform .15s ease-out; }
-    .mc-tab.active { background:${C.accent}; color:${C.bg}; box-shadow:0 0 12px ${C.accent}50; }
+    .mc-tab.active { background:${C.accent}; color:#0F1A2E; box-shadow:0 0 12px ${C.accent}50; }
     .mc-tab:not(.active) { background:rgba(201,151,43,.07); color:${C.muted}; }
     .mc-tab:not(.active):hover { background:rgba(201,151,43,.13); color:${C.text}; }
     .mc-btn { display:inline-flex; align-items:center; gap:6px; padding:8px 16px; border-radius:8px; border:none; cursor:pointer; font-family:'Space Grotesk',sans-serif; font-size:12px; font-weight:700; transition:background-color .15s ease-out, color .15s ease-out, border-color .15s ease-out, box-shadow .15s ease-out, opacity .15s ease-out, transform .15s ease-out; }
@@ -796,10 +796,10 @@ export default function MissionControl() {
               <span style={{fontSize:18}}>⛏️</span>
             </div>}
             <div>
-              <div style={{fontFamily:'JetBrains Mono,monospace',fontSize:isMobile?11:12,fontWeight:600,
-                letterSpacing:2,textTransform:'uppercase',color:C.accent}}>
+              <h1 style={{margin:0,fontFamily:'JetBrains Mono,monospace',fontSize:isMobile?11:12,fontWeight:600,
+                letterSpacing:2,textTransform:'uppercase',color:'#8A6410'}}>
                 Centre de Mobilité · Roxgold SiteLife
-              </div>
+              </h1>
               <div style={{fontSize:10,color:C.muted,letterSpacing:.5,marginTop:1}}>
                 Rotations · Voyages · Itinéraires · Validations
               </div>

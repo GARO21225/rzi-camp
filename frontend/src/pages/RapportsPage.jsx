@@ -677,7 +677,7 @@ function RapportInstantane({ type }) {
   return (
     <div>
       <div className="no-print" style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', marginBottom: 14, background: '#fff', border: '1px solid #e2e8f0', borderRadius: 12, padding: '10px 14px' }}>
-        <div style={{ fontSize: 12.5, color: '#64748b', flex: '1 1 260px' }}>{TYPES_INSTANT[type].desc}</div>
+        <div style={{ fontSize: 12.5, color: '#475569', flex: '1 1 260px' }}>{TYPES_INSTANT[type].desc}</div>
         {['occupation', 'residences', 'synthese'].includes(type) && (<>
           <select value={opts.jour_reference} onChange={e => setOpts(o => ({ ...o, jour_reference: e.target.value }))} style={champ}>
             <option value="aujourdhui">Situation d'aujourd'hui</option><option value="hier">Situation d'hier</option></select>
@@ -700,7 +700,7 @@ function RapportInstantane({ type }) {
           <button disabled={envoi} onClick={envoyer} style={{ background: '#16a34a', color: '#fff', border: 'none', borderRadius: 8, padding: '7px 16px', cursor: 'pointer', fontWeight: 700 }}>{envoi ? 'Envoi…' : 'Envoyer'}</button>
         </div>)}
       {erreur ? <div style={{ padding: 24, background: '#fef2f2', color: '#b91c1c', borderRadius: 12 }}>{erreur}</div>
-        : chargement && !data ? <div style={{ padding: 40, textAlign: 'center', color: '#94a3b8' }}>⏳ Génération…</div>
+        : chargement && !data ? <div style={{ padding: 40, textAlign: 'center', color: '#475569' }}>⏳ Génération…</div>
         : data && (
           <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 14, padding: 20, opacity: chargement ? .6 : 1, transition: 'opacity .2s' }}>
             <div dangerouslySetInnerHTML={{ __html: data.html }} />
@@ -745,10 +745,10 @@ function RapportMaintenance() {
   return (
     <div>
       <div className="no-print" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 12, background: '#fff', border: '1px solid #e2e8f0', borderRadius: 12, padding: '10px 14px' }}>
-        <div style={{ fontSize: 12.5, color: '#64748b', flex: '1 1 240px' }}>Le même rapport que celui envoyé par email.</div>
-        <span style={{ fontSize: 12.5, color: '#64748b' }}>Du</span>
+        <div style={{ fontSize: 12.5, color: '#475569', flex: '1 1 240px' }}>Le même rapport que celui envoyé par email.</div>
+        <span style={{ fontSize: 12.5, color: '#475569' }}>Du</span>
         <input type="date" value={periode.debut} onChange={e => setPeriode(p => ({ ...p, debut: e.target.value }))} style={champ} />
-        <span style={{ fontSize: 12.5, color: '#64748b' }}>au</span>
+        <span style={{ fontSize: 12.5, color: '#475569' }}>au</span>
         <input type="date" value={periode.fin} onChange={e => setPeriode(p => ({ ...p, fin: e.target.value }))} style={champ} />
         <button onClick={() => imprimerHtml(html, 'Rapport de maintenance')} disabled={!html} style={{ ...champ, cursor: 'pointer', fontWeight: 700 }}>🖨️ Imprimer</button>
         <button onClick={() => setMail(m => !m)} style={{ background: '#0f2a5c', color: '#fff', border: 'none', borderRadius: 8, padding: '7px 14px', cursor: 'pointer', fontWeight: 700, fontSize: 12.5 }}>✉️ Envoyer par email</button>
@@ -759,7 +759,7 @@ function RapportMaintenance() {
           <button disabled={envoi} onClick={envoyer} style={{ background: '#16a34a', color: '#fff', border: 'none', borderRadius: 8, padding: '7px 16px', cursor: 'pointer', fontWeight: 700 }}>{envoi ? 'Envoi…' : 'Envoyer'}</button>
         </div>)}
       {erreur ? <div style={{ padding: 24, background: '#fef2f2', color: '#b91c1c', borderRadius: 12 }}>{erreur}</div>
-        : !html ? <div style={{ padding: 40, textAlign: 'center', color: '#94a3b8' }}>⏳ Génération…</div>
+        : !html ? <div style={{ padding: 40, textAlign: 'center', color: '#475569' }}>⏳ Génération…</div>
         : <iframe title="Rapport maintenance" srcDoc={documentComplet(html, 'Rapport de maintenance')} style={{ width: '100%', height: 'calc(100vh - 190px)', minHeight: 520, border: '1px solid #e2e8f0', borderRadius: 14, background: '#fff', opacity: chargement ? .6 : 1 }} />}
     </div>
   )
@@ -784,7 +784,7 @@ export default function RapportsPage() {
       <div className="no-print" style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 14 }}>
         <div>
           <h1 style={{ fontSize: 22, fontWeight: 900, color: '#0f2a5c', margin: 0 }}>📋 Rapports</h1>
-          <p style={{ fontSize: 12.5, color: '#64748b', margin: '4px 0 0' }}>Les mêmes rapports que ceux envoyés par email, à consulter, imprimer ou envoyer à la demande.</p>
+          <p style={{ fontSize: 12.5, color: '#475569', margin: '4px 0 0' }}>Les mêmes rapports que ceux envoyés par email, à consulter, imprimer ou envoyer à la demande.</p>
         </div>
         <div style={{ marginLeft: 'auto', display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           {isAdmin && <button onClick={() => navigate('/parametrage')} style={{ background: '#fff', color: '#0f2a5c', border: '1px solid #cbd5e1', padding: '8px 14px', borderRadius: 9, cursor: 'pointer', fontSize: 12, fontWeight: 700 }}>✉️ Rapports automatiques (Paramétrage)</button>}
@@ -800,7 +800,7 @@ export default function RapportsPage() {
                 background: module === k ? '#0f2a5c' : '#fff', color: module === k ? '#fff' : '#334155' }}>{l}</button>))}
         </div>
         <div style={{ minWidth: 0 }}>
-          {module === 'resto' && <Suspense fallback={<div style={{ padding: 40, textAlign: 'center', color: '#94a3b8' }}>⏳ Chargement…</div>}><RestoTableauDeBord /></Suspense>}
+          {module === 'resto' && <Suspense fallback={<div style={{ padding: 40, textAlign: 'center', color: '#475569' }}>⏳ Chargement…</div>}><RestoTableauDeBord /></Suspense>}
           {module === 'maintenance' && <RapportMaintenance />}
           {TYPES_INSTANT[module] && module !== 'maintenance' && <RapportInstantane key={module} type={module} />}
           {module === 'pdf' && <RapportGlobalPdf />}

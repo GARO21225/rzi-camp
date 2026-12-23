@@ -7,8 +7,8 @@ from .models import AlerteCampus, SimpleNotification
 
 
 def page_notification(titre):
-    """Page de l'appli ouverte en touchant la notification sur le téléphone (miroir de pageNotif dans
-    frontend/src/components/Layout.jsx, utilisé par la cloche). Avant le 02/12/2026 : toujours « / »."""
+    """Page déduite du titre quand la notification n'a pas de `lien` (anciennes notifications, envois simples).
+    SEUL endroit : la cloche et le téléphone passent tous deux par `SimpleNotification.page`."""
     t = (titre or "").lower()
     if t.startswith("📷 vous scannez"):   # en premier : le titre contient le nom libre de l'événement
         return "/evenements"
@@ -42,7 +42,8 @@ def page_notification(titre):
     if "plainte" in t or "🧹" in t:
         return "/plaintes"
     if any(m in t for m in ("maintenance", "incident", "tâche", "🔧")):
-        return "/maintenance"
+        m = re.search(r"incident #(\d+)", t)
+        return f"/maintenance?incident={m[1]}" if m else "/maintenance"
     if "demande" in t:
         return "/demandes"
     if any(m in t for m in ("convoi", "départ", "mobilit", "voyage")):
@@ -56,7 +57,7 @@ def push_notification(sender, instance, created, **kwargs):
     if created and instance.user_id:
         from .push import envoyer
         urgent = instance.type_notif == "alerte"
-        envoyer([instance.user_id], instance.titre, instance.message, page_notification(instance.titre), urgent,
+        envoyer([instance.user_id], instance.titre, instance.message, instance.page, urgent,
                 tag=f"notif-{instance.pk}")
         # Copie WhatsApp selon la catégorie (maintenance, voyages, alertes…) — no-op si non configuré
         from accounts.notifications import relayer_notification_whatsapp

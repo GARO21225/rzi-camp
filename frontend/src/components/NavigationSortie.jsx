@@ -132,8 +132,8 @@ export default function NavigationSortie({ depart, dest, routeInitiale, yango, o
           <MapContainer center={moi || but.current} zoom={16} zoomControl={false} style={{ height: '100%', width: '100%' }}>
             <TileLayer url={TUILES_RUES} maxZoom={19} attribution="Esri, © OpenStreetMap" />
             {route && <><Polyline positions={route.trace} pathOptions={{ color: '#fff', weight: 11, opacity: .9 }} /><Polyline positions={route.trace} pathOptions={{ color: '#33408b', weight: 6.5}} /></>}
-            <Marker position={but.current} icon={pointArrivee(dest.guest)} />
-            {moi && <Marker position={moi} icon={voiture(cap)} zIndexOffset={1000} />}
+            <Marker title={dest.nom} position={but.current} icon={pointArrivee(dest.guest)} />
+            {moi && <Marker title="Ma position" position={moi} icon={voiture(cap)} zIndexOffset={1000} />}
             <Suivre moi={moi} actif={suivi} onManuel={() => setSuivi(false)} />
           </MapContainer>
         </MapSafe>

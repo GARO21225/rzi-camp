@@ -3497,7 +3497,8 @@ class DemandeViewSet(viewsets.ModelViewSet):
                 try:
                     SimpleNotification.objects.create(
                         user=a, titre=f"✏️ Demande modifiée : {demande.get_type_demande_display()}",
-                        message=f"De : {nom}\n{texte_changements(liste)}", type_notif="demande")
+                        message=f"De : {nom}\n{texte_changements(liste)}", type_notif="demande",
+                        lien=f"/demandes?demande={demande.pk}")
                 except Exception:
                     logger.warning("update demande : échec ignoré (non bloquant)", exc_info=True)
             notifier_demande_modifiee(demande, liste, deja_prevenus=admins)
@@ -3791,7 +3792,8 @@ class DemandeViewSet(viewsets.ModelViewSet):
                 for a in admins:
                     SimpleNotification.objects.create(
                         user=a, titre=f"❌ Demande annulée : {demande.get_type_demande_display()}",
-                        message=f"De : {nom}", type_notif="demande")
+                        message=f"De : {nom}", type_notif="demande",
+                        lien=f"/demandes?demande={demande.pk}")
             from guesthouse.notifications import notifier_demande_annulee
             notifier_demande_annulee(demande, deja_prevenus=admins)
         except Exception:

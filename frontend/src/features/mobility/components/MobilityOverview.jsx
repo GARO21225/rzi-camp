@@ -51,7 +51,7 @@ export default function MobilityOverview({ voyages, rotations, demandesAOrganise
           ⚠️ Alertes opérationnelles ({v.alertes.length})
         </div>
         {v.alertes.length === 0
-          ? <div style={{ fontSize: 13, color: '#16A34A', fontWeight: 600 }}>✅ Rien à signaler.</div>
+          ? <div style={{ fontSize: 13, color: '#15803D', fontWeight: 600 }}>✅ Rien à signaler.</div>
           : v.alertes.slice(0, 12).map((a, i) => (
             <div key={i} onClick={a.rotation_id ? () => onNavigate('rotations') : undefined}
               style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '6px 0', borderTop: i ? '1px solid rgba(15,26,46,.06)' : 'none',

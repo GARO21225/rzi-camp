@@ -7,7 +7,7 @@ export const C = {
   text:   '#0F1A2E',
   muted:  '#5B6472',
   accent: '#C9972B',
-  green:  '#16A34A',
+  green:  '#15803D',
   amber:  '#D4A017',
   red:    '#DC2626',
   purple: '#7C3AED',

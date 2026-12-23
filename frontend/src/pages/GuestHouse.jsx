@@ -807,7 +807,7 @@ export function ResidencesGuestHouse() {
       {!data ? attente : !chambres.length ? (
         <div style={{ ...carte, maxWidth: 560 }}>Aucune chambre n'est encore créée dans le bâtiment. Ajoutez les appartements et leurs pièces de type « chambre » dans <b>Guest House › Administration</b> : elles apparaîtront ici.</div>
       ) : (
-        <div style={{ ...carte, padding: 0, overflowX: 'auto' }}>
+        <div role="region" aria-label="Tableau, défile sur le côté" tabIndex={0} style={{ ...carte, padding: 0, overflowX: 'auto' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13, minWidth: 760 }}>
             <thead><tr style={{ background: '#f8fafc', textAlign: 'left' }}>
               {['Chambre', 'Appartement', 'Niveau', 'État', 'Occupant', 'Type de résident', 'Prochaine arrivée', 'Pannes'].map(h => <th key={h} style={{ padding: '10px 12px', fontSize: 12, color: '#475569' }}>{h}</th>)}
@@ -873,7 +873,7 @@ export function RapportsGuestHouse() {
       <div style={{ ...carte, padding: 0, overflow: 'hidden', marginBottom: 16 }}>
         {!rap ? attente : rap.html
           // HTML produit par NOTRE serveur (guesthouse/rapport.py, valeurs échappées) — même rendu que l'e-mail
-          ? <div className="gh-rapport" style={{ padding: 8, overflowX: 'auto' }} dangerouslySetInnerHTML={{ __html: rap.html }} />
+          ? <div className="gh-rapport" role="region" aria-label="Rapport" tabIndex={0} style={{ padding: 8, overflowX: 'auto' }} dangerouslySetInnerHTML={{ __html: rap.html }} />
           : <div style={{ padding: 20, color: '#64748b' }}>Rapport indisponible.</div>}
       </div>
       <h2 style={{ fontSize: 17, color: '#0f172a', margin: '0 0 8px' }}>📧 Rapports automatiques (par e-mail)</h2>
@@ -923,7 +923,7 @@ export function HistoriqueGuestHouse() {
             style={btn(type === k ? '#1e3a8a' : '#fff', type === k ? '#fff' : '#0f172a')}>{l}</button>
         ))}
       </div>
-      <div style={{ ...carte, padding: 0, overflowX: 'auto' }}>
+      <div role="region" aria-label="Tableau, défile sur le côté" tabIndex={0} style={{ ...carte, padding: 0, overflowX: 'auto' }}>
         {!data ? attente : !lignes.length ? <div style={{ padding: 24, textAlign: 'center', color: '#64748b' }}>Rien sur cette période.</div> : (
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13, minWidth: 680 }}>
             <thead><tr style={{ background: '#f8fafc', textAlign: 'left' }}>
