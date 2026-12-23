@@ -1,0 +1,100 @@
+"""Sorties en ville : droits, lieux, itinéraire, retour. Aucun appel réseau réel."""
+from unittest import mock
+
+from django.core.cache import cache
+
+from guesthouse import sorties
+from guesthouse.models import BatimentGH, LieuSortieGH
+from guesthouse.tests import BaseGH
+
+URL = "/api/guesthouse/sorties/"
+
+
+def noeud(i, nom, lat, lng, **tags):
+    return {"type": "node", "id": i, "lat": lat, "lon": lng, "tags": {"name": nom, **tags}}
+
+
+class SortiesTests(BaseGH):
+    def setUp(self):
+        super().setUp()
+        cache.clear()
+        self.b = BatimentGH.objects.create(code="GH", nom="Guest House", latitude=5.35, longitude=-3.98)
+
+    def osm(self, *elements, distances=None):
+        def rep(url, donnees=None, delai=8):
+            if "overpass" in url:
+                return {"elements": list(elements)}
+            n = url.split("/driving/")[1].split("?")[0].count(";")
+            return {"distances": [[0] + [1234.4] * n], "durations": [[0] + [300.2] * n]}
+        return mock.patch.object(sorties, "_json", side_effect=rep)
+
+    def test_droits(self):
+        self.c.force_authenticate(self.local_user)
+        self.assertEqual(self.c.get(URL).status_code, 403)
+        self.assertFalse(self.c.get("/api/auth/me/").json().get("profile", {}).get("acces_sorties"))
+        self.c.force_authenticate(self.expat.user)
+        r = self.c.get(URL).json()
+        self.assertEqual((r["guest_house"]["latitude"], r["admin"]), (5.35, False))
+        for m, u in (("post", URL), ("post", URL + "actualiser/")):
+            self.assertEqual(getattr(self.c, m)(u, {"nom": "X"}, format="json").status_code, 403)
+
+    def test_mise_a_jour_garde_les_choix_de_l_admin(self):
+        a, b_, c = noeud(1, "Chez Awa", 5.36, -3.98, amenity="restaurant"), noeud(2, "Maquis du Port", 5.351, -3.98, amenity="restaurant"), noeud(3, "Cinéma", 5.4, -3.98, amenity="cinema")
+        doublon = {"type": "way", "id": 9, "center": {"lat": 5.36001, "lon": -3.98001}, "tags": a["tags"]}
+        with self.osm(a, b_, c, doublon, noeud(4, "", 5.3, -3.9, amenity="bar"), noeud(5, "Garage", 5.3, -3.9, shop="car")):
+            self.assertEqual(sorties.actualiser_lieux(), 3)
+        self.assertEqual(list(LieuSortieGH.objects.order_by("osm_id").values_list("nom", "categorie", "distance_m")),
+                         [("Chez Awa", "restaurant", 1234), ("Maquis du Port", "maquis", 1234), ("Cinéma", "loisir", 1234)])
+        self.c.force_authenticate(self.gh)
+        awa, port, cine = LieuSortieGH.objects.order_by("osm_id")
+        self.assertEqual(self.c.patch(f"{URL}{awa.id}/", {"nom": "Chez Awa Plateau", "recommande": True}, format="json").status_code, 200)
+        self.assertTrue(self.c.delete(f"{URL}{port.id}/").data["masque"])
+        with self.osm(a, b_):                                   # le cinéma a disparu d'OpenStreetMap
+            sorties.actualiser_lieux()
+        self.assertEqual(list(LieuSortieGH.objects.order_by("osm_id").values_list("nom", "actif")), [("Chez Awa Plateau", True), ("Maquis du Port", False)])
+        with self.osm(*[noeud(100 + i, f"Bar {i}", 5.36, -3.98 + i / 100, amenity="bar") for i in range(6)]):
+            sorties.actualiser_lieux()
+        with self.osm(a):                                       # réponse anormalement courte : rien n'est retiré
+            sorties.actualiser_lieux()
+        self.assertEqual(LieuSortieGH.objects.filter(categorie="maquis", actif=True).count(), 6)
+        LieuSortieGH.objects.filter(nom__startswith="Bar ").delete()
+        with self.osm():                                        # réponse vide : rien n'est effacé
+            self.assertEqual(sorties.actualiser_lieux(), 0)
+        self.assertEqual(LieuSortieGH.objects.count(), 2)
+        self.c.force_authenticate(self.expat.user)
+        self.assertEqual([x["nom"] for x in self.c.get(URL).json()["lieux"]], ["Chez Awa Plateau"])
+
+    def test_une_mise_a_jour_par_semaine(self):
+        with self.osm(noeud(1, "A", 5.36, -3.98, amenity="bar")) as m:
+            self.assertEqual((sorties.actualiser_si_besoin(), sorties.actualiser_si_besoin()), (1, 0))
+        self.assertEqual(m.call_count, 2)
+        BatimentGH.objects.update(latitude=None)
+        self.assertEqual(sorties.actualiser_si_besoin(), 0)
+
+    def test_itineraire_et_panne(self):
+        self.c.force_authenticate(self.expat.user)
+        route = {"routes": [{"distance": 2500.6, "duration": 420, "geometry": {"coordinates": [[-3.98, 5.35], [-3.97, 5.36]]}, "legs": [{"steps": [
+            {"distance": 100, "name": "Rue des Jardins", "maneuver": {"type": "depart", "location": [-3.98, 5.35]}},
+            {"distance": 900, "name": "", "maneuver": {"type": "turn", "modifier": "left", "location": [-3.975, 5.352]}},
+            {"distance": 50, "name": "Bd Latrille", "maneuver": {"type": "roundabout", "exit": 2, "modifier": "right", "location": [-3.972, 5.355]}},
+            {"distance": 0, "name": "", "maneuver": {"type": "arrive", "location": [-3.97, 5.36]}}]}]}]}
+        with mock.patch.object(sorties, "_json", return_value=route) as m:
+            r = self.c.get(URL + "itineraire/?de=5.35,-3.98&vers=5.36,-3.97").json()
+            self.c.get(URL + "itineraire/?de=5.35,-3.98&vers=5.36,-3.97")
+        self.assertEqual((m.call_count, r["source"], r["distance_m"], r["trace"][0]), (1, "route", 2501, [5.35, -3.98]))
+        self.assertEqual([(e["genre"], e["sens"], e["sortie"], e["rue"]) for e in r["etapes"]],
+                         [("depart", "", None, "Rue des Jardins"), ("turn", "left", None, ""), ("roundabout", "right", 2, "Bd Latrille"), ("arrive", "", None, "")])
+        with mock.patch.object(sorties, "_json", side_effect=OSError):
+            r = self.c.get(URL + "itineraire/?de=5.35,-3.98&vers=5.45,-3.98").json()
+        self.assertEqual((r["source"], r["duree_s"], round(r["distance_m"], -2)), ("droite", None, 11100))
+        self.assertEqual(self.c.get(URL + "itineraire/?de=abc&vers=1,2").status_code, 400)
+        with mock.patch.object(sorties, "_json", return_value=route):
+            self.assertEqual([self.c.get(URL + "itineraire/?de=5.35,-3.98&vers=5.36,-3.97").status_code for _ in range(32)][-1], 429)
+
+    def test_retour_au_batiment_ou_l_on_loge(self):
+        self.assertEqual(sorties.guest_house(self.expat.user), self.b)
+        BatimentGH.objects.update(latitude=None, longitude=None)
+        self.c.force_authenticate(self.expat.user)
+        self.assertIsNone(self.c.get(URL).json()["guest_house"])
+        self.c.force_authenticate(self.gh)
+        self.assertEqual(self.c.post(URL + "actualiser/").status_code, 400)

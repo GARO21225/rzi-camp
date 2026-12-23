@@ -315,3 +315,38 @@ class MouvementStockGH(models.Model):
     class Meta:
         ordering = ["-date", "-id"]
         verbose_name = "Mouvement du warehouse Guest House"
+
+
+# ── Sorties en ville (23/12/2026, Edgar : l'expatrié va au restaurant, au marché, au cinéma, au maquis… voit la
+# distance, l'itinéraire, et peut toujours rentrer à la Guest House). Lieux RÉELS repris d'OpenStreetMap autour de
+# la position du bâtiment (guesthouse/sorties.py) ou ajoutés à la main ; jamais inventés.
+class LieuSortieGH(models.Model):
+    CATEGORIES = [
+        ("restaurant", "Restaurants"), ("maquis", "Maquis et bars"), ("cafe", "Cafés et pâtisseries"),
+        ("supermarche", "Supermarchés"), ("marche", "Marchés"), ("hotel", "Hôtels"), ("loisir", "Cinémas et loisirs"),
+        ("sante", "Pharmacies et santé"), ("banque", "Banques et distributeurs"), ("quartier", "Quartiers et communes"),
+    ]
+    nom = models.CharField(max_length=160)
+    categorie = models.CharField(max_length=12, choices=CATEGORIES, db_index=True)
+    latitude = models.FloatField()
+    longitude = models.FloatField()
+    adresse = models.CharField(max_length=200, blank=True, default="")
+    telephone = models.CharField(max_length=60, blank=True, default="")
+    horaires = models.CharField(max_length=200, blank=True, default="", help_text="Tels que publiés sur OpenStreetMap ou saisis")
+    note = models.CharField(max_length=250, blank=True, default="", help_text="Mot de l'Admin Guest House aux résidents")
+    recommande = models.BooleanField(default=False, help_text="Recommandé par l'Admin Guest House")
+    osm_id = models.CharField(max_length=30, unique=True, null=True, blank=True)
+    modifie = models.BooleanField(default=False, help_text="Corrigé à la main : la mise à jour automatique ne l'écrase plus")
+    actif = models.BooleanField(default=True, db_index=True)
+    # Par la route depuis la Guest House (recalculé à chaque mise à jour) ; vide = inconnu
+    distance_m = models.PositiveIntegerField(null=True, blank=True)
+    duree_s = models.PositiveIntegerField(null=True, blank=True)
+    vu_le = models.DateTimeField(null=True, blank=True, help_text="Dernière mise à jour depuis OpenStreetMap")
+    date_creation = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["nom"]
+        verbose_name = "Lieu de sortie"
+
+    def __str__(self):
+        return self.nom
