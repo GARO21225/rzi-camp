@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react'
 import MapSafe, { trajetValide } from '../components/MapSafe'
 import { MapContainer, TileLayer, Marker, Polyline } from 'react-leaflet'
 import { suiviConvois } from '../api'
-import { LIBELLE_GPS, verifierEnvironnement, messageErreur, demanderPosition, statutGps, positionFraiche, sauverBlob } from '../utils/gps'
+import { messageLocalisationRefusee, LIBELLE_GPS, verifierEnvironnement, messageErreur, demanderPosition, statutGps, positionFraiche, sauverBlob } from '../utils/gps'
 import { toast, confirmDialog } from '../toast'
 import {
   TILE_URL, TILE_ATTRIBUTION, CENTRE_DEFAUT, LIBELLE_STATUT, ICONE_ARRET,
@@ -26,17 +26,6 @@ const TYPES_ARRET = [
 ]
 
 // Aide adaptée à l'environnement : l'app installée (Capacitor/PWA) n'a ni cadenas ni barre d'adresse.
-function messageLocalisationRefusee() {
-  const ua = navigator.userAgent || ''
-  const natif = !!window.Capacitor?.isNativePlatform?.()
-  const ios = /iPhone|iPad|iPod/i.test(ua)
-  if (natif || window.matchMedia?.('(display-mode: standalone)').matches) {
-    return ios
-      ? "Localisation refusée. Ouvrez Réglages → Confidentialité → Service de localisation → Roxgold SiteLife → « Pendant l'utilisation », puis revenez ici et touchez « Réessayer »."
-      : "Localisation refusée. Ouvrez Paramètres Android → Applications → Roxgold SiteLife → Autorisations → Position → « Autoriser », puis revenez ici et touchez « Réessayer ». (Si l'option n'existe pas, l'application doit être mise à jour.)"
-  }
-  return "Localisation refusée. Touchez le cadenas à côté de l'adresse → Autorisations → Position → Autoriser, puis « Réessayer »."
-}
 
 const coordsPayload = c => c ? {
   latitude: c.latitude, longitude: c.longitude, precision: c.accuracy != null ? c.accuracy : null,

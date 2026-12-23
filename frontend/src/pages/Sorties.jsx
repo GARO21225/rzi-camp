@@ -11,7 +11,7 @@ import { confirmDialog, toast } from '../toast'
 import MapSafe from '../components/MapSafe'
 import NavigationSortie, { pointArrivee, TUILES_RUES } from '../components/NavigationSortie'
 import { Btn, C, Champ, Fenetre, Ico, messageErreur, STYLE_GH, useEtroit } from '../components/guesthouse/ui'
-import { demanderPosition, messageErreur as erreurGps } from '../utils/gps'
+import { demanderPosition, messageErreur as erreurGps, messageLocalisationRefusee, verifierEnvironnement } from '../utils/gps'
 import { distanceM } from '../utils/guidageSos'
 import { autresApplis, lienYango, texteKm, texteMin, trier, YANGO } from '../utils/sorties'
 import { debloquerVoix } from '../utils/voix'
@@ -63,6 +63,7 @@ export default function Sorties() {
   const naviguer = useNavigate(), etroit = useEtroit(899)
   const [data, setData] = useState(null), [erreur, setErreur] = useState('')
   const [moi, setMoi] = useState(null), [cherche, setCherche] = useState(false)
+  const [gps, setGps] = useState(''), [centre, setCentre] = useState(null)   // raison de l'échec ; carte à centrer sur moi
   const [filtre, setFiltre] = useState({ q: '', cat: '' }), [max, setMax] = useState(40)
   const [dest, setDest] = useState(null), [route, setRoute] = useState(null), [nav, setNav] = useState(null)
   const [edition, setEdition] = useState(null), [maj, setMaj] = useState(false), [yangoVu, setYangoVu] = useState(() => !!lire(CLE_YANGO))
@@ -72,17 +73,19 @@ export default function Sorties() {
     setData(r.data); setErreur('')
     if (r.data.guest_house) ecrire(CLE_GUEST, r.data.guest_house)   // pour pouvoir rentrer même sans réseau
   }).catch(e => { setErreur(e?.response ? messageErreur(e) : 'Pas de réseau : la liste des lieux est indisponible, mais vous pouvez rentrer à la Guest House.'); setData(d => d || { guest_house: e?.response ? null : lire(CLE_GUEST), categories: [], lieux: [] }) }), [])
-  const localiser = useCallback(async (muet = false) => {
+  // La position est demandée dès l'ouverture. En cas d'échec, la raison et la marche à suivre RESTENT affichées.
+  const localiser = useCallback(async (centrer = false) => {
     setCherche(true)
     const r = await demanderPosition({ timeout: 12000, maximumAge: 15000 })
     setCherche(false)
-    if (!r.ok) { if (!muet) toast.error(erreurGps(r.code)); return null }
+    if (!r.ok) { setGps(r.code === 'non_securise' || r.code === 'absent' ? verifierEnvironnement()?.message : r.code === 'refuse' ? messageLocalisationRefusee() : erreurGps(r.code)); return null }
     const p = [r.coords.latitude, r.coords.longitude]
-    setMoi(p); return p
+    setGps(''); setMoi(p)
+    if (centrer) setCentre([p])
+    return p
   }, [])
   useEffect(() => {
-    charger()
-    navigator.permissions?.query?.({ name: 'geolocation' }).then(p => p.state === 'granted' && localiser(true)).catch(() => {})
+    charger(); localiser()
   }, [charger, localiser])
 
   const g = data?.guest_house, guest = useMemo(() => (g ? [g.latitude, g.longitude] : null), [g])
@@ -91,13 +94,13 @@ export default function Sorties() {
   const base = moi && !loin ? moi : guest
   const lieux = useMemo(() => trier(data?.lieux || [], filtre, base, guest), [data, filtre, base, guest])
   const libelle = c => data?.categories.find(x => x.code === c)?.libelle || ''
-  const cadre = useMemo(() => (route ? route.trace : base ? [base] : null), [route, base])
+  const cadre = useMemo(() => centre || (route ? route.trace : base ? [base] : null), [centre, route, base])
 
   const choisir = useCallback(async (d, partir = false) => {
-    setDest(d); setRoute(null)
+    setDest(d); setRoute(null); setCentre(null)
     if (etroit) haut.current?.scrollIntoView({ block: 'start', behavior: 'smooth' })
     let de = moi
-    if (partir || d.guest) de = (await localiser(!!moi)) || moi
+    if (partir || d.guest) de = (await localiser()) || moi
     de = de || (d.guest ? null : guest)
     if (!de) return null
     try {
@@ -137,6 +140,10 @@ export default function Sorties() {
             : !erreur && <div style={{ background: C.ambreClair, borderRadius: 10, padding: 14, color: C.texte }}><b style={{ color: C.ambre }}>La Guest House n'est pas encore placée sur la carte</b>
               <div style={{ margin: '4px 0 10px' }}>{data.admin ? 'Sans sa position, ni les distances ni le retour ne peuvent être calculés.' : "Demandez à l'administrateur de la Guest House d'indiquer sa position."}</div>
               {data.admin && <Btn genre="plein" onClick={() => naviguer('/guesthouse#gh-carte')}>Indiquer sa position</Btn>}</div>}
+          <div aria-live="polite">{cherche && !moi ? <div className="ghx-doux">Recherche de votre position…</div>
+            : gps ? <div style={{ background: C.ambreClair, borderRadius: 10, padding: '11px 14px', color: C.texte, fontSize: 14 }}><b style={{ color: C.ambre, display: 'block' }}>Votre position n'est pas connue</b><span>{gps}</span>
+              <div style={{ marginTop: 9 }}><Btn petit onClick={() => localiser(true)} disabled={cherche}>Réessayer</Btn></div></div>
+              : loin ? <div className="ghx-doux">Vous êtes loin de la Guest House : les distances de la liste partent de la Guest House.</div> : null}</div>
         </div>
 
         {dest && (
@@ -208,7 +215,7 @@ export default function Sorties() {
             <Vue cadre={cadre} sel={dest && !route ? [dest.latitude, dest.longitude] : null} onPoint={p => choisir({ nom: 'Point sur la carte', latitude: p[0], longitude: p[1] })} />
           </MapContainer>
         </MapSafe>
-        <button type="button" className="ghx-btn" onClick={() => localiser()} disabled={cherche} style={{ position: 'absolute', zIndex: 600, right: 12, bottom: 22, boxShadow: '0 3px 12px rgba(20,27,51,.22)' }}>{cherche ? 'Recherche…' : 'Ma position'}</button>
+        <button type="button" className="ghx-btn" onClick={() => localiser(true)} disabled={cherche} style={{ position: 'absolute', zIndex: 600, right: 12, bottom: 22, boxShadow: '0 3px 12px rgba(20,27,51,.22)' }}>{cherche ? 'Recherche…' : 'Ma position'}</button>
       </section>
 
       {nav && dest && <NavigationSortie key={`${dest.latitude},${dest.longitude}`} depart={nav.depart} dest={dest} routeInitiale={nav.route} yango={yango} onRentrer={g ? rentrer : null} onFermer={() => setNav(null)} />}

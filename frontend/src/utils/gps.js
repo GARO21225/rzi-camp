@@ -26,17 +26,44 @@ export function messageErreur(code, aide = '') {
 
 const CODES = { 1: 'refuse', 2: 'indisponible', 3: 'delai' }
 
-/** Demande une position réelle au navigateur. Résout toujours : { ok:true, coords, horodatage } ou { ok:false, code }. */
-export function demanderPosition({ timeout = 15000, maximumAge = 0 } = {}, nav = navigator, win = window) {
+/** Demande une position réelle. Résout toujours : { ok:true, coords, horodatage } ou { ok:false, code }.
+ *  Le GPS précis ne répond souvent pas à l'intérieur : au bout de `secours` ms, on demande AUSSI la position approchée
+ *  (Wi-Fi, réseau mobile) et on garde la première réponse. Échec seulement si les deux échouent. */
+export function demanderPosition({ timeout = 15000, maximumAge = 0, secours = 4000 } = {}, nav = navigator, win = window) {
   const env = verifierEnvironnement(win, nav)
   if (env) return Promise.resolve({ ok: false, code: env.code })
   return new Promise(resolve => {
-    nav.geolocation.getCurrentPosition(
-      p => resolve({ ok: true, coords: p.coords, horodatage: p.timestamp || Date.now() }),
-      e => resolve({ ok: false, code: CODES[e?.code] || 'erreur' }),
-      { enableHighAccuracy: true, timeout, maximumAge },
-    )
+    let fini = false, approcheeLancee = false, echecs = 0, minuteur = null
+    const rendre = r => { if (!fini) { fini = true; clearTimeout(minuteur); resolve(r) } }
+    const lire = options => nav.geolocation.getCurrentPosition(
+      p => rendre({ ok: true, coords: p.coords, horodatage: p.timestamp || Date.now() }),
+      e => {
+        const code = CODES[e?.code] || 'erreur'
+        echecs += 1
+        if (code === 'refuse' || echecs === 2) rendre({ ok: false, code })
+        else approchee()
+      }, options)
+    const approchee = () => {
+      if (fini || approcheeLancee) return
+      approcheeLancee = true
+      lire({ enableHighAccuracy: false, timeout: Math.max(8000, timeout - secours), maximumAge: Math.max(maximumAge, 60000) })
+    }
+    minuteur = setTimeout(approchee, secours)
+    lire({ enableHighAccuracy: true, timeout, maximumAge })
   })
+}
+
+/** Où redonner l'autorisation, selon le téléphone. */
+export function messageLocalisationRefusee() {
+  const ua = navigator.userAgent || ''
+  const natif = !!window.Capacitor?.isNativePlatform?.()
+  const ios = /iPhone|iPad|iPod/i.test(ua)
+  if (natif || window.matchMedia?.('(display-mode: standalone)').matches) {
+    return ios
+      ? "Localisation refusée. Ouvrez Réglages → Confidentialité → Service de localisation → Roxgold SiteLife → « Pendant l'utilisation », puis revenez ici et touchez « Réessayer »."
+      : "Localisation refusée. Ouvrez Paramètres Android → Applications → Roxgold SiteLife → Autorisations → Position → « Autoriser », puis revenez ici et touchez « Réessayer ». (Si l'option n'existe pas, l'application doit être mise à jour.)"
+  }
+  return "Localisation refusée. Touchez le cadenas à côté de l'adresse → Autorisations → Position → Autoriser, puis « Réessayer »."
 }
 
 /** Statut affiché. `permission` = 'granted'|'denied'|'prompt'|null (Permissions API, absente sur certains mobiles). */

@@ -30,6 +30,16 @@ describe('environnement et lecture', () => {
     expect(ok.ok).toBe(true); expect(ok.horodatage).toBe(42)
     expect((await demanderPosition({}, mk({}), { isSecureContext: false })).code).toBe('non_securise')
   })
+  it('à l’intérieur : le GPS précis échoue ou traîne, la position approchée prend le relais', async () => {
+    const env = { isSecureContext: true }, demandes = []
+    const nav = precis => ({ geolocation: { getCurrentPosition: (ok, ko, o) => { demandes.push(o.enableHighAccuracy); if (!o.enableHighAccuracy) ok({ coords: { latitude: 5, longitude: -4, accuracy: 800 }, timestamp: 1 }); else precis(ko) } } })
+    expect((await demanderPosition({}, nav(ko => ko({ code: 3 })), env)).ok).toBe(true)
+    expect((await demanderPosition({ secours: 5 }, nav(() => {}), env)).ok).toBe(true)      // GPS muet
+    expect(demandes).toEqual([true, false, true, false])
+    demandes.length = 0
+    expect((await demanderPosition({}, nav(ko => ko({ code: 1 })), env)).code).toBe('refuse')   // refus : pas de seconde demande
+    expect(demandes).toEqual([true])
+  })
   it('fraîcheur de la position avant départ', () => {
     expect(positionFraiche({ lat: 5, lng: -4, t: 1000 }, 2000)).toBe(true)
     expect(positionFraiche({ lat: 5, lng: -4, t: 1000 }, 100000)).toBe(false)

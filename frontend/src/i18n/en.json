@@ -3970,5 +3970,7 @@
 "Activer la voix": "Turn voice on",
 "Localisation refusée. Autorisez-la dans les réglages du téléphone pour être guidé.": "Location access denied. Allow it in your phone settings to be guided.",
 "Signal GPS faible. Le guidage reprendra dès que votre position sera connue.": "Weak GPS signal. Guidance will resume as soon as your position is known.",
-"Ajouter ce lieu à la liste": "Add this place to the list"
+"Ajouter ce lieu à la liste": "Add this place to the list",
+"Votre position n'est pas connue": "Your position is unknown",
+"Vous êtes loin de la Guest House : les distances de la liste partent de la Guest House.": "You are far from the Guest House: distances in the list start from the Guest House."
 }
