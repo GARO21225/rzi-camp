@@ -11,6 +11,7 @@ import { imprimerHtml } from '../utils/impression'
 import { esc } from '../utils/html'
 import { useIsMobile } from '../hooks/useIsMobile'
 import { Icone } from './rapportIcones'
+import BoutonPowerPoint from './BoutonPowerPoint'
 import { OR, NUIT, SERIE, NEUTRE, MONO, STYLE_RAPPORT, Compteur, CourbesNiveau, Jauge, ChiffreNuit, Carte, Vide, Legende, Bulle, Piste, EtatCodes } from './rapportUi'
 
 const fmtDT = (d) => d ? new Date(d).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—'
@@ -199,18 +200,6 @@ export default function RapportEvenement({ evt, onFermer }) {
   const [erreur, setErreur] = useState('')
   const [liste, setListe] = useState('absents')
   const [cherche, setCherche] = useState('')
-  const [pptEnCours, setPptEnCours] = useState(false)
-  const powerPoint = async () => {
-    setPptEnCours(true)
-    try {
-      const { telechargerRapportPptx } = await import('../utils/rapportPptx')
-      await telechargerRapportPptx(r)
-      toast.success('PowerPoint prêt')
-    } catch (x) {
-      console.error('PowerPoint du rapport', x)
-      toast.error('PowerPoint non créé : vérifiez la connexion puis réessayez')
-    } finally { setPptEnCours(false) }
-  }
 
   useEffect(() => {
     evtAPI.rapport(evt.id).then(x => setR(x.data)).catch(e => {
@@ -235,12 +224,8 @@ export default function RapportEvenement({ evt, onFermer }) {
   const maxAgent = Math.max(1, ...(r?.boissons?.par_agent || []).map(a => a.boissons))
   const btn = { background: 'rgba(255,255,255,.1)', border: '1px solid rgba(255,255,255,.18)', color: '#fff', borderRadius: 10, cursor: 'pointer', minHeight: 40, minWidth: 40, padding: '0 12px', fontSize: 12.5, fontWeight: 700, textDecoration: 'none', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }
 
-  const boutonPpt = (
-    <button className="rz-btn" onClick={powerPoint} disabled={!r || pptEnCours} aria-busy={pptEnCours}
-      style={{ ...btn, background: OR, border: `1px solid ${OR}`, color: '#1a1206', width: isMobile ? '100%' : undefined, minHeight: isMobile ? 44 : 40, opacity: r ? 1 : .5 }}>
-      <Icone nom="diapo" />{pptEnCours ? 'Création…' : isMobile ? 'Télécharger en PowerPoint' : 'PowerPoint'}
-    </button>
-  )
+  const boutonPpt = <BoutonPowerPoint className="rz-btn" rapport={r} desactive={!r} libelle={isMobile ? 'Télécharger en PowerPoint' : 'PowerPoint'}
+    style={{ borderRadius: 10, fontSize: 12.5, padding: '0 12px', width: isMobile ? '100%' : undefined, minHeight: isMobile ? 44 : 40 }} />
 
   return (
     <div role="dialog" aria-modal="true" aria-label={`Rapport — ${evt.titre}`}
