@@ -1,10 +1,12 @@
 """Achats du warehouse (lot 2a) : SEUL endroit qui change le statut d'une demande d'achat ou d'une commande.
 
 Demande : brouillon → en attente → validée (ou rejetée) → commandée en partie / commandée → clôturée.
-Commande : brouillon → commandée → reçue en partie → reçue (receptions.py), ou clôturée (le reste n'est plus attendu), ou annulée.
+Commande : brouillon → en attente d'autorisation → achat autorisé → commandée → reçue en partie → reçue (receptions.py), ou clôturée (le reste n'est plus attendu), ou annulée.
 
 - Le demandeur ne valide jamais sa propre demande, quel que soit son rôle.
 - Une commande ne porte que sur des demandes VALIDÉES, jamais au-delà de ce qui a été validé (brouillons de commande compris).
+- Personne ne commande sans l'accord d'une AUTRE personne, qui a la fonction « Autoriser un achat » et n'a pas demandé ces articles
+  (étape 5 du plan validé, 23/12/2026). Modifier une commande autorisée annule l'autorisation.
 - Une commande passée ne se modifie plus : on l'annule, avec une raison, et les quantités redeviennent à commander.
 - RIEN ici ne touche au stock : l'entrée se fait à la réception (receptions.py).
 Verrous toujours dans le même ordre : la commande, puis les demandes par identifiant."""
@@ -23,6 +25,7 @@ from .warehouse import MouvementRefuse, _argent, _convertir, _nom, _quantite, te
 
 A_COMMANDER = ("validee", "commandee_partie")
 LIGNES_MAX = 100
+PREPAREES = ("brouillon", "attente", "autorisee")             # pas encore envoyée au fournisseur
 ATTENDUES = ("passee", "partielle")                          # il reste quelque chose à livrer
 PASSEES = ("passee", "partielle", "recue", "cloturee")       # réellement commandé
 
@@ -267,7 +270,7 @@ def annuler(pk, donnees, user):
     raison = str(donnees.get("raison") or "").strip()
     if d.statut != "brouillon" and not raison:
         raise MouvementRefuse("Indiquez pourquoi la demande est annulée.")
-    if LigneCommandeGH.objects.filter(ligne_demande__demande=d, commande__statut="brouillon").exists():
+    if LigneCommandeGH.objects.filter(ligne_demande__demande=d, commande__statut__in=PREPAREES).exists():
         raise MouvementRefuse("Une commande est en préparation pour cette demande : supprimez-la d'abord.")
     d.statut = "annulee"
     d.save()
@@ -284,7 +287,7 @@ def cloturer(pk, donnees, user):
     raison = str(donnees.get("raison") or "").strip()
     if not raison:
         raise MouvementRefuse("Indiquez pourquoi le reste ne sera pas commandé.")
-    if LigneCommandeGH.objects.filter(ligne_demande__demande=d, commande__statut="brouillon").exists():
+    if LigneCommandeGH.objects.filter(ligne_demande__demande=d, commande__statut__in=PREPAREES).exists():
         raise MouvementRefuse("Une commande est en préparation pour cette demande : passez-la ou supprimez-la d'abord.")
     faites = deja_commande(d.lignes.all())
     for l in d.lignes.all():
@@ -326,16 +329,35 @@ def actions_commande(c, user, droits=None):
         out += ["facturer", "joindre", "annulerfacture"]
     if droits & {"valider", "approvisionner"} and s in PASSEES:
         out.append("justifier")
+    if s == "attente" and "autoriser" in droits and not empeche_d_autoriser(c, user):
+        out += ["autoriser", "refuser"]
     if "approvisionner" in droits:
-        out += {"brouillon": ["modifier", "passer", "supprimer"], "passee": ["cloturer", "annuler"], "partielle": ["cloturer"]}.get(s, [])
+        out += {"brouillon": ["modifier", "soumettre", "supprimer"], "attente": ["modifier", "supprimer"], "autorisee": ["passer", "modifier", "supprimer"], "passee": ["cloturer", "annuler"], "partielle": ["cloturer"]}.get(s, [])
+    if s == "autorisee" and c.autorisee_par_id == user.pk and "passer" in out:
+        out.remove("passer")      # la fonction « Autoriser » reçue entre-temps : celui qui autorise ne commande pas
     return out
 
 
+def empeche_d_autoriser(c, user):
+    if c.par_id == user.pk:
+        return "Vous avez préparé cette commande : une autre personne doit autoriser l'achat."
+    if any(l.ligne_demande.demande.demandeur_id == user.pk for l in c.lignes.all()):
+        return "Vous avez demandé ces articles : une autre personne doit autoriser l'achat."
+    return ""
+
+
 def _ouvrir_commande(pk, user, action):
-    if "approvisionner" not in droits_de(user):
-        raise PasLeDroit("Votre compte n'a pas la fonction « Acheter » dans le warehouse.")
     c = CommandeAchatGH.objects.select_for_update().get(pk=pk)
+    decide = action in ("autoriser", "refuser")
+    if ("autoriser" if decide else "approvisionner") not in droits_de(user):
+        raise PasLeDroit(f"Votre compte n'a pas la fonction « {'Autoriser un achat' if decide else 'Acheter'} » dans le warehouse.")
     if action not in actions_commande(c, user):
+        if decide and c.statut == "attente":
+            raise PasLeDroit(empeche_d_autoriser(c, user))
+        if action == "passer" and c.statut in ("brouillon", "attente"):
+            raise MouvementRefuse("L'achat n'est pas encore autorisé.")
+        if action == "passer" and c.statut == "autorisee":
+            raise PasLeDroit("Vous avez autorisé cet achat : une autre personne doit passer la commande.")
         raise MouvementRefuse(f"Action impossible : la commande {c.numero} est « {c.get_statut_display().lower()} ».")
     return c
 
@@ -352,7 +374,7 @@ def _controler_restes(c):
     if DemandeAchatGH.objects.filter(pk__in=ids).exclude(statut__in=A_COMMANDER).exists():
         raise MouvementRefuse("Une des demandes n'est plus à commander (annulée, modifiée ou déjà commandée). Rouvrez la commande.")
     lignes = list(c.lignes.select_related("ligne_demande__demande", "article"))
-    autres = deja_commande([l.ligne_demande_id for l in lignes], ("brouillon", *PASSEES), sauf=c)
+    autres = deja_commande([l.ligne_demande_id for l in lignes], (*PREPAREES, *PASSEES), sauf=c)
     for l in lignes:
         reste = (l.ligne_demande.validee or Decimal(0)) - autres.get(l.ligne_demande_id, Decimal(0))
         if l.quantite > reste:
@@ -400,13 +422,35 @@ def _ecrire_commande(c, donnees):
     _controler_restes(c)
 
 
-def _passer(c, user):
+def _controler_complete(c):
     ids = _controler_restes(c)
     sans = [l.article.nom for l in c.lignes.select_related("article") if not l.prix]
     if sans:
         raise MouvementRefuse(f"Indiquez le prix de : {', '.join(sans[:5])}.")
     if not c.date_livraison_prevue:
         raise MouvementRefuse("Indiquez la date de livraison prévue.")
+    if c.date_livraison_prevue < timezone.localdate():
+        raise MouvementRefuse("La date de livraison prévue est passée : modifiez la commande.")
+    return ids
+
+
+def _total(c):
+    return f"{sum(l.montant or 0 for l in c.lignes.all()):,.0f}".replace(",", " ") + " FCFA"
+
+
+def _soumettre(c, user):
+    """La commande est complète : elle part à la personne qui autorise l'achat, prix et fournisseur sous les yeux."""
+    _controler_complete(c)
+    c.statut, c.autorisee_par = "attente", None
+    c.save(update_fields=["statut", "autorisee_par"])
+    _etape("a_autoriser", user, f"{c.fournisseur.nom}, {_total(c)}", commande=c)
+    demandeurs = {l.ligne_demande.demande.demandeur_id for l in c.lignes.select_related("ligne_demande__demande")}
+    _prevenir(comptes_ayant("autoriser", sauf=user, exclus={c.par_id, *demandeurs} - {None}), c, "Achat à autoriser :", f"{_nom(user)} veut commander chez {c.fournisseur.nom}, {_total(c)}.\n"
+              + "\n".join(f"• {l.article.nom} : {texte(l.quantite)} {l.article.unite}" for l in c.lignes.select_related("article")[:12]))
+
+
+def _passer(c, user):
+    ids = _controler_complete(c)
     c.statut, c.date_commande = "passee", timezone.localdate()
     c.save()
     _etape("passee", user, commande=c)
@@ -426,8 +470,8 @@ def creer_commande(donnees, user):
             c = CommandeAchatGH(par=user, par_nom=_nom(user), cle=cle)
             _ecrire_commande(c, donnees)
             _etape("creee", user, commande=c)
-            if donnees.get("passer"):
-                _passer(c, user)
+            if donnees.get("soumettre") or donnees.get("passer"):      # « passer » : écran d'avant l'autorisation
+                _soumettre(c, user)
             return c, True
     except IntegrityError:
         c = CommandeAchatGH.objects.filter(cle=cle).first() if cle else None
@@ -439,10 +483,44 @@ def creer_commande(donnees, user):
 @transaction.atomic
 def modifier_commande(pk, donnees, user):
     c = _ouvrir_commande(pk, user, "modifier")
+    avant = c.statut
+    c.statut, c.autorisee_par = "brouillon", None
     _ecrire_commande(c, donnees)
-    _etape("modifiee", user, commande=c)
-    if donnees.get("passer"):
-        _passer(c, user)
+    _etape("modifiee", user, "Autorisation à redemander" if avant == "autorisee" else "", commande=c)
+    if donnees.get("soumettre") or donnees.get("passer"):
+        _soumettre(c, user)
+    return c
+
+
+@transaction.atomic
+def soumettre_commande(pk, donnees, user):
+    c = _ouvrir_commande(pk, user, "soumettre")
+    _soumettre(c, user)
+    return c
+
+
+@transaction.atomic
+def autoriser(pk, donnees, user):
+    """Accord donné sur le fournisseur, les quantités et les prix affichés. La commande reste à passer par celui qui achète."""
+    c = _ouvrir_commande(pk, user, "autoriser")
+    _controler_complete(c)
+    c.statut, c.autorisee_par = "autorisee", user
+    c.save(update_fields=["statut", "autorisee_par"])
+    _etape("autorisee", user, _total(c), commande=c)
+    _prevenir([c.par] if c.par and "approvisionner" in droits_de(c.par) else comptes_ayant("approvisionner", sauf=user), c, "Achat autorisé :", f"Par {_nom(user)} : {c.fournisseur.nom}, {_total(c)}. Vous pouvez commander.")
+    return c
+
+
+@transaction.atomic
+def refuser(pk, donnees, user):
+    raison = str(donnees.get("raison") or "").strip()
+    if not raison:
+        raise MouvementRefuse("Indiquez pourquoi l'achat n'est pas autorisé.")
+    c = _ouvrir_commande(pk, user, "refuser")
+    c.statut = "brouillon"
+    c.save(update_fields=["statut"])
+    _etape("non_autorisee", user, raison, commande=c)
+    _prevenir([c.par], c, "Achat non autorisé :", f"Par {_nom(user)} : {raison}. Modifiez la commande ou supprimez-la.")
     return c
 
 
@@ -491,12 +569,12 @@ def annuler_commande(pk, donnees, user):
 
 @transaction.atomic
 def supprimer_commande(pk, donnees, user):
-    """Seul un brouillon, jamais envoyé à personne, peut disparaître."""
+    """Seule une commande jamais envoyée au fournisseur peut disparaître."""
     c = _ouvrir_commande(pk, user, "supprimer")
     c.delete()
 
 
-ACTIONS_COMMANDE = {"modifier": modifier_commande, "passer": passer, "cloturer": cloturer_commande, "annuler": annuler_commande, "supprimer": supprimer_commande}
+ACTIONS_COMMANDE = {"modifier": modifier_commande, "soumettre": soumettre_commande, "autoriser": autoriser, "refuser": refuser, "passer": passer, "cloturer": cloturer_commande, "annuler": annuler_commande, "supprimer": supprimer_commande}
 
 
 def rappeler_commandes():

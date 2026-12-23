@@ -10,7 +10,7 @@ from django.db import connection
 from django.test import SimpleTestCase, TransactionTestCase, override_settings, skipUnlessDBFeature
 from django.utils import timezone
 
-from guesthouse.achats import creer_commande, creer_demande, en_commande, valider
+from guesthouse.achats import autoriser, creer_commande, creer_demande, en_commande, passer, valider
 from guesthouse.models import ArticleStockGH, CommandeAchatGH, DemandeAchatGH, FournisseurGH, MouvementStockGH, ReceptionGH
 from guesthouse.receptions import recevoir
 from guesthouse.tests_achats import AchatsTests as _Base
@@ -197,7 +197,9 @@ class ReceptionsSimultaneesTests(TransactionTestCase):
         art, f = ArticleStockGH.objects.create(nom="Savon"), FournisseurGH.objects.create(nom="F")
         d, _ = creer_demande({"motif": "x", "soumettre": True, "lignes": [{"article": art.pk, "quantite": 10}]}, a)
         valider(d.pk, {}, b)
-        c, _ = creer_commande({"fournisseur": f.pk, "date_livraison_prevue": (timezone.localdate() + datetime.timedelta(days=3)).isoformat(), "passer": True, "lignes": [{"ligne_demande": d.lignes.get().pk, "quantite": 10, "prix": 5}]}, a)
+        c, _ = creer_commande({"fournisseur": f.pk, "date_livraison_prevue": (timezone.localdate() + datetime.timedelta(days=3)).isoformat(), "soumettre": True, "lignes": [{"ligne_demande": d.lignes.get().pk, "quantite": 10, "prix": 5}]}, a)
+        autoriser(c.pk, {}, b)
+        passer(c.pk, {}, a)
         barriere, res = threading.Barrier(2), []
 
         def faire(u):

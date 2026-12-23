@@ -115,7 +115,7 @@ class InventairesTests(_Base):
         self.en(self.gh)
         d = self.demande(lignes=[{"article": self.savon.pk, "quantite": 4}])
         self.en(self.super).post(f"demandes/{d['id']}/valider/")
-        self.post(f"demandes/{d['id']}/delivrer/")
+        self.remise(d['id'])
         r = self.en(self.gh).c.get(W + "synthese/").json()
         self.assertEqual((r["articles"]["actifs"], r["valeur"]["total"], r["valeur"]["sans_prix"]), (2, 13000, 1))
         self.assertEqual((r["periode"]["achats"], r["periode"]["achats_sans_prix"], r["periode"]["consommation"]), (5000, 2, 2000))

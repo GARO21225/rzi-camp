@@ -15,10 +15,33 @@ FONCTIONS = [
     ("demander", "Demander", "Demander une sortie, un achat, ou signaler un écart de stock"),
     ("valider", "Valider", "Accepter ou refuser les demandes des autres, annuler un mouvement"),
     ("delivrer", "Préparer et délivrer", "Remettre les articles validés"),
+    ("autoriser", "Autoriser un achat", "Donner l'accord avant qu'une commande préparée par une autre personne soit passée"),
     ("approvisionner", "Acheter", "Fournisseurs et commandes, à partir des demandes d'achat validées"),
     ("gerer", "Gérer", "Catalogue, entrées en stock et import des achats"),
 ]
 CODES = {c for c, _, _ in FONCTIONS}
+SENSIBLES = {"valider", "autoriser"}      # données et retirées par le Super Admin seulement
+CLE_PERSONNES = "gh_personnes_sortie"
+
+
+def personnes_sortie():
+    """Personnes différentes pour une sortie de stock : 3 (demander, valider, remettre), décision d'Edgar du 23/12/2026. Le Super
+    Admin peut descendre à 2 si l'équipe est trop petite : celui qui valide peut alors remettre, jamais le demandeur."""
+    from accounts.models import Parametre
+    return 2 if Parametre.get_int(CLE_PERSONNES, 3) == 2 else 3
+
+
+def equipe_suffisante():
+    """Ce que l'équipe actuelle ne peut PAS faire, en clair (Super Admins compris : ils ont toutes les fonctions)."""
+    comptes = User.objects.filter(is_active=True, pk__in=[*comptes_admin_guesthouse().values_list("pk", flat=True), *comptes_super_admin().values_list("pk", flat=True),
+                                                          *FonctionWarehouseGH.objects.values_list("user_id", flat=True)])
+    d = {u.pk: droits_de(u) for u in comptes}
+    ont = lambda f: {k for k, x in d.items() if f in x}
+    d3 = personnes_sortie() == 3
+    sortie = any(v != a and r != a and (not d3 or r != v) for a in ont("demander") for v in ont("valider") for r in ont("delivrer"))
+    achat = any(x != y for x in ont("approvisionner") for y in ont("autoriser"))
+    return [*([] if sortie else [f"Aucune sortie de stock n'est possible : il faut {personnes_sortie()} personnes différentes pour demander, valider et remettre."]),
+            *([] if achat else ["Aucun achat n'est possible : la personne qui autorise doit être différente de celle qui commande."])]
 
 
 def droits_de(user):
@@ -32,13 +55,13 @@ def droits_de(user):
     return set(CODES) if est_admin_guesthouse_seul(user) else set()
 
 
-def comptes_ayant(fonction, sauf=None):
+def comptes_ayant(fonction, sauf=None, exclus=()):
     """Comptes à prévenir. Les Super Admins seulement si personne d'autre n'a la fonction (l'Admin GH s'en charge)."""
     candidats = User.objects.filter(is_active=True, pk__in=[*comptes_admin_guesthouse().values_list("pk", flat=True),
                                                             *FonctionWarehouseGH.objects.values_list("user_id", flat=True)])
-    exclu = getattr(sauf, "pk", None)
-    l = [u for u in candidats if u.pk != exclu and not est_super_admin(u) and fonction in droits_de(u)]
-    return l or [u for u in comptes_super_admin() if u.pk != exclu]
+    exclu = {getattr(sauf, "pk", None), *exclus}
+    l = [u for u in candidats if u.pk not in exclu and not est_super_admin(u) and fonction in droits_de(u)]
+    return l or [u for u in comptes_super_admin() if u.pk not in exclu]
 
 
 def exiger(*fonctions):

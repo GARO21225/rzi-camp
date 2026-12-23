@@ -38,7 +38,7 @@ class PreparationsTests(_Base):
 
     def remettre(self, p):
         self.en(self.super).post(f"demandes/{p['demande']}/valider/")
-        self.en(self.gh).post(f"demandes/{p['demande']}/delivrer/")
+        self.remise(p['demande'])
 
     def statuts(self):
         return [BienGH.objects.get(pk=i).statut for i in self.draps]

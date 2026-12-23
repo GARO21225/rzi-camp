@@ -9,6 +9,7 @@ from django.db import connection
 from django.test import TransactionTestCase, override_settings, skipUnlessDBFeature
 from django.utils import timezone
 
+from evenements.models import SimpleNotification
 from evenements.signals import page_notification
 from guesthouse.achats import creer_commande, creer_demande, rappeler_commandes, valider
 from guesthouse.models import ArticleStockGH, CategorieGH, CommandeAchatGH, ConditionnementGH, DemandeAchatGH, FonctionWarehouseGH, FournisseurGH, MouvementStockGH
@@ -34,7 +35,12 @@ class AchatsTests(_Base):
 
     def commande(self, d, attendu=201, lignes=None, **k):
         l = lignes or [{"ligne_demande": d["lignes"][0]["id"], "quantite": 2, "conditionnement": self.carton.pk, "coefficient": 24, "prix": 6000}, {"ligne_demande": d["lignes"][1]["id"], "quantite": "12.5", "prix": 700}]
-        return self.post("commandes/", {"fournisseur": self.f.pk, "date_livraison_prevue": self.d(7), "passer": True, "lignes": l, **k}, attendu)
+        passer = k.pop("passer", True)
+        c = self.post("commandes/", {"fournisseur": self.f.pk, "date_livraison_prevue": self.d(7), "soumettre": passer, "lignes": l, **k}, attendu)
+        if not passer or c.get("statut") != "attente":
+            return c
+        self.par(self.super, f"commandes/{c['id']}/autoriser/")      # l'accord d'une autre personne, puis la commande
+        return self.post(f"commandes/{c['id']}/passer/")
 
     def valide(self):
         d = self.en(self.ass).achat()
@@ -42,6 +48,40 @@ class AchatsTests(_Base):
 
     def statut(self, d):
         return DemandeAchatGH.objects.get(pk=d["id"]).statut
+
+    def test_achat_autorise_par_une_autre_personne(self):
+        """Étape 5 du plan validé (23/12/2026) : demande, validation, AUTORISATION, puis commande."""
+        d = self.valide()
+        l = [{"ligne_demande": d["lignes"][0]["id"], "quantite": 48, "prix": 250}]
+        c = self.en(self.ach).post("commandes/", {"fournisseur": self.f.pk, "date_livraison_prevue": self.d(7), "soumettre": True, "lignes": l}, 201)
+        u = f"commandes/{c['id']}/"
+        self.assertEqual((c["statut"], self.statut(d)), ("attente", "validee"))
+        self.assertIn("12 000 FCFA", SimpleNotification.objects.filter(user=self.gh, titre__contains="Achat à autoriser").get().message)
+        self.assertIn("pas encore autorisé", self.post(u + "passer/", attendu=400)["error"])
+        self.post(u + "autoriser/", attendu=403)                                            # l'acheteur n'a pas cette fonction
+        self.en(self.gh).post(u + "refuser/", {}, 400)
+        self.assertEqual(self.post(u + "refuser/", {"raison": "Trop cher"})["statut"], "brouillon")
+        self.assertIn("Trop cher", SimpleNotification.objects.filter(user=self.ach, titre__contains="non autorisé").get().message)
+        self.en(self.ach).post(u + "modifier/", {"lignes": [{**l[0], "prix": 200}], "soumettre": True})
+        self.assertEqual(self.en(self.gh).post(u + "autoriser/")["statut"], "autorisee")
+        self.assertIn("vous avez autorisé", self.post(u + "passer/", attendu=403)["error"].lower())   # celui qui autorise ne commande pas
+        self.en(self.ach).post(u + "modifier/", {"lignes": [{**l[0], "prix": 900}]})
+        self.assertIn("pas encore autorisé", self.post(u + "passer/", attendu=400)["error"])           # prix changé : accord à redemander
+        self.post(u + "soumettre/")
+        self.en(self.gh).post(u + "autoriser/")
+        c = self.en(self.ach).post(u + "passer/")
+        self.assertEqual((c["statut"], self.statut(d)), ("passee", "commandee_partie"))
+
+    def test_ni_l_acheteur_ni_le_demandeur_n_autorise(self):
+        d = self.en(self.gh).achat()
+        d = self.en(self.super).post(f"achats/{d['id']}/valider/")
+        l = [{"ligne_demande": d["lignes"][0]["id"], "quantite": 48, "prix": 250}]
+        c = self.en(self.ach).post("commandes/", {"fournisseur": self.f.pk, "date_livraison_prevue": self.d(7), "soumettre": True, "lignes": l}, 201)
+        self.assertIn("Vous avez demandé", self.en(self.gh).post(f"commandes/{c['id']}/autoriser/", attendu=403)["error"])
+        self.en(self.super).post(f"commandes/{c['id']}/autoriser/")
+        l[0]["ligne_demande"] = d["lignes"][1]["id"]; l[0]["quantite"] = 1
+        c = self.post("commandes/", {"fournisseur": self.f.pk, "date_livraison_prevue": self.d(7), "soumettre": True, "lignes": l}, 201)
+        self.assertIn("Vous avez préparé", self.post(f"commandes/{c['id']}/autoriser/", attendu=403)["error"])
 
     def test_circuit_complet(self):
         avant = self.stock()
@@ -79,7 +119,7 @@ class AchatsTests(_Base):
         self.assertEqual(self.statut(d), "commandee_partie")
         b = self.commande(d, lignes=[{"ligne_demande": l0, "quantite": 10}], passer=False)      # brouillon : la quantité est prise
         self.assertIn("il reste 8", self.commande(d, 400, [{"ligne_demande": l0, "quantite": 9, "prix": 1}])["error"])
-        self.assertIn("prix", self.post(f"commandes/{b['id']}/passer/", attendu=400)["error"])
+        self.assertIn("prix", self.post(f"commandes/{b['id']}/soumettre/", attendu=400)["error"])
         self.assertEqual(self.c.post(f"{W}commandes/{b['id']}/supprimer/").status_code, 204)
         self.post(f"commandes/{c['id']}/annuler/", {}, 400)                                     # raison obligatoire
         self.post(f"commandes/{c['id']}/annuler/", {"raison": "Rupture"})
@@ -197,7 +237,7 @@ class CommandesSimultaneesTests(TransactionTestCase):
         def faire(u):
             try:
                 barriere.wait()
-                creer_commande({"fournisseur": f.pk, "date_livraison_prevue": jour, "passer": True, "lignes": [{"ligne_demande": d.lignes.get().pk, "quantite": 10, "prix": 5}]}, u)
+                creer_commande({"fournisseur": f.pk, "date_livraison_prevue": jour, "soumettre": True, "lignes": [{"ligne_demande": d.lignes.get().pk, "quantite": 10, "prix": 5}]}, u)
                 res.append("ok")
             except MouvementRefuse:
                 res.append("refus")

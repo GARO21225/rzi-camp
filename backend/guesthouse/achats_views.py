@@ -10,7 +10,7 @@ from rest_framework.decorators import action
 from rest_framework.response import Response
 
 from . import receptions
-from .achats import (A_COMMANDER, ACTIONS_COMMANDE, ACTIONS_DEMANDE, PASSEES, actions_commande, actions_demande, creer_commande, creer_demande, deja_commande,
+from .achats import (A_COMMANDER, ACTIONS_COMMANDE, ACTIONS_DEMANDE, ATTENDUES, PASSEES, PREPAREES, actions_commande, actions_demande, creer_commande, creer_demande, deja_commande,
                      historique_fournisseur, reste, suivi)
 from .demandes_stock import PasLeDroit
 from .droits_warehouse import CODES, droits_de, exiger
@@ -153,7 +153,7 @@ class FournisseurViewSet(viewsets.ModelViewSet):
         # Montant exact s'il est connu, sinon prix × quantité ; les entrées sans prix sont comptées à part, jamais estimées
         total = sum((m or (p or 0) * q) for m, p, q in qs.values_list("montant", "prix_unitaire", "quantite"))
         rendus = sum(-q * (c or 0) for q, c in MouvementStockGH.objects.filter(fournisseur_fiche=f, motif="retour_fourn", type_mouvement="sortie", annulation__isnull=True).values_list("quantite", "cout_unitaire"))
-        commandes = [_resume_commande(c) for c in f.commandes.exclude(statut="brouillon").select_related("fournisseur").prefetch_related("lignes")[:50]]
+        commandes = [_resume_commande(c) for c in f.commandes.exclude(statut__in=PREPAREES).select_related("fournisseur").prefetch_related("lignes")[:50]]
         return Response({"achats": achats, "nb_achats": qs.count(), "sans_prix": qs.filter(prix_unitaire=None).count(), "total": round(total), "rendus": round(rendus), "dernier": qs.aggregate(d=Max("date_reelle"))["d"], "commandes": commandes})
 
 
@@ -169,7 +169,7 @@ def _demande(d, user, droits, detail=False):
     faites = prises = {}
     if detail:
         ids = [l.id for l in lignes]
-        faites, prises = deja_commande(ids), deja_commande(ids, ("brouillon", *PASSEES))
+        faites, prises = deja_commande(ids), deja_commande(ids, (*PREPAREES, *PASSEES))
         out["pieces"] = [{"id": p.id, "nom": p.nom, "par": p.par_nom} for p in d.pieces.all()]
         out["etapes"] = _etapes(d)
         out["commandes"] = [_resume_commande(c) for c in CommandeAchatGH.objects.filter(lignes__ligne_demande__demande=d).distinct().select_related("fournisseur").prefetch_related("lignes")] if droits - {"demander"} else []
@@ -319,8 +319,9 @@ class CommandeViewSet(_Circuit):
     def list(self, request):
         qs = self._qs(request.user)
         if request.query_params.get("ouvertes") == "1":
-            qs = qs.filter(Q(statut__in=("brouillon", "passee", "partielle")) | Q(statut__in=("recue", "cloturee"), rapprochee=False))
-        return Response([_resume_commande(c) for c in qs[:300]])
+            qs = qs.filter(Q(statut__in=(*PREPAREES, *ATTENDUES)) | Q(statut__in=("recue", "cloturee"), rapprochee=False))
+        droits = droits_de(request.user)      # seulement ce qui demande une décision dans la liste
+        return Response([{**_resume_commande(c), "actions": [a for a in actions_commande(c, request.user, droits) if a in ("autoriser", "passer")]} for c in qs[:300]])
 
     @action(detail=True, methods=["post"])
     def joindre(self, request, pk=None):

@@ -121,6 +121,7 @@ class EmplacementsTests(BaseGH):
         self.post("emplacements/", {"nom": "X"}, 403)
         self.c.force_authenticate(self.gh)
         l = str(self.post(f"demandes/{d['id']}/valider/", attendu=200)["lignes"][0]["id"])
+        self.c.force_authenticate(self.super)
         self.assertIn("choisissez", self.post(f"demandes/{d['id']}/delivrer/", attendu=400)["error"])
         self.post(f"demandes/{d['id']}/delivrer/", {"quantites": {l: 4}, "emplacements": {l: self.r.pk}}, 200)
         d = self.post(f"demandes/{d['id']}/delivrer/", {"quantites": {l: 2}, "emplacements": {l: self.p.pk}}, 200)
