@@ -60,7 +60,7 @@ def dossiers_en_attente(maintenant=None):
     from residences.models import Demande, Plainte
     limite = (maintenant or timezone.now()) - timezone.timedelta(hours=DELAI_RELANCE_H)
     return {
-        "demandes": Demande.objects.filter(statut="en_attente", date_creation__lt=limite).count(),
+        "demandes": Demande.objects.filter(statut__in=Demande.A_VALIDER, date_creation__lt=limite).count(),
         "pannes": Incident.objects.filter(statut="declare", date_creation__lt=limite).count(),
         "plaintes": Plainte.objects.filter(statut="nouvelle", date_creation__lt=limite).count(),
     }

@@ -81,7 +81,7 @@ def section_guesthouse(o, today):
     out.append(_titre("📝 Demandes & voyages des expatriés"))
     out.append(_kpis([("Demandes de voyage", dem.filter(type_demande="voyage").count(), "#1D4ED8"),
                       ("Demandes d'hébergement", dem.filter(type_demande="reservation_residence").count(), "#0E7490"),
-                      ("En attente", dem.filter(statut__in=("en_attente", "proposition")).count(), "#B45309"),
+                      ("En attente", dem.filter(statut__in=("en_attente", "proposition", "acceptee")).count(), "#B45309"),
                       ("Voyages (départs)", voyages.count(), "#0F2A5C")]))
     from django.db.models import Count
     libelles = dict(Demande._meta.get_field("statut").choices or [])

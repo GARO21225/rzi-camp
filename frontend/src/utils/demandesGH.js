@@ -4,7 +4,7 @@ const sansAccent = t => String(t ?? '').normalize('NFD').replace(/[\u0300-\u036f
 export const OUVERTES = ['en_attente', 'proposition', 'acceptee']
 export const aLoger = d => d.logement?.genre === 'a_loger'
 /** Ce qui attend une décision de CE compte : loger, revoir une chambre, et pour le Super Admin valider un voyage ou un hébergement au camp. */
-export const aTraiter = (d, superAdmin) => aLoger(d) || d.ecart || (superAdmin && d.statut === 'en_attente')
+export const aTraiter = (d, superAdmin) => aLoger(d) || d.ecart || (superAdmin && ['en_attente', 'acceptee'].includes(d.statut))
 
 export const ETATS = [
   ['traiter', 'À traiter', aTraiter],

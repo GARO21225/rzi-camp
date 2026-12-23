@@ -10,7 +10,7 @@ import { useSurPulse } from '../hooks/useSurPulse'
 import { libelleMotif } from '../hooks/useMotifsMobilite'
 import { useStore } from '../store'
 import { confirmDialog, toast } from '../toast'
-import { aLoger, compter, ETATS, filtrer, TRIS } from '../utils/demandesGH'
+import { aLoger, compter, ETATS, OUVERTES, filtrer, TRIS } from '../utils/demandesGH'
 import { estSuperAdmin } from '../utils/espace'
 
 const jour = d => (d ? new Date(`${d}T12:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' }) : '')
@@ -102,7 +102,7 @@ export default function DemandesGuestHouse() {
 function Detail({ d, superAdmin, onClose, onFait }) {
   const naviguer = useNavigate(), changerEspace = useStore(s => s.setEspace)
   const [fenetre, setFenetre] = useState(null), [version, setVersion] = useState(0)
-  const camp = d.camp, attente = d.statut === 'en_attente', voyage = d.type_demande === 'voyage'
+  const camp = d.camp, attente = ['en_attente', 'acceptee'].includes(d.statut), voyage = d.type_demande === 'voyage'
   const fait = () => { setFenetre(null); setVersion(v => v + 1); onFait() }
   const supprimer = async () => {
     if (!await confirmDialog(`Supprimer définitivement la demande de ${d.nom} ? Son historique disparaît aussi.`)) return
@@ -118,9 +118,9 @@ function Detail({ d, superAdmin, onClose, onFait }) {
     {aLoger(d) && <Btn genre="plein" ico="lit" onClick={() => setFenetre('loger')}>Loger</Btn>}
     {superAdmin && voyage && attente && <Btn genre={aLoger(d) ? undefined : 'plein'} onClick={() => setFenetre('valider')}>Valider le voyage</Btn>}
     {superAdmin && voyage && attente && <Btn onClick={() => setFenetre('proposer')}>Proposer autre chose</Btn>}
-    {(voyage ? superAdmin && attente : d.expatrie && ['en_attente', 'proposition'].includes(d.statut)) && <Btn genre="danger" onClick={() => setFenetre(voyage ? 'rejeter' : 'refus')}>Refuser</Btn>}
+    {(voyage ? superAdmin && attente : d.expatrie && OUVERTES.includes(d.statut)) && <Btn genre="danger" onClick={() => setFenetre(voyage ? 'rejeter' : 'refus')}>Refuser</Btn>}
     {superAdmin && <Btn genre="lien" style={{ color: C.rouge, marginLeft: 'auto' }} onClick={supprimer}>Supprimer</Btn>}</>
-  const attendu = d.statut === 'proposition' ? 'La personne doit répondre à la proposition.' : camp ? "Cette demande relève de l'administration du camp." : voyage && attente && !superAdmin ? "Le voyage lui-même est validé par l'administration du camp." : ''
+  const attendu = d.statut === 'proposition' ? 'La personne doit répondre à la proposition.' : d.statut === 'acceptee' && superAdmin && !camp ? 'La personne a accepté la proposition. Il reste à valider.' : camp ? "Cette demande relève de l'administration du camp." : voyage && attente && !superAdmin ? "Le voyage lui-même est validé par l'administration du camp." : ''
   return (
     <>
       <Fenetre panneau largeur={580} titre={d.nom} sous={[d.societe, d.pays, d.site].filter(Boolean).join(', ')} onClose={onClose} pied={boutons || undefined}>
@@ -147,9 +147,12 @@ const DECISION = {
 }
 function Decision({ d, action, onClose, onFait }) {
   const x = DECISION[action], [texte, setTexte] = useState(''), [occupe, setOccupe] = useState(false)
+  const [dates, setDates] = useState({ date_debut_souhaitee: d.debut || '', date_fin_souhaitee: d.fin || '' }), convenir = action === 'valider' && d.statut === 'acceptee'
   const envoyer = async forcer => {
     setOccupe(true)
     try {
+      // Proposition acceptée : les dates convenues remplacent celles de la demande avant de valider
+      if (convenir && (dates.date_debut_souhaitee !== (d.debut || '') || dates.date_fin_souhaitee !== (d.fin || ''))) await demandesAPI.update(d.id, { date_debut_souhaitee: dates.date_debut_souhaitee || null, date_fin_souhaitee: dates.date_fin_souhaitee || null, ...(forcer ? { forcer_jour: true } : {}) })
       const r = await demandesAPI[action](d.id, { ...(texte.trim() ? { commentaire: texte.trim() } : {}), ...(forcer ? { forcer_jour: true } : {}) })
       // Le serveur valide la demande même quand le voyage n'a pas pu être créé, et le dit dans sa réponse
       if (/⚠️/.test(r.data?.commentaire_admin || '')) toast.error(r.data.commentaire_admin.slice(r.data.commentaire_admin.indexOf('⚠️') + 2).trim()); else toast.success(x.ok)
@@ -164,6 +167,8 @@ function Decision({ d, action, onClose, onFait }) {
   return (
     <Fenetre titre={`${x.titre} ${d.nom}`} sous={[trajet(d), periode(d.debut, d.fin)].filter(Boolean).join(', ')} onClose={onClose} largeur={460}
       pied={<><Btn genre={x.genre} disabled={occupe || (x.requis && !texte.trim())} onClick={() => envoyer(false)} style={{ flex: 1 }}>{x.bouton}</Btn><Btn onClick={onClose}>Annuler</Btn></>}>
+      {convenir && <><p style={{ background: C.bleuClair, borderRadius: 9, padding: '10px 12px', margin: '0 0 12px', whiteSpace: 'pre-line' }}><b>Proposition acceptée :</b> {d.reponse || 'sans texte'}</p>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 10, marginBottom: 12 }}>{[['date_debut_souhaitee', 'Départ convenu'], ['date_fin_souhaitee', 'Retour convenu']].map(([k, l]) => <Champ key={k} label={l}><input type="date" className="ghx-in" value={dates[k]} onChange={e => setDates(v => ({ ...v, [k]: e.target.value }))} /></Champ>)}</div></>}
       <Champ label={x.label}><textarea className="ghx-in" rows={3} value={texte} onChange={e => setTexte(e.target.value)} /></Champ>
       {x.aide && <p className="ghx-doux" style={{ margin: '10px 0 0' }}>{x.aide}</p>}
     </Fenetre>

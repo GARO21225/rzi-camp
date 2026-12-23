@@ -217,6 +217,15 @@ def notifier_demande_annulee(demande, deja_prevenus=()):
                                lien=f"/demandes?demande={demande.pk}")
 
 
+def notifier_reponse_proposition(demande, oui, deja_prevenus=()):
+    if not demande_concernee(demande):
+        return 0
+    nom, _, _ = _infos_demande(demande)
+    return notifier_guesthouse(f"{'✅ proposition acceptée' if oui else '❌ proposition refusée'} — {nom}",
+                               f"👤 {nom} a {'accepté' if oui else 'refusé'} la proposition." + (" La demande reste à valider." if oui else ""),
+                               deja_prevenus=deja_prevenus, lien=f"/demandes?demande={demande.pk}")
+
+
 # ── Événements « voyage » (modifiés par l'administration du camp) ──────────────────────────────
 
 CHAMPS_VOYAGE = ("date_depart", "date_retour_prevue", "heure_depart", "point_rdv", "origine", "destination", "statut")

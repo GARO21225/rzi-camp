@@ -10,7 +10,6 @@ from .models import HebergementExterneGH, OccupationGH
 from .views import AccesGuestHouse, besoin_hebergement
 
 LIMITE = 1000      # les demandes ouvertes d'abord ; `total` dit s'il y en a plus
-OUVERTES = ("en_attente", "proposition", "acceptee")
 
 
 def _logements(ids):
@@ -64,7 +63,7 @@ def liste(request):
     total = qs.count()
     l = list(qs.select_related("demandeur__personnel__site_origine", "traite_par").defer("demandeur__personnel__qr_code_data")
              .prefetch_related(Prefetch("voyages_generes", queryset=Voyage.objects.only("id", "statut", "date_depart", "demande_origine_id").order_by("-id")))
-             .annotate(rang=Case(When(statut__in=OUVERTES, then=Value(0)), default=Value(1), output_field=IntegerField())).order_by("rang", "-date_creation")[:LIMITE])
+             .annotate(rang=Case(When(statut__in=Demande.A_DECIDER, then=Value(0)), default=Value(1), output_field=IntegerField())).order_by("rang", "-date_creation")[:LIMITE])
     if seule and not l:
         return Response({"error": "Cette demande n'existe plus, ou n'est pas suivie par la Guest House."}, status=404)
     logements, a_revoir, j = _logements([d.id for d in l]), {e["demande"] for e in ecarts()}, timezone.localdate()

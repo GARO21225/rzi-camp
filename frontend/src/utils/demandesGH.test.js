@@ -20,6 +20,8 @@ describe('demandes Guest House', () => {
     expect(ids({ etat: 'traiter' })).toEqual([4, 2])
     expect(ids({ etat: 'traiter' }, true)).toEqual([4, 2, 1])
     expect(aTraiter(L[0], false)).toBeFalsy()
+    expect(aTraiter({ statut: 'acceptee' }, true)).toBe(true)      // proposition acceptée : reste à valider
+    expect(aTraiter({ statut: 'proposition' }, true)).toBe(false)
   })
   it('filtre par type et par site', () => {
     expect(ids({ type: 'reservation_residence' })).toEqual([4])

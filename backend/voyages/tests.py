@@ -357,6 +357,40 @@ class TrajetsAllerSimpleTests(TestCase):
         v.refresh_from_db()
         self.assertEqual(v.statut, "en_voyage")
 
+    def test_proposition_acceptee_est_annoncee_puis_validee(self):
+        """Avant : « acceptée » était une impasse, personne n'était prévenu et la validation était refusée."""
+        from evenements.models import SimpleNotification
+        from residences.models import Demande
+        dd = self.today + datetime.timedelta(days=6)
+        def demande():
+            return Demande.objects.create(type_demande="voyage", demandeur=self.u, date_debut_souhaitee=dd, date_fin_souhaitee=dd + datetime.timedelta(days=9),
+                                          donnees={"origine": "Paris", "destination": "Abidjan"})
+        d, non = demande(), demande()
+        convenu = (dd + datetime.timedelta(days=2)).isoformat()
+        for x in (d, non):
+            self.c.force_authenticate(self.admin)
+            self.assertEqual(self.c.post(f"/api/demandes/{x.id}/proposer/", {"commentaire": f"Plutôt le {convenu}"}, format="json").status_code, 200)
+            self.c.force_authenticate(self.u)
+            self.assertEqual(self.c.post(f"/api/demandes/{x.id}/{'accepter' if x is d else 'refuser'}_proposition/").status_code, 200)
+            self.assertTrue(SimpleNotification.objects.filter(user=self.admin, titre__contains="acceptée" if x is d else "refusée", lien=f"/demandes?demande={x.id}").exists())
+            self.assertEqual(self.c.post(f"/api/demandes/{x.id}/valider/").status_code, 403)      # jamais par le demandeur
+        self.c.force_authenticate(self.admin)
+        r = self.c.get("/api/demandes/", {"statut": "en_attente,acceptee"}).data
+        self.assertEqual([x["id"] for x in (r["results"] if isinstance(r, dict) else r)], [d.id])
+        self.assertEqual(self.c.patch(f"/api/demandes/{d.id}/", {"date_debut_souhaitee": convenu}, format="json").status_code, 200)
+        self.assertEqual(self.c.post(f"/api/demandes/{d.id}/valider/", {}, format="json").status_code, 200)
+        self.assertEqual(str(Voyage.objects.get(demande_origine=d, date_depart=convenu).date_depart), convenu)
+        self.assertEqual(self.c.post(f"/api/demandes/{non.id}/valider/", {}, format="json").status_code, 400)
+
+    def test_la_chambre_choisie_a_la_validation_est_reservee(self):
+        from residences.models import Batiment, Demande
+        libre = Batiment.objects.exclude(pk=self.b.pk).filter(statut="Libre").first() or Batiment.objects.create(residence="ZZ9-1", bloc="ZZ", statut="Libre")
+        d = Demande.objects.create(type_demande="reservation_residence", demandeur=self.u, date_debut_souhaitee=self.today)
+        self.c.force_authenticate(self.admin)
+        self.assertEqual(self.c.post(f"/api/demandes/{d.id}/valider/", {"residence_attribuee": libre.residence}, format="json").status_code, 200)
+        d.refresh_from_db(); libre.refresh_from_db()
+        self.assertEqual((d.residence_attribuee, libre.statut), (libre.residence, "Réservé"))
+
     def test_validation_d_un_depart_le_jour_meme_libere_la_chambre_tout_de_suite(self):
         d = self._demande_camp_abidjan(self.today, self.mardi_apres(10))
         self.c.force_authenticate(self.admin)

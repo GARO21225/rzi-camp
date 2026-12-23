@@ -291,7 +291,7 @@ function AFaire({ file, pret, indisponible, onEcart, onLoger, onRefuser, onPrete
                   {x.genre === 'preparer' && <><Btn petit onClick={onPreparer}>Préparer</Btn><Btn petit ico="coche" onClick={() => onPrete(x.ref)}>Prête</Btn></>}
                   {x.genre === 'voyage' && <Btn petit onClick={() => onVoyage(x.ref)}>Voir</Btn>}
                   {x.genre === 'stock' && <Btn petit onClick={() => onStock(x.ref)}>{x.ref.actions.includes('valider') ? 'Examiner' : 'Remettre'}</Btn>}
-                  {x.genre === 'loger' && <>{!x.ref.transit && ['en_attente', 'proposition'].includes(x.ref.statut) && <Btn petit genre="danger" onClick={() => onRefuser(x.ref)}>Refuser</Btn>}<Btn petit genre="plein" onClick={() => onLoger(x.ref)}>Loger</Btn></>}
+                  {x.genre === 'loger' && <>{!x.ref.transit && ['en_attente', 'proposition', 'acceptee'].includes(x.ref.statut) && <Btn petit genre="danger" onClick={() => onRefuser(x.ref)}>Refuser</Btn>}<Btn petit genre="plein" onClick={() => onLoger(x.ref)}>Loger</Btn></>}
                 </div>
               </li>)
           })}

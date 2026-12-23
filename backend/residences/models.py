@@ -495,6 +495,9 @@ class Demande(models.Model):
         ("acceptee", "Proposition acceptée"),
         ("annulee", "Annulée par le demandeur"),
     ]
+    # Une proposition acceptée par la personne attend encore la validation de l'admin (avant le 24/12/2026 : impossible, impasse)
+    A_VALIDER = ("en_attente", "acceptee")
+    A_DECIDER = ("en_attente", "proposition", "acceptee")
 
     type_demande = models.CharField(max_length=30, choices=TYPE_CHOICES)
     statut = models.CharField(max_length=20, choices=STATUT_CHOICES, default="en_attente")
