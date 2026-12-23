@@ -501,6 +501,16 @@ export const guesthouseAPI = {
     mouvements: (p) => api.get('/api/guesthouse/warehouse/mouvements/', { params: p }),
     annuler: (id, justification) => api.post(`/api/guesthouse/warehouse/mouvements/${id}/annuler/`, { justification }),
     emplacements: ghCrud('warehouse/emplacements'),   // lot 1c
+    // Lot 4 : préparation des chambres, contrôle au départ
+    modeles: { list: () => api.get('/api/guesthouse/warehouse/modeles/'), creer: (d) => api.post('/api/guesthouse/warehouse/modeles/', d), modifier: (id, d) => api.patch(`/api/guesthouse/warehouse/modeles/${id}/`, d), supprimer: (id) => api.delete(`/api/guesthouse/warehouse/modeles/${id}/`) },
+    preparations: {
+      list: () => api.get('/api/guesthouse/warehouse/preparations/'),
+      get: (id) => api.get(`/api/guesthouse/warehouse/preparations/${id}/`),
+      proposer: (p) => api.get('/api/guesthouse/warehouse/preparations/proposer/', { params: p }),
+      consommations: (p) => api.get('/api/guesthouse/warehouse/preparations/consommations/', { params: p }),
+      creer: (d) => api.post('/api/guesthouse/warehouse/preparations/', d),
+      agir: (id, action, d) => api.post(`/api/guesthouse/warehouse/preparations/${id}/${action}/`, d || {}),
+    },
     // Lot 3b : lots et péremptions
     lots: {
       list: () => api.get('/api/guesthouse/warehouse/lots/'),

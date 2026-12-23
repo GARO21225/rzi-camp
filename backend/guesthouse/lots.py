@@ -154,6 +154,8 @@ def pour_mouvement(art, type_mouvement, motif, ecart, emplacement, ici, details)
     """Lot du mouvement en cours, contrôlé. None pour un article qui n'est pas suivi par lot."""
     if not art.par_lot:
         return None
+    if type_mouvement == "entree" and motif == "retour_sejour":      # rendu après un séjour : il retourne dans SON lot, même périmé
+        return trouver_lot(art, details.get("lot"))
     if type_mouvement == "entree":
         if details.get("peremption") in (None, ""):
             raise _refus(f"« {art.nom} » est suivi par lot : indiquez la date de péremption.")

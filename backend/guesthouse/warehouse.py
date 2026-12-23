@@ -23,7 +23,7 @@ logger = logging.getLogger(__name__)
 # Catégories proposées par défaut (modifiables : toute autre catégorie saisie est gardée)
 CATEGORIES_PAR_DEFAUT = ["Boissons", "Vivres", "Entretien", "Hygiène", "Linge", "Fournitures", "Petit équipement"]
 MOTIFS_PAR_TYPE = {
-    "entree": ("achat", "don", "retour", "transfert", "autre"),
+    "entree": ("achat", "don", "retour", "transfert", "autre", "retour_sejour"),
     "sortie": ("consommation", "perte", "transfert", "autre", "retour_fourn", "suivi_unite"),
     "correction": ("inventaire",),
 }
@@ -199,7 +199,7 @@ def _argent(valeur):
 def enregistrer(article_id, type_mouvement, quantite, user=None, motif=None, **details):
     """Applique un mouvement et le journalise. details : emplacement, conditionnement (id) et coefficient (alors `quantite` =
     nombre de cartons), prix_conditionnement ou prix_unitaire, fournisseur, reference, destination, commentaire, date_reelle,
-    cle, import_achat. Article suivi par lot (lots.py) : lot (id, sortie ou correction), peremption et reference_lot (entrée). Réservés à receptions.py et biens.py : fournisseur_fiche, montant (prix total exact), cout (retour au fournisseur). Correction : `quantite` = quantité comptée DANS L'EMPLACEMENT.
+    cle, import_achat. Article suivi par lot (lots.py) : lot (id, sortie ou correction), peremption et reference_lot (entrée). Réservés à receptions.py et biens.py : fournisseur_fiche, montant (prix total exact), cout (retour au fournisseur, article rendu après un séjour). Correction : `quantite` = quantité comptée DANS L'EMPLACEMENT.
     Renvoie le MouvementStockGH (celui déjà enregistré si `cle` est connue)."""
     if type_mouvement not in MOTIFS_PAR_TYPE:
         raise MouvementRefuse("Type de mouvement inconnu.")
@@ -286,13 +286,13 @@ def transferer(article_id, de, vers, quantite, user=None, commentaire="", date_r
         raise
 
 
-def _valoriser(art, type_mouvement, ecart, cout, champs, total):
+def _valoriser(art, type_mouvement, motif, ecart, cout, champs, total):
     """(coût figé sur le mouvement, CMP après). `cout` : coût d'origine d'un retour au fournisseur ou d'un mouvement annulé."""
     if type_mouvement == "annulation":
         # Le mouvement annulé rend sa valeur d'origine : le CMP est refait comme s'il n'avait pas eu lieu
         restants = MouvementStockGH.objects.filter(article=art, annulation__isnull=True).exclude(type_mouvement="annulation").exclude(pk=champs["annule_de"].pk)
         return cout, cmp_du_journal(restants.order_by("id").values_list("type_mouvement", "motif", "quantite", "prix_unitaire", "montant", "cout_unitaire")) if total else art.cmp
-    propre = cout_entree(ecart, champs.get("prix_unitaire"), champs.get("montant")) if type_mouvement == "entree" else cout
+    propre = cout_entree(ecart, champs.get("prix_unitaire"), champs.get("montant")) if type_mouvement == "entree" and motif != "retour_sejour" else cout
     return art.cmp if propre is None else propre, nouveau_cmp(art.stock, art.cmp, ecart, propre)
 
 
@@ -302,7 +302,7 @@ def _ecrire(art, type_mouvement, motif, ecart, emplacement, ici, user, total=Tru
     apres = avant + ecart if total else avant
     if apres > MAXIMUM * 100:
         raise MouvementRefuse("Quantité invalide.")
-    cout, cmp = _valoriser(art, type_mouvement, ecart, cout, champs, total)
+    cout, cmp = _valoriser(art, type_mouvement, motif, ecart, cout, champs, total)
     if total:
         ArticleStockGH.objects.filter(pk=art.pk).update(stock=apres, cmp=cmp)
         art.stock, art.cmp = apres, cmp

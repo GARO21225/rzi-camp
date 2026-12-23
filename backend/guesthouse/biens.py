@@ -203,7 +203,32 @@ def agir(donnees, user):
         b.save()
         lignes.append(_journal(b, action, user, de_statut, de_lieu, commentaire, incident))
     JournalBienGH.objects.bulk_create(lignes)
+    if action == "manquer":
+        prevenir_manquants(biens, commentaire, user)
     return biens
+
+
+def prevenir_manquants(biens, commentaire, user):
+    from evenements.models import SimpleNotification
+    from .notifications import PREFIXE
+    ids = [u.pk for u in comptes_ayant("gerer") if u.pk != user.pk]
+    titre, texte_ = f"{PREFIXE} · Warehouse · {len(biens)} objet(s) manquant(s)", "\n".join([f"• {b}" for b in biens[:12]] + [f"{commentaire} ({_nom(user)})"])
+    transaction.on_commit(lambda: [SimpleNotification.objects.create(user_id=i, titre=titre, message=texte_, type_notif="demande") for i in ids], robust=True)
+
+
+def suivre_sejour(piece, moment):
+    """Linge de la chambre : en utilisation à l'arrivée, à récupérer au départ. Appelé après l'enregistrement du séjour."""
+    depart, action = (("affecte",), "utiliser") if moment == "arrivee" else (("affecte", "en_utilisation"), "recuperer")
+    with transaction.atomic():
+        lignes = []
+        for b in BienGH.objects.select_for_update().filter(piece=piece, genre="linge", statut__in=depart, manquant_depuis=None).order_by("pk"):
+            de, b.statut = b.statut, LINGE[action][1]
+            b.save()
+            x = _journal(b, action, None, de, nom_lieu(b), "Arrivée du résident" if moment == "arrivee" else "Départ du résident")
+            x.par_nom = "Suivi du séjour"
+            lignes.append(x)
+        JournalBienGH.objects.bulk_create(lignes)
+    return len(lignes)
 
 
 # ── Création ──

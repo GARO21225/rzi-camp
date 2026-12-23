@@ -340,6 +340,8 @@ def mouvement_annule(m, user):
     l = m.ligne_demande
     if not l or m.type_mouvement != "sortie":
         return
+    if l.mouvements.filter(motif="retour_sejour", annulation__isnull=True).exists():
+        raise MouvementRefuse("Une partie de ces articles a été rendue après le séjour : annulez d'abord ce retour.")
     LigneDemandeStockGH.objects.filter(pk=l.pk).update(delivree=F("delivree") + m.quantite)   # quantite < 0
     DemandeStockGH.objects.filter(pk=l.demande_id).update(statut="partielle", recue_le=None)
     _etape(l.demande, "remise_annulee", user, f"{l.article.nom} : {texte(abs(m.quantite))} ({m.numero})")

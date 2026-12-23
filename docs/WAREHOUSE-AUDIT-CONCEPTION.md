@@ -193,4 +193,10 @@ départ. Au lot 5 : lecture des QR.
 Choix à confirmer : l'Admin choisit les articles suivis par lot ; une date est obligatoire à chaque entrée ; le stock sans date sort en
 dernier ; isoler un lot ne demande pas de validation, le détruire si. Q5 : délai réglable par catégorie ou article, vide au départ.
 
+**Lot 4 livré** : `ModelePreparationGH`, `PreparationChambreGH`, `preparations.py`, `preparations_views.py`, tests `tests_preparations.py`,
+écran `components/guesthouse/Chambres.jsx`. Migration `0022`. Choix à confirmer : aucun modèle fourni d'office ; les articles d'une
+préparation passent par une demande validée par une autre personne ; « prête » avec un manque demande une explication ; le linge change
+d'état tout seul à l'arrivée et au départ ; au contrôle, chaque objet de la chambre est vu un par un. Reste le lot 5 : inventaires
+complets, tableau de bord, exports, lecture des QR.
+
 Q1 à Q3 sont nécessaires pour le lot 1b. Le lot 1a peut commencer dès la validation de ce document. Q5 et Q6 peuvent attendre la phase 3.
