@@ -12,6 +12,7 @@ const RapportEvenement = lazy(() => import('../components/RapportEvenement'))
 const Tombola = lazy(() => import('../components/Tombola'))
 import { imprimerHtml } from '../utils/impression'
 import { planchesTickets } from '../utils/ticketsPapier'
+import BoutonPowerPoint from '../components/BoutonPowerPoint'
 import { DELAIS_SCAN } from '../utils/delaisScan'
 import { vibrer } from '../utils/natif'
 
@@ -534,6 +535,7 @@ export default function Evenements() {
                         style={{ background:'rgba(30,58,138,.08)', color:'#1e3a8a', border:'1px solid rgba(30,58,138,.25)', padding:'5px 10px', borderRadius:7, cursor:'pointer', fontSize:11, fontWeight:700 }}>
                         📈 Rapport complet
                       </button>
+                      <BoutonPowerPoint evtId={evt.id} style={{ fontSize:11, minHeight:0, padding:'5px 10px' }} />
                       {/* Tickets anonymes pour des personnes NON inscrites : sur tout évènement, sans « QR requis » */}
                       {!estTermine && (
                         <button onClick={()=>setTicketsModal(evt)}

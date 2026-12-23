@@ -6,6 +6,7 @@ import { evenements as evtAPI } from '../api'
 import { toast } from '../toast'
 import { imprimerHtml } from '../utils/impression'
 import { esc } from '../utils/html'
+import BoutonPowerPoint from './BoutonPowerPoint'
 
 const fmtDate = (d) => d ? new Date(d).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—'
 
@@ -63,6 +64,7 @@ export default function StatsBoissons({ evt, onFermer }) {
         <div style={{ padding: '14px 18px', background: '#0f2a5c', color: '#fff', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, position: 'sticky', top: 0, zIndex: 1 }}>
           <div style={{ fontWeight: 700, fontSize: 14, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>📊 Boissons — {evt.titre}</div>
           <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
+            <BoutonPowerPoint evtId={evt.id} style={{ minHeight: 28, fontSize: 12, padding: '3px 9px', borderRadius: 6 }} />
             <a href={evtAPI.exportScannesCsvUrl(evt.id)} target="_blank" rel="noreferrer" aria-label="Exporter en Excel"
               style={{ background: 'rgba(255,255,255,.2)', color: '#fff', borderRadius: 6, padding: '5px 9px', fontSize: 12, fontWeight: 700, textDecoration: 'none' }}>⬇ Excel</a>
             <button onClick={() => st && imprimerHtml(rapportHtml(st), `Boissons — ${evt.titre}`)} disabled={!st} aria-label="Imprimer"

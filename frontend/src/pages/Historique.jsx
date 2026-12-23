@@ -7,6 +7,7 @@ import { imprimerHtml } from '../utils/impression'
 import { ficheIntervention } from '../utils/ficheIntervention'
 import { fichePlainte } from '../utils/fichePlainte'
 import ChoixPersonne from '../components/ChoixPersonne'
+import BoutonPowerPoint from '../components/BoutonPowerPoint'
 
 // Un role non-admin qui obtient acces a /historique (via Parametrage ->
 // Roles & Acces) ne voit que l'onglet correspondant a son propre
@@ -578,7 +579,7 @@ export default function Historique() {
       {tab==='evenements' && (
         <div>
           <SearchCard title="📅 Événements passés (terminés ou annulés)" color="#0F2A5C">
-            <div style={{display:'grid',gridTemplateColumns:'2fr 1fr 1fr',gap:10,alignItems:'end'}}>
+            <div style={{display:'grid',gridTemplateColumns:isMobile?'minmax(0,1fr)':'2fr 1fr 1fr',gap:10,alignItems:'end'}}>
               <Fld label="Recherche"><input value={evtSearch} onChange={e=>setEvtSearch(e.target.value)} placeholder="Titre, lieu, type…" style={inp}/></Fld>
               <Fld label="Du"><input type="date" value={evtDebut} onChange={e=>setEvtDebut(e.target.value)} style={inp}/></Fld>
               <Fld label="Au"><input type="date" value={evtFin} onChange={e=>setEvtFin(e.target.value)} style={inp}/></Fld>
@@ -598,7 +599,7 @@ export default function Historique() {
                 <div key={e.id} style={{background:'#fff',border:'1px solid var(--border)',borderRadius:10,padding:'12px 14px',borderLeft:`4px solid ${e.statut==='annule'?'#94a3b8':'#0F2A5C'}`}}>
                   <div style={{display:'flex',justifyContent:'space-between',gap:8,flexWrap:'wrap'}}>
                     <div style={{fontWeight:700,fontSize:13.5}}>{e.titre}</div>
-                    <span style={{display:'flex',alignItems:'center',gap:8}}>
+                    <span style={{display:'flex',alignItems:'center',gap:8,flexWrap:'wrap'}}>
                       <span style={{fontSize:11,fontWeight:700,color:e.statut==='annule'?'#64748b':'#16a34a'}}>{e.statut==='annule'?'Annulé':'Terminé'}</span>
                       {isAdmin && (
                         <button onClick={()=>setRapportEvt(e)}
@@ -606,6 +607,7 @@ export default function Historique() {
                           📊 Rapport & statistiques
                         </button>
                       )}
+                      {isAdmin && <BoutonPowerPoint evtId={e.id}/>}
                       {isAdmin && (
                         <button onClick={async()=>{
                             if (!(await confirmDialog(`Supprimer définitivement « ${e.titre} » (et ses QR / tickets) ?`))) return
