@@ -68,7 +68,7 @@ export default function Sorties() {
   const [edition, setEdition] = useState(null), [maj, setMaj] = useState(false), [yangoVu, setYangoVu] = useState(() => !!lire(CLE_YANGO))
   const haut = useRef(null), champ = useRef(null), liste = useRef(null)
   const [panneRoute, setPanneRoute] = useState(false)
-  const [vu, setVu] = useState(null), [ouvreYango, setOuvreYango] = useState(false)   // lieu consulté sur la carte (sans calculer de trajet)
+  const [vu, setVu] = useState(null), [ouvreYango, setOuvreYango] = useState(false), [repliYango, setRepliYango] = useState('')   // lieu consulté sur la carte (sans calculer de trajet)
   const [ecran, setEcran] = useState(false), [recents, setRecents] = useState(() => lire(CLE_RECENTS) || [])   // derniers lieux choisis, sur ce téléphone seulement
 
   const charger = useCallback(() => S.list().then(r => {
@@ -132,7 +132,7 @@ export default function Sorties() {
   const cadre = useMemo(() => centre || (route ? route.trace : base ? [base] : null), [centre, route, base])
 
   const choisir = useCallback(async (d, partir = false) => {
-    setVu(null); setDest(d); setRoute(null); setCentre(null); setEcran(false); setPanneRoute(false)
+    setVu(null); setRepliYango(''); setDest(d); setRoute(null); setCentre(null); setEcran(false); setPanneRoute(false)
     if (d.id) setRecents(x => { const l = [d.id, ...x.filter(i => i !== d.id)].slice(0, 5); ecrire(CLE_RECENTS, l); return l })
     if (etroit) haut.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }); else liste.current?.scrollTo({ top: 0, behavior: 'smooth' })
     let de = prepare && !d.guest ? guest : moi
@@ -161,7 +161,11 @@ export default function Sorties() {
   }
   const yango = (de, vers = dest) => {
     const url = lienYango(de || (prepare && !vers.guest ? null : moi), [vers.latitude, vers.longitude]), direct = lienYangoDirect(url, navigator.userAgent, natif())
-    return { ...(direct === url ? dehors(url) : { href: direct }), onClick: () => { setOuvreYango(true); setTimeout(() => setOuvreYango(false), 5000) } }
+    return { ...(direct === url ? dehors(url) : { href: direct }), onClick: () => {
+      setOuvreYango(true); setRepliYango('')
+      // Toujours sur cette page après 3 s : l'application n'est sans doute pas installée, on propose le lien habituel
+      setTimeout(() => { setOuvreYango(false); if (direct.startsWith('yandexyango') && document.visibilityState === 'visible') setRepliYango(url) }, 3000)
+    } }
   }
   // La connexion au service de Yango est préparée dès qu'un lieu est affiché : le lien s'ouvre plus vite
   const pretYango = !!(dest || vu)
@@ -214,6 +218,7 @@ export default function Sorties() {
               {data.admin && dest.id && <><button type="button" className="ghx-btn" data-petit data-genre="lien" onClick={() => setEdition(dest)}>Modifier</button><button type="button" className="ghx-btn" data-petit data-genre="lien" style={{ color: C.rouge }} onClick={() => masquer(dest)}>Retirer</button></>}
               {data.admin && !dest.id && !dest.guest && <button type="button" className="ghx-btn" data-petit data-genre="lien" onClick={() => setEdition({ ...dest, nom: '', categorie: 'restaurant' })}>Ajouter ce lieu à la liste</button>}
             </div>
+            {repliYango && <a className="ghx-btn" {...dehors(repliYango)} style={{ marginTop: 8, minHeight: 44 }}>Yango ne s'est pas ouvert ? Passer par le site</a>}
             <div style={{ marginTop: 6, fontSize: 13.5, color: C.texte }}><span>Yango n'est pas installé ?</span> {magasin.map(([n, u]) => <a key={n} {...dehors(u)} style={{ color: C.marque, fontWeight: 600, marginLeft: 8, padding: '6px 0', display: 'inline-block' }}>{n}</a>)}</div>
             {dest.horaires && <div className="ghx-doux" style={{ marginTop: 6 }}><span>Horaires publiés</span> : {dest.horaires}</div>}
           </div>
@@ -260,6 +265,7 @@ export default function Sorties() {
           {vu.note && <div style={{ color: C.texte, marginTop: 6 }}>« {vu.note} »</div>}
           <div style={{ display: 'flex', gap: '2px 14px', flexWrap: 'wrap', marginTop: 6, fontSize: 13.5, color: C.texte }}>{base && <span className="ghx-num"><b>{texteKm(distanceM(base, [vu.latitude, vu.longitude]))}</b> <span>à vol d'oiseau</span></span>}{vu.horaires && <span><span>Horaires publiés</span> : {vu.horaires}</span>}</div>
           <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}><Btn genre="plein" onClick={() => choisir(vu)} style={{ flex: '1 1 110px', minHeight: 44 }}>Y aller</Btn><a className="so-yango" style={{ flex: '1 1 90px', minHeight: 44 }} {...yango(null, vu)}>{ouvreYango ? 'Ouverture…' : 'Yango'}</a>{vu.telephone && <a className="ghx-btn" style={{ minHeight: 44 }} href={`tel:${vu.telephone.split(';')[0].replace(/[^+\d]/g, '')}`}>Appeler</a>}</div>
+          {repliYango && <a className="ghx-btn" {...dehors(repliYango)} style={{ marginTop: 8, minHeight: 44, width: '100%' }}>Yango ne s'est pas ouvert ? Passer par le site</a>}
         </div>}
         {!vu && <button type="button" className="ghx-btn" onClick={() => localiser(true)} disabled={cherche} style={{ position: 'absolute', zIndex: 600, right: 12, bottom: 22, boxShadow: '0 3px 12px rgba(20,27,51,.22)' }}>{cherche ? 'Recherche…' : 'Ma position'}</button>}
       </section>

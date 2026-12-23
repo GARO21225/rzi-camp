@@ -12,9 +12,11 @@ export function lienYango(de, vers) {
   return `https://yango.go.link/route?${p}`
 }
 
-/** Chrome sur Android : demande à ouvrir directement l'application Yango, sans passer par la page de redirection dans le navigateur.
- *  Si elle n'est pas installée ou ne reconnaît pas le lien, Chrome suit le lien habituel. Ailleurs (iPhone, appli installée) : lien habituel. */
+/** Ouvre l'application Yango sans la page de redirection de yango.go.link (blanche, 0,3 à 0,7 s, plus sur un réseau lent).
+ *  iPhone : adresse que cette page utilise elle-même (yandexyango://, relevée le 23/12/2026). Chrome sur Android : nom de paquet, que
+ *  yango.go.link déclare bien. Application Android installée : le lien habituel ouvre déjà Yango directement. */
 export function lienYangoDirect(url, agent = '', natif = false) {
+  if (/iphone|ipad|ipod/i.test(agent)) return `yandexyango://route?${url.split('?')[1]}`
   if (natif || !/android/i.test(agent) || !/chrome\//i.test(agent)) return url
   return `intent://${url.replace(/^https:\/\//, '')}#Intent;scheme=https;package=com.yandex.yango;S.browser_fallback_url=${encodeURIComponent(url)};end`
 }

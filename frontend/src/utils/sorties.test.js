@@ -54,9 +54,10 @@ describe('sorties', () => {
     expect(trier([c, b, a], { q: 'soccoce' }, [5.35, -4], null)).toEqual([])
     expect(trier([c, b, a], { q: 'soccoce' }, [5.35, -4], null, [], [b, a]).map(x => x.id)).toEqual([2, 1])
   })
-  it('Yango : ouverture directe dans Chrome sur Android seulement, avec le lien habituel en secours', () => {
+  it('Yango : ouverture directe sur iPhone et dans Chrome sur Android, lien habituel ailleurs', () => {
     const u = lienYango(null, [5.36, -3.97]), a = 'Mozilla/5.0 (Linux; Android 14) Chrome/140 Mobile'
     expect(lienYangoDirect(u, a)).toMatch(/^intent:\/\/yango\.go\.link\/route\?.*package=com\.yandex\.yango;S\.browser_fallback_url=https%3A/)
-    expect([lienYangoDirect(u, 'iPhone Safari'), lienYangoDirect(u, a, true)]).toEqual([u, u])
+    expect([lienYangoDirect(u, 'Windows Chrome/140'), lienYangoDirect(u, a, true)]).toEqual([u, u])
+    expect(lienYangoDirect(u, 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5)')).toMatch(/^yandexyango:\/\/route\?end-lat=5\.360000&end-lon=-3\.970000/)
   })
 })
