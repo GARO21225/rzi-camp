@@ -16,7 +16,7 @@ from .inventaires import bilan
 from .models import ArticleStockGH, BienGH, CommandeAchatGH, InventaireGH
 from .preparations import consommations
 from .synthese import familles_par_categorie, lire_periode, mouvements
-from .warehouse import nombre
+from .warehouse import nombre, texte
 
 MAX_PDF, MAX_EXCEL = 1500, 50000
 
@@ -29,7 +29,7 @@ def _stocks(debut, fin, request):
         total += v or 0
         dispo = a.stock - perdus.get(a.pk, 0) + suivis.get(a.pk, {}).get("disponibles", 0)
         l.append([a.code, a.nom, familles.get(a.categorie.lower(), ""), a.categorie, a.stock, a.unite, suivis.get(a.pk, {}).get("total", ""), a.seuil_alerte or "", "Épuisé" if dispo <= 0 else "Stock bas" if a.seuil_alerte and dispo <= a.seuil_alerte else "En stock",
-                  ", ".join(f"{x.emplacement.nom} : {nombre(x.quantite)}" for x in a.par_emplacement.all() if x.quantite), round(a.cmp, 2) if a.cmp is not None else "", round(v) if v is not None else ""])
+                  ", ".join(f"{x.emplacement.nom} : {texte(x.quantite)}" for x in a.par_emplacement.all() if x.quantite), round(a.cmp, 2) if a.cmp is not None else "", round(v) if v is not None else ""])
     return "État des stocks", ["Code", "Article", "Famille", "Catégorie", "Stock", "Unité", "Suivis à l'unité", "Seuil", "Niveau", "Emplacements", "Coût moyen", "Valeur"], l, ["", "Total", *[""] * 9, round(total)]
 
 
@@ -147,7 +147,7 @@ def _pdf(titre, sous, colonnes, lignes, total):
     tete_d, gras_d = ParagraphStyle("td", parent=tete, alignment=2), ParagraphStyle("gd", parent=gras, alignment=2)
     chiffres = {i for i in range(len(colonnes)) if any(isinstance(l[i], (int, float, Decimal)) for l in lignes[:200])}
     P = lambda v, s=None: Paragraph(escape(_texte(v)), s or (droite if isinstance(v, (int, float, Decimal)) else corps))
-    poids = [min(34, max(len(c) * .8, *(len(_texte(l[i])) for l in lignes[:200]), 7)) for i, c in enumerate(colonnes)]
+    poids = [min(34, max(len(c) * .8, *(len(_texte(l[i])) for l in lignes[:200]) + 2.5, 8)) for i, c in enumerate(colonnes)]
     large = landscape(A4)[0] - 24 * mm
     t = Table([[P(c, tete_d if i in chiffres else tete) for i, c in enumerate(colonnes)], *([P(v) for v in l] for l in lignes), *([[P(v, gras_d if i in chiffres else gras) for i, v in enumerate(total)]] if total else [])], colWidths=[large * p / sum(poids) for p in poids], repeatRows=1)
     t.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#33408b")), ("VALIGN", (0, 0), (-1, -1), "TOP"), ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#f5f7fc")]),
