@@ -415,8 +415,9 @@ export const notifications = {
   list: (p) => api.get('/api/notifications/', {params:p}),
   compteur: () => api.get('/api/notifications/compteur/'),
   marquerLu: (id) => api.post(`/api/notifications/${id}/marquer_lu/`),
-  toutLire: () => api.post('/api/notifications/tout_lire/'),
-  lire: (id) => api.post('/api/notifications/lire/', { id }),
+  centre: (p) => api.get('/api/notifications/centre/', { params: p }),
+  toutLire: (filtres) => api.post('/api/notifications/tout_lire/', filtres || {}),
+  lire: (id, lu = true) => api.post('/api/notifications/lire/', { id, lu }),
 }
 export const alertes = {
   list: () => api.get('/api/alertes/'),

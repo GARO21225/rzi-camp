@@ -158,7 +158,7 @@ export const ROLE_LABELS = {
 // '/boutique' pour un résident : vue « Mon bar » (sa carte, SON bon, SES
 // consommations - filtré côté API, cf. restauration/views.py _profil_bar).
 // '/induction' et '/induction-camp' : un agent n'y voit que SA propre induction.
-export const PAGES_TOUJOURS_AUTORISEES = ['/accueil', '/mon-compte', '/sos', '/sorties', '/guides', '/conduite', '/boutique', '/induction', '/induction-camp']
+export const PAGES_TOUJOURS_AUTORISEES = ['/accueil', '/notifications', '/mon-compte', '/sos', '/sorties', '/guides', '/conduite', '/boutique', '/induction', '/induction-camp']
 
 // is_staff/is_superuser (vérité Django) prime toujours sur profile.role.
 export function getRole(user) {
@@ -286,7 +286,7 @@ const LIBELLES_COURTS = {
   '/historique':'Historique', '/voyages':'Voyages', '/plaintes':'Plaintes',
   '/personnel':'Personnel', '/presences':'Présences', '/rotations':'Mobilité',
   '/reservations':'Réservations', '/operations':'Centre Op.', '/workflows':'Workflows', '/boutique-pos':'POS', '/induction-admin':'QHSE', '/induction-camp':'Induction', '/conduite':'Conduite',
-  '/mon-compte':'Mon compte', '/sos':'SOS', '/sorties':'Sorties', '/guides':'Guides', '/guesthouse':'Guest House', '/parcours':'Parcours', '/hotels':'Hôtels', '/warehouse':'Warehouse',
+  '/mon-compte':'Mon compte', '/notifications':'Notifications', '/sos':'SOS', '/sorties':'Sorties', '/guides':'Guides', '/guesthouse':'Guest House', '/parcours':'Parcours', '/hotels':'Hôtels', '/warehouse':'Warehouse',
 }
 
 export function iconeEtLibelle(item) {

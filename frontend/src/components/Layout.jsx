@@ -20,11 +20,8 @@ import { rolesAPI, batiments, suiviConvois, itinerairesModeles, inductionCamp } 
 
 /* REFONTE: logo migré du base64 inline vers le fichier PNG du design system */
 
+import { pageDe } from '../utils/centreNotif'
 import { libelleProfil, getRole, isAdminUser, accesGuestHouse, droitsWarehouse, buildNav, isPathAllowed, homePathFor } from '../constants/roleNav'
-
-// Page calculée par le serveur (SimpleNotification.page), la même que celle de la notification du téléphone.
-// Chemin interne seulement : jamais « //site »
-const pageNotif = (n) => /^\/(?![\\/])/.test(n.lien || '') ? n.lien : '/accueil'
 
 function NotifPanel({ items, count, onClose, onMarkAll, onRead, navigate }) {
   const [son, setSon] = React.useState(sonNotifActif())
@@ -57,7 +54,7 @@ function NotifPanel({ items, count, onClose, onMarkAll, onRead, navigate }) {
             </div>
           : affichees.map(n => (
             <button type="button" key={n.id} className="notif-ligne"
-              onClick={() => { if (!n.lu) onRead?.(n.id); onClose(); navigate(n.source === 'system' ? pageNotif(n) : n.source === 'induction_expiry' ? '/induction' : '/evenements') }}
+              onClick={() => { if (!n.lu) onRead?.(n.id); onClose(); navigate(n.source === 'system' ? pageDe(n.lien) : n.source === 'induction_expiry' ? '/induction' : '/evenements') }}
               style={{ padding: '12px 16px', background: n.lu ? '#ffffff' : 'rgba(37,99,235,.04)', cursor: 'pointer', display: 'flex', gap: 12, alignItems: 'flex-start', width: '100%', textAlign: 'left', font: 'inherit', border: 'none', borderBottom: '1px solid #e2e8f0' }}
               onMouseEnter={e => e.currentTarget.style.background = '#f8fafc'}
               onMouseLeave={e => e.currentTarget.style.background = n.lu ? '#ffffff' : 'rgba(37,99,235,.04)'}>
@@ -80,9 +77,9 @@ function NotifPanel({ items, count, onClose, onMarkAll, onRead, navigate }) {
         )}
       </div>
       <div style={{ padding: '10px 14px', borderTop: '1px solid #e2e8f0', background: '#f8fafc' }}>
-        <button onClick={() => { onClose(); navigate('/evenements') }}
+        <button onClick={() => { onClose(); navigate('/notifications') }}
           style={{ width: '100%', background: 'var(--rzc-navy)', color: '#ffffff', border: 'none', padding: '9px', borderRadius: 10, cursor: 'pointer', fontSize: 13, fontWeight: 600 }}>
-          Voir tous les événements →
+          Voir toutes les notifications
         </button>
       </div>
     </div>
