@@ -4,6 +4,7 @@ import React, { useState } from 'react'
 import { guesthouseAPI } from '../../api'
 import { toast } from '../../toast'
 import { controleReception, enNombre, montantLigne, nouvelleCle, unite } from '../../utils/entrepot'
+import { ChampsLot } from './Lots'
 import { Badge, Btn, C, Champ, Fenetre, Ico, messageErreur } from './ui'
 
 const B = guesthouseAPI.warehouse.commandes
@@ -33,8 +34,8 @@ export function FormReception({ c, lieux, onClose, onFait }) {
   const [occupe, envoyer] = useEnvoi(c, 'recevoir', onFait)
   const maj = (id, p) => { setL(x => ({ ...x, [id]: { ...x[id], ...p } })); setControle(false) }
   const etats = lignes.map(x => [x, controleReception(x, l[x.id])]), remplies = etats.filter(([, e]) => e.recue > 0)
-  const pret = remplies.length > 0 && etats.every(([, e]) => !e.erreur) && controle && f.date_reception
-  const valider = () => envoyer({ ...f, lignes: remplies.map(([x, e]) => ({ ligne: x.id, recue: e.recue, refusee: e.refusee, motif_refus: l[x.id].motif_refus, raison_ecart: l[x.id].raison_ecart, emplacement: l[x.id].emplacement || null })) },
+  const pret = remplies.length > 0 && etats.every(([, e]) => !e.erreur) && remplies.every(([x, e]) => !x.par_lot || !e.acceptee || l[x.id].peremption) && controle && f.date_reception
+  const valider = () => envoyer({ ...f, lignes: remplies.map(([x, e]) => ({ ligne: x.id, recue: e.recue, refusee: e.refusee, motif_refus: l[x.id].motif_refus, raison_ecart: l[x.id].raison_ecart, emplacement: l[x.id].emplacement || null, ...(x.par_lot ? { peremption: l[x.id].peremption, reference_lot: l[x.id].reference_lot } : {}) })) },
     r => (r.statut === 'recue' ? 'Commande entièrement reçue. Le stock est à jour.' : 'Réception enregistrée. Le stock est à jour.'))
   return (
     <Fenetre titre="Réceptionner" sous={`${c.numero}, ${c.fournisseur_nom}`} onClose={onClose} largeur={640} pied={<Btn genre="plein" disabled={occupe || !pret} onClick={valider} style={{ flex: 1 }}>Faire entrer en stock</Btn>}>
@@ -49,6 +50,7 @@ export function FormReception({ c, lieux, onClose, onFait }) {
               <Btn petit onClick={() => maj(x.id, { recue: virgule(x.reste) })} aria-label={`Tout est arrivé : ${x.nom}`}>Tout</Btn></div></div>
             {e.recue > 0 && <div style={{ display: 'grid', gap: 10, marginTop: 10 }}>
               {lieux.length > 1 && <Champ label="Rangé dans"><select className="ghx-in" value={s.emplacement} onChange={y => maj(x.id, { emplacement: y.target.value })}>{lieux.map(y => <option key={y.id} value={y.id}>{y.nom}</option>)}</select></Champ>}
+              {x.par_lot && e.acceptee > 0 && <><div style={DEUX}><ChampsLot valeur={s} onChange={p => maj(x.id, p)} /></div><div className="ghx-doux">Plusieurs dates dans la livraison ? Indiquez ici la première, puis réceptionnez le reste avec l'autre date.</div></>}
               {s.refus ? <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'flex-end' }}><Champ label="Refusé"><input className="ghx-in ghx-num" style={chiffre} inputMode="decimal" value={s.refusee} onChange={y => maj(x.id, { refusee: y.target.value })} /></Champ>
                 <Champ label="Pourquoi" style={{ flex: '1 1 180px' }}><input className="ghx-in" maxLength={250} placeholder="cassé, périmé, mauvais article" value={s.motif_refus} onChange={y => maj(x.id, { motif_refus: y.target.value })} /></Champ></div>
                 : <Btn petit genre="lien" onClick={() => maj(x.id, { refus: true })} style={{ justifySelf: 'start' }}>Une partie n'est pas conforme</Btn>}

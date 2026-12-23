@@ -199,7 +199,7 @@ def _argent(valeur):
 def enregistrer(article_id, type_mouvement, quantite, user=None, motif=None, **details):
     """Applique un mouvement et le journalise. details : emplacement, conditionnement (id) et coefficient (alors `quantite` =
     nombre de cartons), prix_conditionnement ou prix_unitaire, fournisseur, reference, destination, commentaire, date_reelle,
-    cle, import_achat. Réservés à receptions.py et biens.py : fournisseur_fiche, montant (prix total exact), cout (retour au fournisseur). Correction : `quantite` = quantité comptée DANS L'EMPLACEMENT.
+    cle, import_achat. Article suivi par lot (lots.py) : lot (id, sortie ou correction), peremption et reference_lot (entrée). Réservés à receptions.py et biens.py : fournisseur_fiche, montant (prix total exact), cout (retour au fournisseur). Correction : `quantite` = quantité comptée DANS L'EMPLACEMENT.
     Renvoie le MouvementStockGH (celui déjà enregistré si `cle` est connue)."""
     if type_mouvement not in MOTIFS_PAR_TYPE:
         raise MouvementRefuse("Type de mouvement inconnu.")
@@ -242,7 +242,9 @@ def enregistrer(article_id, type_mouvement, quantite, user=None, motif=None, **d
             if not fiche and type_mouvement == "entree" and details.get("fournisseur"):
                 from .achats import fiche_fournisseur
                 fiche = fiche_fournisseur(details["fournisseur"])      # nouveau nom = nouvelle fiche, à compléter
-            return _ecrire(art, type_mouvement, motif, ecart, e, ici, user, prix_unitaire=prix, montant=montant, date_reelle=date_reelle, cle=cle,
+            from .lots import pour_mouvement
+            lot = pour_mouvement(art, type_mouvement, motif, ecart, e, ici, {**details, "date_reelle": date_reelle, "fiche": fiche})
+            return _ecrire(art, type_mouvement, motif, ecart, e, ici, user, lot=lot, prix_unitaire=prix, montant=montant, date_reelle=date_reelle, cle=cle,
                            fournisseur=fiche.nom if fiche else (details.get("fournisseur") or "")[:150], fournisseur_fiche=fiche, reference=(details.get("reference") or "")[:80],
                            destination=(details.get("destination") or "")[:80], commentaire=commentaire,
                            import_achat=details.get("import_achat"), ligne_demande=details.get("ligne_demande"), cout=details.get("cout"), **cond)
@@ -253,7 +255,7 @@ def enregistrer(article_id, type_mouvement, quantite, user=None, motif=None, **d
         raise
 
 
-def transferer(article_id, de, vers, quantite, user=None, commentaire="", date_reelle=None, cle=None):
+def transferer(article_id, de, vers, quantite, user=None, commentaire="", date_reelle=None, cle=None, lot=None):
     """Déplace du stock : deux lignes liées (départ −q, arrivée +q). Le stock total ne change pas. Renvoie la ligne de départ."""
     cle, date_reelle = str(cle or "")[:64] or None, _date_reelle(date_reelle)
     de, vers = trouver_emplacement(de), trouver_emplacement(vers)
@@ -273,7 +275,8 @@ def transferer(article_id, de, vers, quantite, user=None, commentaire="", date_r
             r = _repartition(art)
             if q > r.get(de.pk, 0):
                 raise MouvementRefuse(f"Il n'y a que {texte(r.get(de.pk, 0))} {art.unite} de « {art.nom} » dans « {de.nom} ».")
-            champs = {"date_reelle": date_reelle, "commentaire": (commentaire or "").strip()}
+            from .lots import a_deplacer
+            champs = {"lot": a_deplacer(art, lot, de, q, r), "date_reelle": date_reelle, "commentaire": (commentaire or "").strip()}
             depart = _ecrire(art, "transfert", "transfert", -q, de, r[de.pk], user, total=False, cle=cle, **champs)
             _ecrire(art, "transfert", "transfert", q, vers, r.get(vers.pk, Decimal(0)), user, total=False, transfert_de=depart, **champs)
             return depart
@@ -363,10 +366,12 @@ def annuler(mouvement_id, justification, user=None):
         if m.motif == "suivi_unite":
             from .biens import annuler_identification
             annuler_identification(m, justification, user)
+        from .lots import verifier_annulation
+        verifier_annulation(art, lignes)
         from .demandes_stock import mouvement_annule
         mouvement_annule(m, user)
         for x, e, ici in faits:
-            fait = _ecrire(art, "annulation", "annulation", -x.quantite, e, ici, user, total=x.type_mouvement != "transfert", annule_de=x, cout=x.cout_unitaire, prix_unitaire=x.prix_unitaire,
+            fait = _ecrire(art, "annulation", "annulation", -x.quantite, e, ici, user, total=x.type_mouvement != "transfert", annule_de=x, lot=x.lot, cout=x.cout_unitaire, prix_unitaire=x.prix_unitaire,
                            montant=x.montant, date_reelle=timezone.localdate(), reference=x.numero, commentaire=justification)
         if commande:
             apres_annulation(commande, m, justification, user)

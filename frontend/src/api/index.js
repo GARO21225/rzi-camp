@@ -501,6 +501,14 @@ export const guesthouseAPI = {
     mouvements: (p) => api.get('/api/guesthouse/warehouse/mouvements/', { params: p }),
     annuler: (id, justification) => api.post(`/api/guesthouse/warehouse/mouvements/${id}/annuler/`, { justification }),
     emplacements: ghCrud('warehouse/emplacements'),   // lot 1c
+    // Lot 3b : lots et péremptions
+    lots: {
+      list: () => api.get('/api/guesthouse/warehouse/lots/'),
+      get: (id) => api.get(`/api/guesthouse/warehouse/lots/${id}/`),
+      modifier: (id, d) => api.patch(`/api/guesthouse/warehouse/lots/${id}/`, d),
+      dater: (d) => api.post('/api/guesthouse/warehouse/lots/dater/', d),
+      suivre: (articles) => api.post('/api/guesthouse/warehouse/lots/suivre/', { articles }),
+    },
     // Lot 3a : linge, équipements et mobilier suivis à l'unité
     biens: {
       list: (p) => api.get('/api/guesthouse/warehouse/biens/', { params: p }),

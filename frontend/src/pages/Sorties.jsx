@@ -16,7 +16,7 @@ import { getLangue } from '../i18n'
 import { Categories, Champ, EcranRecherche, IcoLieu, LigneLieu, STYLE_RECHERCHE } from '../components/RechercheSortie'
 import { demanderPosition, messageErreur as erreurGps, messageLocalisationRefusee, verifierEnvironnement } from '../utils/gps'
 import { distanceM } from '../utils/guidageSos'
-import { autresApplis, lienWhatsApp, lienYango, texteKm, texteMin, trier, YANGO } from '../utils/sorties'
+import { autresApplis, lienWhatsApp, lienYango, lienYangoDirect, texteKm, texteMin, trier, YANGO } from '../utils/sorties'
 import { debloquerVoix } from '../utils/voix'
 
 const S = guesthouseAPI.sorties
@@ -37,6 +37,7 @@ const STYLE = `
 .so-rentrer { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 54px; padding: 8px 16px; border: 0; border-radius: 11px; background: ${C.marque}; color: #fff; font: 700 15.5px 'IBM Plex Sans', sans-serif; cursor: pointer; text-align: left; transition: background-color .15s ease-out, transform .12s ease-out; }
 .so-rentrer:active { transform: scale(.985); } .so-rentrer:disabled { opacity: .55; cursor: not-allowed; }
 .so-yango { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 0 16px; border-radius: 10px; background: #ffdd00; color: #1c1a16; font-weight: 700; text-decoration: none; }
+.so-vu { position: absolute; z-index: 610; left: 12px; right: 12px; bottom: 22px; max-width: 430px; margin: 0 auto; background: #fff; border-radius: 14px; padding: 14px; box-shadow: 0 8px 28px rgba(20,27,51,.3); max-height: 70%; overflow-y: auto; }
 .so-fiche { padding: 16px; border-bottom: 1px solid ${C.filet}; background: ${C.fond}; }
 @media (hover: hover) and (pointer: fine) { .so-rentrer:not(:disabled):hover { background: #28336f; } }
 @media (max-width: 1099px) { .so { grid-template-columns: 340px minmax(0, 1fr); } }
@@ -67,6 +68,7 @@ export default function Sorties() {
   const [edition, setEdition] = useState(null), [maj, setMaj] = useState(false), [yangoVu, setYangoVu] = useState(() => !!lire(CLE_YANGO))
   const haut = useRef(null), champ = useRef(null), liste = useRef(null)
   const [panneRoute, setPanneRoute] = useState(false)
+  const [vu, setVu] = useState(null), [ouvreYango, setOuvreYango] = useState(false)   // lieu consulté sur la carte (sans calculer de trajet)
   const [ecran, setEcran] = useState(false), [recents, setRecents] = useState(() => lire(CLE_RECENTS) || [])   // derniers lieux choisis, sur ce téléphone seulement
 
   const charger = useCallback(() => S.list().then(r => {
@@ -130,7 +132,7 @@ export default function Sorties() {
   const cadre = useMemo(() => centre || (route ? route.trace : base ? [base] : null), [centre, route, base])
 
   const choisir = useCallback(async (d, partir = false) => {
-    setDest(d); setRoute(null); setCentre(null); setEcran(false); setPanneRoute(false)
+    setVu(null); setDest(d); setRoute(null); setCentre(null); setEcran(false); setPanneRoute(false)
     if (d.id) setRecents(x => { const l = [d.id, ...x.filter(i => i !== d.id)].slice(0, 5); ecrire(CLE_RECENTS, l); return l })
     if (etroit) haut.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }); else liste.current?.scrollTo({ top: 0, behavior: 'smooth' })
     let de = prepare && !d.guest ? guest : moi
@@ -157,7 +159,13 @@ export default function Sorties() {
     if (!(await confirmDialog(`Retirer « ${l.nom} » de la liste des résidents ?`))) return
     try { await S.delete(l.id); setDest(null); setRoute(null); recharger() } catch (e) { toast.error(messageErreur(e)) }
   }
-  const yango = de => dehors(lienYango(de || (prepare && !dest.guest ? null : moi), [dest.latitude, dest.longitude]))
+  const yango = (de, vers = dest) => {
+    const url = lienYango(de || (prepare && !vers.guest ? null : moi), [vers.latitude, vers.longitude]), direct = lienYangoDirect(url, navigator.userAgent, natif())
+    return { ...(direct === url ? dehors(url) : { href: direct }), onClick: () => { setOuvreYango(true); setTimeout(() => setOuvreYango(false), 5000) } }
+  }
+  // La connexion au service de Yango est préparée dès qu'un lieu est affiché : le lien s'ouvre plus vite
+  const pretYango = !!(dest || vu)
+  useEffect(() => { if (!pretYango || document.querySelector('link[data-yango]')) return; const l = Object.assign(document.createElement('link'), { rel: 'preconnect', href: 'https://yango.go.link' }); l.dataset.yango = '1'; document.head.appendChild(l) }, [pretYango])
   const magasin = /iphone|ipad|ipod/i.test(navigator.userAgent) ? [['App Store', YANGO.ios]] : /android/i.test(navigator.userAgent) ? [['Google Play', YANGO.android]] : [['Android', YANGO.android], ['iPhone', YANGO.ios]]
 
   if (!data) return <div role="status" style={{ padding: 32, color: C.doux }}>Chargement…</div>
@@ -197,7 +205,7 @@ export default function Sorties() {
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
               <Btn genre="plein" onClick={demarrer} disabled={cherche} style={{ minHeight: 48 }}>Démarrer</Btn>
-              <a className="so-yango" {...yango()}>Commander un Yango</a>
+              <a className="so-yango" {...yango()}>{ouvreYango ? 'Ouverture de Yango…' : 'Commander un Yango'}</a>
             </div>
             <div style={{ display: 'flex', gap: '4px 14px', flexWrap: 'wrap', marginTop: 10, fontSize: 13.5 }}>
               <a {...dehors(lienWhatsApp([dest.id || dest.guest ? dest.nom : '', dest.adresse], [dest.latitude, dest.longitude]))} style={{ color: '#0b7a3b', fontWeight: 600, padding: '8px 0' }}>Envoyer sur WhatsApp</a>
@@ -236,16 +244,24 @@ export default function Sorties() {
           <MapContainer center={base || [5.354, -4.002]} zoom={13} zoomControl={!etroit} preferCanvas style={{ height: '100%', width: '100%' }}>
             <TileLayer url={TUILES_RUES} maxZoom={19} attribution="Esri, © OpenStreetMap" />
             {lieux.filter(l => l.categorie !== 'quartier').slice(0, 400).map(l => (
-              <CircleMarker key={l.id} center={[l.latitude, l.longitude]} radius={l.recommande ? 9 : 6.5} bubblingMouseEvents={false} pathOptions={{ color: '#fff', weight: 2, fillColor: l.recommande ? '#f2b01e' : '#d9581c', fillOpacity: 1 }} eventHandlers={{ click: () => choisir(l) }}><Tooltip>{l.nom}</Tooltip></CircleMarker>))}
+              <CircleMarker key={l.id} center={[l.latitude, l.longitude]} radius={vu?.id === l.id ? 11 : l.recommande ? 9 : 6.5} bubblingMouseEvents={false} pathOptions={{ color: '#fff', weight: 2, fillColor: vu?.id === l.id ? '#33408b' : l.recommande ? '#f2b01e' : '#d9581c', fillOpacity: 1 }} eventHandlers={{ click: () => setVu(l) }}><Tooltip>{l.nom}</Tooltip></CircleMarker>))}
             {route && <><Polyline positions={route.trace} pathOptions={{ color: '#fff', weight: 9, opacity: .9 }} /><Polyline positions={route.trace} pathOptions={{ color: '#33408b', weight: 5}} /></>}
-            {maisons.map(m => <Marker key={`m${m.id}`} position={[m.latitude, m.longitude]} icon={pointArrivee(true)} opacity={!g || m.id === g.id ? 1 : .55} eventHandlers={{ click: () => choisir({ guest: true, nom: m.nom, latitude: m.latitude, longitude: m.longitude }) }}><Tooltip direction="top" offset={[0, -42]}>{m.nom}</Tooltip></Marker>)}
+            {maisons.map(m => <Marker key={`m${m.id}`} position={[m.latitude, m.longitude]} icon={pointArrivee(true)} opacity={!g || m.id === g.id ? 1 : .55} eventHandlers={{ click: () => setVu({ guest: true, nom: m.nom, latitude: m.latitude, longitude: m.longitude }) }}><Tooltip direction="top" offset={[0, -42]}>{m.nom}</Tooltip></Marker>)}
             {dest && !dest.guest && <Marker position={[dest.latitude, dest.longitude]} icon={pointArrivee(false)} />}
             {moi && <Marker position={moi} icon={iconeMoi} />}
-            <Vue cadre={cadre} sel={dest && !route ? [dest.latitude, dest.longitude] : null} onPoint={p => choisir({ nom: 'Point sur la carte', latitude: p[0], longitude: p[1] })} />
+            <Vue cadre={cadre} sel={dest && !route ? [dest.latitude, dest.longitude] : null} onPoint={p => setVu(vu ? null : { nom: 'Point sur la carte', latitude: p[0], longitude: p[1] })} />
+            {vu && !vu.id && !vu.guest && <CircleMarker center={[vu.latitude, vu.longitude]} radius={9} pathOptions={{ color: '#fff', weight: 2, fillColor: '#33408b', fillOpacity: 1 }} />}
           </MapContainer>
         </MapSafe>
         {etroit && <button type="button" className="rs-barre rs-flotte" onClick={() => setEcran(true)}><span style={{ color: C.marque, display: 'flex' }}><IcoLieu n="chercher" t={21} /></span><span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: dest || filtre.q ? C.encre : C.doux }}>{dest?.nom || filtre.q || 'Où allez-vous ?'}</span></button>}
-        <button type="button" className="ghx-btn" onClick={() => localiser(true)} disabled={cherche} style={{ position: 'absolute', zIndex: 600, right: 12, bottom: 22, boxShadow: '0 3px 12px rgba(20,27,51,.22)' }}>{cherche ? 'Recherche…' : 'Ma position'}</button>
+        {vu && <div role="dialog" aria-label={vu.nom} className="so-vu">
+          <div style={{ display: 'flex', gap: 10 }}><div style={{ flex: 1, minWidth: 0 }}><h2 style={{ fontSize: 16.5, overflowWrap: 'anywhere' }}>{vu.nom}</h2><div className="ghx-doux" style={{ overflowWrap: 'anywhere' }}>{vu.guest ? 'Guest House' : vu.id ? [libelle(vu.categorie), vu.adresse].filter(Boolean).join(' · ') : 'Endroit choisi sur la carte'}</div></div>
+            <button type="button" className="ghx-btn" data-petit aria-label="Fermer" onClick={() => setVu(null)} style={{ width: 40, padding: 0, flexShrink: 0 }}><Ico n="fermer" /></button></div>
+          {vu.note && <div style={{ color: C.texte, marginTop: 6 }}>« {vu.note} »</div>}
+          <div style={{ display: 'flex', gap: '2px 14px', flexWrap: 'wrap', marginTop: 6, fontSize: 13.5, color: C.texte }}>{base && <span className="ghx-num"><b>{texteKm(distanceM(base, [vu.latitude, vu.longitude]))}</b> <span>à vol d'oiseau</span></span>}{vu.horaires && <span><span>Horaires publiés</span> : {vu.horaires}</span>}</div>
+          <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}><Btn genre="plein" onClick={() => choisir(vu)} style={{ flex: '1 1 110px', minHeight: 44 }}>Y aller</Btn><a className="so-yango" style={{ flex: '1 1 90px', minHeight: 44 }} {...yango(null, vu)}>{ouvreYango ? 'Ouverture…' : 'Yango'}</a>{vu.telephone && <a className="ghx-btn" style={{ minHeight: 44 }} href={`tel:${vu.telephone.split(';')[0].replace(/[^+\d]/g, '')}`}>Appeler</a>}</div>
+        </div>}
+        {!vu && <button type="button" className="ghx-btn" onClick={() => localiser(true)} disabled={cherche} style={{ position: 'absolute', zIndex: 600, right: 12, bottom: 22, boxShadow: '0 3px 12px rgba(20,27,51,.22)' }}>{cherche ? 'Recherche…' : 'Ma position'}</button>}
       </section>
 
       {nav && dest && <NavigationSortie key={`${dest.latitude},${dest.longitude}`} depart={nav.depart} dest={dest} routeInitiale={nav.route} yango={yango} onRentrer={g ? rentrer : null} onFermer={() => setNav(null)} />}

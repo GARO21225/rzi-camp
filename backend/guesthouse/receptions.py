@@ -94,14 +94,14 @@ def recevoir(pk, donnees, user):
             acceptee, attendu = recue - refusee, reste(l, s[l.pk])
             if acceptee > attendu and not raison:
                 raise MouvementRefuse(f"« {nom} » : attendu {texte(attendu)} {unite}, accepté {texte(acceptee)}. Expliquez cet écart, ou refusez ce qui est en trop.")
-            prets.append((l, acceptee, refusee, motif, raison if acceptee > attendu else "", x.get("emplacement"), max(acceptee - attendu, ZERO)))
+            prets.append((l, acceptee, refusee, motif, raison if acceptee > attendu else "", x.get("emplacement"), max(acceptee - attendu, ZERO), {"peremption": x.get("peremption"), "reference_lot": x.get("reference_lot")}))
         if not prets:
             raise MouvementRefuse("Indiquez au moins une quantité arrivée.")
         r = ReceptionGH.objects.create(commande=c, date_reception=_date_reelle(donnees.get("date_reception")), bon_livraison=str(donnees.get("bon_livraison") or "").strip()[:80],
                                        notes=str(donnees.get("notes") or "").strip()[:250], par=user, par_nom=_nom(user), cle=cle)
         detail, soucis = [], []
-        for l, acceptee, refusee, motif, raison, emplacement, trop in sorted(prets, key=lambda p: p[0].article_id):      # articles verrouillés toujours dans le même ordre
-            m = enregistrer(l.article_id, "entree", acceptee, user, "achat", date_reelle=r.date_reception, emplacement=emplacement, fournisseur_fiche=c.fournisseur,
+        for l, acceptee, refusee, motif, raison, emplacement, trop, lot in sorted(prets, key=lambda p: p[0].article_id):      # articles verrouillés toujours dans le même ordre
+            m = enregistrer(l.article_id, "entree", acceptee, user, "achat", date_reelle=r.date_reception, emplacement=emplacement, **lot, fournisseur_fiche=c.fournisseur,
                             reference=" ".join(v for v in (r.numero, r.bon_livraison) if v), commentaire=f"Commande {c.numero}{f'. {raison}' if raison else ''}",
                             prix_unitaire=(l.montant / l.quantite).quantize(CENT) if l.montant else None, montant=(l.montant * acceptee / l.quantite).quantize(CENT) if l.montant else None) if acceptee else None
             LigneReceptionGH.objects.create(reception=r, ligne_commande=l, acceptee=acceptee, refusee=refusee, motif_refus=motif, raison_ecart=raison, mouvement=m)
@@ -175,7 +175,7 @@ def valider_retour(pk, donnees, user):
     ids = _demandes_de(c)
     art = r.ligne.ligne_commande.article
     r.mouvement = enregistrer(art.pk, "sortie", r.quantite, user, "retour_fourn", emplacement=r.emplacement, fournisseur_fiche=c.fournisseur, fournisseur=c.fournisseur.nom, reference=c.numero,
-                              commentaire=r.motif, cout=r.ligne.mouvement.cout_unitaire)
+                              commentaire=r.motif, lot=r.ligne.mouvement.lot_id, cout=r.ligne.mouvement.cout_unitaire)
     r.statut = "valide"
     r.save()
     _etape("retour_valide", user, f"{art.nom} : {texte(r.quantite)}", commande=c)

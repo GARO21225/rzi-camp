@@ -346,6 +346,7 @@ class CategorieGH(models.Model):
     (guesthouse/achats_views.py). famille vide = « à classer », jamais devinée."""
     nom = models.CharField(max_length=60, unique=True)
     famille = models.ForeignKey(FamilleGH, on_delete=models.PROTECT, null=True, blank=True, related_name="categories")
+    alerte_peremption = models.PositiveSmallIntegerField(null=True, blank=True, help_text="Alerter tant de jours avant la péremption (vide = aucune alerte). L'article peut avoir son propre délai")
     history = HistoricalRecords()
 
     class Meta:
@@ -394,6 +395,10 @@ class ArticleStockGH(models.Model):
     stock = models.DecimalField(max_digits=12, decimal_places=3, default=0)
     # Coût moyen pondéré (lot 2b), écrit par warehouse.py SEULEMENT ; vide = aucun prix connu, jamais estimé
     cmp = models.DecimalField(max_digits=18, decimal_places=6, null=True, blank=True, editable=False)
+    # Lots et péremptions (lot 3b, guesthouse/lots.py)
+    par_lot = models.BooleanField(default=False, help_text="Suivi par lot : chaque entrée demande une date de péremption")
+    alerte_peremption = models.PositiveSmallIntegerField(null=True, blank=True, help_text="Jours avant péremption ; vide = délai de la catégorie")
+    conservation = models.CharField(max_length=120, blank=True, default="", help_text="Conditions de conservation : au frais, au sec…")
     # Approvisionnement (lot 2a), tout est facultatif et saisi, jamais calculé d'office
     stock_cible = models.DecimalField(max_digits=12, decimal_places=3, default=0, help_text="Niveau à atteindre quand on commande (0 = non défini)")
     delai_appro = models.PositiveSmallIntegerField(null=True, blank=True, help_text="Délai habituel d'approvisionnement, en jours")
@@ -469,6 +474,31 @@ class ImportAchatGH(models.Model):
         verbose_name = "Import d'achats du warehouse Guest House"
 
 
+class LotStockGH(models.Model):
+    """Lot d'une denrée ou d'une boisson (lot 3b). Sa quantité n'est PAS gardée ici : elle se calcule depuis le journal
+    (lots.quantites), donc elle ne peut pas s'écarter du stock."""
+    article = models.ForeignKey(ArticleStockGH, on_delete=models.PROTECT, related_name="lots")
+    reference = models.CharField(max_length=60, blank=True, default="", help_text="Numéro de lot du fournisseur, s'il y en a un")
+    peremption = models.DateField(db_index=True)
+    fournisseur = models.ForeignKey(FournisseurGH, on_delete=models.SET_NULL, null=True, blank=True, related_name="lots")
+    date_reception = models.DateField(null=True, blank=True)
+    isole = models.BooleanField(default=False, help_text="Endommagé ou douteux : plus proposé, ne sort que pour être détruit ou rendu")
+    raison = models.CharField(max_length=250, blank=True, default="", help_text="Pourquoi il est isolé")
+    annonce_bientot = models.BooleanField(default=False)
+    annonce_perime = models.BooleanField(default=False)
+    date_creation = models.DateTimeField(auto_now_add=True)
+    history = HistoricalRecords()
+
+    class Meta:
+        ordering = ["peremption", "id"]
+        verbose_name = "Lot du warehouse Guest House"
+        constraints = [models.UniqueConstraint(fields=["article", "reference", "peremption"], name="gh_lot_unique")]
+
+    @property
+    def code(self):
+        return self.reference or f"L-{self.pk:05d}"
+
+
 class MouvementStockGH(models.Model):
     TYPES = [
         ("entree", "Entrée"),
@@ -487,6 +517,7 @@ class MouvementStockGH(models.Model):
         ("transfert", "Transfert"),
         ("retour_fourn", "Retour au fournisseur"),
         ("suivi_unite", "Passé en suivi à l'unité"),
+        ("mise_en_lot", "Mise en lot"),
         ("inventaire", "Inventaire"),
         ("annulation", "Annulation d'un mouvement"),
         ("autre", "Autre"),
@@ -523,6 +554,7 @@ class MouvementStockGH(models.Model):
     # Lot 2b : valorisation figée au moment du mouvement. Vide = coût inconnu, ou mouvement d'avant le lot 2b
     cout_unitaire = models.DecimalField(max_digits=18, decimal_places=6, null=True, blank=True, help_text="Entrée : prix payé ; sortie : coût moyen du moment")
     cmp_apres = models.DecimalField(max_digits=18, decimal_places=6, null=True, blank=True, help_text="Coût moyen de l'article après ce mouvement")
+    lot = models.ForeignKey("LotStockGH", on_delete=models.PROTECT, null=True, blank=True, related_name="mouvements")
     ligne_demande = models.ForeignKey("LigneDemandeStockGH", on_delete=models.PROTECT, null=True, blank=True, related_name="mouvements")
     import_achat = models.ForeignKey(ImportAchatGH, on_delete=models.PROTECT, null=True, blank=True, related_name="mouvements")
     par = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
@@ -584,13 +616,15 @@ class LigneDemandeStockGH(models.Model):
     demande = models.ForeignKey(DemandeStockGH, on_delete=models.CASCADE, related_name="lignes")
     article = models.ForeignKey(ArticleStockGH, on_delete=models.PROTECT, related_name="lignes_demandes")
     quantite = models.DecimalField(max_digits=12, decimal_places=3, help_text="Demandée ; correction : quantité comptée")
+    lot = models.ForeignKey(LotStockGH, on_delete=models.PROTECT, null=True, blank=True, related_name="lignes_demandes", help_text="Lot compté, à détruire… ; vide = le plus proche de sa péremption")
     theorique = models.DecimalField(max_digits=12, decimal_places=3, null=True, blank=True, help_text="Correction : quantité affichée au moment du comptage")
     validee = models.DecimalField(max_digits=12, decimal_places=3, null=True, blank=True)
     delivree = models.DecimalField(max_digits=12, decimal_places=3, default=0)
 
     class Meta:
         ordering = ["id"]
-        constraints = [models.UniqueConstraint(fields=["demande", "article"], name="gh_ligne_demande_unique")]
+        constraints = [models.UniqueConstraint(fields=["demande", "article"], condition=models.Q(lot=None), name="gh_ligne_demande_unique"),
+                       models.UniqueConstraint(fields=["demande", "article", "lot"], name="gh_ligne_demande_lot_unique")]
 
 
 class EtapeDemandeStockGH(models.Model):

@@ -1062,7 +1062,8 @@ class ArticleStockGHViewSet(viewsets.ModelViewSet):
         from .achats import en_commande
         from .models import CategorieGH
         from .biens import suivis_par_article
-        return {**super().get_serializer_context(), "suivis": suivis_par_article(), "reserves": reserves(), "en_commande": en_commande(),
+        from .lots import inutilisables
+        return {**super().get_serializer_context(), "suivis": suivis_par_article(), "inutilisables": inutilisables(), "reserves": reserves(), "en_commande": en_commande(),
                 "familles": {n.lower(): f for n, f in CategorieGH.objects.exclude(famille=None).values_list("nom", "famille__nom")}}
 
     def get_queryset(self):
@@ -1128,7 +1129,7 @@ class ArticleStockGHViewSet(viewsets.ModelViewSet):
                             prix_unitaire=d.get("prix_unitaire"), fournisseur=d.get("fournisseur"), reference=d.get("reference"),
                             destination=d.get("destination"), commentaire=d.get("commentaire"),
                             date_reelle=d.get("date_reelle"), cle=d.get("cle"), emplacement=d.get("emplacement"),
-                            conditionnement=d.get("conditionnement"), coefficient=d.get("coefficient"), prix_conditionnement=d.get("prix_conditionnement"))
+                            peremption=d.get("peremption"), reference_lot=d.get("reference_lot"), conditionnement=d.get("conditionnement"), coefficient=d.get("coefficient"), prix_conditionnement=d.get("prix_conditionnement"))
         except MouvementRefuse as e:
             return Response({"error": str(e)}, status=400)
         # Même saisie envoyée deux fois : on renvoie la ligne déjà enregistrée, sans rien recompter
@@ -1141,7 +1142,7 @@ class ArticleStockGHViewSet(viewsets.ModelViewSet):
         from .warehouse import MouvementRefuse, transferer
         d = request.data
         try:
-            m = transferer(self.get_object().pk, d.get("de"), d.get("vers"), d.get("quantite"), request.user, d.get("commentaire"), d.get("date_reelle"), d.get("cle"))
+            m = transferer(self.get_object().pk, d.get("de"), d.get("vers"), d.get("quantite"), request.user, d.get("commentaire"), d.get("date_reelle"), d.get("cle"), d.get("lot"))
         except MouvementRefuse as e:
             return Response({"error": str(e)}, status=400)
         return Response(MouvementStockGHSerializer(m).data, status=200 if getattr(m, "deja", False) else 201)
@@ -1220,7 +1221,7 @@ class MouvementStockGHViewSet(viewsets.ReadOnlyModelViewSet):
         j = timezone.localdate()
         debut = _date(p.get("debut")) or (j - datetime.timedelta(days=30))
         fin = _date(p.get("fin")) or j
-        qs = MouvementStockGH.objects.select_related("article", "annulation", "annule_de", "emplacement", "transfert_de__emplacement", "transfert_vers__emplacement").filter(date_reelle__gte=debut, date_reelle__lte=fin).order_by("-date_reelle", "-id")
+        qs = MouvementStockGH.objects.select_related("article", "lot", "annulation", "annule_de", "emplacement", "transfert_de__emplacement", "transfert_vers__emplacement").filter(date_reelle__gte=debut, date_reelle__lte=fin).order_by("-date_reelle", "-id")
         if (p.get("emplacement") or "").isdigit():
             from .warehouse import emplacement_principal
             ancien = Q(emplacement__isnull=True) if int(p["emplacement"]) == emplacement_principal().pk else Q(pk__in=[])
