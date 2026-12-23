@@ -57,7 +57,9 @@ export function demanderPosition({ timeout = 15000, maximumAge = 0, secours = 40
 export function messageLocalisationRefusee() {
   const ua = navigator.userAgent || ''
   const natif = !!window.Capacitor?.isNativePlatform?.()
-  const ios = /iPhone|iPad|iPod/i.test(ua)
+  const ios = /iPhone|iPad|iPod/i.test(ua) || (/Macintosh/i.test(ua) && navigator.maxTouchPoints > 1)   // iPad récent
+  // Pas d'appli iPhone publiée : Safari ou l'icône posée sur l'écran d'accueil, qui dépend des réglages de Safari
+  if (ios && !natif) return "Localisation refusée. Sur l'iPhone : Réglages → Confidentialité et sécurité → Service de localisation (activé) → Sites web Safari → « Lorsque l'app est active ». Puis Réglages → Safari → Position → « Autoriser ». Revenez ici et touchez « Réessayer »."
   if (natif || window.matchMedia?.('(display-mode: standalone)').matches) {
     return ios
       ? "Localisation refusée. Ouvrez Réglages → Confidentialité → Service de localisation → Roxgold SiteLife → « Pendant l'utilisation », puis revenez ici et touchez « Réessayer »."

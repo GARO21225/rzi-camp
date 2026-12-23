@@ -1,5 +1,5 @@
-import { describe, it, expect } from 'vitest'
-import { statutGps, verifierEnvironnement, demanderPosition, positionFraiche, messageErreur } from './gps'
+import { describe, it, expect, vi } from 'vitest'
+import { statutGps, verifierEnvironnement, demanderPosition, positionFraiche, messageErreur, messageLocalisationRefusee } from './gps'
 
 describe('statutGps', () => {
   it('ne prétend jamais que la localisation est active sans position réelle', () => {
@@ -39,6 +39,12 @@ describe('environnement et lecture', () => {
     demandes.length = 0
     expect((await demanderPosition({}, nav(ko => ko({ code: 1 })), env)).code).toBe('refuse')   // refus : pas de seconde demande
     expect(demandes).toEqual([true])
+  })
+  it('aide adaptée : Safari sur iPhone n’a ni cadenas ni réglage au nom de l’appli', () => {
+    const ua = vi.spyOn(navigator, 'userAgent', 'get')
+    ua.mockReturnValue('Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) Safari/604.1'); expect(messageLocalisationRefusee()).toMatch(/Sites web Safari/)
+    ua.mockReturnValue('Mozilla/5.0 (Linux; Android 14) Chrome/140'); expect(messageLocalisationRefusee()).toMatch(/cadenas/)
+    ua.mockRestore()
   })
   it('fraîcheur de la position avant départ', () => {
     expect(positionFraiche({ lat: 5, lng: -4, t: 1000 }, 2000)).toBe(true)

@@ -3972,5 +3972,6 @@
 "Signal GPS faible. Le guidage reprendra dès que votre position sera connue.": "Weak GPS signal. Guidance will resume as soon as your position is known.",
 "Ajouter ce lieu à la liste": "Add this place to the list",
 "Votre position n'est pas connue": "Your position is unknown",
-"Vous êtes loin de la Guest House : les distances de la liste partent de la Guest House.": "You are far from the Guest House: distances in the list start from the Guest House."
+"Vous êtes loin de la Guest House : les distances de la liste partent de la Guest House.": "You are far from the Guest House: distances in the list start from the Guest House.",
+"Localisation refusée. Sur l'iPhone : Réglages → Confidentialité et sécurité → Service de localisation (activé) → Sites web Safari → « Lorsque l'app est active ». Puis Réglages → Safari → Position → « Autoriser ». Revenez ici et touchez « Réessayer ».": "Location denied. On iPhone: Settings → Privacy & Security → Location Services (on) → Safari Websites → \"While Using the App\". Then Settings → Safari → Location → \"Allow\". Come back here and tap \"Try again\"."
 }
