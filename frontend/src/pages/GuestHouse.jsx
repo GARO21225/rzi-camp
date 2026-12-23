@@ -19,6 +19,7 @@ import { VERS, suiteDepart, etatChambre, jourLocal } from '../utils/occupationGH
 const Vue3D = lazy(() => import('../components/guesthouse/Vue3DGuestHouse'))
 const MaquetteGH = lazy(() => import('../components/guesthouse/MaquetteGuestHouse'))
 const PlanEditeur = lazy(() => import('../components/guesthouse/PlanEditeur'))
+const SitesOrigine = lazy(() => import('../components/guesthouse/SitesOrigine'))
 const GuestHouses = lazy(() => import('../components/guesthouse/GuestHouses'))
 const Reglages = lazy(() => import('../components/guesthouse/Reglages'))
 const Hotels = lazy(() => import('../components/guesthouse/Hotels'))
@@ -256,6 +257,7 @@ export function ParametrageGuestHouse({ section = 'admin' }) {
       {!erreurChargement && batiments === null && attente}
       {section === 'admin' && batiments && <Suspense fallback={attente}><GuestHouses actuel={bId} onChoisir={id => chargerBatiments().then(() => setBId(id))} onMaj={() => { chargerBatiments(); chargerMaquette() }} /></Suspense>}
       {section === 'admin' && <Suspense fallback={attente}><Hotels /></Suspense>}
+      {section === 'admin' && <Suspense fallback={attente}><SitesOrigine /></Suspense>}
       {section === 'admin' && <Suspense fallback={attente}><Reglages /></Suspense>}
       {section === 'modelisation' && batiments && !batiment && (
         <div style={{ ...carte, maxWidth: 560 }}>Aucun bâtiment enregistré : créez-le d'abord dans « Guest House · Administration ».</div>

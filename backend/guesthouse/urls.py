@@ -1,7 +1,7 @@
 from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
-from . import achats_views, biens_views, demandes_views, exports, hotels, inventaires_views, lots_views, preparations_views, reglages, sorties_views, suivi, synthese, transferts, views, logement, personnes, planning
+from . import achats_views, biens_views, demandes_views, exports, hotels, inventaires_views, lots_views, preparations_views, reglages, sorties_views, suivi, synthese, transferts, views, logement, personnes, planning, demandes_liste, sites
 
 router = DefaultRouter()
 router.register("batiments", views.BatimentGHViewSet, basename="gh-batiment")
@@ -11,6 +11,7 @@ router.register("pieces", views.PieceGHViewSet, basename="gh-piece")
 router.register("types-pieces", views.TypePieceGHViewSet, basename="gh-type-piece")
 router.register("occupations", views.OccupationGHViewSet, basename="gh-occupation")
 router.register("liste-hotels", hotels.HotelViewSet, basename="gh-liste-hotels")
+router.register("sites-origine", sites.SiteOrigineViewSet, basename="gh-site-origine")
 router.register("sorties", sorties_views.LieuSortieViewSet, basename="gh-sortie")
 router.register("warehouse/achats", achats_views.DemandeAchatViewSet, basename="gh-achat")
 router.register("warehouse/commandes", achats_views.CommandeViewSet, basename="gh-commande")
@@ -34,6 +35,7 @@ urlpatterns = [
     path("fiches/", personnes.liste, name="gh-fiches"),
     path("fiches/<int:pk>/", personnes.fiche, name="gh-fiche"),
     path("personnes/", views.personnes, name="gh-personnes"),
+    path("demandes/", demandes_liste.liste, name="gh-demandes"),
     path("demandes/<int:demande_id>/attribuer/", views.attribuer_demande, name="gh-attribuer"),
     path("demandes/<int:demande_id>/refuser/", views.refuser_demande, name="gh-refuser"),
     path("demandes/<int:demande_id>/hors-guest-house/", views.hebergement_externe, name="gh-externe"),

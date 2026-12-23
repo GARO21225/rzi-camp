@@ -339,6 +339,24 @@ class TrajetsAllerSimpleTests(TestCase):
         self.assertEqual(v.statut, "en_voyage")
         self.assertEqual(self.b.statut, "Libre")
 
+    def test_validation_d_un_vol_futur_ne_fait_pas_partir_avant_le_jour_j(self):
+        """Ni l'origine ni la destination ne sont le camp (vol d'un expatrié) : même règle, jamais avant le jour J."""
+        from residences.models import Demande
+        from .automatisation import appliquer_voyages_du_jour
+        dd = self.today + datetime.timedelta(days=6)
+        d = Demande.objects.create(type_demande="voyage", demandeur=self.u, date_debut_souhaitee=dd, date_fin_souhaitee=dd + datetime.timedelta(days=20),
+                                   donnees={"origine": "Paris", "destination": "Abidjan"})
+        self.c.force_authenticate(self.admin)
+        r = self.c.post(f"/api/demandes/{d.id}/valider/", {}, format="json")
+        self.assertEqual(r.status_code, 200, r.data)
+        v = Voyage.objects.filter(demande_origine=d).order_by("date_depart").first()
+        appliquer_voyages_du_jour(today=self.today)
+        v.refresh_from_db(); self.b.refresh_from_db()
+        self.assertEqual((v.statut, self.b.statut), ("planifie", "Occupé"))
+        appliquer_voyages_du_jour(today=dd)
+        v.refresh_from_db()
+        self.assertEqual(v.statut, "en_voyage")
+
     def test_validation_d_un_depart_le_jour_meme_libere_la_chambre_tout_de_suite(self):
         d = self._demande_camp_abidjan(self.today, self.mardi_apres(10))
         self.c.force_authenticate(self.admin)

@@ -44,6 +44,7 @@ const Parametrage = lazy(() => import('./pages/Parametrage'))
 const Presences = lazy(() => import('./pages/Presences'))
 
 const Demandes = lazy(() => import('./pages/Demandes'))
+const DemandesGuestHouse = lazy(() => import('./pages/DemandesGuestHouse'))
 const GuestHouse = lazy(() => import('./pages/GuestHouse'))
 const WarehouseGuestHouse = lazy(() => import('./pages/WarehouseGuestHouse'))   // entrepôt de la Guest House (18/12/2026)
 const TableauBordGuestHouse = lazy(() => import('./pages/TableauBordGuestHouse'))
@@ -319,7 +320,7 @@ export default function App() {
           <Route path="maintenance" element={<Suspense fallback={<div style={{padding:40,textAlign:"center",color:"#94a3b8"}}>⏳ Chargement...</div>}><Maintenance /></Suspense>} />
           <Route path="plaintes" element={<Suspense fallback={<div style={{padding:40,textAlign:"center",color:"#94a3b8"}}>⏳ Chargement...</div>}><Plaintes /></Suspense>} />
           <Route path="analytics" element={<Suspense fallback={<div style={{padding:40,textAlign:'center',color:'#64748b'}}>⏳ Chargement...</div>}><Analytics /></Suspense>} />
-          <Route path="demandes" element={<Suspense fallback={<div style={{padding:40,textAlign:"center",color:"#94a3b8"}}>⏳ Chargement...</div>}><Demandes /></Suspense>}/>
+          <Route path="demandes" element={<Suspense fallback={<div style={{padding:40,textAlign:"center",color:"#94a3b8"}}>⏳ Chargement...</div>}><SelonAdminGH gh={<DemandesGuestHouse />}><Demandes /></SelonAdminGH></Suspense>}/>
           <Route path="warehouse" element={<Suspense fallback={<div style={{padding:40,textAlign:"center",color:"#64748b"}}>⏳ Chargement...</div>}><WarehouseGuestHouse /></Suspense>}/>
           <Route path="guesthouse" element={<Suspense fallback={<div style={{padding:40,textAlign:"center",color:"#94a3b8"}}>⏳ Chargement...</div>}><GuestHouse /></Suspense>}/>
           <Route path="audit" element={<Suspense fallback={<div style={{padding:40,textAlign:'center',color:'#64748b'}}>⏳ Chargement...</div>}><AuditPage /></Suspense>} />

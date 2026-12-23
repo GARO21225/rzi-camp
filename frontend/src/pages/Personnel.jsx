@@ -4,7 +4,7 @@
  */
 import { libelleResidentsPrincipaux } from '../utils/chambres'
 import React, { useState, useCallback, useEffect, useMemo } from 'react'
-import { personnel as personnelAPI, rolesAPI, residentsPrincipaux as rpAPI, batiments as batimentsAPI, parametres as paramAPI, auth as authAPI, departementsAPI, entreprisesAPI, inductionCamp } from '../api'
+import { personnel as personnelAPI, rolesAPI, residentsPrincipaux as rpAPI, batiments as batimentsAPI, parametres as paramAPI, auth as authAPI, departementsAPI, entreprisesAPI, guesthouseAPI, inductionCamp } from '../api'
 import SelectRecherche from '../components/SelectRecherche'
 import { useIsMobile } from '../hooks/useIsMobile'
 import { useReadOnly } from '../hooks/useReadOnly'
@@ -66,11 +66,13 @@ export default function Personnel() {
   const [form,         setForm]         = useState({
     nom:'', prenom:'', email:'', telephone:'', numero_whatsapp:'',
     societe:'ROXGOLD', type_personnel:'roxgold', numero:'', actif:true,
-    est_expatrie:false, pays_origine:'', eligible_mobilite:false, mobilite:true
+    est_expatrie:false, pays_origine:'', site_origine:null, eligible_mobilite:false, mobilite:true
   })
   const [deps, setDeps] = useState([])
   const [ents, setEnts] = useState([])
+  const [sites, setSites] = useState([])   // sites d'origine (Paramétrage → Guest House · Administration), vide = champ masqué
   useEffect(() => {
+    guesthouseAPI.sites.list().then(r => setSites(r.data || [])).catch(() => {})
     departementsAPI.list().then(r => setDeps((r.data?.results || r.data || []).filter(d => d.actif))).catch(() => {})
     entreprisesAPI.list().then(r => setEnts((r.data?.results || r.data || []).filter(e => e.actif))).catch(() => {})
   }, [])
@@ -197,7 +199,7 @@ export default function Personnel() {
         }
       }
       setModal(null)
-      setForm({nom:'',prenom:'',email:'',telephone:'',telephone_2:'',numero_whatsapp:'',departement:'',societe:'ROXGOLD',type_personnel:'roxgold',numero:'',actif:true,est_expatrie:false,pays_origine:'',eligible_mobilite:false,mobilite:true})
+      setForm({nom:'',prenom:'',email:'',telephone:'',telephone_2:'',numero_whatsapp:'',departement:'',societe:'ROXGOLD',type_personnel:'roxgold',numero:'',actif:true,est_expatrie:false,pays_origine:'',site_origine:null,eligible_mobilite:false,mobilite:true})
       load()
     } catch(e) {
       setErr(e.response?.data?.detail || JSON.stringify(e.response?.data) || 'Erreur')
@@ -802,7 +804,7 @@ export default function Personnel() {
                     telephone:p.telephone||'', telephone_2:p.telephone_2||'', numero_whatsapp:p.numero_whatsapp||'', departement:p.departement||'', societe:p.societe||'',
                     type_personnel:p.type_personnel||'employe',
                     numero:p.numero||'', actif:p.actif,
-                    est_expatrie:!!p.est_expatrie, pays_origine:p.pays_origine||'', eligible_mobilite:!!p.eligible_mobilite, mobilite:!!p.a_droit_mobilite
+                    est_expatrie:!!p.est_expatrie, pays_origine:p.pays_origine||'', site_origine:p.site_origine||null, eligible_mobilite:!!p.eligible_mobilite, mobilite:!!p.a_droit_mobilite
                   })
                   setErr(''); setModal(p)
                 }}
@@ -843,7 +845,7 @@ export default function Personnel() {
 
         {!lectureSeule && (
           <button onClick={()=>{
-              setForm({nom:'',prenom:'',email:'',telephone:'',telephone_2:'',numero_whatsapp:'',departement:'',societe:'ROXGOLD',type_personnel:'roxgold',numero:'',actif:true,est_expatrie:false,pays_origine:'',eligible_mobilite:false,mobilite:true})
+              setForm({nom:'',prenom:'',email:'',telephone:'',telephone_2:'',numero_whatsapp:'',departement:'',societe:'ROXGOLD',type_personnel:'roxgold',numero:'',actif:true,est_expatrie:false,pays_origine:'',site_origine:null,eligible_mobilite:false,mobilite:true})
               setErr(''); setModal('new')
             }}
             aria-label="Ajouter un membre du personnel"
@@ -874,7 +876,7 @@ export default function Personnel() {
             {!lectureSeule && (
               <>
                 <button onClick={()=>{
-                  setForm({nom:'',prenom:'',email:'',telephone:'',telephone_2:'',numero_whatsapp:'',departement:'',societe:'ROXGOLD',type_personnel:'roxgold',numero:'',actif:true,est_expatrie:false,pays_origine:'',eligible_mobilite:false,mobilite:true})
+                  setForm({nom:'',prenom:'',email:'',telephone:'',telephone_2:'',numero_whatsapp:'',departement:'',societe:'ROXGOLD',type_personnel:'roxgold',numero:'',actif:true,est_expatrie:false,pays_origine:'',site_origine:null,eligible_mobilite:false,mobilite:true})
                   setErr(''); setModal('new')
                 }} style={{...btn('var(--rzc-ore-gold)'), color:'#1A1206'}}>
                   ➕ Nouveau membre
@@ -1124,7 +1126,7 @@ export default function Personnel() {
                               telephone:p.telephone||'', telephone_2:p.telephone_2||'', numero_whatsapp:p.numero_whatsapp||'', departement:p.departement||'', societe:p.societe||'',
                               type_personnel:p.type_personnel||'employe',
                               numero:p.numero||'', actif:p.actif,
-                              est_expatrie:!!p.est_expatrie, pays_origine:p.pays_origine||'', eligible_mobilite:!!p.eligible_mobilite, mobilite:!!p.a_droit_mobilite
+                              est_expatrie:!!p.est_expatrie, pays_origine:p.pays_origine||'', site_origine:p.site_origine||null, eligible_mobilite:!!p.eligible_mobilite, mobilite:!!p.a_droit_mobilite
                             })
                             setErr(''); setModal(p)
                           }} style={{background:'var(--rzc-blue-l)',color:'#2563EB',border:'1px solid rgba(37,99,235,.25)',
@@ -1374,6 +1376,14 @@ export default function Personnel() {
                     </div>
                   )}
                 </div>
+                {sites.length > 0 && (
+                  <label style={{display:'block',marginTop:12,fontSize:11,fontWeight:700,color:'var(--rzc-text-3)'}}>SITE D'ORIGINE
+                    <select value={form.site_origine||''} onChange={e=>setForm({...form,site_origine:e.target.value ? Number(e.target.value) : null})} style={{...inp,marginTop:4}}>
+                      <option value="">Non précisé</option>
+                      {sites.map(x=><option key={x.id} value={x.id}>{x.nom}</option>)}
+                    </select>
+                  </label>
+                )}
                 <div style={{display:'flex',alignItems:'center',gap:8,marginTop:10,padding:10,background:'#fffbeb',borderRadius:8,border:'1px solid #fde68a'}}>
                   <input type="checkbox" id="mobilite_droit" checked={!!form.mobilite}
                     onChange={e=>setForm({...form,mobilite:e.target.checked})}

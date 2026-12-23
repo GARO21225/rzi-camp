@@ -161,6 +161,20 @@ class HotelGH(models.Model):
         return self.nom
 
 
+class SiteOrigineGH(models.Model):
+    """Site d'où vient une personne (étape 6, 23/12/2026) : liste remplie par l'Admin Guest House dans Paramétrage, VIDE au départ,
+    aucun site n'est créé d'office. Un site utilisé ne se supprime pas, il se renomme."""
+    nom = models.CharField(max_length=120, unique=True)
+    history = HistoricalRecords()
+
+    class Meta:
+        ordering = ["nom"]
+        verbose_name = "Site d'origine"
+
+    def __str__(self):
+        return self.nom
+
+
 class SejoursGuestHouse(models.Manager):
     """Séjours DANS la Guest House : tout ce qui compte des chambres (occupation, plan, rapports) ignore donc l'hôtel."""
 
