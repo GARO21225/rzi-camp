@@ -213,6 +213,8 @@ def _boucle_planificateur():
             from guesthouse.sejours import annoncer_departs, rappeler_confirmations
             rappeler_confirmations()
             annoncer_departs()
+            from guesthouse.transferts import annoncer_trajets
+            annoncer_trajets()
         except Exception:
             _journal.exception("Planificateur : rappels Guest House en échec")
         try:

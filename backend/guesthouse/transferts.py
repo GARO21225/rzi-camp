@@ -168,18 +168,89 @@ def suivre_sejour(sender, instance, created, raw=False, **kwargs):
                 _annoncer(o, t, "modifié")
 
 
-def rappeler_transferts(j):
-    """Avec le rappel de 8 h : trajets d'aujourd'hui et des prochains jours (délai réglable) que personne n'assure encore."""
+def _imprecis(o):
+    """Arrivée ou départ dont on ne sait pas encore d'où / vers où : peut-être l'aéroport, à préciser (jamais deviné). Un résident sans départ
+    prévu ni provenance fait la navette avec le camp : seul son départ daté compte."""
+    r = []
+    if o.statut == "prevue" and not o.provenance:
+        r.append("arrivee")
+    if o.statut in OUVERTS and o.date_depart and not o.vers:
+        r.append("depart")
+    return r
+
+
+def sans_chambre(debut, fin):
+    """[(demande, arrivée)] : personnes attendues entre ces dates, sans chambre ni autre solution. Celles qui viennent du camp n'y sont pas."""
+    from residences.models import Demande
+    from .models import HebergementExterneGH
+    from .views import provenance_transit, transit_guesthouse
+    pris = set(OccupationGH.tous.exclude(statut="annulee").exclude(demande=None).values_list("demande", flat=True)) | set(HebergementExterneGH.objects.filter(annule=False).values_list("demande", flat=True))
+    out = []
+    for d in Demande.objects.filter(type_demande="voyage", date_debut_souhaitee__gte=debut - datetime.timedelta(days=3), date_debut_souhaitee__lte=fin).exclude(statut__in=("annulee", "rejetee")).select_related("demandeur__personnel"):
+        t = transit_guesthouse(d) if d.pk not in pris else None
+        if t and debut <= t[0] <= fin and provenance_transit(d) != "camp":
+            out.append((d, t[0]))
+    return out
+
+
+def _nom_demande(d):
+    p = getattr(d.demandeur, "personnel", None)
+    return f"{p.prenom} {p.nom}".strip() if p else d.demandeur.get_full_name() or d.demandeur.username
+
+
+def annoncer_trajets(maintenant=None):
+    """Planificateur (Edgar, 24/12/2026 : « l'élément déclencheur est l'arrivée ou le départ, notifié 48 h avant ») : chaque arrivée et chaque
+    départ est annoncé une fois à l'Admin Guest House, 48 h avant (délai réglable) ou tout de suite s'il est plus proche. Heure inconnue : à
+    l'heure des rappels du matin. Transfert déjà organisé : la personne et le chauffeur reçoivent aussi leur rappel."""
+    from .models import AnnonceTrajetGH
     from .notifications import notifier_guesthouse
-    fin = j + datetime.timedelta(days=reglage("gh_jours_rappel_transfert"))
+    ici = timezone.localtime(maintenant)
+    j, avance = ici.date(), datetime.timedelta(days=reglage("gh_jours_rappel_transfert"))
+    fin, matin = j + avance + datetime.timedelta(days=1), datetime.time(reglage("gh_heure_rappels"))
+
+    def a_annoncer(cle, d, h):
+        if not d or not j <= d <= fin or ici.replace(tzinfo=None) < datetime.datetime.combine(d, h or matin) - avance:
+            return False
+        return AnnonceTrajetGH.objects.get_or_create(cle=f"{cle}:{d.isoformat()}", defaults={"date": d})[1]
+
+    n, lien = 0, "/rotations?vue=aeroport"
+    for o in _qs().filter(statut__in=OUVERTS).filter(Q(statut="prevue", date_arrivee__range=(j, fin)) | Q(date_depart__range=(j, fin))):
+        flous, ts = _imprecis(o), {t.sens: t for t in o.transferts.all()}
+        for s in SENS:
+            if not (attendu(o, s) or s in flous):
+                continue
+            d, h = quand(o, s)
+            if not a_annoncer(f"s{o.pk}:{s}", d, h):
+                continue
+            t, quoi = ts.get(s), "arrive" if s == "arrivee" else "part"
+            num = billet(o, s)[0]
+            suite = ((f"Transfert organisé : {t.chauffeur_nom or t.get_moyen_display()}" + (f", {t.vehicule}" if t.vehicule else "") + ".") if t
+                     else ("Indiquez d'où il ou elle arrive." if s == "arrivee" else "Indiquez où il ou elle va.") if s in flous
+                     else "Personne n'est encore prévu pour aller le ou la chercher à l'aéroport." if s == "arrivee" else "Personne n'est encore prévu pour le ou la déposer à l'aéroport.")
+            texte = f"{_nom(o)} {quoi} le {_j(d)}" + (f" à {_hm(h)}" if h else ", heure à préciser") + (f", vol {num}" if num else "") + f" ({o.lieu}). {suite}"
+            notifier_guesthouse("Transfert, " + ("arrivée" if s == "arrivee" else "départ") + ("" if t else " à organiser"), texte, lien=lien)
+            if t and t.statut == "organise":
+                _annoncer(o, t, "à venir")
+            n += 1
+    for dem, d in sans_chambre(j, fin):
+        if a_annoncer(f"d{dem.pk}:arrivee", d, None):
+            notifier_guesthouse("Transfert, arrivée à organiser", f"{_nom_demande(dem)} arrive le {_j(d)}. Attribuez d'abord sa chambre, puis organisez son trajet depuis l'aéroport.", lien=lien)
+            n += 1
+    AnnonceTrajetGH.objects.filter(date__lt=j - datetime.timedelta(days=30)).delete()
+    return n
+
+
+def rappeler_transferts(j):
+    """Avec le rappel de 8 h : trajets d'aujourd'hui et de demain que personne n'assure encore, malgré l'annonce faite 48 h avant."""
+    from .notifications import notifier_guesthouse
     l = []
     for o in _qs().filter(statut__in=OUVERTS):
         for s in manquants(o):
             d, h = quand(o, s)
-            if d and j <= d <= fin:
+            if d and j <= d <= j + datetime.timedelta(days=1):
                 l.append((d, _hm(h), f"• {_nom(o)}, {libelle_sens(o, s)}, {_j(d)}" + (f" à {_hm(h)}" if h else "")))
     if l:
-        notifier_guesthouse(f"Transferts à organiser ({len(l)})", "\n".join(x[2] for x in sorted(l)[:15]))
+        notifier_guesthouse(f"Transferts toujours pas organisés ({len(l)})", "\n".join(x[2] for x in sorted(l)[:15]), lien="/rotations?vue=aeroport")
     return len(l)
 
 
@@ -213,10 +284,19 @@ def liste(request):
             if x["statut"] != "fait" or (x["date"] and x["date"] >= j - datetime.timedelta(days=1)):
                 out.append(x)
     out.sort(key=lambda x: (x["date"] is None, x["date"] or j, x["heure"] or "99"))
+    # Arrivées et départs proches dont on ne sait pas s'ils passent par l'aéroport, et personnes attendues sans chambre
+    fin, flous = j + datetime.timedelta(days=14), []
+    for o in _qs().filter(statut__in=OUVERTS, hotel=False).filter(Q(statut="prevue", date_arrivee__lte=fin) | Q(date_depart__lte=fin)):
+        for s in _imprecis(o):
+            d, h = quand(o, s)
+            if j <= d <= fin:
+                flous.append({"id": o.id, "sens": s, "date": d, "heure": _hm(h), "occupant": _nom(o), "chambre": o.piece.code if o.piece else "", "appartement": o.appartement.code, "provenance": o.provenance,
+                              "vers": o.vers, "heure_arrivee": _hm(o.heure_arrivee), "date_depart": o.date_depart, "heure_depart": _hm(o.heure_depart)})
+    flous.sort(key=lambda x: (x["date"], x["occupant"]))
     # Chauffeurs : ceux qui ont déjà conduit (convois ou transferts) d'abord ; la recherche de personnes complète
     ids = set(Rotation.objects.exclude(conducteur_personnel=None).order_by("-id").values_list("conducteur_personnel", flat=True)[:300])
     ids |= set(TransfertGH.objects.exclude(chauffeur=None).values_list("chauffeur", flat=True))
-    return Response({"date": j, "transferts": out, "moyens": [{"code": k, "label": v} for k, v in TransfertGH.MOYENS],
+    return Response({"date": j, "annonce_jours": reglage("gh_jours_rappel_transfert"), "transferts": out, "a_preciser": flous, "sans_chambre": [{"demande": d.pk, "nom": _nom_demande(d), "date": x} for d, x in sans_chambre(j, fin)], "moyens": [{"code": k, "label": v} for k, v in TransfertGH.MOYENS],
                      "chauffeurs": [{"id": p.id, "nom": f"{p.prenom} {p.nom}".strip(), "telephone": _tel(p)} for p in Personnel.objects.filter(pk__in=ids, actif=True).order_by("nom", "prenom")],
                      "vehicules": [f"{v.nom} {v.matricule}".strip() for v in VehiculeFlotte.objects.filter(actif=True).exclude(categorie__in=("avion", "bateau")).only("nom", "matricule")]})
 

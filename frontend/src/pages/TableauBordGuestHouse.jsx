@@ -110,7 +110,7 @@ export default function TableauBordGuestHouse() {
       <Chiffres d={d} aujourdhui={aujourdhui} />
       <div className="tb-haut">
         <PlanChambres maquettes={d.maquettes} residents={residents} aujourdhui={aujourdhui} onOuvrir={id => setFiche({ type: 'piece', id })} onAdmin={() => navigate('/parametrage?onglet=gh-admin')} />
-        <AFaire onTransfert={() => navigate('/parcours')} onStock={x => navigate(`/warehouse?demande=${x.id}`)} file={file} pret={d.tableau !== undefined && d.residents !== undefined} indisponible={d.tableau === false}
+        <AFaire onTransfert={() => navigate('/rotations?vue=aeroport')} onStock={x => navigate(`/warehouse?demande=${x.id}`)} file={file} pret={d.tableau !== undefined && d.residents !== undefined} indisponible={d.tableau === false}
           onEcart={setEcart} onLoger={setLoger} onRefuser={setRefus} onPrete={prete} onPreparer={() => navigate('/warehouse?vue=chambres')} onVoyage={d => navigate(`/demandes?demande=${d.id}`)}
           onSejour={x => setSejour({ genre: x.genre, ref: x.ref })} />
       </div>
@@ -257,7 +257,7 @@ const GENRES = {
   depart: ['rouge', 'depart', x => [x.retard ? 'Départ dépassé' : 'Départ prévu', suiteDepart(x.ref), x.lieu || 'chambre ?'].filter(Boolean).join(' · ')],
   bientot: ['ambre', 'depart', x => ['Part bientôt', suiteDepart(x.ref), x.ref.vol, x.lieu].filter(Boolean).join(' · ')], sansdate: ['ambre', 'horloge', x => `En transit, départ à renseigner · ${x.lieu}`],
   arrivee: ['vert', 'arrivee', x => `${x.retard ? 'Arrivée à confirmer' : 'Arrivée prévue'} · ${x.lieu || 'chambre ?'}`], preparer: ['ambre', 'lit', x => `Préparer ${x.lieu}`],
-  transfert: ['ambre', 'valise', x => `Transfert à organiser · ${x.lieu}`],
+  transfert: ['ambre', 'valise', x => `Trajet aéroport à organiser · ${x.lieu}`],
   loger: ['bleu', 'lit', x => (x.ref.transit ? 'À loger pendant son voyage' : 'À loger')], voyage: ['marque', 'valise', x => `Demande de voyage${x.lieu ? ` · ${x.lieu}` : ''}`],
   stock: ['bleu', 'sortie', x => `Warehouse, ${x.ref.actions.includes('valider') ? 'à valider' : 'à remettre'} · ${x.ref.demandeur}`],
 }
