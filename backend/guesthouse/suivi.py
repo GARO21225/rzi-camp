@@ -128,7 +128,7 @@ def suivre_demande(request, pk):
                 return Response({"error": "Il n'y a pas de dates à appliquer : modifiez le séjour, ou gardez-le tel quel."}, status=400)
             data = dict(e["appliquer"])
             if request.data.get("piece") and not o.hotel:
-                data["piece"] = request.data["piece"]
+                data.update(piece=request.data["piece"], ignorer_conflit_residence=request.data.get("ignorer_conflit_residence"))
             s = OccupationGHSerializer(o, data=data, partial=True)
             if not s.is_valid():
                 m = str(next(iter(s.errors.values()))[0])

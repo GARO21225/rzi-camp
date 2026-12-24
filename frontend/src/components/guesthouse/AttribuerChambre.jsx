@@ -5,7 +5,7 @@ import { guesthouseAPI } from '../../api'
 import { toast } from '../../toast'
 import { TYPES_RESIDENT } from '../../pages/GuestHouse'
 import { VERS, jourLocal } from '../../utils/occupationGH'
-import { avecReaffectation } from './Sejour'
+import { avecAccord } from './Sejour'
 import { Btn, C, Champ, Fenetre, messageErreur, STYLE_GH } from './ui'
 
 const DEUX = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12 }
@@ -34,7 +34,7 @@ export default function AttribuerChambre({ chambre, onClose, onFait }) {
     setOccupe(true); setErreur('')
     const { presente, ...d } = f      // eslint-disable-line no-unused-vars
     try {
-      const r = await avecReaffectation(reaffectation => guesthouseAPI.occupations.create({ ...d, piece: chambre.id, occupant_nom: q, date_depart: f.date_depart || null, heure_depart: f.heure_depart || null, statut: arrive ? 'en_cours' : 'prevue', reaffectation }))
+      const r = await avecAccord(accord => guesthouseAPI.occupations.create({ ...d, piece: chambre.id, occupant_nom: q, date_depart: f.date_depart || null, heure_depart: f.heure_depart || null, statut: arrive ? 'en_cours' : 'prevue', ...accord }))
       if (!r) { setOccupe(false); return }
       toast.success(`Chambre ${chambre.code} attribuée à ${q}.`); onFait()
     } catch (e) { setErreur(messageErreur(e)); setOccupe(false) }
@@ -47,6 +47,8 @@ export default function AttribuerChambre({ chambre, onClose, onFait }) {
         <div style={{ display: 'grid', gap: 12 }}>
           {chambre.prochain && <div style={{ background: C.ambreClair, color: C.ambre, borderRadius: 9, padding: '9px 12px', fontWeight: 600, fontSize: 13.5 }}>
             Réservée à {chambre.prochain}{chambre.prochaine_arrivee ? ` à partir du ${new Date(`${chambre.prochaine_arrivee}T12:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })}` : ''} : le départ doit avoir lieu avant.</div>}
+          {chambre.titulaire && !chambre.titulaire.present && chambre.titulaire.personnel !== f.personnel && <div style={{ background: C.marqueClair, color: C.encre, borderRadius: 9, padding: '9px 12px', fontSize: 13.5 }}>
+            Chambre de {chambre.titulaire.nom}, résident permanent{chambre.titulaire.retour ? `, de retour le ${new Date(`${chambre.titulaire.retour}T12:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })}` : ', sans date de retour connue'}.</div>}
           <div>
             <Champ label="Personne"><input data-focus className="ghx-in" autoComplete="off" placeholder="Nom, prénom ou société" value={f.occupant_nom} onChange={e => { setErreur(''); setF({ ...f, occupant_nom: e.target.value, personnel: null }) }} /></Champ>
             {l?.length > 0 && <ul aria-label="Fiches trouvées" style={{ listStyle: 'none', margin: '6px 0 0', padding: 0, border: `1px solid ${C.filet}`, borderRadius: 9, maxHeight: 230, overflowY: 'auto' }}>{l.map(p => (

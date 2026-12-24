@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useState } from 'react'
 import { demandes as demandesAPI, guesthouseAPI } from '../../api'
 import { toast } from '../../toast'
+import { avecAccord } from './Sejour'
 import { Badge, Btn, C, Champ, Fenetre, messageErreur, STYLE_GH } from './ui'
 
 const quand = d => new Date(d).toLocaleString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
@@ -14,7 +15,10 @@ export function ChoixEcart({ ecart: e, onFait }) {
   const appliquable = e.changements.length > 0
   const agir = async (action, d, message) => {
     setOccupe(true)
-    try { await guesthouseAPI.suivreDemande(e.sejour, { action, ...d }); toast.success(message); onFait() } catch (err) {
+    try {
+      if (await avecAccord(accord => guesthouseAPI.suivreDemande(e.sejour, { action, ...d, ...accord })) === null) { setOccupe(false); return }
+      toast.success(message); onFait()
+    } catch (err) {
       if (err?.response?.data?.chambre_prise) {
         try {
           const du = e.appliquer.date_arrivee || e.date, au = e.appliquer.date_depart || du
@@ -34,7 +38,7 @@ export function ChoixEcart({ ecart: e, onFait }) {
         {e.voyage && <div style={{ background: C.ambreClair, color: C.ambre, borderRadius: 9, padding: '9px 12px', fontSize: 14 }}><b>{e.voyage}.</b> Vérifiez que les dates de la chambre conviennent toujours.</div>}
       </>}
       {libres && (libres.length ? <Champ label={`La chambre ${e.lieu} est prise sur ces dates. ${libres.length} libre${libres.length > 1 ? 's' : ''} :`}>
-        <select className="ghx-in" value={piece} onChange={x => setPiece(x.target.value)}><option value="">Choisir une chambre…</option>{libres.map(c => <option key={c.id} value={c.id}>{c.code} · {c.appartement_code} · {c.niveau}</option>)}</select></Champ>
+        <select className="ghx-in" value={piece} onChange={x => setPiece(x.target.value)}><option value="">Choisir une chambre…</option>{libres.map(c => <option key={c.id} value={c.id}>{c.code} · {c.appartement_code} · {c.niveau}{c.titulaire ? ` · chambre de ${c.titulaire}` : ''}</option>)}</select></Champ>
         : <div role="alert" style={{ background: C.ambreClair, color: C.ambre, borderRadius: 9, padding: '9px 12px', fontWeight: 600, fontSize: 14 }}>La Guest House est complète sur les nouvelles dates. Rien n'a changé : gardez la réservation, ou logez la personne à l'hôtel depuis « Parcours ».</div>)}
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
         {e.plus_besoin && <Btn genre="danger" disabled={occupe} onClick={() => agir('annuler', {}, 'Réservation annulée, la chambre est libérée.')}>Annuler la réservation</Btn>}

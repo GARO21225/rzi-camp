@@ -79,6 +79,13 @@ class TypePieceGHViewSet(viewsets.ModelViewSet):
 
 # ── Bâtiment ───────────────────────────────────────────────────────────────────────────────────
 
+def _titulaires(**filtre):
+    """La chambre d'un résident permanent ne se retire pas sans avoir décidé de son droit."""
+    from .residents_permanents import actifs
+    r = actifs().filter(**filtre).first()
+    return Response({"error": f"{r.piece.code} est la chambre de {r.personnel.prenom} {r.personnel.nom}, résident permanent : changez sa chambre ou mettez fin à son droit d'abord."}, status=400) if r else None
+
+
 def _biens_presents(biens):
     """Un lieu où se trouvent encore du linge, des équipements ou des meubles ne se retire pas : on les perdrait de vue."""
     n = biens.count()
@@ -373,7 +380,7 @@ class AppartementGHViewSet(_EspaceViewSet):
 
     def destroy(self, request, *args, **kwargs):
         a = self.get_object()
-        refus = _biens_presents(a.biens) or _biens_presents(BienGH.objects.filter(piece__appartement=a))
+        refus = _biens_presents(a.biens) or _biens_presents(BienGH.objects.filter(piece__appartement=a)) or _titulaires(piece__appartement=a)
         if refus:
             return refus
         if self._a_historique(a):
@@ -440,7 +447,7 @@ class PieceGHViewSet(_EspaceViewSet):
 
     def destroy(self, request, *args, **kwargs):
         p = self.get_object()
-        refus = _biens_presents(p.biens)
+        refus = _biens_presents(p.biens) or _titulaires(piece=p)
         if refus:
             return refus
         if self._a_historique(p):
@@ -459,6 +466,9 @@ class PieceGHViewSet(_EspaceViewSet):
         data["appartement_code"] = p.appartement.code
         data["batiment_code"] = p.appartement.niveau.batiment.code
         data["etat_affiche"] = etat_affiche(p, occ, ouverts, j)
+        from .residents_permanents import actifs, resume
+        droit = actifs().filter(piece=p).first()
+        data["titulaire"] = resume(droit) if droit else None
         data.update(self._fiche(p, [p.code], p.occupations.all()))
         return Response(data)
 
@@ -515,12 +525,14 @@ class OccupationGHViewSet(viewsets.ModelViewSet):
 
     def perform_update(self, serializer):
         from .sorties import annoncer_acces
-        avant = serializer.instance.personnel_id
+        from .residents_permanents import type_modifie
+        avant, type_avant = serializer.instance.personnel_id, serializer.instance.type_resident
         from .logement import quitter_camp
         from .suivi import annoncer, instantane, noter_vue
         photo = instantane(serializer.instance)
         with transaction.atomic():
             o = serializer.save()
+            type_modifie(o, type_avant)
             if o.personnel_id != avant:
                 quitter_camp(o)
             if instantane(o) != photo:      # l'Admin a décidé lui-même des dates : plus d'écart à signaler
@@ -847,8 +859,12 @@ def chambres_libres(request):
                     .order_by("appartement__niveau__numero", "appartement__code", "code"))
     incs = incidents_par_code([c.code for c in chambres] + list({c.appartement.code for c in chambres}))
     ouverts = {code for code, l in incs.items() if any(i.statut in INCIDENT_OUVERT for i in l)}
+    from .residents_permanents import retour_prevu, titulaires
+    droits = {k: r for k, r in titulaires().items() if k in {c.id for c in chambres}}      # absents : leur chambre peut être prêtée, après confirmation
+    dit = lambda c: {"titulaire": f"{droits[c.id].personnel.prenom} {droits[c.id].personnel.nom}".strip(), "titulaire_retour": retour_prevu(droits[c.id])} if c.id in droits else {}
+    chambres.sort(key=lambda c: c.id in droits)
     return Response({"du": du, "au": au, "chambres": [
-        {"id": c.id, "code": c.code, "nom": c.nom, "appartement": c.appartement_id, "appartement_code": c.appartement.code,
+        {**dit(c), "id": c.id, "code": c.code, "nom": c.nom, "appartement": c.appartement_id, "appartement_code": c.appartement.code,
          "niveau": str(c.appartement.niveau)}
         for c in chambres if c.code not in ouverts and c.appartement.code not in ouverts]})
 
@@ -873,7 +889,7 @@ def attribuer_demande(request, demande_id):
         "occupant_nom": d.demandeur.get_full_name() or d.demandeur.username,
         "demande": d.id, "date_arrivee": request.data.get("date_arrivee") or arr,
         "date_depart": request.data.get("date_depart") or dep, "notes": request.data.get("notes", ""),
-        "type_resident": request.data.get("type_resident") or ("transitoire" if transit else ""),
+        "type_resident": request.data.get("type_resident") or ("transitoire" if transit else ""), "ignorer_conflit_residence": request.data.get("ignorer_conflit_residence"),
         "vers": vers_apres_transit(d) if transit else "", "heure_depart": request.data.get("heure_depart") or None,
         "provenance": provenance_transit(d) if transit else "",
     }
@@ -990,8 +1006,9 @@ def residences(request):
     chambres viennent du BIM ») : chaque chambre créée dans le jumeau numérique, avec son état réel du jour,
     son occupant actuel / prochain et ses pannes ouvertes. Même règle d'état que la maquette 3D (etats.py)."""
     from .etats import chambres_avec_etat
+    from .residents_permanents import resume, titulaires
     j = timezone.localdate()
-    lignes = []
+    lignes, droits = [], titulaires()
     for c in chambres_avec_etat(j):
         p = c["piece"]
         actuel = c["occupant"]
@@ -1005,6 +1022,7 @@ def residences(request):
             "depart_depasse": bool(actuel and actuel.date_depart and actuel.date_depart < j), "prochain": nom(prochain),
             "prochaine_arrivee": prochain.date_arrivee if prochain else None,
             "incidents": [{"id": i.id, "titre": i.titre, "statut": i.statut} for i in c["incidents"]],
+            "titulaire": resume(droits[p.id]) if p.id in droits else None,
         })
     return Response({"date": j, "chambres": lignes})
 

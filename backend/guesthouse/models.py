@@ -208,7 +208,7 @@ class OccupationGH(models.Model):
     demande = models.ForeignKey("residences.Demande", on_delete=models.SET_NULL, null=True, blank=True,
                                 related_name="occupations_guesthouse")
     # Les 3 types de résidents de la Guest House (réunion Roxgold Site Life, 17/12/2026). Simple classement saisi
-    # par l'Admin GH : aucune durée ni règle n'y est attachée (rien n'a été défini). Vide = non précisé.
+    # par l'Admin GH, sans durée. « Permanent » donne un droit sur la chambre (ResidentPermanentGH, 24/12/2026). Vide = non précisé.
     TYPES_RESIDENT = [
         ("transitoire", "Résident transitoire"),
         ("semi_resident", "Semi-résident"),
@@ -258,6 +258,29 @@ class OccupationGH(models.Model):
 
     def __str__(self):
         return f"{self.occupant_nom} — {self.lieu} ({self.date_arrivee})"
+
+
+class ResidentPermanentGH(models.Model):
+    """Droit d'un résident permanent sur SA chambre de la Guest House : l'équivalent de residences.ResidentPrincipal (24/12/2026).
+    Distinct de qui y dort (OccupationGH) : absent, il garde son droit même si la chambre est prêtée. date_fin vide = en cours.
+    Règles et seul endroit qui écrit : guesthouse/residents_permanents.py."""
+    personnel = models.ForeignKey("residences.Personnel", on_delete=models.CASCADE, related_name="chambres_permanentes_gh")
+    piece = models.ForeignKey(PieceGH, on_delete=models.PROTECT, related_name="residents_permanents")
+    date_debut = models.DateField()
+    date_fin = models.DateField(null=True, blank=True)
+    motif_fin = models.CharField(max_length=200, blank=True, default="")
+    affecte_par = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    date_creation = models.DateTimeField(auto_now_add=True)
+    history = HistoricalRecords()
+
+    class Meta:
+        ordering = ["-date_debut", "-id"]
+        verbose_name = "Résident permanent Guest House"
+        constraints = [models.UniqueConstraint(fields=["piece"], condition=models.Q(date_fin=None), name="gh_un_permanent_par_chambre"),
+                       models.UniqueConstraint(fields=["personnel"], condition=models.Q(date_fin=None), name="gh_une_chambre_par_permanent")]
+
+    def __str__(self):
+        return f"{self.personnel} — {self.piece.code}"
 
 
 class TransfertGH(models.Model):

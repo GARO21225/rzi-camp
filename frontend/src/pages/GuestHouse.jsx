@@ -11,7 +11,7 @@ import { useNavigate } from 'react-router-dom'
 import { toast, confirmDialog } from '../toast'
 import { COULEURS_ETAT, LIBELLES_ETAT } from '../utils/guestHouse3d'
 import FicheEspace from '../components/guesthouse/FicheEspace'
-import { avecReaffectation, BoutonsSejour, TYPE_COURT } from '../components/guesthouse/Sejour'
+import { avecAccord, BoutonsSejour, TYPE_COURT } from '../components/guesthouse/Sejour'
 import ImportTableau from '../components/ImportTableau'
 import { useIsMobile } from '../hooks/useIsMobile'
 import { VERS, suiteDepart, etatChambre, jourLocal } from '../utils/occupationGH'
@@ -411,7 +411,7 @@ function SejoursAdmin({ maquette, onMaj }) {
               <button type="button" style={{ ...btn(), flex: 1 }} onClick={async () => {
                 if (!formO.piece) { toast.error('Choisissez la chambre : on loge uniquement dans les chambres.'); return }
                 const d = { ...formO, date_depart: formO.date_depart || null, heure_depart: formO.heure_depart || null }
-                if (await action(() => avecReaffectation(reaffectation => guesthouseAPI.occupations.create({ ...d, reaffectation })), 'Séjour enregistré.')) setFormO(null)
+                if (await action(() => avecAccord(accord => guesthouseAPI.occupations.create({ ...d, ...accord })), 'Séjour enregistré.')) setFormO(null)
               }}>Enregistrer</button>
               <button type="button" style={btn('#fff', '#0f172a')} onClick={() => setFormO(null)}>Annuler</button>
             </div>
@@ -671,6 +671,8 @@ export function ResidencesGuestHouse() {
   const compte = chambres.reduce((c, x) => ({ ...c, [x.etat]: (c[x.etat] || 0) + 1 }), {})
   const filtrees = chambres.filter(c => (!etat || c.etat === etat) && (!q || `${c.code} ${c.appartement_code} ${c.niveau} ${c.occupant} ${c.prochain}`.toLowerCase().includes(q.toLowerCase())))
   const fmt = d => d ? new Date(d).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short' }) : ''
+  // Chambre d'un résident permanent absent : à lui, même si elle est libre ou prêtée (24/12/2026)
+  const titulaire = c => c.titulaire && !c.titulaire.present && <span style={{ display: 'block', color: '#33408b', fontSize: 12.5, marginTop: 3 }}>Chambre de {c.titulaire.nom}{c.titulaire.retour ? `, retour le ${fmt(c.titulaire.retour)}` : ', retour non précisé'}</span>
   const boutonAttribuer = c => ['disponible', 'reserve'].includes(c.etat) && !c.occupant && (
     <button type="button" onClick={e => { e.stopPropagation(); setAttribuer(c) }} aria-label={`Attribuer la chambre ${c.code}`} style={{ ...btn('#33408b'), minHeight: etroit ? 44 : 34 }}>Attribuer</button>)
   return (
@@ -705,6 +707,7 @@ export function ResidencesGuestHouse() {
                 <span style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 3, fontSize: 13 }}><span aria-hidden="true" style={{ width: 9, height: 9, borderRadius: 3, flex: '0 0 auto', background: COULEURS_ETAT[c.etat] }} />{c.occupant || LIBELLES_ETAT[c.etat] || c.etat}{c.incidents.length ? `, ${c.incidents.length} panne${c.incidents.length > 1 ? 's' : ''}` : ''}</span>
                 {c.occupant && <span style={{ display: 'block', color: c.depart_depasse ? '#b91c1c' : '#475569', fontSize: 12.5, marginTop: 2 }}>{c.depart ? `Départ ${c.depart_depasse ? 'dépassé, prévu ' : ''}le ${fmt(c.depart)}` : 'Départ non précisé'}</span>}
                 {c.prochain && <span style={{ display: 'block', color: '#475569', fontSize: 12.5, marginTop: 2 }}>{c.prochain} arrive le {fmt(c.prochaine_arrivee)}</span>}
+                {titulaire(c)}
               </button>{boutonAttribuer(c)}
             </li>))}
           {!filtrees.length && <li style={{ padding: 20, textAlign: 'center', color: '#475569' }}>Aucune chambre ne correspond.</li>}
@@ -723,7 +726,7 @@ export function ResidencesGuestHouse() {
                   <td style={{ padding: '10px 12px' }}>{c.niveau}</td>
                   <td style={{ padding: '10px 12px' }}><span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 700 }}>
                     <span aria-hidden="true" style={{ width: 9, height: 9, borderRadius: 3, background: COULEURS_ETAT[c.etat] }} />{LIBELLES_ETAT[c.etat] || c.etat}</span></td>
-                  <td style={{ padding: '10px 12px' }}>{c.occupant ? <>{c.occupant}<div style={{ fontSize: 12, color: '#64748b' }}>{fmt(c.arrivee)} → {c.depart ? fmt(c.depart) : '…'}{c.depart_depasse && <b style={{ color: '#b91c1c' }}> · départ à confirmer</b>}</div></> : boutonAttribuer(c) || '—'}</td>
+                  <td style={{ padding: '10px 12px' }}>{c.occupant ? <>{c.occupant}<div style={{ fontSize: 12, color: '#64748b' }}>{fmt(c.arrivee)} → {c.depart ? fmt(c.depart) : '…'}{c.depart_depasse && <b style={{ color: '#b91c1c' }}> · départ à confirmer</b>}</div></> : boutonAttribuer(c) || '—'}{titulaire(c)}</td>
                   <td style={{ padding: '10px 12px' }}>{c.occupant ? TYPE_COURT[c.type_resident || ''] : '—'}</td>
                   <td style={{ padding: '10px 12px' }}>{c.prochain ? <>{c.prochain}<div style={{ fontSize: 12, color: '#64748b' }}>{fmt(c.prochaine_arrivee)}</div></> : '—'}</td>
                   <td style={{ padding: '10px 12px', color: c.incidents.length ? '#b91c1c' : '#64748b', fontWeight: c.incidents.length ? 700 : 400 }}>{c.incidents.length ? `🔧 ${c.incidents.length}` : '—'}</td>

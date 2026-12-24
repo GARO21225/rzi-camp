@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react'
 import { guesthouseAPI } from '../../api'
 import { toast } from '../../toast'
 import { Btn, C, Champ, Fenetre, messageErreur } from './ui'
+import { avecAccord } from './Sejour'
 import { TYPES_RESIDENT } from '../../pages/GuestHouse'
 
 const j = d => (d ? new Date(`${d}T12:00:00`).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' }) : '—')
@@ -27,11 +28,11 @@ export function FenetreLoger({ demande, onClose, onFait }) {
   }, [demande.id])   // eslint-disable-line react-hooks/exhaustive-deps
   const envoyer = async (appel, message) => {
     setOccupe(true)
-    try { await appel(); toast.success(message); onFait() } catch (e) { toast.error(messageErreur(e)); setOccupe(false) }
+    try { if (await avecAccord(appel) === null) { setOccupe(false); return } toast.success(message); onFait() } catch (e) { toast.error(messageErreur(e)); setOccupe(false) }
   }
   const valider = () => ext
     ? envoyer(() => guesthouseAPI.horsGuestHouse(demande.id, ext), ext.solution === 'hotel' ? "Hébergement à l'hôtel enregistré, la personne est prévenue." : 'Enregistré : la personne se loge par ses propres moyens (prévenue).')
-    : envoyer(() => guesthouseAPI.attribuer(demande.id, { piece, type_resident: type }), demande.transit ? 'Chambre attribuée, le voyageur est prévenu.' : 'Chambre attribuée : demande validée, le résident est prévenu.')
+    : envoyer(accord => guesthouseAPI.attribuer(demande.id, { piece, type_resident: type, ...accord }), demande.transit ? 'Chambre attribuée, le voyageur est prévenu.' : 'Chambre attribuée : demande validée, le résident est prévenu.')
   const maj = (k, v) => setExt(x => ({ ...x, [k]: v }))
   return (
     <Fenetre titre={`Loger ${demande.nom}`} sous={`${demande.transit ? 'Passage pendant son voyage · ' : ''}du ${j(demande.date_debut)} au ${j(demande.date_fin)}`} onClose={onClose}
@@ -42,7 +43,7 @@ export function FenetreLoger({ demande, onClose, onFait }) {
           <Champ label={`Chambre (${libres.length} libre${libres.length > 1 ? 's' : ''} sur ces dates)`}>
             <select className="ghx-in" value={piece} onChange={e => setPiece(e.target.value)}>
               <option value="">Choisir…</option>
-              {libres.map(c => <option key={c.id} value={c.id}>{c.code} · {c.appartement_code} · {c.niveau}</option>)}
+              {libres.map(c => <option key={c.id} value={c.id}>{c.code} · {c.appartement_code} · {c.niveau}{c.titulaire ? ` · chambre de ${c.titulaire}` : ''}</option>)}
             </select></Champ>
           <Champ label="Type de résident (facultatif)">
             <select className="ghx-in" value={type} onChange={e => setType(e.target.value)}>

@@ -474,6 +474,7 @@ export const guesthouseAPI = {
     etape: (id, etape) => api.post(`/api/guesthouse/transferts/${id}/etape/`, { etape }),
   },
   monLogement: () => api.get('/api/guesthouse/mon-logement/'),       // ma chambre au camp et à la Guest House
+  residentPermanent: (id, d) => api.post(`/api/guesthouse/residents-permanents/${id}/`, d),
   residences: () => api.get('/api/guesthouse/residences/'),          // chambres du BIM + état réel (16/12/2026)
   rapport: (p) => api.get('/api/guesthouse/rapport/', { params: p }),  // rapport Guest House à la demande
   historique: (p) => api.get('/api/guesthouse/historique/', { params: p }),   // historique Guest House

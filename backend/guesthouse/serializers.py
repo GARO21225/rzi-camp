@@ -180,6 +180,13 @@ class OccupationGHSerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError(f"{pers.prenom} {pers.nom} loge déjà dans la chambre {autre.piece.code if autre.piece else '—'} : confirmez d'abord son départ.")
         if apt and arr and statut in ("prevue", "en_cours"):
             self._controle_capacite(apt, piece, arr, dep, inst)
+            from .residents_permanents import controler, refus_declaration
+            if type_r == "permanent" and pers and (not inst or {"type_resident", "piece", "personnel"} & set(attrs)):
+                refus = refus_declaration(piece, pers.pk)
+                if refus:
+                    raise serializers.ValidationError(refus)
+            if not inst or piece.pk != inst.piece_id:      # chambre d'un résident permanent absent : à confirmer, comme au camp
+                controler(piece, pers.pk if pers else None, dep, self.initial_data.get("ignorer_conflit_residence", False))
         return attrs
 
     @staticmethod

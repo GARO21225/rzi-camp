@@ -8,3 +8,4 @@ class GuesthouseConfig(AppConfig):
 
     def ready(self):
         from . import transferts  # noqa: F401  (le transfert aéroport suit les changements du séjour)
+        from . import residents_permanents  # noqa: F401  (un séjour « permanent » ouvre un droit sur la chambre)
