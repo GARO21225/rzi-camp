@@ -44,6 +44,19 @@ class PersonnelSerializer(SansPhotosEnListe, serializers.ModelSerializer):
     # (1,75 Mo pour 300 personnes, rechargée par une dizaine d'écrans). En liste : « a_qr_code_data »
     # seulement ; la fiche (/api/personnel/<id>/) et « ?complet=1 » la renvoient.
     CHAMPS_LOURDS = ("qr_code_data",)
+    # Le QR signé vaut badge (repas, bar, événements) et l'identifiant sert à se connecter : jamais envoyés à un collègue.
+    # Avant le 24/12/2026, tout compte connecté recevait ceux de tout le camp.
+    CHAMPS_RESERVES = ("qr_code_data", "qr_code_string", "login_genere")
+
+    @staticmethod
+    def _voit_qr(req):
+        """Ceux qui gèrent les fiches ou impriment les badges, et la caisse du bar, qui reconnaît le client à son QR. Calculé une fois par requête."""
+        if not hasattr(req, "_voit_qr"):
+            from restauration.views import _profil_bar
+            from .views import PersonnelViewSet
+            req._voit_qr = bool(PersonnelViewSet._gere_fiches(req.user)) or _profil_bar(req.user) != "client"
+        return req._voit_qr
+
     type_label      = serializers.SerializerMethodField()
     user_role       = serializers.SerializerMethodField()
     user_active     = serializers.SerializerMethodField()
@@ -120,7 +133,7 @@ class PersonnelSerializer(SansPhotosEnListe, serializers.ModelSerializer):
         except Exception:
             return 'agent'
 
-    def _avec_fallback_email(self, data, instance):
+    def _finir(self, data, instance):
         # BUG REEL CORRIGE ICI : Personnel.email (saisi a la creation de la
         # fiche) et User.email (compte de connexion) sont deux champs
         # distincts - une fiche creee/importee sans email explicite
@@ -132,20 +145,25 @@ class PersonnelSerializer(SansPhotosEnListe, serializers.ModelSerializer):
                 if instance.user_id and instance.user.email:
                     data['email'] = instance.user.email
             except Exception:
-                logger.warning("_avec_fallback_email : échec ignoré (non bloquant)", exc_info=True)
+                logger.warning("_finir : échec ignoré (non bloquant)", exc_info=True)
+        req = self.context.get("request")
+        if req is not None and instance.user_id != getattr(req.user, "id", None) and not self._voit_qr(req):
+            for c in self.CHAMPS_RESERVES:
+                data[c] = ""
+            data.pop("a_qr_code_data", None)
         return data
 
     def to_representation(self, instance):
         """Gère le cas où la colonne profil n'existe pas encore en DB."""
         try:
-            return self._avec_fallback_email(super().to_representation(instance), instance)
+            return self._finir(super().to_representation(instance), instance)
         except Exception as e:
             if 'profil' in str(e).lower():
                 # Retourner les données sans profil si la colonne manque
                 data = super(PersonnelSerializer, self).to_representation(instance)
                 data['profil'] = 'agent'
                 data['profil_label'] = 'Agent'
-                return self._avec_fallback_email(data, instance)
+                return self._finir(data, instance)
             raise
 
     def get_user_role(self, obj):

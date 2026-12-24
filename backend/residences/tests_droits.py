@@ -24,6 +24,61 @@ class DroitsTests(TestCase):
             self.assertEqual(self._get(self.agent, url), 403, url)
             self.assertEqual(self._get(self.admin, url), 200, url)
 
+    def test_un_agent_ne_recoit_pas_le_qr_ni_l_identifiant_des_autres(self):
+        from residences.models import Personnel
+        moi = Personnel.objects.create(nom="Moi", prenom="A", societe="R", user=self.agent)
+        autre = Personnel.objects.create(nom="Autre", prenom="B", societe="R", user=self.resto, login_genere="autre.b")
+        for p in (moi, autre):
+            p.generer_qr()
+        bar = User.objects.create_user("droits_bar", password="x")
+        Profile.objects.update_or_create(user=bar, defaults={"role": "boutique"})
+        bar, qr = User.objects.get(pk=bar.pk), Personnel.objects.get(pk=autre.pk).qr_code_string
+        self.assertTrue(qr)
+
+        def fiche(u, p, url="/api/personnel/%s/"):
+            self.c.force_authenticate(u)
+            return self.c.get(url % p.pk).data
+        x = fiche(self.agent, autre)
+        self.assertEqual((x["nom"], x["qr_code_string"], x["qr_code_data"], x["login_genere"]), ("AUTRE", "", "", ""))
+        self.assertTrue(fiche(self.agent, moi)["qr_code_string"])                     # le sien, oui
+        self.assertEqual(fiche(self.admin, autre)["qr_code_string"], qr)
+        self.assertEqual(fiche(bar, autre)["qr_code_string"], qr)                     # la caisse du bar scanne les QR
+        self.c.force_authenticate(self.agent)
+        for url in ("/api/personnel/", "/api/personnel/?complet=1"):
+            r = self.c.get(url).data
+            l = {p["id"]: p for p in (r["results"] if isinstance(r, dict) else r)}
+            self.assertFalse(l[autre.pk]["qr_code_string"] or l[autre.pk]["qr_code_data"] or l[autre.pk]["login_genere"])
+        self.assertTrue(self.c.get("/api/personnel/mon_profil/").data["qr_code_string"])
+        self.assertEqual(self.c.post(f"/api/personnel/{autre.pk}/regenerer_qr/").status_code, 403)
+        self.assertEqual(self.c.get("/api/personnel/scans_historique/").status_code, 403)
+        self.assertEqual(self._get(self.resto, "/api/personnel/scans_historique/"), 200)
+
+    def test_deplacements_des_autres_invisibles(self):
+        import datetime
+        from residences.models import Personnel
+        from voyages.models import EtapeVoyage, Voyage
+        j = datetime.date.today()
+        moi, autre = (Personnel.objects.create(nom=n, prenom="P", societe="R", user=u, est_expatrie=n == "AUTRE") for n, u in (("MOI", self.agent), ("AUTRE", None)))
+        for p in (moi, autre):
+            v = Voyage.objects.create(personnel=p, destination="Abidjan", date_depart=j, date_retour_prevue=j)
+            EtapeVoyage.objects.create(voyage=v, ordre=1, origine="A", destination="B", date_etape=j)
+        gh = User.objects.create_user("droits_gh", password="x"); Profile.objects.update_or_create(user=gh, defaults={"role": "admin_guesthouse"})
+        manager = User.objects.create_user("droits_mgr", password="x"); Profile.objects.update_or_create(user=manager, defaults={"role": "manager"})
+        for u, noms in ((self.agent, {"MOI"}), (gh, {"AUTRE"}), (manager, {"MOI", "AUTRE"}), (self.admin, {"MOI", "AUTRE"})):
+            self.c.force_authenticate(User.objects.get(pk=u.pk))
+            d = self.c.get("/api/voyages/vue_ensemble/").data
+            self.assertEqual({v["personnel"].split()[0] for v in d["voyages"]}, noms, u.username)
+            self.assertEqual({v["personnel__nom"] for v in d["top_voyageurs"]}, noms)
+            csv = self.c.get("/api/voyages/export_csv/").content.decode()
+            self.assertEqual({n for n in ("MOI", "AUTRE") if n in csv}, noms)
+            self.assertEqual(self.c.get("/api/etapes-voyage/").data["count"], len(noms))
+
+    def test_une_entree_d_audit_reste_aux_admins(self):
+        from restauration.models import AuditLog
+        a = AuditLog.objects.create(module="connexion", action="login_echec", detail="x")
+        self.assertEqual(self._get(self.agent, f"/api/audit/{a.pk}/"), 403)
+        self.assertEqual(self._get(self.admin, f"/api/audit/{a.pk}/"), 200)
+
     def test_menu_modifiable_seulement_par_resto_ou_admin(self):
         from restauration.models import MenuJour
         from django.utils import timezone
