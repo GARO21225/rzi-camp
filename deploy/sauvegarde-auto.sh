@@ -36,22 +36,29 @@ ecrire_etat() {  # $1 = ok|erreur  $2 = message
 }
 
 sauvegarder() {
-  local ts f fm
+  local ts f fm code sans_media=""
   ts=$(date +%Y%m%d_%H%M%S)
   f="$DIR/rzi_camp_${ts}.dump"
   log "Démarrage sauvegarde -> $f"
-  if ! pg_dump -Fc -f "$f" || [ ! -s "$f" ] || ! pg_restore -l "$f" > /dev/null 2>&1; then
-    rm -f "$f"; log "❌ SAUVEGARDE INVALIDE"; ecrire_etat erreur "Échec de pg_dump (base injoignable ?)"; return 1
+  # Écrite sous un nom provisoire : un arrêt en pleine sauvegarde laissait un fichier coupé, pris ensuite
+  # pour la dernière bonne sauvegarde. « pg_restore -f /dev/null » relit TOUTES les données ; « -l » ne lit
+  # que le sommaire et acceptait un fichier coupé à 90 %.
+  rm -f "$DIR"/rzi_camp_*.dump.tmp "$DIR"/media_*.tgz.tmp
+  if ! pg_dump -Fc -f "$f.tmp" || ! pg_restore -f /dev/null "$f.tmp" 2> /dev/null || ! mv "$f.tmp" "$f"; then
+    rm -f "$f.tmp"; log "❌ SAUVEGARDE INVALIDE"; ecrire_etat erreur "Échec de la sauvegarde de la base (base injoignable ou disque plein ?)"; return 1
   fi
   fm="$DIR/media_${ts}.tgz"
   if [ -d "$MEDIA" ] && [ -n "$(ls -A "$MEDIA" 2>/dev/null)" ]; then
     # archive avec le préfixe « media/ », comme deploy/backup.sh (tar -C /app media) : restore.sh l'attend
-    tar czf "$fm" -C "$(dirname "$MEDIA")" --transform "s,^$(basename "$MEDIA"),media," "$(basename "$MEDIA")" 2>/dev/null || rm -f "$fm"
+    tar czf "$fm.tmp" -C "$(dirname "$MEDIA")" --transform "s,^$(basename "$MEDIA"),media," "$(basename "$MEDIA")" 2>/dev/null; code=$?
+    # code 1 = un fichier a changé pendant la lecture : l'archive est bonne ; 2 = vraie erreur
+    if [ "$code" -le 1 ] && mv "$fm.tmp" "$fm"; then :; else rm -f "$fm.tmp"; sans_media=1; log "❌ Photos et vidéos NON sauvegardées"; fi
   fi
   if [ -f "$FICHIER_ENV" ]; then cp "$FICHIER_ENV" "$DIR/env_${ts}.bak" && chmod 600 "$DIR/env_${ts}.bak"; fi
   purger
   log "Sauvegarde terminée ($(du -h "$f" | cut -f1))"
-  ecrire_etat ok "Sauvegarde terminée ($(du -h "$f" | cut -f1))"
+  if [ -n "$sans_media" ]; then ecrire_etat erreur "Base sauvegardée, mais PAS les photos et vidéos (disque plein ?)"
+  else ecrire_etat ok "Sauvegarde terminée ($(du -h "$f" | cut -f1))"; fi
   copie_distante
 }
 

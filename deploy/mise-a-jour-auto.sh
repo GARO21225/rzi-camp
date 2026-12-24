@@ -70,10 +70,10 @@ repond() {
 # Un seul fichier, remplacé à chaque mise à jour. Le service « sauvegarde » peut être arrêté (23/12/2026 :
 # laissé à l'arrêt par une bascule ratée, il bloquait toutes les suivantes) → relancé, sinon copie par « db ».
 sauvegarder_base() {
-  docker compose exec -T sauvegarde bash -c 'umask 077; pg_dump -Fc > /backups/avant_mise_a_jour.tmp && pg_restore -l /backups/avant_mise_a_jour.tmp > /dev/null && mv /backups/avant_mise_a_jour.tmp /backups/avant_mise_a_jour.dump' 2>> "$ETAT/journal.log" && return 0
+  docker compose exec -T sauvegarde bash -c 'umask 077; pg_dump -Fc > /backups/avant_mise_a_jour.tmp && pg_restore -f /dev/null /backups/avant_mise_a_jour.tmp && mv /backups/avant_mise_a_jour.tmp /backups/avant_mise_a_jour.dump' 2>> "$ETAT/journal.log" && return 0
   log "Service de sauvegarde arrêté : copie de la base prise directement"
   ( umask 077; docker compose exec -T db pg_dump -U rzi -Fc rzi_camp > backups/avant_mise_a_jour.tmp ) 2>> "$ETAT/journal.log" \
-    && docker compose exec -T db pg_restore -l < backups/avant_mise_a_jour.tmp > /dev/null 2>> "$ETAT/journal.log" \
+    && docker compose exec -T db pg_restore -f /dev/null < backups/avant_mise_a_jour.tmp 2>> "$ETAT/journal.log" \
     && mv backups/avant_mise_a_jour.tmp backups/avant_mise_a_jour.dump
 }
 
