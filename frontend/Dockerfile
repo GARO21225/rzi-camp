@@ -1,7 +1,7 @@
 FROM node:22-alpine AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
-RUN npm install
+RUN npm ci
 COPY . .
 # Vide par défaut : src/api/index.js détecte alors l'URL de l'API tout
 # seul via window.location.origin (même hôte que la page, nginx proxie déjà

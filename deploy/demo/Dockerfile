@@ -6,7 +6,7 @@
 FROM node:22-alpine AS interface
 WORKDIR /app
 COPY frontend/package.json frontend/package-lock.json ./
-RUN npm install
+RUN npm ci
 COPY frontend/ .
 COPY deploy/demo/logo-demo.png /tmp/logo-demo.png
 COPY deploy/demo/neutraliser-marque.sh /tmp/neutraliser-marque.sh
