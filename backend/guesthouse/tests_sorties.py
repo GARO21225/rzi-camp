@@ -104,6 +104,24 @@ class SortiesTests(BaseGH):
         self.c.force_authenticate(self.expat.user)
         self.assertEqual([x["nom"] for x in self.c.get(URL).json()["lieux"]], ["Chez Awa Plateau"])
 
+    def test_serveur_refuse_le_telephone_prend_le_relais(self):
+        from unittest.mock import patch
+        self.c.force_authenticate(self.gh)
+        with patch("guesthouse.sorties._json", side_effect=OSError("406")):
+            r = self.c.post(URL + "actualiser/")
+        self.assertEqual((r.status_code, r.json()["lieux"], len(r.json()["a_lire"])), (200, 0, 1))
+        m = r.json()["a_lire"][0]
+        self.assertIn("around:12000,5.35", m["requete"])
+        bon = noeud(1, "Chez Awa", 5.36, -3.98, amenity="restaurant")
+        with self.osm():
+            for mauvais in (None, {}, {"elements": [1]}, {"elements": [{"type": "node", "id": 1, "lat": 48.8, "lon": 2.3}]}, {"elements": [{**bon, "tags": {"name": 3}}]}):
+                self.assertEqual(self.c.post(URL + "recevoir/", {"maison": m["maison"], "reponse": mauvais}, format="json").status_code, 400, mauvais)
+            self.assertEqual(self.c.post(URL + "recevoir/", {"maison": m["maison"], "reponse": {"elements": [bon]}}, format="json").json(), {"lieux": 1})
+            self.assertEqual(self.c.post(URL + "recevoir/", {"maison": 0, "reponse": {"elements": [bon]}}, format="json").status_code, 400)
+            self.c.force_authenticate(self.expat.user)
+            self.assertEqual(self.c.post(URL + "recevoir/", {"maison": m["maison"], "reponse": {"elements": [bon]}}, format="json").status_code, 403)
+        self.assertTrue(LieuSortieGH.objects.filter(nom="Chez Awa").exists())
+
     def test_une_mise_a_jour_par_semaine(self):
         with self.osm(noeud(1, "A", 5.36, -3.98, amenity="bar")) as m:
             self.assertEqual((sorties.actualiser_si_besoin(), sorties.actualiser_si_besoin()), (1, 0))

@@ -162,7 +162,7 @@ export default function Sos() {
     <div style={{ maxWidth: 560, margin: '0 auto', padding: '20px 16px 40px', display: 'flex', flexDirection: 'column', gap: 18 }}>
       <div style={{ order: -2 }}>
         <h1 style={{ margin: 0, fontSize: 24, color: '#0f172a' }}>SOS</h1>
-        <p style={{ margin: '4px 0 0', color: '#64748b', fontSize: 14 }}>
+        <p style={{ margin: '4px 0 0', color: '#475569', fontSize: 14 }}>
           En cas d&apos;urgence (malaise, blessure, incendie, danger) : maintenez le bouton 2 secondes.
           La sécurité, le médical et les responsables sont prévenus immédiatement avec votre position.
         </p>
@@ -210,7 +210,7 @@ export default function Sos() {
             <div style={{ marginTop: 8 }}><a href={`tel:${telSecu}`} style={{ color: '#0f2a5c', fontSize: 13.5, fontWeight: 700 }}>📞 Appeler la sécurité ({telSecu})</a></div>
           )}
           {suiviActif && <div style={{ fontWeight: 500, color: '#64748b', fontSize: 12.5, marginTop: 4 }}>
-            Les secours voient votre position en direct sur la carte du camp. Gardez cette page ouverte jusqu&apos;à leur arrivée.
+            Les secours voient votre position en direct sur leur carte. Gardez cette page ouverte jusqu&apos;à leur arrivée.
           </div>}
         </div>
       </div>
@@ -229,7 +229,7 @@ export default function Sos() {
           </div>
           <div ref={zoneCarte} style={{ padding: 10, borderBottom: '1px solid #f1f5f9' }}>
             <Suspense fallback={<div style={{ height: 360, display: 'grid', placeItems: 'center', color: '#94a3b8', fontSize: 13 }}>⏳ Chargement de la carte…</div>}>
-              <CarteSOS zone={liste.zone_camp} alertes={liste.alertes} focusId={focusId} onChoisir={setFocusId} />
+              <CarteSOS key={liste.vue} vue={liste.vue} sites={liste.sites} zone={liste.zone_camp} alertes={liste.alertes} focusId={focusId} onChoisir={setFocusId} />
             </Suspense>
           </div>
           {liste.alertes.length === 0 && <div style={{ padding: 16, color: '#64748b', fontSize: 14 }}>Aucune alerte.</div>}
@@ -246,6 +246,7 @@ export default function Sos() {
                 <div style={{ fontSize: 13, color: '#475569' }}>
                   {heure(a.date_creation)}{a.chambre && ` · chambre ${a.chambre}`}{a.pris_en_charge_par && ` · ${a.pris_en_charge_par}`}
                 </div>
+                {a.logement && <div style={{ fontSize: 13, color: '#7a4a00' }}>Pas de position GPS. Loge : <b>{a.logement.nom}</b>{a.logement.latitude != null && <> <a href={`https://maps.google.com/?q=${a.logement.latitude},${a.logement.longitude}`} style={{ color: '#0f2a5c', fontWeight: 700 }}>voir l'endroit</a></>}</div>}
                 {camp && <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
                   <span style={{ fontSize: 12.5, fontWeight: 800, background: camp.fond, color: camp.coul, borderRadius: 99, padding: '2px 10px' }}>{camp.txt}</span>
                   {a.date_position && <span style={{ fontSize: 12, color: '#64748b' }}>position {depuis(a.date_position)}{a.precision_m ? ` · ±${Math.round(a.precision_m)} m` : ''}</span>}

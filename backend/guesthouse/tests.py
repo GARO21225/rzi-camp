@@ -606,11 +606,16 @@ class AdminGuestHouseDroitsTests(BaseGH):
 
 class MobilitePlaintesAdminGHTests(BaseGH):
     """16/12/2026 (Edgar : « Mobilité et Plaintes ») : Centre de Mobilité et Plaintes de l'Admin Guest House,
-    limités aux expatriés / logés Guest House."""
+    limités aux expatriés / logés Guest House. 24/12/2026 : Mobilité = seulement ceux qui passent par la Guest House."""
 
     def setUp(self):
         super().setUp()
         from voyages.models import Rotation
+        b = BatimentGH.objects.create(code="GH", nom="Riviera")
+        a = AppartementGH.objects.create(niveau=NiveauGH.objects.create(batiment=b, numero=0), code="A1")
+        p = PieceGH.objects.create(appartement=a, type_piece=TypePieceGH.objects.get(code="chambre"), code="A1-1")
+        self.sejour = OccupationGH.objects.create(appartement=a, piece=p, personnel=self.expat, occupant_nom="John Smith", date_arrivee=self.dans5, date_depart=self.dans8,
+                                                  vers="aeroport", vol_depart_numero="AF 703", vol_depart_date=self.dans8, vol_depart_heure=datetime.time(22, 40))
         self.local = Personnel.objects.get(user=self.local_user)
         commun = {"destination": "Abidjan", "origine": "Camp Roxgold Sango", "date_depart": self.dans5, "date_retour_prevue": self.dans8}
         Rotation.objects.create(rotation_id="EXP1", date_depart=self.dans5, date_retour_prevue=self.dans5)
@@ -618,6 +623,32 @@ class MobilitePlaintesAdminGHTests(BaseGH):
         self.v_expat = Voyage.objects.create(personnel=self.expat, rotation_id="EXP1", **commun)
         self.v_local_meme_convoi = Voyage.objects.create(personnel=self.local, rotation_id="EXP1", **commun)
         Voyage.objects.create(personnel=self.local, rotation_id="CAMP1", **{**commun, "date_depart": self.dans8})
+
+    def test_mobilite_nombre_de_passagers_et_personnes_de_la_guest_house(self):
+        autre = Personnel.objects.create(nom="Berg", prenom="Eva", est_expatrie=True)      # expatriée, mais ne passe pas par ici
+        Voyage.objects.create(personnel=autre, rotation_id="EXP1", destination="Abidjan", origine="Camp Roxgold Sango", date_depart=self.dans5, date_retour_prevue=self.dans8)
+        attendu = lambda r: [(t["cle"], t["nb_passagers"], [p["nom"] for p in t["personnes"]]) for t in r.json()["trajets"]]
+        for compte, entete in ((self.gh, {}), (self.super, {"HTTP_X_ESPACE": "guesthouse"})):
+            self.c.force_authenticate(compte)
+            r = self.c.get("/api/guesthouse/mobilite/")
+            self.assertEqual(attendu(r), [("cEXP1", 3, ["JOHN SMITH"])])
+            s = r.json()["trajets"][0]["personnes"][0]["sejour"]
+            self.assertEqual((s["lieu"], s["vers"], s["vol_arrivee"]), ("chambre A1-1", "aeroport", None))
+            self.assertEqual(s["vol_depart"], {"numero": "AF 703", "date": self.dans8, "heure": "22:40", "complet": True})
+            self.assertNotIn("BERG", r.content.decode()); self.assertNotIn("KONE", r.content.decode())
+        self.c.force_authenticate(self.gh)
+        for url in ("/api/voyages/", "/api/voyages/rotations/", "/api/voyages/rappels_rotation/", "/api/voyages/demandes_a_organiser/"):
+            self.assertNotIn("BERG", self.c.get(url).content.decode(), url)
+        self.sejour.date_arrivee = self.sejour.date_depart = datetime.date.fromisoformat(self.dans8) + datetime.timedelta(days=30)
+        self.sejour.save()
+        self.assertEqual(self.c.get("/api/guesthouse/mobilite/").json()["trajets"], [])      # séjour sans rapport avec ce trajet
+        d = Demande.objects.create(demandeur=self.expat_user, type_demande="voyage", date_debut_souhaitee=self.dans5,
+                                   donnees={"transit_guesthouse": True, "origine": "Camp", "destination": "Paris", "numero_vol": "AF 1", "heure_embarquement": "23:00"})
+        Voyage.objects.filter(pk=self.v_expat.pk).update(demande_origine=d)
+        s = self.c.get("/api/guesthouse/mobilite/").json()["trajets"][0]["personnes"][0]["sejour"]
+        self.assertEqual((s["statut"], s["vol_depart"]["numero"], s["vol_depart"]["heure"]), ("a_prevoir", "AF 1", "23:00"))
+        self.c.force_authenticate(self.camp)
+        self.assertEqual(self.c.get("/api/guesthouse/mobilite/").status_code, 403)
 
     def test_convois_avec_expatries_seulement_et_passagers_expatries(self):
         self.c.force_authenticate(self.gh)
@@ -650,11 +681,14 @@ class MobilitePlaintesAdminGHTests(BaseGH):
         self.c.force_authenticate(self.super)
         self.assertEqual(len(self.c.get("/api/voyages/rappels_rotation/").data), 2)
 
-    def test_plaintes_des_expatries_seulement(self):
+    def test_plaintes_des_chambres_de_la_guest_house_seulement(self):
         from residences.models import Batiment, Plainte
         ch1 = Batiment.objects.create(residence="X01", bloc="X", statut="Occupé")
         ch2 = Batiment.objects.create(residence="X02", bloc="X", statut="Occupé")
-        p_exp = Plainte.objects.create(occupant=self.expat, batiment=ch1, type_occupant="resident_principal", categorie="Propreté", description="a")
+        Plainte.objects.create(occupant=self.expat, batiment=ch1, type_occupant="resident_principal", categorie="Propreté", description="chambre du CAMP d'un expatrié")
+        self.c.force_authenticate(self.gh)
+        self.assertEqual(self.c.get("/api/plaintes/dashboard/").data["total"], 0)
+        p_exp = Plainte.objects.create(occupant=self.expat, chambre_gh="A1-1", type_occupant="occupant_temporaire", categorie="Propreté", description="a")
         Plainte.objects.create(occupant=self.local, batiment=ch2, type_occupant="resident_principal", categorie="Propreté", description="b")
         self.c.force_authenticate(self.gh)
         r = self.c.get("/api/plaintes/?page_size=1000")
@@ -662,10 +696,14 @@ class MobilitePlaintesAdminGHTests(BaseGH):
         lst = r.data.get("results", r.data) if isinstance(r.data, dict) else r.data
         self.assertEqual([x["id"] for x in lst], [p_exp.id])
         d = self.c.get("/api/plaintes/dashboard/")
-        self.assertEqual(d.status_code, 200, d.content)
+        self.assertEqual((d.status_code, d.data["total"]), (200, 1), d.content)
+        histo = lambda: [x["titre"] for x in self.c.get("/api/guesthouse/historique/?type=plainte").data["lignes"]]
+        self.assertEqual(histo(), [])                    # encore ouverte
+        Plainte.objects.filter(pk=p_exp.pk).update(statut="cloturee")
+        self.assertEqual(histo(), ["A1-1 · SMITH JOHN"])
         self.c.force_authenticate(self.super)
         r = self.c.get("/api/plaintes/?page_size=1000")
-        self.assertEqual(len(r.data.get("results", r.data) if isinstance(r.data, dict) else r.data), 2)
+        self.assertEqual(len(r.data.get("results", r.data) if isinstance(r.data, dict) else r.data), 3)
 
 
 class ReunionGuestHouseTests(BaseGH):

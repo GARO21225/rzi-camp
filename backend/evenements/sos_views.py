@@ -9,7 +9,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from .models import AlerteSOS, SimpleNotification
-from .sos_camp import libelle as libelle_camp, situer, zone_camp
+from .sos_camp import libelle as libelle_lieu, sites_guesthouse, situer, zone_camp
 
 POINTS_TRAJET_MAX = 200
 SECOURS_FRAIS_S = 180   # position du secouriste montrée à la victime si elle date de moins de 3 min
@@ -43,6 +43,29 @@ def _q_guesthouse():
 
 def _concerne_guesthouse(sos):
     return AlerteSOS.objects.filter(pk=sos.pk).filter(_q_guesthouse()).exists()
+
+
+def _destinataires(sos):
+    """Secours du camp + Admin Guest House quand la personne relève de la Guest House."""
+    d = _secours()
+    if _concerne_guesthouse(sos):
+        from accounts.perimetres import comptes_admin_guesthouse
+        d |= set(comptes_admin_guesthouse())
+    return d
+
+
+def _logement(personnel):
+    """Où la personne dort, avec sa position sur la carte : seul repère quand le téléphone n'a pas de GPS."""
+    from guesthouse.logement import lieu_actuel
+    b, o = lieu_actuel(personnel)
+    if b:
+        return {"nom": f"chambre {b.residence} au camp", "latitude": b.latitude, "longitude": b.longitude}
+    if o and o.hotel:
+        return {"nom": o.lieu, "latitude": o.hotel_lat, "longitude": o.hotel_lng}
+    if o and o.appartement_id:
+        g = o.appartement.niveau.batiment
+        return {"nom": f"{o.lieu}, {g.nom}", "latitude": g.latitude, "longitude": g.longitude}
+    return None
 
 
 def _peut_traiter(u, sos=None):
@@ -82,10 +105,12 @@ def _secours_en_route(sos):
             "distance_m": _distance_m(sos.secours_latitude, sos.secours_longitude, sos.latitude, sos.longitude)}
 
 
-def _donnees(sos, zone=None):
+def _donnees(sos, zone=None, sites=None):
+    sans_position = sos.latitude is None and sos.statut != "clos"
     return {
+        "logement": _logement(getattr(sos.user, "personnel", None)) if sans_position and sos.user else None,
         "secours": _secours_en_route(sos),
-        **situer(sos.latitude, sos.longitude, zone),
+        **situer(sos.latitude, sos.longitude, zone, sites),
         "date_position": sos.date_position.isoformat() if sos.date_position else None,
         "trajet": sos.trajet or [],
         "id": sos.id, "user_id": sos.user_id, "nom": sos.nom, "telephone": sos.telephone, "chambre": sos.chambre,
@@ -125,9 +150,12 @@ def sos(request):
         elif not _peut_traiter(u):
             qs = qs.filter(user=u)
         peut = _peut_traiter(u)
-        zone = zone_camp()
-        return Response({"peut_traiter": peut, "zone_camp": zone if peut else None,
-                         "alertes": [_donnees(s, zone) for s in qs[:50]]})
+        zone, sites = zone_camp(), sites_guesthouse()
+        # Espace Guest House : la carte part des Guest Houses, pas du camp. Un Super Admin garde TOUTES les alertes (urgence).
+        from accounts.perimetres import liste_guesthouse
+        gh = peut and liste_guesthouse(u)
+        return Response({"peut_traiter": peut, "vue": "guesthouse" if gh else "camp", "zone_camp": zone if peut and not gh else None,
+                         "sites": sites if peut else [], "alertes": [_donnees(s, zone, sites) for s in qs.select_related("pris_en_charge_par", "user__personnel")[:50]]})
 
     # Anti-doublon : un SOS encore ouvert de moins de 2 min = on complète celui-là (appuis répétés)
     recent = AlerteSOS.objects.filter(user=u, statut="ouvert",
@@ -156,16 +184,15 @@ def sos(request):
             details.append(f"« {sos.message} »")
         carte = _carte(sos)
         if carte:
-            ou = libelle_camp(situer(sos.latitude, sos.longitude))
+            ou = libelle_lieu(situer(sos.latitude, sos.longitude))
             details.append(f"{ou.upper() if ou.startswith('HORS') else ou} · position : {carte}" if ou else f"position : {carte}")
         else:
             details.append("position GPS non disponible")
+            loge = _logement(pers)
+            if loge:
+                details.append(f"loge : {loge['nom']}" + (f" (https://maps.google.com/?q={loge['latitude']:.6f},{loge['longitude']:.6f})" if loge["latitude"] is not None and loge["longitude"] is not None else ""))
         titre = "🆘 SOS — demande d'aide urgente" if not recent else "🆘 SOS — position reçue"
-        destinataires = _secours()
-        if _concerne_guesthouse(sos):   # l'Admin Guest House est aussi prévenu des SOS de son périmètre
-            from accounts.perimetres import comptes_admin_guesthouse
-            destinataires |= set(comptes_admin_guesthouse())
-        for a in destinataires:
+        for a in _destinataires(sos):
             if a.pk != u.pk:
                 SimpleNotification.objects.create(user=a, titre=titre, message=" · ".join(details), type_notif="alerte")
     return Response(_donnees(sos), status=201 if not recent else 200)
@@ -197,7 +224,7 @@ def sos_prendre_en_charge(request, pk):
 @permission_classes([IsAuthenticated])
 def sos_position(request, pk):
     """Suivi en direct : le téléphone de la personne en SOS renvoie sa position (toutes les ~10 s)
-    tant que le SOS n'est pas clos. Prévient les secours si elle SORT du camp ou y REVIENT."""
+    tant que le SOS n'est pas clos. Prévient les secours si elle SORT du camp ou d'une Guest House, ou y arrive."""
     s = AlerteSOS.objects.filter(pk=pk, user=request.user).first()
     if not s:
         return Response({"detail": "SOS introuvable."}, status=404)
@@ -206,19 +233,24 @@ def sos_position(request, pk):
     lat, lng = _nombre(request.data.get("latitude"), -90, 90), _nombre(request.data.get("longitude"), -180, 180)
     if lat is None or lng is None:
         return Response({"detail": "Position invalide."}, status=400)
-    avant = situer(s.latitude, s.longitude)["au_camp"]
+    connue, zone, sites = s.latitude is not None, zone_camp(), sites_guesthouse()
+    avant = situer(s.latitude, s.longitude, zone, sites)["site"]
     _noter_position(s, lat, lng, _nombre(request.data.get("precision"), 0, 100000))
     s.save(update_fields=["latitude", "longitude", "precision_m", "date_position", "trajet"])
-    apres = situer(lat, lng)
+    situation = situer(lat, lng, zone, sites)
+    apres = situation["site"]
     from django.core.cache import cache
-    if (avant is not None and apres["au_camp"] is not None and avant != apres["au_camp"]
+    if (connue and avant != apres
             and cache.add(f"sos_transition_{s.pk}", 1, 180)):   # GPS qui oscille à la limite : pas de rafale
-        titre = "🆘 SOS — la personne a QUITTÉ le camp" if avant else "🆘 SOS — la personne est revenue au camp"
-        for a in _secours():
+        if avant:
+            titre = "🆘 SOS — la personne a QUITTÉ " + ("le camp" if avant["type"] == "camp" else "la Guest House")
+        else:
+            titre = "🆘 SOS — la personne est " + ("revenue au camp" if apres["type"] == "camp" else "arrivée à la Guest House")
+        for a in _destinataires(s):
             if a.pk != request.user.pk:
                 SimpleNotification.objects.create(user=a, titre=titre, type_notif="alerte",
-                                                  message=f"{s.nom} · {libelle_camp(apres)} · position : {_carte(s)}")
-    return Response(_donnees(s))
+                                                  message=f"{s.nom} · {libelle_lieu(situation)} · position : {_carte(s)}")
+    return Response(_donnees(s, zone, sites))
 
 
 @api_view(["POST"])

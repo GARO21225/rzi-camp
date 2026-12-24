@@ -9,6 +9,7 @@ import L from 'leaflet'
 import { guesthouseAPI } from '../api'
 import { confirmDialog, toast } from '../toast'
 import MapSafe from '../components/MapSafe'
+import PointsLieux from '../components/PointsLieux'
 import NavigationSortie, { pointArrivee, TUILES_RUES } from '../components/NavigationSortie'
 import { Btn, C, Champ as ChampForm, Fenetre, Ico, messageErreur, STYLE_GH, useEtroit } from '../components/guesthouse/ui'
 import { trouverItineraire } from '../utils/itineraire'
@@ -18,6 +19,7 @@ import { demanderPosition, messageErreur as erreurGps, messageLocalisationRefuse
 import { distanceM } from '../utils/guidageSos'
 import { autresApplis, lienWhatsApp, lienYango, lienYangoDirect, texteKm, texteMin, trier, YANGO } from '../utils/sorties'
 import { debloquerVoix } from '../utils/voix'
+import { mettreAJourLieux } from '../utils/lieuxOsm'
 
 const S = guesthouseAPI.sorties
 const CLE_MAISONS = 'rzc_guest_houses', CLE_MAISON = 'rzc_ma_guest_house', CLE_YANGO = 'rzc_yango_vu', CLE_RECENTS = 'rzc_sorties_recentes'
@@ -160,7 +162,13 @@ export default function Sorties() {
   }
   const actualiser = async () => {
     setMaj(true)
-    try { const r = await S.actualiser(); toast.success(r.data.lieux ? `${r.data.lieux} lieux trouvés autour de la Guest House.` : 'Aucun nouveau lieu.'); await charger() } catch (e) { toast.error(messageErreur(e)) }
+    try {
+      const r = await mettreAJourLieux(S)
+      if (r.lieux) toast.success(`${r.lieux} lieux lus autour de la Guest House.`)
+      else if (r.muettes.length) toast.warning(`OpenStreetMap ne répond pas en ce moment, ni à notre serveur ni à ce téléphone. Les ${data.lieux.length} lieux déjà connus restent disponibles, et un nouvel essai se fait tout seul chaque heure.`, 12000)
+      else toast.success('Aucun nouveau lieu.')
+      await charger()
+    } catch (e) { toast.error(messageErreur(e)) }
     setMaj(false)
   }
   const masquer = async l => {
@@ -256,8 +264,7 @@ export default function Sorties() {
         <MapSafe libelle="La carte des sorties">
           <MapContainer center={base || [5.354, -4.002]} zoom={13} zoomControl={!etroit} preferCanvas style={{ height: '100%', width: '100%' }}>
             <TileLayer url={TUILES_RUES} maxZoom={19} attribution="Esri, © OpenStreetMap" />
-            {points.map(l => (
-              <CircleMarker key={l.id} center={[l.latitude, l.longitude]} radius={vu?.id === l.id ? 11 : l.recommande ? 9 : 6.5} bubblingMouseEvents={false} pathOptions={{ color: '#fff', weight: 2, fillColor: vu?.id === l.id ? '#33408b' : l.recommande ? '#f2b01e' : '#d9581c', fillOpacity: 1 }} eventHandlers={{ click: () => setVu(l) }}><Tooltip>{l.nom}</Tooltip></CircleMarker>))}
+            <PointsLieux lieux={points} vu={vu?.id} onVoir={setVu} />
             {route && <><Polyline positions={route.trace} pathOptions={{ color: '#fff', weight: 9, opacity: .9 }} /><Polyline positions={route.trace} pathOptions={{ color: '#33408b', weight: 5}} /></>}
             {maisons.map(m => <Marker key={`m${m.id}`} title={m.nom} position={[m.latitude, m.longitude]} icon={pointArrivee(true)} opacity={!g || m.id === g.id ? 1 : .55} eventHandlers={{ click: () => setVu({ guest: true, nom: m.nom, latitude: m.latitude, longitude: m.longitude }) }}><Tooltip direction="top" offset={[0, -42]}>{m.nom}</Tooltip></Marker>)}
             {dest && !dest.guest && <Marker position={[dest.latitude, dest.longitude]} title={dest.nom} icon={pointArrivee(false)} />}

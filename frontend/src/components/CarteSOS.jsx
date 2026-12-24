@@ -8,6 +8,7 @@ import L from 'leaflet'
 import { batiments } from '../api'
 import MapSafe, { coordValide, trajetValide } from './MapSafe'
 import { etiquetteCamp, depuis } from '../utils/sosCarte'
+import { pointArrivee } from './NavigationSortie'
 
 const TUILES = {
   plan: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
@@ -35,7 +36,7 @@ const iconeSecours = L.divIcon({
   html: '<span style="display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:#2563eb;border:3px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.4);font-size:14px">🚑</span>',
 })
 
-function Cadrage({ zone, alertes, focus, autres = [] }) {
+function Cadrage({ zone, alertes, focus, autres = [], type = 'camp' }) {
   const map = useMap()
   const [fait, setFait] = useState(false)
   const dernierFocus = useRef(null)
@@ -49,17 +50,23 @@ function Cadrage({ zone, alertes, focus, autres = [] }) {
     }
     if (!focus) dernierFocus.current = null
     if (fait) return
-    const pts = [...(zone || []), ...alertes.filter(a => a.latitude != null).map(a => [a.latitude, a.longitude]), ...autres].filter(coordValide)
+    // Une alerte loin d'ici (camp vu depuis l'espace Guest House, ou l'inverse) ne dézoome pas toute la carte s'il y en a une ici
+    const situees = alertes.filter(a => a.latitude != null), ici = situees.filter(a => (a.site || a.proche)?.type === type)
+    const vues = ici.length ? ici : situees
+    // Espace Guest House : l'alerte et SA Guest House, pas toutes celles de la ville
+    const pts = [...(vues.length && (!ici.length || type === 'guesthouse') ? [] : zone || []), ...vues.map(a => [a.latitude, a.longitude]), ...autres].filter(coordValide)
     if (pts.length) { try { map.fitBounds(L.latLngBounds(pts), { padding: [30, 30], maxZoom: 17 }); setFait(true) } catch { /* ignoré */ } }
   }, [zone, alertes, focus]) // eslint-disable-line react-hooks/exhaustive-deps
   return null
 }
 
 // secours : secouristes guidés vers la personne ([{ latitude, longitude, nom }]) — vue de la personne en SOS
-export default function CarteSOS({ zone, alertes, focusId, onChoisir, hauteur = 360, secours = [] }) {
+export default function CarteSOS({ zone, alertes, focusId, onChoisir, hauteur = 360, secours = [], sites = [], vue = 'camp' }) {
+  const guest = vue === 'guesthouse'
   const [geo, setGeo] = useState(null)
   const [fond, setFond] = useState('satellite')
-  useEffect(() => { batiments.geojson().then(r => setGeo(r.data)).catch(() => {}) }, [])
+  useEffect(() => { if (!guest) batiments.geojson().then(r => setGeo(r.data)).catch(() => {}) }, [guest])
+  const placees = sites.filter(x => coordValide([x.latitude, x.longitude]))
   const poly = useMemo(() => trajetValide(zone?.polygone || []), [zone])
   const visibles = alertes.filter(a => a.statut !== 'clos' && coordValide([a.latitude, a.longitude]))
   const focus = visibles.find(a => a.id === focusId)
@@ -78,6 +85,12 @@ export default function CarteSOS({ zone, alertes, focusId, onChoisir, hauteur = 
               <Tooltip sticky>{zone.source === 'cloture' ? 'Clôture du camp (SIG)' : 'Périmètre du camp (SIG)'}</Tooltip>
             </Polygon>
           )}
+          {placees.map(x => (
+            <React.Fragment key={`gh${x.id}`}>
+              {x.emprise.length > 2 ? <Polygon positions={x.emprise} pathOptions={{ color: '#f2b01e', weight: 2, fillColor: '#33408b', fillOpacity: 0.35 }} /> : <Circle center={[x.latitude, x.longitude]} radius={x.rayon_m} pathOptions={{ color: '#f2b01e', weight: 2, dashArray: '6 6', fillOpacity: 0.05 }} />}
+              <Marker position={[x.latitude, x.longitude]} icon={pointArrivee(true)} title={x.nom}><Tooltip direction="top" offset={[0, -42]} permanent={guest && !visibles.length}>{x.nom}</Tooltip></Marker>
+            </React.Fragment>
+          ))}
           {visibles.map(a => {
             const pos = [a.latitude, a.longitude]
             const coul = a.statut === 'ouvert' ? '#dc2626' : '#d97706'
@@ -88,7 +101,7 @@ export default function CarteSOS({ zone, alertes, focusId, onChoisir, hauteur = 
                   <Polyline positions={trajetValide(a.trajet)} pathOptions={{ color: coul, weight: 3, opacity: 0.7, dashArray: '2 6' }} />
                 )}
                 {a.precision_m > 0 && <Circle center={pos} radius={a.precision_m} pathOptions={{ color: coul, weight: 1, fillOpacity: 0.12 }} />}
-                <Marker position={pos} icon={icone(coul, a.statut === 'ouvert')} eventHandlers={{ click: () => onChoisir?.(a.id) }}>
+                <Marker position={pos} zIndexOffset={1000} icon={icone(coul, a.statut === 'ouvert')} eventHandlers={{ click: () => onChoisir?.(a.id) }}>
                   <Tooltip direction="top" offset={[0, -16]} permanent={visibles.length <= 3}>
                     <b>{a.nom}</b>{et ? ` · ${et.txt}` : ''}{a.date_position ? ` · ${depuis(a.date_position)}` : ''}
                   </Tooltip>
@@ -101,7 +114,7 @@ export default function CarteSOS({ zone, alertes, focusId, onChoisir, hauteur = 
               <Tooltip direction="top" offset={[0, -14]} permanent>🚑 {x.nom || 'Secours'}</Tooltip>
             </Marker>
           ))}
-          <Cadrage zone={poly} alertes={visibles} focus={focus}
+          <Cadrage type={guest ? 'guesthouse' : 'camp'} zone={guest ? placees.flatMap(x => [[x.latitude, x.longitude], ...x.emprise]) : poly} alertes={visibles} focus={focus}
             autres={secours.filter(x => coordValide([x.latitude, x.longitude])).map(x => [x.latitude, x.longitude])} />
         </MapContainer>
       </MapSafe>
@@ -117,7 +130,12 @@ export default function CarteSOS({ zone, alertes, focusId, onChoisir, hauteur = 
           Aucune personne en SOS localisée
         </div>
       )}
-      {zone !== null && !zone?.source && (
+      {guest && !placees.length && (
+        <div style={{ position: 'absolute', left: 8, top: 8, zIndex: 500, background: 'rgba(255,255,255,.95)', borderRadius: 8, padding: '6px 10px', fontSize: 12.5, color: '#7a4a00', fontWeight: 600, maxWidth: '80%' }}>
+          La Guest House n'est pas encore placée sur la carte : Paramétrage, Guest House · Administration.
+        </div>
+      )}
+      {!guest && zone !== null && !zone?.source && (
         <div style={{ position: 'absolute', left: 8, top: 8, zIndex: 500, background: 'rgba(255,255,255,.92)', borderRadius: 8, padding: '5px 10px', fontSize: 11.5, color: '#92400e', fontWeight: 600, maxWidth: '70%' }}>
           Périmètre du camp inconnu : placez les résidences sur la Carte SIG
         </div>

@@ -14,6 +14,7 @@ from rest_framework.response import Response
 
 from accounts.perimetres import est_admin_guesthouse
 
+from . import structure
 from .etats import INCIDENT_OUVERT, etat_affiche, etat_appartement, incidents_par_code, occupations_actives
 from .models import AppartementGH, BatimentGH, BienGH, HebergementExterneGH, NiveauGH, OccupationGH, PieceGH, TypePieceGH
 from .serializers import (AppartementGHSerializer, BatimentGHSerializer, NiveauGHSerializer,
@@ -123,6 +124,11 @@ class BatimentGHViewSet(viewsets.ModelViewSet):
             b.save(update_fields=["actif"])
             return Response({"archive": True, "message": "Bâtiment avec niveaux : désactivé, rien n'est effacé."})
         return super().destroy(request, *args, **kwargs)
+
+    @action(detail=True, methods=["post"], url_path="ajouter-etages")
+    def ajouter_etages(self, request, pk=None):
+        faits = structure.ajouter_etages(self.get_object(), request.data.get("nombre", 1), bool(request.data.get("sous_sol")))
+        return Response(NiveauGHSerializer(faits, many=True).data, status=201)
 
     @action(detail=True, methods=["patch"])
     def geometrie(self, request, pk=None):
@@ -268,6 +274,12 @@ class NiveauGHViewSet(viewsets.ModelViewSet):
             return Response({"error": "Ce niveau contient des appartements : déplacez-les ou retirez-les d'abord."}, status=409)
         return super().destroy(request, *args, **kwargs)
 
+    @action(detail=True, methods=["post"], url_path="ajouter-appartements")
+    def ajouter_appartements(self, request, pk=None):
+        """{codes: ["A1", "A2"], pieces: {type: nombre}} : autant d'appartements identiques que de codes, avec leurs pièces."""
+        faits = structure.ajouter_appartements(self.get_object(), request.data.get("codes"), request.data.get("pieces"))
+        return Response(AppartementGHSerializer(faits, many=True).data, status=201)
+
 
 # ── Espaces : appartements et pièces ───────────────────────────────────────────────────────────
 
@@ -376,6 +388,11 @@ class AppartementGHViewSet(_EspaceViewSet):
             a.delete()
         return Response(status=204)
 
+    @action(detail=True, methods=["post"], url_path="ajouter-pieces")
+    def ajouter_pieces(self, request, pk=None):
+        faites = structure.ajouter_pieces(self.get_object(), request.data.get("pieces"))
+        return Response(PieceGHSerializer(faites, many=True).data, status=201)
+
     @action(detail=True, methods=["get"])
     def fiche(self, request, pk=None):
         a = self.get_object()
@@ -410,6 +427,8 @@ class PieceGHViewSet(_EspaceViewSet):
         p = self.request.query_params
         if p.get("appartement"):
             qs = qs.filter(appartement_id=p["appartement"])
+        if p.get("batiment"):
+            qs = qs.filter(appartement__niveau__batiment_id=p["batiment"])
         if p.get("inactifs") != "1" and self.action == "list":
             qs = qs.filter(actif=True)
         return qs
@@ -1055,6 +1074,14 @@ def historique(request):
             p = v.personnel
             lignes.append({"date": v.date_depart, "type": "voyage", "titre": f"{(p.nom + ' ' + p.prenom).strip() if p else '—'} · {v.origine or '—'} → {v.destination or '—'}",
                            "detail": "", "statut": v.get_statut_display() if hasattr(v, "get_statut_display") else v.statut})
+    if t in ("", "plainte"):
+        from accounts.perimetres import q_plaintes_guesthouse
+        from residences.models import Plainte
+        for p in (Plainte.objects.filter(q_plaintes_guesthouse(), statut__in=("resolue", "confirmee", "cloturee", "rejetee"))
+                  .filter(Q(date_resolution__date__gte=debut, date_resolution__date__lte=fin) | Q(date_resolution__isnull=True, date_creation__date__gte=debut, date_creation__date__lte=fin))
+                  .select_related("occupant").defer("photo_base64", "photo_resolution_base64", "occupant__qr_code_data")):
+            lignes.append({"date": (p.date_resolution or p.date_creation).date(), "type": "plainte", "titre": f"{p.chambre_gh} · {p.occupant.nom} {p.occupant.prenom}".strip() if p.occupant else p.chambre_gh,
+                           "detail": f"{p.categorie} : {p.description[:120]}", "statut": p.get_statut_display()})
     if t in ("", "maintenance"):
         for i in (Incident.objects.filter(residence__in=codes_guesthouse(), statut__in=("resolu", "cloture", "annule"))
                   .filter(Q(date_resolution__date__gte=debut, date_resolution__date__lte=fin)

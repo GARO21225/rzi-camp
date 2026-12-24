@@ -84,12 +84,18 @@ def q_demandes_guesthouse():
 
 def q_personnel_guesthouse(champ=""):
     """Filtre « personne du périmètre Guest House » sur un champ qui pointe vers Personnel : expatrié, ou logé
-    (ou attendu) à la Guest House. Ex. q_personnel_guesthouse("occupant") pour les plaintes."""
+    (ou attendu) à la Guest House."""
     from guesthouse.models import OccupationGH
     loges = OccupationGH.objects.filter(statut__in=("prevue", "en_cours")).values("personnel_id")
     if not champ:   # filtre directement sur Personnel
         return Q(est_expatrie=True) | Q(pk__in=loges)
     return Q(**{f"{champ}__est_expatrie": True}) | Q(**{f"{champ}__in": loges})
+
+
+def q_plaintes_guesthouse():
+    """Plaintes de la Guest House = celles qui concernent une de ses CHAMBRES. Avant le 24/12/2026, celle d'un expatrié sur sa chambre
+    du camp y était comptée aussi (Edgar : « je vois 1, or il n'y a jamais eu de plainte »)."""
+    return ~Q(chambre_gh="")
 
 
 def comptes_admin_guesthouse():

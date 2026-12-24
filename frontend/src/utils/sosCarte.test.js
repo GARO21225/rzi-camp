@@ -6,6 +6,8 @@ describe('carte SOS', () => {
     expect(etiquetteCamp({ au_camp: true }).txt).toBe('🏕️ Au camp')
     expect(etiquetteCamp({ au_camp: false, distance_camp_m: 2300 }).txt).toBe('⚠️ Hors camp · 2,3 km')
     expect(etiquetteCamp({ au_camp: false, distance_camp_m: 80 }).txt).toBe('⚠️ Hors camp · 80 m')
+    expect(etiquetteCamp({ au_camp: false, distance_camp_m: 300000, site: { type: 'guesthouse', nom: 'Riviera' } }).txt).toBe('🏨 Riviera')
+    expect(etiquetteCamp({ au_camp: false, distance_camp_m: 300000, proche: { type: 'guesthouse', nom: 'Riviera', distance_m: 2100 } }).txt).toBe('⚠️ Hors Riviera · 2,1 km')
     expect(etiquetteCamp({ au_camp: null, latitude: null }).txt).toBe('📍 Position inconnue')
     expect(etiquetteCamp({ au_camp: null, latitude: 8.1 })).toBeNull()
   })

@@ -10,7 +10,7 @@ from rest_framework.response import Response
 from accounts.perimetres import est_admin_guesthouse
 
 from .models import LieuSortieGH
-from .sorties import RAYON_M, acces_sorties, actualiser_lieux, chercher, itineraire, lieux_autour, maisons, mon_hotel, pres_de, semer_lieux
+from .sorties import RAYON_M, acces_sorties, actualiser_ou_deleguer, chercher, itineraire, lieux_autour, maisons, mon_hotel, pres_de, recevoir_lieux, semer_lieux
 
 logger = logging.getLogger(__name__)
 
@@ -124,9 +124,19 @@ class LieuSortieViewSet(viewsets.ModelViewSet):
         if not cache.add("gh_sorties_manuel", 1, 300):
             return Response({"error": "Mise à jour déjà lancée. Réessayez dans 5 minutes."}, status=429)
         try:
-            n = actualiser_lieux()
-        except Exception:
-            logger.exception("Sorties : mise à jour des lieux en échec")
+            n, a_lire = actualiser_ou_deleguer()
+        finally:
             cache.delete("gh_sorties_manuel")
-            return Response({"error": "Le service des lieux ne répond pas. Réessayez plus tard ; les lieux déjà connus sont gardés."}, status=502)
-        return Response({"lieux": n})
+        return Response({"lieux": n, "a_lire": a_lire})
+
+    @action(detail=False, methods=["post"])
+    def recevoir(self, request):
+        """Lieux lus dans OpenStreetMap par le téléphone de l'administrateur, quand le serveur est refusé (sorties.actualiser_ou_deleguer)."""
+        b = next((m for m in maisons()[0] if str(m.pk) == str(request.data.get("maison"))), None)
+        if not b:
+            return Response({"error": "Guest House inconnue ou pas placée sur la carte."}, status=400)
+        try:
+            return Response({"lieux": recevoir_lieux(b, request.data.get("reponse"))})
+        except ValueError:
+            logger.warning("Sorties : réponse du téléphone refusée", exc_info=True)
+            return Response({"error": "La réponse d'OpenStreetMap est illisible : rien n'a été changé."}, status=400)

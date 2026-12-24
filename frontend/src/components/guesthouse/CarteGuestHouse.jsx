@@ -21,7 +21,9 @@ function Clic({ actif, onPoint }) {
   return null
 }
 
-export default function CarteGuestHouse({ batiment, peutModifier, onEnregistrer, onOuvrir3D }) {
+// onEnregistrer présent (Paramétrage → Modélisation) : on règle la position ; absent (jumeau numérique) : la carte seule (Edgar, 24/12/2026)
+export default function CarteGuestHouse({ batiment, onEnregistrer, onPlacer }) {
+  const peutModifier = !!onEnregistrer
   const [fond, setFond] = useState('satellite')
   const [placer, setPlacer] = useState(false)
   const [f, setF] = useState(() => ({
@@ -42,11 +44,11 @@ export default function CarteGuestHouse({ batiment, peutModifier, onEnregistrer,
             {batiment.emprise_geojson && (
               <GeoJSON key={JSON.stringify(batiment.emprise_geojson)} data={batiment.emprise_geojson}
                 style={() => ({ color: '#1e3a8a', weight: 2, fillColor: '#60a5fa', fillOpacity: 0.35 })}
-                eventHandlers={{ click: () => onOuvrir3D?.() }} />
+              />
             )}
             {pos && (
-              <Marker position={pos} icon={icone} eventHandlers={{ click: () => onOuvrir3D?.() }}>
-                <Tooltip direction="top" offset={[0, -20]}>{batiment.nom} — cliquer pour ouvrir le BIM 3D</Tooltip>
+              <Marker position={pos} icon={icone}>
+                <Tooltip direction="top" offset={[0, -20]}>{batiment.nom}</Tooltip>
               </Marker>
             )}
           </MapContainer>
@@ -59,13 +61,13 @@ export default function CarteGuestHouse({ batiment, peutModifier, onEnregistrer,
         </div>
         {!pos && (
           <div style={{ position: 'absolute', left: 8, bottom: 8, right: 8, zIndex: 500, background: 'rgba(255,255,255,.95)', borderRadius: 8, padding: '6px 10px', fontSize: 12, color: '#92400e' }}>
-            Bâtiment pas encore positionné : la carte est centrée sur le camp à titre indicatif.
+            {batiment.nom} n'est pas encore placée sur la carte.{onPlacer && <> <button type="button" onClick={onPlacer} style={{ border: 0, background: 'none', padding: '4px 6px', color: '#33408b', fontWeight: 700, textDecoration: 'underline', cursor: 'pointer' }}>La placer dans Paramétrage</button></>}
           </div>
         )}
       </div>
-      <div style={{ flex: '1 1 240px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
-        <b style={{ fontSize: 14 }}>📍 Géoréférencement</b>
-        <div style={{ fontSize: 12, color: '#64748b' }}>Origine du repère du modèle (coin 0,0 du plan), orientation et emprise. Sert aussi à placer un modèle IFC / glTF transmis par le client.</div>
+      {peutModifier && <div style={{ flex: '1 1 240px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
+        <b style={{ fontSize: 14 }}>Position et orientation</b>
+        <div style={{ fontSize: 12, color: '#64748b' }}>Coin du bâtiment, orientation et dimensions au sol. La même position sert au SOS, à « Sorties en ville » et aux transferts.</div>
         {peutModifier && (
           <button type="button" onClick={() => setPlacer(p => !p)} style={{ ...inp, cursor: 'pointer', fontWeight: 600, background: placer ? '#fef3c7' : '#eff6ff', borderColor: placer ? '#f59e0b' : '#93c5fd' }}>
             {placer ? '👆 Touchez la carte à l\'emplacement…' : '📌 Placer l\'origine sur la carte'}
@@ -87,8 +89,7 @@ export default function CarteGuestHouse({ batiment, peutModifier, onEnregistrer,
             💾 Enregistrer la position
           </button>
         )}
-        <button type="button" onClick={() => onOuvrir3D?.()} style={{ padding: '9px 14px', borderRadius: 9, border: '1px solid #cbd5e1', background: '#fff', fontWeight: 600, cursor: 'pointer' }}>🏢 Ouvrir le BIM 3D</button>
-      </div>
+      </div>}
     </div>
   )
 }

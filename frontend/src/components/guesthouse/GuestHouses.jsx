@@ -56,15 +56,15 @@ function Fiche({ initial, onClose, onFait }) {
   const maj = k => e => setF({ ...f, [k]: e.target.value })
   const enregistrer = async () => {
     setOccupe(true)
-    const d = { nom: f.nom.trim(), description: f.description || '', nb_niveaux_prevus: Number(f.nb_niveaux_prevus) || 1 }
-    try { const r = f.id ? await B.update(f.id, d) : await B.create({ ...d, code: f.code.trim().toUpperCase() }); toast.success(f.id ? 'Guest House modifiée.' : `${d.nom} ajoutée. Placez-la maintenant sur la carte.`); onFait(r.data, !f.id) } catch (e) { toast.error(messageErreur(e)); setOccupe(false) }
+    const n = Number(f.nb_niveaux_prevus) || 1, d = { nom: f.nom.trim(), description: f.description || '', ...(f.id ? {} : { nb_niveaux_prevus: n }) }
+    try { const r = f.id ? await B.update(f.id, d) : await B.create({ ...d, code: f.code.trim().toUpperCase() }); if (!f.id) await B.ajouterEtages(r.data.id, { nombre: Math.min(n, 30) }).catch(e => toast.error(messageErreur(e))); toast.success(f.id ? 'Guest House modifiée.' : `${d.nom} ajoutée. Placez-la maintenant sur la carte.`); onFait(r.data, !f.id) } catch (e) { toast.error(messageErreur(e)); setOccupe(false) }
   }
   return (
     <Fenetre titre={f.id ? 'Modifier la Guest House' : 'Nouvelle Guest House'} onClose={onClose} pied={<Btn genre="plein" disabled={occupe || !f.nom.trim() || !f.code.trim()} onClick={enregistrer} style={{ flex: 1 }}>{f.id ? 'Enregistrer' : 'Ajouter'}</Btn>}>
       <div style={{ display: 'grid', gap: 12 }}>
         <Champ label="Nom"><input data-focus className="ghx-in" maxLength={150} value={f.nom} onChange={maj('nom')} placeholder="Guest House Cocody" /></Champ>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}><Champ label="Code court"><input className="ghx-in" maxLength={20} value={f.code} onChange={maj('code')} disabled={!!f.id} placeholder="GH2" /></Champ>
-          <Champ label="Nombre de niveaux"><input type="number" min={1} max={60} className="ghx-in" value={f.nb_niveaux_prevus} onChange={maj('nb_niveaux_prevus')} /></Champ></div>
+        <div style={{ display: 'grid', gridTemplateColumns: f.id ? '1fr' : '1fr 1fr', gap: 12 }}><Champ label="Code court"><input className="ghx-in" maxLength={20} value={f.code} onChange={maj('code')} disabled={!!f.id} placeholder="GH2" /></Champ>
+          {!f.id && <Champ label="Étages, rez-de-chaussée compris"><input type="number" min={1} max={30} className="ghx-in" value={f.nb_niveaux_prevus} onChange={maj('nb_niveaux_prevus')} /></Champ>}</div>
         <Champ label="Adresse ou description (facultatif)"><textarea className="ghx-in" rows={2} value={f.description} onChange={maj('description')} /></Champ>
       </div>
     </Fenetre>
@@ -86,9 +86,9 @@ export default function GuestHouses({ actuel, onChoisir, onMaj }) {
   return (
     <div className="ghx" style={{ padding: 0, margin: '0 0 14px', maxWidth: 'none' }}><style>{STYLE_GH}</style>
       <section className="ghx-carte">
-        <div className="ghx-tete"><div style={{ flex: '1 1 220px' }}><h2>Vos Guest Houses</h2><div className="ghx-doux" style={{ marginTop: 2 }}>Leur position sert au retour et aux lieux proposés dans « Sorties en ville ».</div></div>
+        <div className="ghx-tete"><div style={{ flex: '1 1 220px' }}><h2>Vos Guest Houses</h2><div className="ghx-doux" style={{ marginTop: 2 }}>Leur position sert au SOS, aux transferts et à « Sorties en ville ».</div></div>
           <Btn genre="plein" ico="plus" onClick={() => setFiche({ code: '', nom: '', description: '', nb_niveaux_prevus: 1 })}>Ajouter une Guest House</Btn></div>
-        {!l.length && <p style={{ margin: '14px 0 0', color: C.texte }}>Aucune Guest House enregistrée. Ajoutez la première, puis ses niveaux, appartements et chambres.</p>}
+        {!l.length && <p style={{ margin: '14px 0 0', color: C.texte }}>Aucune Guest House enregistrée. Ajoutez la première, puis ses appartements et leurs pièces.</p>}
         {l.map(b => (
           <div key={b.id} style={{ display: 'flex', gap: '8px 12px', alignItems: 'center', flexWrap: 'wrap', padding: '13px 0', borderTop: `1px solid ${C.filet}`, marginTop: b === l[0] ? 14 : 0 }}>
             <div style={{ flex: '1 1 210px', minWidth: 0 }}><b style={{ fontSize: 15, overflowWrap: 'anywhere', color: b.actif ? C.encre : C.doux }}>{b.nom}</b> <span className="ghx-doux">{b.code}</span>
