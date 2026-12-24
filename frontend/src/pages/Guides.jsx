@@ -202,8 +202,10 @@ for a in A.objects.all(): push.envoyer([a.user_id], '🔔 Test SiteLife', 'Test'
         <p style={{ margin: 0 }}>État et téléchargement d'une copie : <b>Diagnostic → Sauvegardes automatiques</b>. Télécharger une copie au moins une fois par mois et la garder hors du serveur.</p>
         <p style={{ margin: '8px 0 0' }}><b>Vérifier sur le serveur :</b></p>
         <Commande>{'cd /opt/stacks/rzi-camp && docker compose logs --tail 5 sauvegarde && ls -lh backups/ | tail -5'}</Commande>
-        <p style={{ margin: '8px 0 0' }}><b>Restaurer</b> (remplace TOUTES les données actuelles, confirmation « OUI » demandée) :</p>
+        <p style={{ margin: '8px 0 0' }}><b>Restaurer</b> (l'appli reprend les données de la sauvegarde, confirmation « OUI » demandée ; la base actuelle est gardée à part) :</p>
         <Commande>{'cd /opt/stacks/rzi-camp && ls -lh backups/\n./deploy/restore.sh backups/rzi_camp_AAAAMMJJ_HHMMSS.dump backups/media_AAAAMMJJ_HHMMSS.tgz'}</Commande>
+        <p style={{ margin: '8px 0 0' }}><b>Revenir en arrière</b> si ce n'était pas la bonne sauvegarde :</p>
+        <Commande>{'cd /opt/stacks/rzi-camp && ./deploy/restore.sh --annuler'}</Commande>
       </Guide>
 
       <Guide icone="🛟" titre="Serveur de secours" resume="Copie automatique des sauvegardes vers un autre serveur">
