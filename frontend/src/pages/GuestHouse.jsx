@@ -190,6 +190,15 @@ export default function GuestHouse() {
   const [fiche, setFiche] = useState(null)
   const [entree, setEntree] = useState(null)   // « Entrer dans l'appartement » depuis une fiche
   const versAdministration = () => navigate('/parametrage?onglet=gh-admin')
+  // Maquette et situation sur la même ligne (Edgar, 24/12/2026) ; l'une sous l'autre quand la largeur ne suffit pas
+  const cote = !useIsMobile(1200)
+  const situation = batiment && (
+    <section key="situation" aria-labelledby="gh-titre-carte" id="gh-carte" className={cote ? 'ghx-carte' : undefined} style={cote ? { display: 'flex', flexDirection: 'column', minWidth: 0 } : undefined}>
+      <h2 id="gh-titre-carte" style={cote ? { minHeight: 34, marginBottom: 12, display: 'flex', alignItems: 'center' } : titreSection}>Situation</h2>
+      <Suspense fallback={attente}>
+        <CarteGuestHouse key={batiment.id + JSON.stringify(batiment.emprise_geojson)} batiment={batiment} onPlacer={versAdministration} remplir={cote} />
+      </Suspense>
+    </section>)
 
   if (!autorise) {
     return <div style={{ padding: 24 }}><div style={carte}>🔒 Module réservé au Super Admin et à l'Admin Guest House.</div></div>
@@ -214,15 +223,10 @@ export default function GuestHouse() {
       {batiment && (
         <>
           <section aria-labelledby="gh-titre-3d">
-            <h2 id="gh-titre-3d" style={{ ...titreSection, marginTop: 4 }}>Maquette</h2>
-            <Batiment3D maquette={maquette} entree={entree} onFiche={(type, id) => setFiche({ type, id })} onAdmin={versAdministration} onMaj={chargerMaquette} />
+            <h2 id="gh-titre-3d" style={{ ...titreSection, marginTop: 4 }}>{cote ? 'Maquette et situation' : 'Maquette'}</h2>
+            <Batiment3D maquette={maquette} entree={entree} onFiche={(type, id) => setFiche({ type, id })} onAdmin={versAdministration} onMaj={chargerMaquette} cote={cote && situation} />
           </section>
-          <section aria-labelledby="gh-titre-carte" id="gh-carte">
-            <h2 id="gh-titre-carte" style={titreSection}>Situation</h2>
-            <Suspense fallback={attente}>
-              <CarteGuestHouse key={batiment.id + JSON.stringify(batiment.emprise_geojson)} batiment={batiment} onPlacer={versAdministration} />
-            </Suspense>
-          </section>
+          {!cote && situation}
         </>
       )}
       {fiche && (
@@ -343,7 +347,7 @@ function EnTete({ batiment, batiments, bId, setBId, maquette, surtitre = 'Héber
 
 // ── Création du bâtiment (aucun bâtiment, aucun niveau n'est créé d'office) ───────────────────
 // ── Bâtiment 3D ────────────────────────────────────────────────────────────────────────────────
-function Batiment3D({ maquette, entree, onFiche, onAdmin, onMaj }) {
+function Batiment3D({ maquette, entree, onFiche, onAdmin, onMaj, cote }) {
   const [modele, setModele] = useState(false)
   if (!maquette) return attente
   const modeleDispo = maquette.batiment.a_modele_3d && maquette.batiment.modele_3d_format !== 'ifc'
@@ -355,8 +359,8 @@ function Batiment3D({ maquette, entree, onFiche, onAdmin, onMaj }) {
         </div>
       )}
       {modele && modeleDispo
-        ? <Vue3D maquette={maquette} mode="batiment" modeleActif rendu="realiste" panneaux={false} hauteur={window.innerWidth < 700 ? 380 : 560} onSelection={s => ['piece', 'appartement'].includes(s?.type) && onFiche(s.type, s.id)} />
-        : <MaquetteGH maquette={maquette} entree={entree} onFiche={onFiche} onAdmin={onAdmin} onMaj={onMaj} />}
+        ? <div style={cote ? { display: 'grid', gridTemplateColumns: 'minmax(0, 5fr) minmax(0, 4fr)', gap: 16 } : undefined}><Vue3D maquette={maquette} mode="batiment" modeleActif rendu="realiste" panneaux={false} hauteur={window.innerWidth < 700 ? 380 : 560} onSelection={s => ['piece', 'appartement'].includes(s?.type) && onFiche(s.type, s.id)} />{cote}</div>
+        : <MaquetteGH maquette={maquette} entree={entree} onFiche={onFiche} onAdmin={onAdmin} onMaj={onMaj} cote={cote} />}
     </Suspense>
   )
 }

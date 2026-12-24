@@ -50,6 +50,11 @@ const STYLE = `
 .mq-renom { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 @media (hover: hover) and (pointer: fine) { .mq-puce:hover { background: #fff3d1; } .mq-etage:hover { background: ${C.fond}; } .mq-apt:hover { border-color: ${C.marque}; box-shadow: 0 6px 20px rgba(20,27,51,.12); } }
 @container (max-width: 760px) { .mq-niv { transform: translate(-72%, -50%) !important; min-height: 26px !important; padding: 3px 8px; font-size: 12px; } .mq-niv small { display: inline; margin-left: 5px; } .mq-niv i { display: none; } }
+/* Situation à côté de la maquette, même hauteur ; états et niveaux dessous (Edgar, 24/12/2026) */
+.mq[data-cote] { grid-template-columns: minmax(0, 5fr) minmax(0, 4fr); align-items: stretch; }
+.mq[data-cote] .mq-apts { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+.mq[data-cote] > aside { grid-column: 1 / -1; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); align-items: start; }
+.mq[data-cote] .mq-etages { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px; margin-bottom: 10px; } .mq[data-cote] .mq-etage { margin: 0; }
 @media (max-width: 1099px) { .mq { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 767px) {
   .mq-immeuble { aspect-ratio: 1 / 1; } .mq-immeuble .mq-cadre { inset: 0 auto 0 -26%; width: 160%; }
@@ -117,7 +122,7 @@ function Plan({ apt, jour, vif, onVif, onChambre }) {
   )
 }
 
-export default function MaquetteGuestHouse({ maquette, entree, onFiche, onMaj, onAdmin }) {
+export default function MaquetteGuestHouse({ maquette, entree, onFiche, onMaj, onAdmin, cote }) {
   const [niveauId, setNiveauId] = useState(null), [aptId, setAptId] = useState(null), [vif, setVif] = useState(null)
   const jour = jourLocal()
   const niveaux = useMemo(() => [...(maquette?.niveaux || [])].sort((a, b) => a.numero - b.numero), [maquette])
@@ -137,7 +142,7 @@ export default function MaquetteGuestHouse({ maquette, entree, onFiche, onMaj, o
   return (
     <div className="ghx" style={{ padding: 0, maxWidth: 'none' }}>
       <style>{STYLE_GH + STYLE}</style>
-      <div className="mq">
+      <div className="mq" data-cote={cote ? '' : undefined}>
         <section className="ghx-carte" aria-label="Maquette">
           <nav className="mq-fil" aria-label="Emplacement">
             <button type="button" className="ghx-btn" data-petit aria-pressed={!niveau} onClick={() => ouvrir(null)}>Immeuble</button>
@@ -184,6 +189,7 @@ export default function MaquetteGuestHouse({ maquette, entree, onFiche, onMaj, o
           <p className="ghx-doux" style={{ margin: '12px 0 0' }}>Les images sont données à titre illustratif : façade, meubles et disposition ne sont pas le relevé du bâtiment. Les noms, les occupants et les états sont ceux enregistrés.</p>
         </section>
 
+        {cote}
         <aside style={{ display: 'grid', gap: 16, minWidth: 0 }}>
           <section className="ghx-carte" aria-labelledby="mq-etats">
             <h2 id="mq-etats" style={{ marginBottom: 6 }}>{apt ? `Chambres de ${apt.code}` : niveau ? niveau.nom : 'Toutes les chambres'}</h2>
@@ -209,11 +215,11 @@ export default function MaquetteGuestHouse({ maquette, entree, onFiche, onMaj, o
           </section>
           <section className="ghx-carte" aria-labelledby="mq-niveaux">
             <h2 id="mq-niveaux" style={{ marginBottom: 10 }}>Niveaux</h2>
-            {[...niveaux].reverse().map(x => {
+            <div className="mq-etages">{[...niveaux].reverse().map(x => {
               const { occ, total } = compter(toutes([x]), jour)
               return <button key={x.id} type="button" className="mq-etage" aria-current={x.id === niveauId || undefined} onClick={() => ouvrir(x.id)} onPointerEnter={() => !niveau && setVif(x.id)} onPointerLeave={() => !niveau && setVif(null)}>
                 <b style={{ flex: 1 }}>{x.nom}</b><span className="ghx-doux ghx-num">{occ} / {total}</span></button>
-            })}
+            })}</div>
             <Btn petit onClick={onAdmin}>Ajouter ou retirer des espaces</Btn>
           </section>
         </aside>

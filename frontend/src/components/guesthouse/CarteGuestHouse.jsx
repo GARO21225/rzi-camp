@@ -2,8 +2,8 @@
 // sélection sur la carte → fiche / BIM 3D. Le modèle garde SON repère (mètres locaux) : la carte
 // ne stocke que la transformation (origine lat/lon/altitude + rotation), donc pas de décalage
 // introduit par une reprojection. Leaflet (déjà utilisé par la Carte SIG) — pas de nouvelle dépendance.
-import React, { useState } from 'react'
-import { MapContainer, TileLayer, GeoJSON, Marker, Tooltip, useMapEvents } from 'react-leaflet'
+import React, { useEffect, useState } from 'react'
+import { MapContainer, TileLayer, GeoJSON, Marker, Tooltip, useMap, useMapEvents } from 'react-leaflet'
 import 'leaflet/dist/leaflet.css'
 import L from 'leaflet'
 import MapSafe from '../MapSafe'
@@ -21,8 +21,19 @@ function Clic({ actif, onPoint }) {
   return null
 }
 
+/** La carte suit la hauteur de la maquette à côté d'elle : Leaflet ne surveille que la fenêtre, pas son cadre. */
+function SuivreCadre() {
+  const carte = useMap()
+  useEffect(() => {
+    if (typeof ResizeObserver === 'undefined') return
+    const o = new ResizeObserver(() => carte.invalidateSize({ pan: false })); o.observe(carte.getContainer())
+    return () => o.disconnect()
+  }, [carte])
+  return null
+}
+
 // onEnregistrer présent (Paramétrage → Modélisation) : on règle la position ; absent (jumeau numérique) : la carte seule (Edgar, 24/12/2026)
-export default function CarteGuestHouse({ batiment, onEnregistrer, onPlacer }) {
+export default function CarteGuestHouse({ batiment, onEnregistrer, onPlacer, remplir }) {
   const peutModifier = !!onEnregistrer
   const [fond, setFond] = useState('satellite')
   const [placer, setPlacer] = useState(false)
@@ -35,11 +46,12 @@ export default function CarteGuestHouse({ batiment, onEnregistrer, onPlacer }) {
   const centre = pos || CENTRE_CAMP
 
   return (
-    <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
-      <div style={{ flex: '2 1 420px', minWidth: 0, height: 460, borderRadius: 14, overflow: 'hidden', border: '1px solid #e2e8f0', position: 'relative' }}>
+    <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', ...(remplir ? { flex: 1, minHeight: 0 } : {}) }}>
+      <div style={{ flex: remplir ? '1 1 0' : '2 1 420px', minWidth: 0, ...(remplir ? { minHeight: 380 } : { height: 460 }), borderRadius: 14, overflow: 'hidden', border: '1px solid #e2e8f0', position: 'relative' }}>
         <MapSafe libelle="La carte Guest House">
           <MapContainer center={centre} zoom={pos ? 18 : 15} style={{ height: '100%', width: '100%' }}>
             <TileLayer url={TUILES[fond]} attribution="" maxZoom={20} />
+            <SuivreCadre />
             <Clic actif={placer} onPoint={ll => { setF(s => ({ ...s, latitude: +ll.lat.toFixed(7), longitude: +ll.lng.toFixed(7) })); setPlacer(false) }} />
             {batiment.emprise_geojson && (
               <GeoJSON key={JSON.stringify(batiment.emprise_geojson)} data={batiment.emprise_geojson}
