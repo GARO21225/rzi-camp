@@ -66,20 +66,24 @@ cd /opt/stacks/rzi-camp
 ls -lh backups/                                   # choisir un fichier
 ./deploy/restore.sh backups/rzi_camp_AAAAMMJJ_HHMMSS.dump backups/media_AAAAMMJJ_HHMMSS.tgz
 ```
-Le 2e argument (médias : vidéos d'induction, photos) est facultatif. ⚠️ Destructif : remplace toutes les données
-actuelles ; confirmation « OUI » demandée ; le backend est arrêté pendant l'opération puis relancé.
+Le 2e argument (médias : vidéos d'induction, photos) est facultatif. Confirmation « OUI » demandée.
+La sauvegarde est d'abord chargée et contrôlée dans une base à part (l'appli continue de fonctionner),
+puis les deux bases échangent leur nom : quelques secondes d'arrêt, et les migrations manquantes passent au
+redémarrage. **La base d'avant n'est jamais effacée** : `./deploy/restore.sh --annuler` y revient. Une
+sauvegarde illisible ou coupée ne change rien. Une fois tout vérifié, la commande affichée à la fin
+supprime la base d'avant pour libérer la place (elle n'est pas comprise dans les sauvegardes de la nuit).
+
+Essais : `DATABASE_URL=… bash deploy/tests/test-restauration.sh` (lancés aussi par la CI).
 
 ### Restaurer sur un NOUVEAU serveur (VPS perdu)
 ```bash
 git clone https://github.com/GARO21225/rzi-camp /opt/stacks/rzi-camp && cd /opt/stacks/rzi-camp
-git checkout claude/focused-rubin-9cy2g2
 # récupérer depuis le serveur de secours le .env et les dernières sauvegardes
 rsync -av USER@IP_AUTRE_VPS:/home/backup/rzi-camp-backups/ ./backups/
 cp backups/env_AAAAMMJJ_HHMMSS.bak .env            # (le plus récent)
 docker compose up -d db redis && sleep 15
 docker compose up -d --build
 ./deploy/restore.sh backups/rzi_camp_AAAAMMJJ_HHMMSS.dump backups/media_AAAAMMJJ_HHMMSS.tgz
-docker compose exec backend python manage.py migrate
 ```
 
 ## Vérifier que la sauvegarde automatique tourne
