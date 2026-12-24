@@ -7,7 +7,7 @@ export function groupesWarehouse(droits, n = {}, demarrageTermine = false) {
     { code: 'demandes', libelle: 'Demandes', vues: [['demandes', 'Demandes', n.demandes]] },
     { code: 'achats', libelle: 'Achats', vues: [['achats', 'Achats', n.achats]] },
     ...(tout ? [{ code: 'chambres', libelle: 'Chambres', vues: [['chambres', 'Chambres']] }, { code: 'objets', libelle: 'Objets et lots', vues: [['objets', "Suivis à l'unité"], ['lots', 'Péremptions']] }] : []),
-    { code: 'controle', libelle: 'Contrôle', vues: [...(tout ? [['synthese', 'Tableau de bord']] : []), ['inventaires', 'Inventaires']] },
+    { code: 'controle', libelle: tout ? 'Inventaire et suivi' : 'Inventaire', vues: [['inventaires', 'Inventaires'], ...(tout ? [['synthese', 'Tableau de bord']] : [])] },
   ]
 }
 export const groupeDe = (groupes, vue) => groupes.find(g => g.vues.some(v => v[0] === vue)) || groupes[0]

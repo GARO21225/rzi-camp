@@ -98,7 +98,7 @@ export default function SalleControle() {
             ✅ Aucune alerte active — situation nominale
           </div>
         ) : (
-          <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit,minmax(320px,1fr))', gap:14 }}>
+          <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit,minmax(min(320px, 100%),1fr))', gap:14 }}>
             {alertes.map((a,i) => (
               <div key={i} style={{ display:'flex', alignItems:'center', gap:16, padding:'18px 20px', borderRadius:14,
                 background: a.urgent ? 'rgba(248,113,113,.12)' : 'rgba(250,204,21,.08)',

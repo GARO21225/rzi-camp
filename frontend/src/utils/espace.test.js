@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterAll, vi } from 'vitest'
-import { espaceDe, espaceDeLaPage, enteteEspace, installerEspaceFetch, CLE_ESPACE } from './espace'
+import { espaceDe, espaceDeLaPage, enteteEspace, installerEspaceFetch, CLE_ESPACE, DELAI_LECTURE } from './espace'
 
 const SA = { is_staff: true, is_superuser: true, profile: { role: 'admin', super_admin: true } }
 const AC = { is_staff: true, profile: { role: 'admin_camp', super_admin: false } }
@@ -33,5 +33,16 @@ describe('espace Camp / Guest House', () => {
     window.fetch('https://srv/api/incidents/', h); window.fetch('https://ailleurs.example/api/x', h); window.fetch('/logo.png')
     expect(faux.mock.calls.map(c => c[1]?.headers?.['X-Espace'])).toEqual(['guesthouse', undefined, undefined])
     window.fetch = avant
+  })
+  it('abandonne une lecture sans réponse, jamais un envoi', async () => {
+    vi.useFakeTimers()
+    const avant = window.fetch, muet = vi.fn((_, o) => new Promise((ok, non) => o.signal?.addEventListener('abort', () => non(new Error('abandon')))))
+    window.fetch = muet; installerEspaceFetch('https://srv')
+    const h = { Authorization: 'Bearer x' }, lecture = window.fetch('https://srv/api/voyages/', { headers: h }).catch(e => e.message)
+    window.fetch('https://srv/api/voyages/', { method: 'POST', headers: h })
+    expect(muet.mock.calls[1][1].signal).toBeUndefined()
+    vi.advanceTimersByTime(DELAI_LECTURE)
+    expect(await lecture).toBe('abandon')
+    window.fetch = avant; vi.useRealTimers()
   })
 })

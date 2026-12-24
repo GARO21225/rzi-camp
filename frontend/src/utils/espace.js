@@ -36,6 +36,7 @@ export function enteteEspace() {
 }
 
 /** Les écrans qui appellent fetch() directement envoient aussi l'en-tête, vers NOTRE API uniquement. */
+export const DELAI_LECTURE = 45000
 export function installerEspaceFetch(baseApi) {
   const origine = window.fetch.bind(window)
   window.fetch = (cible, options = {}) => {
@@ -43,6 +44,11 @@ export function installerEspaceFetch(baseApi) {
     const versApi = url && (url.startsWith('/api/') || (baseApi && url.startsWith(`${baseApi}/api/`)))
     const ent = options.headers
     if (!versApi || ent instanceof Headers || Array.isArray(ent) || !ent?.Authorization) return origine(cible, options)
-    return origine(cible, { ...options, headers: { ...ent, ...enteteEspace() } })
+    const envoi = { ...options, headers: { ...ent, ...enteteEspace() } }
+    // Lecture sans réponse (réseau du camp qui se coupe) : abandonnée après 45 s, l'écran dit son erreur au lieu de tourner sans fin.
+    // Jamais pour un envoi : abandonné chez nous, il a pu être enregistré par le serveur.
+    if (options.signal || (options.method || 'GET').toUpperCase() !== 'GET') return origine(cible, envoi)
+    const arret = new AbortController(), minuterie = setTimeout(() => arret.abort(), DELAI_LECTURE)
+    return Promise.resolve(origine(cible, { ...envoi, signal: arret.signal })).finally(() => clearTimeout(minuterie))
   }
 }

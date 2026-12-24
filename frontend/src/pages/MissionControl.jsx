@@ -680,12 +680,12 @@ export default function MissionControl({ guesthouse = false }) {
     .mc-tab { padding:7px 18px; border-radius:7px; border:none; cursor:pointer; font-family:'Space Grotesk',sans-serif; font-size:12px; font-weight:600; transition:background-color .15s ease-out, color .15s ease-out, border-color .15s ease-out, box-shadow .15s ease-out, opacity .15s ease-out, transform .15s ease-out; }
     .mc-tab.active { background:${C.accent}; color:#0F1A2E; box-shadow:0 0 12px ${C.accent}50; }
     .mc-tab:not(.active) { background:rgba(201,151,43,.07); color:${C.muted}; }
-    .mc-tab:not(.active):hover { background:rgba(201,151,43,.13); color:${C.text}; }
+    @media (hover: hover) and (pointer: fine) { .mc-tab:not(.active):hover { background:rgba(201,151,43,.13); color:${C.text}; } }
     .mc-btn { display:inline-flex; align-items:center; gap:6px; padding:8px 16px; border-radius:8px; border:none; cursor:pointer; font-family:'Space Grotesk',sans-serif; font-size:12px; font-weight:700; transition:background-color .15s ease-out, color .15s ease-out, border-color .15s ease-out, box-shadow .15s ease-out, opacity .15s ease-out, transform .15s ease-out; }
     .mc-btn-primary { background:${C.accent}; color:${C.text}; box-shadow:0 0 12px ${C.accent}40; }
-    .mc-btn-primary:hover { background:#93c5fd; }
+    @media (hover: hover) and (pointer: fine) { .mc-btn-primary:hover { background:#93c5fd; } }
     .mc-btn-ghost { background:rgba(201,151,43,.08); color:#7A5200; border:0.5px solid ${C.border}; }
-    .mc-btn-ghost:hover { background:rgba(201,151,43,.15); }
+    @media (hover: hover) and (pointer: fine) { .mc-btn-ghost:hover { background:rgba(201,151,43,.15); } }
     .mc-btn-danger { background:rgba(248,113,113,.12); color:#B91C1C; border:0.5px solid rgba(248,113,113,.3); }
     .mc-btn-success { background:rgba(52,211,153,.12); color:#166534; border:0.5px solid rgba(52,211,153,.3); }
     .mc-input { background:rgba(255,255,255,.05); border:0.5px solid ${C.border}; borderRadius:8px; padding:8px 12px; fontSize:13px; color:${C.text}; fontFamily:'Space Grotesk',sans-serif; outline:none; width:100%; }
@@ -693,7 +693,7 @@ export default function MissionControl({ guesthouse = false }) {
     @keyframes mcPulse { 0%,100%{opacity:1} 50%{opacity:.2} }
     @keyframes mcFadeIn { from{opacity:0;transform:translateY(8px)} to{opacity:1;transform:translateY(0)} }
     .mc-fade { animation:mcFadeIn .25s ease; }
-    .mc-row:hover { background:rgba(201,151,43,.04) !important; }
+    @media (hover: hover) and (pointer: fine) { .mc-row:hover { background:rgba(201,151,43,.04) !important; } }
     select.mc-input option { background:#0b1628; color:#e2eaf6; }
   `
 

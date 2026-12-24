@@ -362,7 +362,7 @@ export default function InductionCamp() {
     .ic-btn-primary:disabled::before { display:none; }
     .ic-btn-ghost { background:rgba(255,255,255,.08);color:#fff;border:1px solid rgba(255,255,255,.16);
       backdrop-filter:blur(8px); }
-    .ic-btn-ghost:hover { background:rgba(255,255,255,.14);border-color:rgba(212,160,23,.4); }
+    @media (hover: hover) and (pointer: fine) { .ic-btn-ghost:hover { background:rgba(255,255,255,.14);border-color:rgba(212,160,23,.4); } }
     .ic-input { background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);
       border-radius:10px;padding:10px 14px;font-size:13px;color:#fff;
       font-family:'Space Grotesk',sans-serif;outline:none;width:100%;box-sizing:border-box;

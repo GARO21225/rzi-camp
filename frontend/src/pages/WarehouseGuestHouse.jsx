@@ -77,11 +77,14 @@ const Etat = ({ a }) => { const [ton, l] = ETAT[etatArticle(a)]; return <Badge t
 // Dernière liste reçue : affichée tout de suite au retour sur la page, puis mise à jour
 let memoire = {}
 
+// Vues que l'adresse peut ouvrir (?vue=…) ; une vue que le compte n'a pas retombe sur la première section
+const VUES = ['stock', 'commander', 'mouvements', 'rangement', 'demandes', 'achats', 'chambres', 'objets', 'lots', 'inventaires', 'synthese']
+
 export default function WarehouseGuestHouse() {
   const { user } = useStore(), demarre = !!user?.profile?.warehouse_demarrage_termine      // démarrage terminé : plus d'import ni de stock initial
   const mobile = useEtroit(999), naviguer = useNavigate()
   const [params, setParams] = useSearchParams(), [commandes, setCommandes] = useState([])
-  const [vue, setVue] = useState(() => (params.get('demande') ? 'demandes' : params.get('achat') || params.get('commande') ? 'achats' : params.get('reforme') || params.get('objet') ? 'objets' : params.get('vue') === 'lots' ? 'lots' : params.get('vue') === 'chambres' || params.get('preparation') ? 'chambres' : params.get('vue') === 'inventaires' || params.get('inventaire') ? 'inventaires' : params.get('vue') === 'synthese' ? 'synthese' : 'stock'))
+  const [vueChoisie, setVue] = useState(() => (params.get('demande') ? 'demandes' : params.get('achat') || params.get('commande') ? 'achats' : params.get('reforme') || params.get('objet') ? 'objets' : params.get('preparation') ? 'chambres' : params.get('inventaire') ? 'inventaires' : VUES.includes(params.get('vue')) ? params.get('vue') : 'stock'))
   const [scan, setScan] = useState(false)
   const [demandes, setDemandes] = useState(null)  // demandes en cours
   const [demande, setDemande] = useState(null)    // demande en cours de saisie
@@ -123,7 +126,7 @@ export default function WarehouseGuestHouse() {
   const ouvert = tous.find(a => a.id === fiche)
   const groupes = groupesWarehouse(droits, { commander: manque.length, demandes: (demandes || []).filter(aFaire).length,
     achats: (achats || []).filter(d => d.actions.includes('valider') || d.actions.includes('commander')).length + commandes.filter(c => c.actions.length).length }, demarre)
-  const groupe = groupeDe(groupes, vue)
+  const vue = groupes.some(g => g.vues.some(v => v[0] === vueChoisie)) ? vueChoisie : 'stock', groupe = groupeDe(groupes, vue)
   const demander = droits.has('demander') ? (genre, article) => setDemande({ genre, lignes: article ? [{ article }] : [] }) : null
   const acheter = droits.has('demander') ? lignes => setAchat({ lignes }) : null
   const entrer = droits.has('gerer') ? article => setMvt({ article }) : null, nouveau = droits.has('gerer') ? () => setForm(NOUVEAU) : null
@@ -150,7 +153,7 @@ export default function WarehouseGuestHouse() {
       <style>{STYLE_GH + STYLE}</style>
       <header className="ghx-tete" style={{ marginBottom: 18 }}>
         <div style={{ flex: '1 1 220px' }}><h1>Warehouse</h1><div className="ghx-doux" style={{ marginTop: 3 }}>Entrepôt de la Guest House, séparé du bar du camp</div></div>
-        <div className="ghx-actions"><Btn ico="chercher" onClick={() => setScan(true)} disabled={!articles}>Scanner</Btn>{nouveau && <Btn ico="plus" onClick={nouveau}>Ajouter un article</Btn>}{entrer && <Btn ico="entree" onClick={() => entrer('')} disabled={!actifs.length}>Entrée</Btn>}
+        <div className="ghx-actions"><Btn ico="chercher" onClick={() => setScan(true)} disabled={!articles}>Scanner</Btn><Btn ico="coche" onClick={() => setVue('inventaires')}>Inventaire</Btn>{nouveau && <Btn ico="plus" onClick={nouveau}>Ajouter un article</Btn>}{entrer && <Btn ico="entree" onClick={() => entrer('')} disabled={!actifs.length}>Entrée</Btn>}
         {demander && <Btn genre="plein" ico="sortie" onClick={() => demander('sortie')} disabled={!actifs.length}>Demander une sortie</Btn>}</div>
       </header>
 

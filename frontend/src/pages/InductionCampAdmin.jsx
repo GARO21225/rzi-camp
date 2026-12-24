@@ -20,10 +20,10 @@ const css = `
 @import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&display=swap');
 .ica-tuile{animation:icaIn .45s both cubic-bezier(.2,.7,.2,1)}
 @keyframes icaIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
-.ica-ligne:hover{background:#F6F8FC}
+@media (hover: hover) and (pointer: fine) { .ica-ligne:hover{background:#F6F8FC} }
 .ica-btn{font-family:${TITRE};letter-spacing:.06em;text-transform:uppercase;font-weight:700;cursor:pointer;border:1.5px solid ${ENCRE};background:${CARTE};color:${ENCRE};padding:7px 14px;font-size:14px;border-radius:6px}
-.ica-btn:hover{background:${ENCRE};color:${CARTE}}
-.ica-btn.plein{background:${AMBRE};color:${ENCRE};border-color:${AMBRE}}.ica-btn.plein:hover{background:${ENCRE};color:#fff;border-color:${ENCRE}}
+@media (hover: hover) and (pointer: fine) { .ica-btn:hover{background:${ENCRE};color:${CARTE}} }
+.ica-btn.plein{background:${AMBRE};color:${ENCRE};border-color:${AMBRE}}@media (hover: hover) and (pointer: fine) { .ica-btn.plein:hover{background:${ENCRE};color:#fff;border-color:${ENCRE}} }
 .ica-btn:disabled{opacity:.4;cursor:not-allowed}
 `
 

@@ -295,7 +295,7 @@ function MobileDashboard({ nomApp, sync, loading, load, alertes, taux, occupes, 
       {/* KPI */}
       <div style={{ display: 'flex', gap: 10 }}>
         <MobileKpiCard icon="home" iconBg="rgba(37,99,235,.10)" iconColor="#1D4ED8" value={taux !== null ? `${taux}%` : '—'}
-          label="Occupation camp" sub={`${occupes} occupées · ${libres} libres`} />
+          label="Occupation camp" sub={`${occupes} occupée${occupes>1?'s':''} · ${libres} libre${libres>1?'s':''}`} />
         <MobileKpiCard icon="users" iconBg="rgba(22,163,74,.12)" iconColor="#15803D" value={personnelLoge ?? '—'}
           label="Personnel logé" sub={`${personnelNonLoge ?? 0} non logé(s)`} />
       </div>
@@ -727,7 +727,7 @@ export default function Dashboard() {
       <div style={{ display: 'grid', gridTemplateColumns: isMobile ? 'repeat(2, minmax(0, 1fr))' : 'repeat(4, minmax(0, 1fr))', gap: 12, marginBottom: 18 }}>
         <Kpi loading={loading && !sync} icon="🏠" label="Occupation camp" accent="gold"
           value={taux !== null ? `${taux}%` : '—'}
-          sub={`${occupes} occupées · ${libres} libres`} />
+          sub={`${occupes} occupée${occupes>1?'s':''} · ${libres} libre${libres>1?'s':''}`} />
         <Kpi loading={loading && !sync} icon="👥" label="Personnel total" accent="blue"
           value={total || '—'}
           sub={`${personnelLoge ?? 0} hébergé(s) · ${personnelNonLoge ?? 0} non hébergé(s)`} />
