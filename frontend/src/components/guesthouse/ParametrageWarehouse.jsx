@@ -11,13 +11,13 @@ const F = guesthouseAPI.warehouse.fonctions
 const E = guesthouseAPI.warehouse.emplacements
 const PROPOSES = ['Réserve', 'Local technique', 'Stock alimentaire', 'Stock du linge']
 
-function Emplacements() {
+function Emplacements({ onChange }) {
   const [l, setL] = useState(null), [nom, setNom] = useState(''), [modif, setModif] = useState(null), [occupe, setOccupe] = useState(false)
   const charger = () => E.list().then(r => setL(r.data)).catch(e => { setL([]); toast.error(messageErreur(e)) })
   useEffect(() => { charger() }, [])
   const faire = async (p, message) => {
     setOccupe(true)
-    try { const r = await p(); toast.success(r.data?.message || message); setNom(''); setModif(null); await charger() } catch (e) { toast.error(messageErreur(e)) }
+    try { const r = await p(); toast.success(r.data?.message || message); setNom(''); setModif(null); await charger(); onChange?.() } catch (e) { toast.error(messageErreur(e)) }
     setOccupe(false)
   }
   const ajouter = n => faire(() => E.create({ nom: n.trim() }), `« ${n.trim()} » ajouté.`)
@@ -32,7 +32,7 @@ function Emplacements() {
         <div key={e.id} style={ligne}>{modif?.id === e.id ? <><input className="ghx-in" autoFocus style={{ flex: '1 1 180px', width: 'auto' }} aria-label="Nom de l'emplacement" maxLength={80} value={modif.nom} onChange={x => setModif({ ...modif, nom: x.target.value })} />
           <Btn petit genre="plein" disabled={occupe || !modif.nom.trim()} onClick={() => faire(() => E.update(e.id, { nom: modif.nom.trim() }), 'Emplacement renommé.')}>Enregistrer</Btn><Btn petit onClick={() => setModif(null)}>Retour</Btn></>
           : <><span style={{ flex: '1 1 160px', minWidth: 0, overflowWrap: 'anywhere' }}><b style={{ fontWeight: 600 }}>{e.nom}</b> <span className="ghx-doux">{e.nb_articles ? `${e.nb_articles} article${e.nb_articles > 1 ? 's' : ''}` : 'vide'}</span></span>{e.principal && <Badge ton="marque">Principal</Badge>}
-            <Btn petit ico="crayon" onClick={() => setModif({ id: e.id, nom: e.nom })}>Renommer</Btn>{!e.principal && <Btn petit genre="danger" disabled={occupe || e.nb_articles > 0} title={e.nb_articles ? "Transférez d'abord son stock" : undefined} onClick={() => faire(() => E.delete(e.id), 'Emplacement supprimé.')}>Retirer</Btn>}</>}</div>))}
+            <Btn petit ico="crayon" aria-label={`Modifier ${e.nom}`} onClick={() => setModif({ id: e.id, nom: e.nom })}>Modifier</Btn>{!e.principal && <Btn petit genre="danger" ico="corbeille" disabled={occupe || e.nb_articles > 0} title={e.nb_articles ? "Transférez d'abord son stock" : undefined} aria-label={`Supprimer ${e.nom}`} onClick={async () => { if (await confirmDialog(`Supprimer l'emplacement « ${e.nom} » ?`)) faire(() => E.delete(e.id), 'Emplacement supprimé.') }}>Supprimer</Btn>}</>}</div>))}
       {retires.map(e => <div key={e.id} style={ligne}><span style={{ flex: 1, color: C.doux }}>{e.nom}, retiré</span><Btn petit disabled={occupe} onClick={() => faire(() => E.update(e.id, { actif: true }), 'Emplacement remis en service.')}>Remettre</Btn></div>)}
       <form onSubmit={x => { x.preventDefault(); if (nom.trim()) ajouter(nom) }} style={{ ...ligne, alignItems: 'flex-end' }}><Champ label="Nouvel emplacement" style={{ flex: '1 1 200px' }}><input className="ghx-in" maxLength={80} value={nom} onChange={x => setNom(x.target.value)} /></Champ><button type="submit" className="ghx-btn" data-genre="plein" disabled={occupe || !nom.trim()}>Ajouter</button></form>
       {libres.length > 0 && l && <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}><span className="ghx-doux">Souvent utilisés :</span>{libres.map(p => <Btn key={p} petit ico="plus" disabled={occupe} onClick={() => ajouter(p)}>{p}</Btn>)}</div>}
@@ -43,11 +43,11 @@ function Emplacements() {
 const K = guesthouseAPI.warehouse.categories, FA = guesthouseAPI.warehouse.familles
 
 /** Catégories d'articles, rangées par famille (lot 2a). Une catégorie sans famille reste « à classer » : jamais devinée. */
-function Categories() {
+function Categories({ onChange }) {
   const [l, setL] = useState(null), [fam, setFam] = useState([]), [n, setN] = useState({ nom: '', famille: '' }), [nf, setNf] = useState(''), [modif, setModif] = useState(null), [occupe, setOccupe] = useState(false)
   const charger = () => Promise.all([K.list(), FA.list()]).then(([a, b]) => { setL(a.data); setFam(b.data) }).catch(e => { setL([]); toast.error(messageErreur(e)) })
   useEffect(() => { charger() }, [])
-  const faire = async (p, message) => { setOccupe(true); try { await p(); toast.success(message); setModif(null); await charger(); return true } catch (e) { toast.error(messageErreur(e)); return false } finally { setOccupe(false) } }
+  const faire = async (p, message) => { setOccupe(true); try { await p(); toast.success(message); setModif(null); await charger(); onChange?.(); return true } catch (e) { toast.error(messageErreur(e)); return false } finally { setOccupe(false) } }
   const ligne = { display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', padding: '9px 0', borderTop: `1px solid ${C.filet}` }
   const choix = (valeur, onChange, nom) => <select className="ghx-in" style={{ flex: '0 1 190px', width: 'auto' }} aria-label={nom} value={valeur || ''} disabled={occupe} onChange={onChange}><option value="">À classer</option>{fam.map(f => <option key={f.id} value={f.id}>{f.nom}</option>)}</select>
   const aClasser = (l || []).filter(c => !c.famille).length
@@ -58,13 +58,20 @@ function Categories() {
       {!l ? <div role="status">Chargement…</div> : l.map(c => <div key={c.id} style={ligne}>
         {modif?.id === c.id ? <><input className="ghx-in" autoFocus style={{ flex: '1 1 180px', width: 'auto' }} aria-label="Nom de la catégorie" maxLength={60} value={modif.nom} onChange={e => setModif({ ...modif, nom: e.target.value })} /><Btn petit genre="plein" disabled={occupe || !modif.nom.trim()} onClick={() => faire(() => K.update(c.id, { nom: modif.nom.trim() }), 'Catégorie renommée.')}>Enregistrer</Btn><Btn petit onClick={() => setModif(null)}>Retour</Btn></>
           : <><span style={{ flex: '1 1 160px', minWidth: 0, overflowWrap: 'anywhere' }}><b style={{ fontWeight: 600 }}>{c.nom}</b> <span className="ghx-doux">{c.nb_articles ? `${c.nb_articles} article${c.nb_articles > 1 ? 's' : ''}` : 'vide'}</span></span>
-            {choix(c.famille, e => faire(() => K.update(c.id, { famille: e.target.value || null }), 'Famille enregistrée.'), `Famille de ${c.nom}`)}<label style={{ display: 'flex', gap: 6, alignItems: 'center' }}><input className="ghx-in ghx-num" style={{ width: 62, textAlign: 'right' }} inputMode="numeric" placeholder="—" aria-label={`Jours d'alerte avant péremption : ${c.nom}`} defaultValue={c.alerte_peremption ?? ''} disabled={occupe} onBlur={e => { const v = e.target.value.replace(/\D/g, '').slice(0, 3); if (v !== String(c.alerte_peremption ?? '')) faire(() => K.update(c.id, { alerte_peremption: v === '' ? null : Number(v) }), 'Délai enregistré.') }} /><span className="ghx-doux">j avant</span></label><Btn petit ico="crayon" onClick={() => setModif({ id: c.id, nom: c.nom })}>Renommer</Btn>{!c.nb_articles && <Btn petit genre="danger" disabled={occupe} onClick={() => faire(() => K.delete(c.id), 'Catégorie supprimée.')}>Supprimer</Btn>}</>}</div>)}
+            {choix(c.famille, e => faire(() => K.update(c.id, { famille: e.target.value || null }), 'Famille enregistrée.'), `Famille de ${c.nom}`)}<label style={{ display: 'flex', gap: 6, alignItems: 'center' }}><input className="ghx-in ghx-num" style={{ width: 62, textAlign: 'right' }} inputMode="numeric" placeholder="—" aria-label={`Jours d'alerte avant péremption : ${c.nom}`} defaultValue={c.alerte_peremption ?? ''} disabled={occupe} onBlur={e => { const v = e.target.value.replace(/\D/g, '').slice(0, 3); if (v !== String(c.alerte_peremption ?? '')) faire(() => K.update(c.id, { alerte_peremption: v === '' ? null : Number(v) }), 'Délai enregistré.') }} /><span className="ghx-doux">j avant</span></label><span style={{ display: 'flex', gap: 8 }}><Btn petit ico="crayon" onClick={() => setModif({ id: c.id, nom: c.nom })} aria-label={`Modifier ${c.nom}`}>Modifier</Btn><Btn petit genre="danger" ico="corbeille" disabled={occupe || c.nb_articles > 0} title={c.nb_articles ? "Changez d'abord la catégorie de ses articles" : undefined} aria-label={`Supprimer ${c.nom}`} onClick={async () => { if (await confirmDialog(`Supprimer la catégorie « ${c.nom} » ?`)) faire(() => K.delete(c.id), 'Catégorie supprimée.') }}>Supprimer</Btn></span></>}</div>)}
       <form style={{ ...ligne, alignItems: 'flex-end' }} onSubmit={async e => { e.preventDefault(); if (n.nom.trim() && await faire(() => K.create({ nom: n.nom.trim(), famille: n.famille || null }), 'Catégorie ajoutée.')) setN({ nom: '', famille: '' }) }}><Champ label="Nouvelle catégorie" style={{ flex: '1 1 180px' }}><input className="ghx-in" maxLength={60} value={n.nom} onChange={e => setN({ ...n, nom: e.target.value })} /></Champ>{choix(n.famille, e => setN({ ...n, famille: e.target.value }), 'Famille de la nouvelle catégorie')}<button type="submit" className="ghx-btn" disabled={occupe || !n.nom.trim()}>Ajouter</button></form>
+      <h3 style={{ margin: '18px 0 8px', fontSize: 14 }}>Familles</h3>
+      {fam.map(f => { const nb = (l || []).filter(c => c.famille === f.id).length; return <div key={`f${f.id}`} style={ligne}>{modif?.id === `f${f.id}`
+        ? <><input className="ghx-in" autoFocus style={{ flex: '1 1 180px', width: 'auto' }} aria-label="Nom de la famille" maxLength={60} value={modif.nom} onChange={e => setModif({ ...modif, nom: e.target.value })} /><Btn petit genre="plein" disabled={occupe || !modif.nom.trim()} onClick={() => faire(() => FA.update(f.id, { nom: modif.nom.trim() }), 'Famille renommée.')}>Enregistrer</Btn><Btn petit onClick={() => setModif(null)}>Retour</Btn></>
+        : <><span style={{ flex: '1 1 160px', minWidth: 0, overflowWrap: 'anywhere' }}><b style={{ fontWeight: 600 }}>{f.nom}</b> <span className="ghx-doux">{nb ? `${nb} catégorie${nb > 1 ? 's' : ''}` : 'vide'}</span></span>
+          <Btn petit ico="crayon" onClick={() => setModif({ id: `f${f.id}`, nom: f.nom })} aria-label={`Modifier la famille ${f.nom}`}>Modifier</Btn><Btn petit genre="danger" ico="corbeille" disabled={occupe || nb > 0} title={nb ? "Changez d'abord la famille de ses catégories" : undefined} aria-label={`Supprimer la famille ${f.nom}`} onClick={async () => { if (await confirmDialog(`Supprimer la famille « ${f.nom} » ?`)) faire(() => FA.delete(f.id), 'Famille supprimée.') }}>Supprimer</Btn></>}</div> })}
       <form style={{ ...ligne, alignItems: 'flex-end' }} onSubmit={async e => { e.preventDefault(); if (nf.trim() && await faire(() => FA.create({ nom: nf.trim() }), 'Famille ajoutée.')) setNf('') }}><Champ label="Nouvelle famille" style={{ flex: '1 1 180px' }}><input className="ghx-in" maxLength={60} value={nf} onChange={e => setNf(e.target.value)} /></Champ><button type="submit" className="ghx-btn" disabled={occupe || !nf.trim()}>Ajouter</button></form>
-      <div style={{ ...ligne, gap: 6 }}><span className="ghx-doux">Familles :</span>{fam.map(f => { const vide = !(l || []).some(c => c.famille === f.id); return <span key={f.id} style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}><Badge ton="marque">{f.nom}</Badge>{vide && <Btn petit genre="lien" ico="fermer" aria-label={`Supprimer la famille ${f.nom}`} disabled={occupe} onClick={() => faire(() => FA.delete(f.id), 'Famille supprimée.')} style={{ padding: 0, width: 34 }} />}</span> })}</div>
     </section>
   )
 }
+
+/** Les mêmes listes, ouvertes depuis le warehouse lui-même (24/12/2026) */
+export const Rangement = ({ onChange }) => <div style={{ maxWidth: 900 }}><Categories onChange={onChange} /><Emplacements onChange={onChange} /></div>
 
 export default function ParametrageWarehouse() {
   const { user, setUser } = useStore()
