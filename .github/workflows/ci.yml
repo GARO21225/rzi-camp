@@ -61,6 +61,7 @@ jobs:
       - run: bash ../deploy/tests/test-restauration.sh
         env:
           DATABASE_URL: postgresql://rzi:rzi@localhost:5432/postgres
+          CONTENEUR: ${{ job.services.postgres.id }}
       - run: python manage.py test --noinput
         env:
           DEBUG: "True"
