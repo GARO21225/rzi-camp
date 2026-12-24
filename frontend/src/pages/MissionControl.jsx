@@ -18,6 +18,8 @@ import { GanttBar } from '../features/mobility/components/MobilityGantt'
 import { MobilityNav, MobilitySubNav } from '../features/mobility/components/MobilityNav'
 import { vehiculesDuParc, lireFleetLocale } from '../features/mobility/utils/parcVehicules'
 import MobilityOverview from '../features/mobility/components/MobilityOverview'
+import { Navigate, useSearchParams } from 'react-router-dom'
+import { OngletAeroport, nombreAFaire, useTransferts } from '../components/guesthouse/TransfertsAeroport'
 import InfosGuestHouse, { useInfosGuestHouse } from '../features/mobility/components/InfosGuestHouse'
 import ImportListePassagers from '../components/ImportListePassagers'
 import { messageJour, joursPour, libelleJours } from '../utils/itineraires'
@@ -102,7 +104,10 @@ export default function MissionControl({ guesthouse = false }) {
   const role = (user?.is_staff || user?.is_superuser) ? 'admin' : (user?.profile?.role || 'agent')
   const estAdmin = user?.is_staff === true || user?.is_superuser === true || role === 'admin'
   const isAdmin = estAdmin && !guesthouse
-  const [view,       setView]      = useState('apercu')
+  const [params] = useSearchParams(), vueDemandee = params.get('vue')
+  const [view,       setView]      = useState(guesthouse ? 'aeroport' : 'apercu')      // Guest House : d'abord qui aller chercher ou déposer
+  useEffect(() => { if (guesthouse && vueDemandee === 'aeroport') setView('aeroport') }, [guesthouse, vueDemandee])
+  const aeroport = useTransferts(guesthouse)
   const { voyages, rotations, demandesAOrganiser, demandesVoyageEnAttente, personnel: tous, stats, loading, rappels,
     flotte, itineraires, retoursAnticipes, echecs, load } = useMobilityData()
   const personnel = useMemo(() => (guesthouse ? tous.filter(p => p.est_expatrie) : tous), [guesthouse, tous])      // le serveur refuse les autres
@@ -660,6 +665,7 @@ export default function MissionControl({ guesthouse = false }) {
   const departs  = voyages.filter(v=>v.date_depart===todayStr)
   const retours  = voyages.filter(v=>v.date_retour_prevue===todayStr && v.statut==='en_voyage')
   const badgesNav = {
+    aeroport: nombreAFaire(aeroport.t),
     validations: voyages.filter(x=>x.statut_validation==='en_attente').length + demandesVoyageEnAttente.length,
     organiser: demandesAOrganiser.length + voyages.filter(x=>!x.rotation_id && !x.vehicule_personnel && ['planifie','en_voyage'].includes(x.statut) && !demandesAOrganiser.some(d=>d.voyage_id===x.id)).length,
   }
@@ -756,6 +762,9 @@ export default function MissionControl({ guesthouse = false }) {
     setRotSel(new Set())
   }
 
+  // Notification « trajet aéroport » ouverte depuis l'espace Camp : la page Parcours bascule dans l'espace Guest House
+  if (!guesthouse && vueDemandee === 'aeroport' && estAdmin) return <Navigate to="/parcours" replace />
+
   return (
     <div className="mc-root">
       <style>{css}</style>
@@ -807,7 +816,7 @@ export default function MissionControl({ guesthouse = false }) {
           </div>
 
           {/* Espaces (navigation) */}
-          <MobilityNav view={view} setView={setView} isAdmin={isAdmin} isMobile={isMobile} badges={badgesNav}/>
+          <MobilityNav view={view} setView={setView} isAdmin={isAdmin} guesthouse={guesthouse} isMobile={isMobile} badges={badgesNav}/>
 
           <div style={{display:'flex',alignItems:'center',gap:14}}>
             <div style={{display:'flex',alignItems:'center',gap:6,fontSize:10,
@@ -875,6 +884,7 @@ export default function MissionControl({ guesthouse = false }) {
         )}
 
         {/* ══ VUE D'ENSEMBLE (features/mobility) ══════════════════ */}
+        {view==='aeroport' && guesthouse && <OngletAeroport {...aeroport} />}
         {view==='apercu' && (
           <MobilityOverview voyages={voyages} rotations={rotations} demandesAOrganiser={demandesAOrganiser}
             demandesVoyageEnAttente={demandesVoyageEnAttente} rappels={rappels} isAdmin={isAdmin} loading={loading}

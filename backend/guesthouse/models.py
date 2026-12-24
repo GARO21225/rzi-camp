@@ -315,6 +315,15 @@ class TransfertGH(models.Model):
         return f"{self.get_sens_display()} — {self.sejour.occupant_nom}"
 
 
+class AnnonceTrajetGH(models.Model):
+    """Arrivée ou départ déjà annoncé à l'Admin Guest House (48 h avant, transferts.annoncer_trajets) : une seule fois par trajet et par date."""
+    cle = models.CharField(max_length=60, unique=True)
+    date = models.DateField(db_index=True)
+
+    class Meta:
+        verbose_name = "Annonce d'un trajet aéroport"
+
+
 class HebergementExterneGH(models.Model):
     """Réponse « pas de chambre libre à la Guest House » à une demande d'expatrié (hébergement ou transit) :
     la personne est logée à l'HÔTEL, ou se loge PAR SES PROPRES MOYENS. Gardé pour la logistique

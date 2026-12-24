@@ -14,6 +14,10 @@ describe('espaces du Centre de Mobilité', () => {
     const toutes = v.flatMap(e => e.vues.map(x => x[0]))
     expect(toutes).not.toContain('organiser'); expect(toutes).not.toContain('direct')
   })
+  it('Aéroport : seulement dans la Guest House', () => {
+    expect(espacesVisibles(true).find(e => e.id === 'aeroport')).toBeUndefined()
+    expect(espacesVisibles(false, true).map(e => e.id)).toContain('aeroport')
+  })
   it('retrouve l\'espace d\'une vue', () => {
     expect(espaceDeVue('gantt')).toBe('planification')
     expect(espaceDeVue('liste')).toBe('passagers')

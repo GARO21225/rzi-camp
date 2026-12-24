@@ -7,8 +7,8 @@ const pastille = (n) => n > 0 && (
 )
 
 /** badges : { vue: nombre } — ex. { validations: 3, organiser: 2 } */
-export function MobilityNav({ view, setView, isAdmin, isMobile, badges = {} }) {
-  const espaces = espacesVisibles(isAdmin)
+export function MobilityNav({ view, setView, isAdmin, guesthouse, isMobile, badges = {} }) {
+  const espaces = espacesVisibles(isAdmin, guesthouse)
   const actif = espaceDeVue(view)
   return (
     <div style={{ display: 'flex', gap: 4, background: 'rgba(201,151,43,.05)', borderRadius: 10, padding: 4,

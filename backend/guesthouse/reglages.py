@@ -14,7 +14,7 @@ REGLAGES = {
     "gh_jours_preparation": (14, 1, 60, "jours", "Arrivées à préparer affichées", "Combien de jours à l'avance une arrivée apparaît dans « Chambres »"),
     "gh_jours_rappel_chambre": (2, 0, 14, "jours", "Rappel des chambres pas prêtes", "Combien de jours avant l'arrivée"),
     "gh_jours_rappel_depart": (2, 0, 14, "jours", "Annonce des départs", "Combien de jours à l'avance les départs vous sont annoncés"),
-    "gh_jours_rappel_transfert": (2, 0, 14, "jours", "Rappel des transferts aéroport", "Combien de jours avant un trajet que personne n'assure"),
+    "gh_jours_rappel_transfert": (2, 0, 14, "jours", "Annonce des trajets aéroport", "Combien de jours avant chaque arrivée et chaque départ vous êtes prévenu (2 jours = 48 h)"),
     "gh_jours_rappel_inventaire": (1, 1, 30, "jours", "Rappel des inventaires en attente", "Après combien de jours sans être terminé ou validé"),
     "gh_rayon_sos": (150, 20, 2000, "m", "SOS : distance autour de la Guest House", "Jusqu'à cette distance, une personne en SOS est indiquée « à la Guest House »"),
 }

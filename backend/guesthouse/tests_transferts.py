@@ -181,3 +181,34 @@ class TransfertsTests(BaseSejours):
             p = Personnel.objects.create(nom=f"N{i}", prenom="P", est_expatrie=True)
             self.sejour(p.nom, 1, 3, "prevue", ch=i + 1, personnel=p, provenance="aeroport")
         self.assertEqual(mesure(), n)
+
+    def test_annonce_48_h_avant_chaque_arrivee_et_depart(self):
+        """24/12/2026 : l'arrivée ou le départ déclenche l'annonce, 48 h avant, une seule fois ; la date change = nouvelle annonce."""
+        from django.utils import timezone
+        from .transferts import annoncer_trajets
+        midi = lambda n, h=12: timezone.make_aware(datetime.datetime.combine(self.d(n), datetime.time(h)))
+        dites = lambda: [n.message for n in self.notifs(self.gh) if "Transfert, " in n.titre]
+        o = self.sejour("John", 4, 9, "prevue", personnel=self.expat, provenance="aeroport", vers="camp", heure_arrivee=datetime.time(15, 0))
+        self.sejour("Ana", 4, 9, "prevue", ch=1, provenance="camp", vers="camp")                   # pas d'aéroport : rien
+        self.assertEqual((annoncer_trajets(midi(2, 14)), annoncer_trajets(midi(2, 15)), annoncer_trajets(midi(2, 16))), (0, 1, 0))
+        self.assertIn("chercher à l'aéroport", dites()[0])
+        self.assertEqual(self.notifs(self.gh)[-1].page, "/rotations?vue=aeroport")
+        OccupationGH.objects.filter(pk=o.pk).update(date_arrivee=self.d(5))
+        self.org(OccupationGH.objects.get(pk=o.pk), "arrivee")
+        avant = len(self.notes(self.cu))
+        self.assertEqual(annoncer_trajets(midi(3, 16)), 1)
+        self.assertIn("Transfert organisé : ", dites()[-1])
+        self.assertEqual((len(self.notes(self.cu)), self.notes(self.cu)[-1][0]), (avant + 1, "🚐 Transfert aéroport à venir"))      # le chauffeur aussi
+
+    def test_arrivee_imprecise_ou_sans_chambre_jamais_oubliee(self):
+        from .transferts import annoncer_trajets
+        self.sejour("Bob", 1, None, "prevue")
+        d = self.creer_demande_voyage(self.expat_user, transit_guesthouse=True, gh_arrivee=self.dans5, gh_depart=self.dans8)
+        self.c.force_authenticate(self.gh)
+        r = self.c.get(self.U + "transferts/").json()
+        self.assertEqual(([(x["occupant"], x["sens"]) for x in r["a_preciser"]], [x["demande"] for x in r["sans_chambre"]]), ([("Bob", "arrivee")], [d.pk]))
+        from django.utils import timezone
+        self.assertEqual(annoncer_trajets(timezone.now()), 1)
+        lundi = timezone.make_aware(datetime.datetime.combine(datetime.date.fromisoformat(self.dans5), datetime.time(9)))
+        self.assertEqual((annoncer_trajets(lundi), annoncer_trajets(lundi)), (1, 0))
+        self.assertIn("Attribuez d'abord sa chambre", self.notifs(self.gh)[-1].message)
