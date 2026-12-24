@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { avancement, couper, lienWhatsApp, lienYango, lienYangoDirect, lireCoordonnees, phrase, phraseDite, placerEtapes, prochaine, texteKm, texteMin, trier } from './sorties'
+import { dansLeCadre, avancement, couper, lienWhatsApp, lienYango, lienYangoDirect, lireCoordonnees, phrase, phraseDite, placerEtapes, prochaine, texteKm, texteMin, trier } from './sorties'
 
 const trace = [[5.35, -3.98], [5.36, -3.98], [5.36, -3.97]]   // 1,1 km au nord puis 1,1 km à l'est
 describe('sorties', () => {
@@ -44,6 +44,12 @@ describe('sorties', () => {
   })
   it('surligne le mot cherché sans tenir compte des accents', () => {
     expect([couper('Le Café Doré', 'cafe'), couper('Chez Awa', ''), couper('Chez Awa', 'zz')]).toEqual([['Le ', 'Café', ' Doré'], ['Chez Awa', '', ''], ['Chez Awa', '', '']])
+  })
+  it('carte : tout le cadre est servi, même au-delà de la limite', () => {
+    const l = Array.from({ length: 3000 }, (_, i) => ({ id: i, latitude: 5.2 + i / 10000, longitude: -4 }))      // triés du plus proche au plus loin
+    const c = { s: 5.2, n: 5.6, o: -4.1, e: -3.9 }, vus = dansLeCadre(l, c, 500, 2999)
+    expect([vus.length <= 502, vus.filter(x => x.id >= 2000).length > 150, vus.some(x => x.id === 2999)]).toEqual([true, true, true])
+    expect(dansLeCadre(l, { ...c, s: 5.49 }).length).toBe(100)
   })
   it('coordonnées collées', () => {
     expect([lireCoordonnees('5.359952, -3.987654'), lireCoordonnees('https://www.google.com/maps/place/X/@5.3,-3.9,17z/data=!3d5.3601!4d-3.9801'), lireCoordonnees('Cocody'), lireCoordonnees('95.1234, 3.1234')]).toEqual([[5.359952, -3.987654], [5.3601, -3.9801], null, null])

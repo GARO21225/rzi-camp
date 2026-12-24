@@ -52,11 +52,12 @@ const STYLE = `
 `
 
 // Au doigt on touche rarement un point de 6 pixels au pixel près : le lieu le plus proche à moins de 24 pixels est celui qu'on voulait
-function Vue({ cadre, sel, onPoint, lieux }) {
-  const map = useMap()
+function Vue({ cadre, sel, onPoint, lieux, onRegarder }) {
+  const map = useMap(), attente = useRef(null)
+  useEffect(() => () => clearTimeout(attente.current), [])
   useEffect(() => { if (cadre?.length > 1) map.fitBounds(L.latLngBounds(cadre), { padding: [46, 46], maxZoom: 17 }); else if (cadre?.length) map.setView(cadre[0], 14) }, [cadre, map])
   useEffect(() => { if (sel && !map.getBounds().contains(sel)) map.panTo(sel) }, [sel, map])
-  useMapEvents({ click: e => {
+  useMapEvents({ moveend: () => { clearTimeout(attente.current); attente.current = setTimeout(() => { const c = map.getCenter(); if (map.getZoom() >= 9) onRegarder([c.lat, c.lng]) }, 500) }, click: e => {
     let pres = null, d = 24
     for (const l of lieux) { const x = map.latLngToContainerPoint([l.latitude, l.longitude]).distanceTo(e.containerPoint); if (x < d) { d = x; pres = l } }
     onPoint(pres, [+e.latlng.lat.toFixed(6), +e.latlng.lng.toFixed(6)])
@@ -153,7 +154,16 @@ export default function Sorties() {
   }, [moi, guest, prepare, localiser, etroit])
   // Toucher un lieu (carte, liste, recherche) ouvre sa fiche ; SEUL « Y aller » calcule un trajet (Edgar, 23/12/2026)
   const consulter = l => { setVu(l); setRepliYango(''); setEcran(false); setCentre([[l.latitude, l.longitude]]); if (etroit) haut.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }) }
-  const points = useMemo(() => lieux.filter(l => l.categorie !== 'quartier').slice(0, 400), [lieux])
+  // Carte : TOUS les lieux connus, là où l'on regarde (la liste, elle, reste triée depuis la personne). Déplacer la carte charge la zone affichée
+  const [ailleurs, setAilleurs] = useState([]), zones = useRef([])
+  const surCarte = useMemo(() => [...new Map([...ailleurs, ...tous].map(l => [l.id, l])).values()], [ailleurs, tous])
+  const points = useMemo(() => trier(surCarte, filtre, base, guest, maisons, trouves.q === mot ? trouves.lieux : []).filter(l => l.categorie !== 'quartier'), [surCarte, trouves, mot, filtre, base, guest, data])   // eslint-disable-line react-hooks/exhaustive-deps
+  const regarder = useCallback(p => {
+    const connus = [...zones.current, ...(moi ? [moi] : []), ...maisons.map(m => [m.latitude, m.longitude])]
+    if (connus.some(c => distanceM(c, p) < 9000)) return
+    zones.current.push(p)
+    S.autour(p.map(x => +x.toFixed(2))).then(r => setAilleurs(x => [...x, ...r.data.lieux])).catch(() => { zones.current = zones.current.filter(c => c !== p) })
+  }, [moi, data])   // eslint-disable-line react-hooks/exhaustive-deps
   const rentrer = depuis => { if (depuis) setMoi(depuis); setNav(null); choisir({ guest: true, nom: g.nom, latitude: g.latitude, longitude: g.longitude }) }
   const demarrer = async () => {
     debloquerVoix()   // l'iPhone n'autorise la voix qu'après un geste
@@ -269,7 +279,7 @@ export default function Sorties() {
             {maisons.map(m => <Marker key={`m${m.id}`} title={m.nom} position={[m.latitude, m.longitude]} icon={pointArrivee(true)} opacity={!g || m.id === g.id ? 1 : .55} eventHandlers={{ click: () => setVu({ guest: true, nom: m.nom, latitude: m.latitude, longitude: m.longitude }) }}><Tooltip direction="top" offset={[0, -42]}>{m.nom}</Tooltip></Marker>)}
             {dest && !dest.guest && <Marker position={[dest.latitude, dest.longitude]} title={dest.nom} icon={pointArrivee(false)} />}
             {moi && <Marker position={moi} icon={iconeMoi} title="Ma position" />}
-            <Vue cadre={cadre} sel={dest && !route ? [dest.latitude, dest.longitude] : null} lieux={points} onPoint={(l, p) => setVu(l || (vu ? null : { nom: 'Point sur la carte', latitude: p[0], longitude: p[1] }))} />
+            <Vue cadre={cadre} sel={dest && !route ? [dest.latitude, dest.longitude] : null} lieux={points} onRegarder={regarder} onPoint={(l, p) => setVu(l || (vu ? null : { nom: 'Point sur la carte', latitude: p[0], longitude: p[1] }))} />
             {vu && !vu.id && !vu.guest && <CircleMarker center={[vu.latitude, vu.longitude]} radius={9} pathOptions={{ color: '#fff', weight: 2, fillColor: '#33408b', fillOpacity: 1 }} />}
           </MapContainer>
         </MapSafe>
@@ -286,7 +296,7 @@ export default function Sorties() {
       </section>
 
       {nav && dest && <NavigationSortie key={`${dest.latitude},${dest.longitude}`} depart={nav.depart} dest={dest} routeInitiale={nav.route} yango={yango} onRentrer={g ? rentrer : null} onFermer={() => setNav(null)} />}
-      {ecran && <EcranRecherche {...{ filtre, setFiltre, categories, lieux, libelle, vide, eloignes }} recents={recents.map(i => tous.find(l => l.id === i && l.actif)).filter(Boolean)} onChoisir={consulter} onFermer={() => setEcran(false)} />}
+      {ecran && <EcranRecherche {...{ filtre, setFiltre, categories, lieux, libelle, vide, eloignes }} recents={recents.map(i => surCarte.find(l => l.id === i && l.actif)).filter(Boolean)} onChoisir={consulter} onFermer={() => setEcran(false)} />}
       {edition && <Edition initial={edition} categories={data.categories.filter(c => c.code !== 'quartier')} onClose={() => setEdition(null)} onFait={l => { setEdition(null); setDest(l); recharger() }} />}
     </div>
   )

@@ -118,6 +118,15 @@ export function trier(lieux, { q = '', cat = '' }, depart, guest, maisons = [], 
     .sort((a, b) => (mot ? (n(b.nom) === mot) - (n(a.nom) === mot) || place(a) - place(b) : 0) || (b.recommande - a.recommande) || ((a.droit ?? 0) - (b.droit ?? 0)))
 }
 
+/** Lieux à dessiner dans le cadre de la carte { s, n, o, e }. Au-delà de `max`, on en garde un sur k PARTOUT, jamais « les plus proches » :
+ *  avant (24/12/2026), les 400 plus proches s'arrêtaient à 3,6 km et la carte semblait limitée à Cocody. */
+export function dansLeCadre(lieux, c, max = 800, vu) {
+  const l = lieux.filter(x => x.id === vu || (x.latitude >= c.s && x.latitude <= c.n && x.longitude >= c.o && x.longitude <= c.e))
+  if (l.length <= max) return l
+  const pas = l.length / max
+  return l.filter((x, i) => x.id === vu || x.recommande || Math.floor(i / pas) !== Math.floor((i - 1) / pas))
+}
+
 /** Pastilles de la carte qui ne se recouvrent pas : les lieux consultés ou recommandés (avant) d'abord. Renvoie les identifiants
  *  dessinés en entier ; les autres restent de petits points. Grille : rapide même avec des centaines de lieux. */
 export function placerPastilles(points, ecart) {
