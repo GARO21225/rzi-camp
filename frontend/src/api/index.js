@@ -559,6 +559,7 @@ export const guesthouseAPI = {
       decider: (id, action, d) => api.post(`/api/guesthouse/warehouse/reformes/${id}/${action}/`, d || {}),
     },
     // Lot 2a : achats
+    destinations: () => api.get('/api/guesthouse/warehouse/destinations/'),
     categories: ghCrud('warehouse/categories'), familles: ghCrud('warehouse/familles'),
     fournisseurs: { ...ghCrud('warehouse/fournisseurs'), historique: (id) => api.get(`/api/guesthouse/warehouse/fournisseurs/${id}/historique/`) },
     achats: {
