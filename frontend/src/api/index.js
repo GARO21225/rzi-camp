@@ -586,6 +586,7 @@ export const guesthouseAPI = {
       get: (q) => api.get('/api/guesthouse/warehouse/fonctions/', { params: { q } }),
       poser: (user, fonctions) => api.post('/api/guesthouse/warehouse/fonctions/', { user, fonctions }),
       personnes: (n) => api.post('/api/guesthouse/warehouse/fonctions/', { personnes_sortie: n }),
+      demarrage: (termine) => api.post('/api/guesthouse/warehouse/fonctions/', { demarrage_termine: termine }),
     },
   },
   sorties: { ...ghCrud('sorties'),

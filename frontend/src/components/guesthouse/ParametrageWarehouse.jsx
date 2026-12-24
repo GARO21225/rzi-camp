@@ -67,7 +67,7 @@ function Categories() {
 }
 
 export default function ParametrageWarehouse() {
-  const { user } = useStore()
+  const { user, setUser } = useStore()
   const [d, setD] = useState(null), [erreur, setErreur] = useState(''), [occupe, setOccupe] = useState(false)
   const [q, setQ] = useState(''), [trouves, setTrouves] = useState(null)
   useEffect(() => { F.get().then(r => setD(r.data)).catch(e => setErreur(messageErreur(e))) }, [])
@@ -87,6 +87,12 @@ export default function ParametrageWarehouse() {
   const poserPersonnes = async n => {
     setOccupe(true)
     try { const r = await F.personnes(n); setD(r.data); toast.success('Règle enregistrée.') } catch (e) { toast.error(messageErreur(e)) }
+    setOccupe(false)
+  }
+  const poserDemarrage = async termine => {
+    if (!await confirmDialog(termine ? "Terminer le démarrage ? L'import des achats et la quantité de départ d'un nouvel article seront fermés. Tout achat passera par une commande et sa réception. Vous pourrez le rouvrir." : "Rouvrir le démarrage ? Du stock pourra de nouveau entrer sans commande ni réception.")) return
+    setOccupe(true)
+    try { const r = await F.demarrage(termine); setD(r.data); setUser({ ...user, profile: { ...user.profile, warehouse_demarrage_termine: termine } }); toast.success(termine ? 'Démarrage terminé.' : 'Démarrage rouvert.') } catch (e) { toast.error(messageErreur(e)) }
     setOccupe(false)
   }
   const basculer = (c, code) => poser(c, c.fonctions.includes(code) ? c.fonctions.filter(x => x !== code) : [...c.fonctions, code])
@@ -125,6 +131,11 @@ export default function ParametrageWarehouse() {
           <li key={c.id} style={{ display: 'flex', gap: 10, alignItems: 'center', padding: '9px 0', borderTop: '1px solid #eceff6' }}><span style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}><b style={{ fontWeight: 600 }}>{c.nom}</b> <span className="ghx-doux">{c.identifiant}</span></span>
             {presents.has(c.id) ? <span className="ghx-doux">déjà dans la liste</span> : <Btn petit ico="plus" disabled={occupe} onClick={() => poser(c, ['demander'], `${c.nom} peut maintenant demander.`).then(() => setQ(''))}>Peut demander</Btn>}</li>))}</ul>
           : <p className="ghx-doux" style={{ margin: '10px 0 0' }}>Aucun compte trouvé. La personne doit d'abord avoir un compte dans l'application.</p>)}
+      </section>
+      <section className="ghx-carte" style={{ marginTop: 14 }}>
+        <div className="ghx-tete"><h2 style={{ flex: 1 }}>Démarrage du stock</h2><Badge ton={d.demarrage_termine ? 'vert' : 'ambre'}>{d.demarrage_termine ? `Terminé le ${new Date(`${d.demarrage_termine}T12:00:00`).toLocaleDateString('fr-FR')}` : 'En cours'}</Badge></div>
+        <p style={{ margin: '6px 0 12px', color: C.texte, lineHeight: 1.5, maxWidth: 640 }}>{d.demarrage_termine ? "L'import des achats et la quantité de départ d'un nouvel article sont fermés. Un achat entre en stock par la réception de sa commande. Un écart se règle par un inventaire ou une correction validée." : "Pendant le démarrage, vous pouvez importer votre liste d'achats et saisir la quantité déjà en stock d'un article. Une fois vos vraies listes chargées, terminez-le : tout achat passera alors par une commande et sa réception."}</p>
+        {d.super_admin ? <Btn genre={d.demarrage_termine ? undefined : 'plein'} disabled={occupe} onClick={() => poserDemarrage(!d.demarrage_termine)}>{d.demarrage_termine ? 'Rouvrir le démarrage' : 'Terminer le démarrage'}</Btn> : <div className="ghx-doux">Réglé par le Super Admin.</div>}
       </section>
       <Emplacements /><Categories />
     </div>

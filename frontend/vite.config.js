@@ -11,6 +11,9 @@ export default defineConfig({
   },
   plugins: [react()],
   build: {
+    // Compatibilité des téléphones anciens (WebView Android 10, iPhone iOS 14) : c'était la valeur par défaut de Vite 5 ;
+    // celle de Vite 7 exige Chrome 107 / Safari 16. Ne pas retirer.
+    target: ['es2020', 'edge88', 'firefox78', 'chrome87', 'safari14'],
     outDir: 'dist',
     emptyOutDir: true,
     chunkSizeWarningLimit: 1500,

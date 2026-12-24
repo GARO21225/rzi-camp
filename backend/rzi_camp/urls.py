@@ -41,6 +41,9 @@ def _profil_utilisateur(user):
     from guesthouse.droits_warehouse import droits_de
     from guesthouse.sorties import acces_sorties
     profile['droits_warehouse'] = sorted(droits_de(user))
+    if profile['droits_warehouse']:
+        from guesthouse.droits_warehouse import demarrage_termine
+        profile['warehouse_demarrage_termine'] = bool(demarrage_termine())
     profile['acces_sorties'] = acces_sorties(user)
     return profile
 

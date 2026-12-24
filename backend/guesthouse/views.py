@@ -1118,6 +1118,9 @@ class ArticleStockGHViewSet(viewsets.ModelViewSet):
     def perform_create(self, serializer):
         from .warehouse import MouvementRefuse, enregistrer
         initial = self.request.data.get("stock_initial")
+        from .droits_warehouse import MESSAGE_DEMARRAGE, demarrage_termine
+        if initial not in (None, "", 0, "0") and demarrage_termine():
+            raise serializers.ValidationError({"stock_initial": MESSAGE_DEMARRAGE})
         with transaction.atomic():
             art = serializer.save()
             if initial not in (None, "", 0, "0"):
@@ -1204,7 +1207,10 @@ class ArticleStockGHViewSet(viewsets.ModelViewSet):
 
     @action(detail=False, methods=["post"], url_path="import-achats")
     def import_achats(self, request):
+        from .droits_warehouse import MESSAGE_DEMARRAGE, demarrage_termine
         from .import_achats import importer
+        if demarrage_termine():
+            return Response({"error": MESSAGE_DEMARRAGE}, status=403)
         f = request.FILES.get("fichier")
         if not f:
             return Response({"error": "Choisissez un fichier (.xlsx ou .csv)."}, status=400)

@@ -9,5 +9,9 @@ describe('sections du warehouse', () => {
   it("ne montre à l'assistant que ses écrans", () => {
     expect(groupesWarehouse(new Set(['demander'])).flatMap(g => g.vues.map(v => v[0]))).toEqual(['stock', 'demandes', 'achats', 'inventaires'])
   })
+  it('démarrage terminé : plus d’import, le reste ne change pas', () => {
+    const vues = groupesWarehouse(new Set(['consulter', 'demander', 'gerer']), {}, true).flatMap(g => g.vues.map(v => v[0]))
+    expect(vues).not.toContain('import'); expect(vues).toHaveLength(10)
+  })
   it('retrouve la section d’un écran', () => { expect(groupeDe(tous, 'lots').code).toBe('objets'); expect(groupeDe(tous, 'inconnu').code).toBe('stock') })
 })

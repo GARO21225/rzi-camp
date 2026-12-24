@@ -55,6 +55,30 @@ class DemandesTests(BaseGH):
     def stock(self):
         return [ArticleStockGH.objects.get(pk=a.pk).stock for a in (self.savon, self.riz)]
 
+    def test_demarrage_termine_ferme_import_et_stock_initial(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from restauration.models import AuditLog
+        def importer(attendu):
+            r = self.c.post(W + "articles/import-achats/", {"fichier": SimpleUploadedFile("a.csv", "Article;Quantité\nCafé;3\n".encode()), "confirmer": "0"}, format="multipart")
+            self.assertEqual(r.status_code, attendu, r.content)
+            return r.json()
+        self.en(self.gh)
+        importer(200)
+        self.post("fonctions/", {"demarrage_termine": True}, 403)                  # réservé au Super Admin
+        self.en(self.super)
+        self.assertTrue(self.post("fonctions/", {"demarrage_termine": True})["demarrage_termine"])
+        self.post("fonctions/", {"demarrage_termine": True})                      # deux fois : une seule trace
+        self.en(self.gh)
+        self.assertIn("réception", importer(403)["error"])
+        self.assertIn("réception", str(self.post("articles/", {"nom": "Thé", "unite": "boîte", "stock_initial": 4}, 400)))
+        self.assertFalse(ArticleStockGH.objects.filter(nom="Thé").exists())
+        self.assertEqual(self.post("articles/", {"nom": "Thé", "unite": "boîte", "stock_initial": 0}, 201)["stock"], 0)      # un article sans stock, oui
+        self.assertTrue(self.c.get("/api/auth/me/").json()["profile"]["warehouse_demarrage_termine"])
+        self.en(self.super).post("fonctions/", {"demarrage_termine": False})
+        self.en(self.gh)
+        importer(200)
+        self.assertEqual(list(AuditLog.objects.filter(module="warehouse").order_by("id").values_list("action", flat=True)), ["demarrage_termine", "demarrage_rouvert"])
+
     def titres(self, user):
         return [n.titre.split("Warehouse · ")[1] for n in SimpleNotification.objects.filter(user=user, titre__contains="Warehouse · ").order_by("id")]
 
