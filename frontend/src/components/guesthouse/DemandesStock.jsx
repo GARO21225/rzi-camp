@@ -7,6 +7,7 @@ import { dans, enNombre, nouvelleCle, quantiteValable, unite } from '../../utils
 import { repartirLots } from '../../utils/lots'
 import { bonDeSortie, bonPossible } from '../../utils/bons'
 import { imprimerHtml } from '../../utils/impression'
+import ChoixSaisie from './ChoixSaisie'
 import { Badge, Btn, C, Champ, Fenetre, Ico, messageErreur, useTranche } from './ui'
 
 const D = guesthouseAPI.warehouse.demandes
@@ -65,6 +66,8 @@ export function FormDemande({ initial, lieux = [], articles: catalogue, onClose,
   const [f, setF] = useState(() => ({ genre: 'sortie', motif: 'consommation', destination: '', justification: '', ...initial, emplacement: initial.emplacement || lieux.find(l => l.principal)?.id || '',
     lignes: (initial.lignes?.length ? initial.lignes : [VIDE]).map(l => ({ article: l.article || '', lot: l.lot || '', lot_code: l.lot_code, quantite: l.quantite == null ? '' : virgule(l.quantite) })) }))
   const [occupe, setOccupe] = useState(false), [cle, setCle] = useState(nouvelleCle), [lots, setLots] = useState(null)
+  const [endroits, setEndroits] = useState([])
+  useEffect(() => { guesthouseAPI.warehouse.destinations().then(r => setEndroits(r.data)).catch(() => {}) }, [])      // sans la liste, on peut toujours écrire
   const parLot = f.lignes.some(l => catalogue.find(a => a.id === Number(l.article))?.par_lot) && (f.genre === 'correction' || f.motif === 'perte')
   useEffect(() => { if (parLot) guesthouseAPI.warehouse.lots.list().then(r => setLots(r.data)).catch(() => {}) }, [parLot])
   const change = p => { setF(x => ({ ...x, ...p })); setCle(nouvelleCle()) }
@@ -86,9 +89,9 @@ export function FormDemande({ initial, lieux = [], articles: catalogue, onClose,
         {(!f.id || f.statut === 'brouillon') && <Btn disabled={occupe || !f.lignes.every(bonne)} onClick={() => envoyer(false)}>Garder en brouillon</Btn>}</>}>
       <div style={{ display: 'grid', gap: 14 }}>
         {!f.id && <div role="group" aria-label="Type de demande" style={{ display: 'flex', gap: 6 }}>{[['sortie', 'Sortie', 'sortie'], ['correction', 'Écart de stock', 'compter']].map(([g, l, ico]) => <Btn key={g} ico={ico} aria-pressed={f.genre === g} onClick={() => change({ genre: g })} style={{ flex: 1, padding: '0 6px' }}>{l}</Btn>)}</div>}
-        {sortie && <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 12 }}>
-          <Champ label="Destination (chambre, appartement, service)"><input className="ghx-in" data-focus value={f.destination} maxLength={80} onChange={e => change({ destination: e.target.value })} /></Champ>
-          <Champ label="Motif"><select className="ghx-in" value={f.motif} onChange={e => change({ motif: e.target.value })} style={{ alignSelf: 'end' }}>{[...MOTIFS, ...(f.motif === 'transfert' ? [['transfert', 'Transfert']] : [])].map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Champ></div>}
+        {sortie && <>
+          <ChoixSaisie label="Destination (chambre, bureau, service…)" libre focus groupes={endroits} valeur={f.destination} onChange={destination => change({ destination })} />
+          <Champ label="Motif"><select className="ghx-in" value={f.motif} onChange={e => change({ motif: e.target.value })}>{[...MOTIFS, ...(f.motif === 'transfert' ? [['transfert', 'Transfert']] : [])].map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Champ></>}
         {!sortie && lieux.length > 1 && <Champ label="Emplacement compté"><select className="ghx-in" value={f.emplacement} onChange={e => change({ emplacement: Number(e.target.value) })}>{lieux.map(l => <option key={l.id} value={l.id}>{l.nom}</option>)}</select></Champ>}
         <div>
           <h2 style={{ fontSize: 14, marginBottom: 8 }}>{sortie ? 'Articles demandés' : 'Quantités comptées'}</h2>

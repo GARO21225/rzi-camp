@@ -17,6 +17,7 @@ from django.db import IntegrityError, transaction
 from django.db.models import F, Q, Sum
 from django.utils import timezone
 
+from .destinations import normaliser
 from .droits_warehouse import comptes_ayant, droits_de, personnes_sortie
 from .models import ArticleStockGH, DemandeStockGH, EmplacementStockGH, EtapeDemandeStockGH, LigneDemandeStockGH, StockEmplacementGH
 from .lots import dans_lot, inutilisables, repartir, trouver_lot
@@ -141,7 +142,7 @@ def _entete(d, donnees):
             d.emplacement = emplacement_principal()
     if d.motif not in MOTIFS_PAR_TYPE[d.genre]:
         raise MouvementRefuse("Motif incompatible.")
-    d.destination = str(donnees.get("destination", d.destination) or "").strip()[:80]
+    d.destination = normaliser(donnees.get("destination", d.destination))
     d.justification = str(donnees.get("justification", d.justification) or "").strip()[:250]
 
 
@@ -149,7 +150,7 @@ def _controler_avant_envoi(d):
     if d.genre == "correction" and not d.justification:
         raise MouvementRefuse("Expliquez l'écart constaté : une correction d'inventaire doit être justifiée.")
     if d.genre == "sortie" and not d.destination:
-        raise MouvementRefuse("Indiquez la destination : chambre, appartement ou service.")
+        raise MouvementRefuse("Indiquez la destination : chambre, bureau, appartement ou service.")
 
 
 def _envoyer(d, user, detail=""):

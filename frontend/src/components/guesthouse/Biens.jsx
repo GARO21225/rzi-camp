@@ -6,6 +6,7 @@ import { toast } from '../../toast'
 import { ACTIONS, communes, compter, filtrer, GENRES, PASSE, TON_STATUT } from '../../utils/biens'
 import { enNombre, nouvelleCle } from '../../utils/entrepot'
 import { feuilleEtiquettes } from '../../utils/etiquettes'
+import ChoixSaisie from './ChoixSaisie'
 import { Badge, Btn, C, Champ, Fenetre, Ico, messageErreur, telechargerCsv, useEtroit, useTranche } from './ui'
 
 const W = guesthouseAPI.warehouse, B = W.biens, R = W.reformes
@@ -26,7 +27,7 @@ const imprimerEtiquettes = async biens => feuilleEtiquettes((await B.etiquettes(
 
 function ChoixLieu({ lieux, genre, valeur, onChange, label, facultatif }) {
   const groupes = lieux.filter(g => genre === 'tout' || (genre === 'magasin') === (g.groupe === 'Warehouse'))
-  return <Champ label={label}><select className="ghx-in" value={valeur} onChange={e => onChange(e.target.value)}><option value="">{facultatif || 'Choisir…'}</option>{groupes.map(g => <optgroup key={g.groupe} label={g.groupe}>{g.lieux.map(l => <option key={l.valeur} value={l.valeur}>{l.nom}</option>)}</optgroup>)}</select></Champ>
+  return <ChoixSaisie label={label} groupes={groupes} valeur={valeur} onChange={onChange} placeholder={facultatif || 'Choisir ou écrire pour chercher…'} vide="Aucun lieu à ce nom. Les chambres, bureaux et autres pièces s'ajoutent dans Paramétrage, Bâtiment." />
 }
 
 /** Fenêtre d'une action, sur un ou plusieurs objets. */
