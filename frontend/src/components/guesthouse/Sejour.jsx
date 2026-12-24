@@ -8,12 +8,21 @@ import { ajouterJours, jourLocal } from '../../utils/occupationGH'
 
 const O = guesthouseAPI.occupations
 const fr = d => (d ? new Date(`${d}T12:00:00`).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' }) : 'sans date')
-/** Comme au camp : la personne occupe déjà une autre chambre → on demande, puis `appel(true)` libère l'ancienne. null = refusé. */
-export async function avecReaffectation(appel) {
-  try { return await appel(false) } catch (e) {
-    const d = e.response?.data
-    if (e.response?.status !== 409 || !d?.reaffectation_requise) throw e
-    return await confirmDialog(`${d.error} La déplacer dans la nouvelle chambre ? La chambre ${d.ancienne_chambre} sera libérée.`) ? appel(true) : null
+/** Règles du camp à confirmer (réponses 409) : la personne occupe déjà une autre chambre, ou la chambre est celle d'un résident permanent
+ *  absent. On demande, puis `appel` repart avec l'accord ({ reaffectation, ignorer_conflit_residence }). null = refusé. */
+export async function avecAccord(appel) {
+  let accord = {}
+  for (;;) {
+    try { return await appel(accord) } catch (e) {
+      const d = e.response?.status === 409 ? e.response.data : null
+      if (d?.reaffectation_requise && !accord.reaffectation) {
+        if (!await confirmDialog(`${d.error} La déplacer dans la nouvelle chambre ? La chambre ${d.ancienne_chambre} sera libérée.`)) return null
+        accord = { ...accord, reaffectation: true }
+      } else if (d?.conflit_residence_principale && !accord.ignorer_conflit_residence) {
+        if (!await confirmDialog(`${d.error} Attribuer quand même ?`)) return null
+        accord = { ...accord, ignorer_conflit_residence: true }
+      } else throw e
+    }
   }
 }
 export const TYPE_COURT = { transitoire: 'Transitoire', semi_resident: 'Semi-résident', permanent: 'Permanent', '': 'Non précisé' }
@@ -29,7 +38,7 @@ export function FenetreSejour({ sejour: s, genre, onClose, onFait }) {
     ? [['arriver', 'Est arrivé'], ['absent', 'Ne viendra pas']]
     : [['partir', 'Est parti'], ['prolonger', 'Reste plus longtemps'], ...(s.statut === 'prevue' ? [['absent', "N'est jamais venu"]] : [])]
   const faire = {
-    arriver: [() => avecReaffectation(r => O.arriver(s.id, date, r)), `Arrivée de ${nom} enregistrée.`, "Confirmer l'arrivée"],
+    arriver: [() => avecAccord(a => O.arriver(s.id, date, a.reaffectation)), `Arrivée de ${nom} enregistrée.`, "Confirmer l'arrivée"],
     partir: [() => O.partir(s.id, date), `Départ de ${nom} enregistré${chambre ? `, la chambre ${chambre} est libre` : ''}.`, 'Confirmer le départ'],
     prolonger: [() => O.update(s.id, { date_depart: fin }), `Départ de ${nom} reporté au ${fr(fin)}.`, 'Enregistrer la nouvelle date'],
     absent: [() => O.delete(s.id), `Séjour de ${nom} annulé.`, 'Annuler le séjour'],

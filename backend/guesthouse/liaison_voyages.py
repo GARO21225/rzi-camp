@@ -43,6 +43,14 @@ def _emmene(v, o):
     return v.date_depart > o.date_arrivee or v.date_depart == o.date_depart
 
 
+def _ramene_ici(v):
+    return not _ici(v.origine) and _ici(v.destination)
+
+
+def _emmene_ailleurs(v):
+    return _ici(v.origine) and not _ici(v.destination)
+
+
 def _chauffeur_attendu(o, sens, jour, j):
     """Un chauffeur assure ce trajet : le jour même, c'est lui qui le confirme."""
     return any(t.sens == sens and t.moyen == "vehicule" and t.statut != "fait" for t in o.transferts.all()) and (jour == j or any(
@@ -68,8 +76,6 @@ def appliquer(today=None):
     res = {"arrivees": 0, "departs": 0, "conflits": []}
     sejours = list(OccupationGH.objects.filter(statut__in=("prevue", "en_cours"), personnel__isnull=False, date_arrivee__lte=j)
                    .select_related("piece", "personnel__user").prefetch_related("transferts").order_by("date_arrivee", "id"))
-    if not sejours:
-        return res
     voyages = {}
     for v in (Voyage.objects.filter(personnel_id__in={o.personnel_id for o in sejours}, statut_validation="valide", date_depart__gte=debut - UN_JOUR)
               .exclude(statut="annule").order_by("date_depart", "id")):
@@ -111,4 +117,11 @@ def appliquer(today=None):
                 faire(o)
             except Exception:      # un séjour en erreur ne bloque jamais les autres, ni les voyages du camp
                 logger.warning("liaison_voyages.appliquer : échec ignoré (non bloquant)", exc_info=True)
+    try:      # résidents permanents de retour : leur chambre leur est rendue, comme au résident principal du camp
+        from .residents_permanents import rendre_les_chambres
+        n, conflits = rendre_les_chambres(j)
+        res["arrivees"] += n
+        res["conflits"] += conflits
+    except Exception:
+        logger.warning("rendre_les_chambres : échec ignoré (non bloquant)", exc_info=True)
     return res

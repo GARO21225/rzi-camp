@@ -10,6 +10,7 @@ import { droitsWarehouse } from '../../constants/roleNav'
 import { BoutonsSejour, TYPE_COURT } from './Sejour'
 import { COULEURS_ETAT, LIBELLES_ETAT } from '../../utils/guestHouse3d'
 
+const ResidentPermanent = lazy(() => import('./ResidentPermanent'))
 const AttribuerChambre = lazy(() => import('./AttribuerChambre'))
 const fmt = d => d ? new Date(d).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'
 const inp = { padding: '8px 10px', border: '1px solid #cbd5e1', borderRadius: 8, fontSize: 13, width: '100%', boxSizing: 'border-box' }
@@ -89,7 +90,7 @@ export default function FicheEspace({ type, id, onClose, onOuvrir, onEntrer, onC
             )}
             <Section titre="Équipements">
               {f.equipements?.length ? <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>{f.equipements.map(e => <span key={e} style={{ fontSize: 12, background: '#eef2ff', borderRadius: 99, padding: '3px 10px' }}>{e}</span>)}</div>
-                : <div style={{ fontSize: 13, color: '#94a3b8' }}>Aucun équipement renseigné.</div>}
+                : <div style={{ fontSize: 13, color: '#475569' }}>Aucun équipement renseigné.</div>}
             </Section>
             {biens?.length > 0 && (
               <Section titre={`Linge, équipements et mobilier suivis (${biens.length})`}>
@@ -105,13 +106,14 @@ export default function FicheEspace({ type, id, onClose, onOuvrir, onEntrer, onC
                     <span>{p.type_icone}</span><b style={{ fontSize: 13 }}>{p.code}</b><span style={{ fontSize: 12, color: '#64748b', flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.nom || p.type_label}</span>
                     <BadgeEtat etat={p.etat_affiche} />
                   </button>
-                )) : <div style={{ fontSize: 13, color: '#94a3b8' }}>Aucune pièce saisie.</div>}
+                )) : <div style={{ fontSize: 13, color: '#475569' }}>Aucune pièce saisie.</div>}
               </Section>
             )}
+            {f.titulaire && <Section titre="Résident permanent"><Suspense fallback={null}><ResidentPermanent droit={f.titulaire} chambre={f.code} onFait={() => { charger(); onChange?.() }} /></Suspense></Section>}
             <Section titre="Occupation">
               {type === 'piece' && f.est_chambre && f.actif && ['disponible', 'reserve'].includes(f.etat_affiche) && (
                 <button type="button" onClick={() => setAttribuer(true)} style={{ width: '100%', minHeight: 44, marginBottom: 6, borderRadius: 10, border: 'none', background: '#33408b', color: '#fff', fontWeight: 700, cursor: 'pointer' }}>Attribuer à une personne</button>)}
-              {attribuer && <Suspense fallback={null}><AttribuerChambre chambre={{ id, code: f.code, appartement_code: f.appartement_code }} onClose={() => setAttribuer(false)} onFait={() => { setAttribuer(false); charger(); onChange?.() }} /></Suspense>}
+              {attribuer && <Suspense fallback={null}><AttribuerChambre chambre={{ id, code: f.code, appartement_code: f.appartement_code, titulaire: f.titulaire }} onClose={() => setAttribuer(false)} onFait={() => { setAttribuer(false); charger(); onChange?.() }} /></Suspense>}
               {f.occupations?.length ? f.occupations.slice(0, 12).map(o => (
                 <div key={o.id} style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', fontSize: 13.5, padding: '9px 0', borderBottom: '1px solid #f1f5f9' }}>
                   <div style={{ flex: '1 1 200px', minWidth: 0 }}>
@@ -120,16 +122,16 @@ export default function FicheEspace({ type, id, onClose, onOuvrir, onEntrer, onC
                   </div>
                   <BoutonsSejour sejour={o} onFait={() => { charger(); onChange?.() }} />
                 </div>
-              )) : <div style={{ fontSize: 13, color: '#94a3b8' }}>Aucun séjour enregistré.</div>}
+              )) : <div style={{ fontSize: 13, color: '#475569' }}>Aucun séjour enregistré.</div>}
             </Section>
             <Section titre="Maintenance">
               {f.incidents?.length ? f.incidents.slice(0, 15).map(i => (
                 <div key={i.id} style={{ fontSize: 13, padding: '6px 0', borderBottom: '1px solid #f1f5f9', display: 'flex', gap: 8 }}>
                   <span>{['declare', 'assigne', 'en_cours'].includes(i.statut) ? '🔴' : '✅'}</span>
-                  <span style={{ flex: 1, minWidth: 0 }}>{i.titre}<span style={{ color: '#94a3b8' }}> · {i.categorie} · {fmt(i.date_creation)}</span></span>
+                  <span style={{ flex: 1, minWidth: 0 }}>{i.titre}<span style={{ color: '#475569' }}> · {i.categorie} · {fmt(i.date_creation)}</span></span>
                   <span style={{ fontSize: 11, color: '#64748b' }}>{i.statut}</span>
                 </div>
-              )) : <div style={{ fontSize: 13, color: '#94a3b8' }}>Aucune intervention.</div>}
+              )) : <div style={{ fontSize: 13, color: '#475569' }}>Aucune intervention.</div>}
               {!signal ? (
                 <button type="button" onClick={() => setSignal({ categorie: 'Autre', priorite: 'moyenne', titre: '' })}
                   style={{ marginTop: 8, padding: '8px 12px', borderRadius: 9, border: '1px solid #fca5a5', background: '#fff1f2', color: '#b91c1c', fontWeight: 700, cursor: 'pointer' }}>🔧 Signaler un problème</button>
@@ -153,7 +155,7 @@ export default function FicheEspace({ type, id, onClose, onOuvrir, onEntrer, onC
                 <div key={i} style={{ fontSize: 12, color: '#475569', padding: '4px 0' }}>
                   {new Date(h.date).toLocaleString('fr-FR')} · <b>{h.type}</b> par {h.par}{h.champs?.length ? ` (${h.champs.join(', ')})` : ''}
                 </div>
-              )) : <div style={{ fontSize: 13, color: '#94a3b8' }}>—</div>}
+              )) : <div style={{ fontSize: 13, color: '#475569' }}>—</div>}
             </Section>
           </div>
         )}

@@ -1,7 +1,7 @@
 from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
-from . import destinations, achats_views, biens_views, demandes_views, exports, hotels, inventaires_views, lots_views, preparations_views, reglages, sorties_views, suivi, synthese, transferts, views, logement, personnes, planning, demandes_liste, mobilite, sites
+from . import destinations, residents_permanents, achats_views, biens_views, demandes_views, exports, hotels, inventaires_views, lots_views, preparations_views, reglages, sorties_views, suivi, synthese, transferts, views, logement, personnes, planning, demandes_liste, mobilite, sites
 
 router = DefaultRouter()
 router.register("batiments", views.BatimentGHViewSet, basename="gh-batiment")
@@ -54,6 +54,7 @@ urlpatterns = [
     path("transferts/organiser/", transferts.organiser, name="gh-transfert-organiser"),
     path("transferts/<int:pk>/etape/", transferts.etape, name="gh-transfert-etape"),
     path("residents/", views.residents, name="gh-residents"),
+    path("residents-permanents/<int:pk>/", residents_permanents.decider, name="gh-resident-permanent"),
     path("reglages/", reglages.reglages, name="gh-reglages"),
     path("rapport/", views.rapport, name="gh-rapport"),
     path("historique/", views.historique, name="gh-historique"),
