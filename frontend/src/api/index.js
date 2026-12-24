@@ -452,6 +452,7 @@ const ghCrud = (res) => ({
 export const guesthouseAPI = {
   reglages: { get: () => api.get('/api/guesthouse/reglages/'), poser: (d) => api.post('/api/guesthouse/reglages/', d) },
   tableau: (p) => api.get('/api/guesthouse/tableau/', { params: p }),
+  mobilite: (passes) => api.get('/api/guesthouse/mobilite/', { params: passes ? { passes: 1 } : {} }),
   personnes: (q, expatries) => api.get('/api/guesthouse/personnes/', { params: { q, expatries: expatries ? 1 : undefined } }),
   demandes: (demande) => api.get('/api/guesthouse/demandes/', { params: { demande } }),
   sites: ghCrud('sites-origine'),
@@ -478,6 +479,7 @@ export const guesthouseAPI = {
   historique: (p) => api.get('/api/guesthouse/historique/', { params: p }),   // historique Guest House
   residents: (p) => api.get('/api/guesthouse/residents/', { params: p }),     // tous les résidents + date de départ (17/12/2026)
   batiments: { ...ghCrud('batiments'),
+    ajouterEtages: (id, d) => api.post(`/api/guesthouse/batiments/${id}/ajouter-etages/`, d),
     maquette: (id) => api.get(`/api/guesthouse/batiments/${id}/maquette/`),
     geometrie: (id, d) => api.patch(`/api/guesthouse/batiments/${id}/geometrie/`, d),
     envoyerModele: (id, fichier) => { const f = new FormData(); f.append('fichier', fichier); return api.post(`/api/guesthouse/batiments/${id}/modele/`, f) },
@@ -486,8 +488,9 @@ export const guesthouseAPI = {
     importChambres: (id, fichier, confirmer) => { const f = new FormData(); f.append('fichier', fichier); f.append('confirmer', confirmer ? '1' : '0'); return api.post(`/api/guesthouse/batiments/${id}/import-chambres/`, f) },
     modeleUrl: (id) => `/api/guesthouse/batiments/${id}/modele/`,
   },
-  niveaux: ghCrud('niveaux'),
+  niveaux: { ...ghCrud('niveaux'), ajouterAppartements: (id, d) => api.post(`/api/guesthouse/niveaux/${id}/ajouter-appartements/`, d) },
   appartements: { ...ghCrud('appartements'),
+    ajouterPieces: (id, d) => api.post(`/api/guesthouse/appartements/${id}/ajouter-pieces/`, d),
     fiche: (id) => api.get(`/api/guesthouse/appartements/${id}/fiche/`),
     geometrie: (id, d) => api.patch(`/api/guesthouse/appartements/${id}/geometrie/`, d),
     reactiver: (id) => api.post(`/api/guesthouse/appartements/${id}/reactiver/`),
@@ -594,6 +597,7 @@ export const guesthouseAPI = {
     autour: (de) => api.post('/api/guesthouse/sorties/autour/', { de: de.join(',') }, { timeout: 70000 }),
     chercher: (q, de) => api.post('/api/guesthouse/sorties/chercher/', { q, ...(de ? { de: de.join(',') } : {}) }),
     actualiser: () => api.post('/api/guesthouse/sorties/actualiser/', {}, { timeout: 120000 }),
+    recevoir: (d) => api.post('/api/guesthouse/sorties/recevoir/', d, { timeout: 120000 }),
   },
   occupations: { ...ghCrud('occupations'),
     preparee: (id, fait) => api.post(`/api/guesthouse/occupations/${id}/preparee/`, { preparee: fait }),

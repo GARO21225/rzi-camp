@@ -23,7 +23,7 @@ export default function Parcours() {
     else if (e.action === 'transfert') setOuvert({ genre: 'transfert', t: t.transferts.find(y => y.sejour === e.sejour && y.sens === e.sens) })
     else if (e.action === 'hotel' || (e.action === 'preciser' && e.hotel)) setOuvert({ genre: 'hotel', id: e.sejour })
     else if (e.action === 'preciser') setOuvert({ genre: 'preciser', s: sejours.find(s => s.id === e.sejour) })
-    else navigate(e.action === 'voyage' ? '/rotations' : '/parametrage?onglet=gh-admin')
+    else navigate(e.action === 'voyage' ? '/rotations' : '/parametrage?onglet=gh-admin&partie=sejours')
   }
   const etape = async (x, e) => {
     setOccupe(x.id)

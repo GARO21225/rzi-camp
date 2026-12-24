@@ -117,3 +117,15 @@ export function trier(lieux, { q = '', cat = '' }, depart, guest, maisons = [], 
       return { ...l, droit, parRoute: ici && maisons.every(m => distanceM(guest, p) <= distanceM([m.latitude, m.longitude], p) + 1) } })
     .sort((a, b) => (mot ? (n(b.nom) === mot) - (n(a.nom) === mot) || place(a) - place(b) : 0) || (b.recommande - a.recommande) || ((a.droit ?? 0) - (b.droit ?? 0)))
 }
+
+/** Pastilles de la carte qui ne se recouvrent pas : les lieux consultés ou recommandés (avant) d'abord. Renvoie les identifiants
+ *  dessinés en entier ; les autres restent de petits points. Grille : rapide même avec des centaines de lieux. */
+export function placerPastilles(points, ecart) {
+  const cases = new Map(), gardes = new Set(), cle = (x, y) => `${x}:${y}`
+  ;[...points].sort((a, b) => b.avant - a.avant).forEach(p => {
+    const cx = Math.floor(p.x / ecart), cy = Math.floor(p.y / ecart)
+    for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) if ((cases.get(cle(cx + i, cy + j)) || []).some(q => Math.hypot(q.x - p.x, q.y - p.y) < ecart)) return
+    cases.set(cle(cx, cy), [...(cases.get(cle(cx, cy)) || []), p]); gardes.add(p.id)
+  })
+  return gardes
+}

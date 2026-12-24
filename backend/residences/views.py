@@ -2322,7 +2322,7 @@ class PlainteViewSet(viewsets.ModelViewSet):
 
     def _habilite(self, u):
         """Superviseur/admin - meme motif que partout ailleurs dans le projet (regle 55 : ne pas recreer un systeme de permissions).
-        Admin Guest House (16/12/2026) : habilité, mais sur les plaintes des expatriés / logés GH seulement
+        Admin Guest House (16/12/2026) : habilité, mais sur les plaintes des chambres de la Guest House seulement
         (get_queryset et dashboard filtrent)."""
         if u.is_staff or u.is_superuser: return True
         role = getattr(getattr(u, "profile", None), "role", "")
@@ -2331,8 +2331,8 @@ class PlainteViewSet(viewsets.ModelViewSet):
 
     @staticmethod
     def _perimetre(u, qs):
-        from accounts.perimetres import liste_guesthouse, q_personnel_guesthouse
-        return qs.filter(q_personnel_guesthouse("occupant")) if liste_guesthouse(u) else qs
+        from accounts.perimetres import liste_guesthouse, q_plaintes_guesthouse
+        return qs.filter(q_plaintes_guesthouse()) if liste_guesthouse(u) else qs
 
     def _peut_traiter(self, u, p):
         """Superviseur/admin, ou la personne (ex. technicien) à qui CETTE plainte est affectée."""
@@ -2379,7 +2379,7 @@ class PlainteViewSet(viewsets.ModelViewSet):
         from accounts.notifications import notifier_whatsapp
         notifier_whatsapp([user_cible], titre, message)
 
-    def _notifier_habilites(self, titre, message, occupant=None):
+    def _notifier_habilites(self, titre, message, guesthouse=False):
         # BUG REEL CORRIGE ICI : ne couvrait que is_staff/is_superuser,
         # pas un compte dont le SEUL marqueur admin est profile.role=="admin"
         # (c'est le cas ailleurs dans le projet, ex: confirmer_depart) - un
@@ -2390,11 +2390,9 @@ class PlainteViewSet(viewsets.ModelViewSet):
             from evenements.models import SimpleNotification
             from accounts.destinataires import comptes_admin
             admins = set(comptes_admin())
-            # Plainte d'un expatrié / logé Guest House : l'Admin Guest House est prévenu aussi (16/12/2026)
-            if occupant is not None:
-                from accounts.perimetres import comptes_admin_guesthouse, q_personnel_guesthouse
-                if Personnel.objects.filter(pk=occupant.pk).filter(q_personnel_guesthouse()).exists():
-                    admins |= set(comptes_admin_guesthouse())
+            if guesthouse:      # plainte sur une chambre de la Guest House
+                from accounts.perimetres import comptes_admin_guesthouse
+                admins |= set(comptes_admin_guesthouse())
             from accounts.notifications import sans_relais_whatsapp
             with sans_relais_whatsapp():   # copie WhatsApp envoyée juste dessous (réglage plaintes)
                 for a in admins:
@@ -2451,7 +2449,7 @@ class PlainteViewSet(viewsets.ModelViewSet):
             commentaire=request.data.get("commentaire",""), photo_base64=request.data.get("photo_base64",""),
             statut="a_qualifier",
         )
-        self._notifier_habilites("🧹 Nouvelle plainte", f"{pers.nom} {pers.prenom} ({plainte.lieu}) — {categorie} : {description[:80]}", occupant=pers)
+        self._notifier_habilites("🧹 Nouvelle plainte", f"{pers.nom} {pers.prenom} ({plainte.lieu}) — {categorie} : {description[:80]}", guesthouse=bool(chambre_gh))
         return Response(PlainteSerializer(plainte).data, status=201)
 
     def _doublon_recent(self, pers, categorie, description):
@@ -2494,10 +2492,10 @@ class PlainteViewSet(viewsets.ModelViewSet):
         pers = Personnel.objects.filter(pk=personnel_id).first()
         if not pers:
             return Response({"error":"Personnel introuvable."}, status=404)
-        from accounts.perimetres import est_admin_guesthouse_seul, q_personnel_guesthouse
-        if est_admin_guesthouse_seul(request.user) and not Personnel.objects.filter(pk=pers.pk).filter(q_personnel_guesthouse()).exists():
-            return Response({"error": "Admin Guest House : seulement pour un expatrié ou une personne logée à la Guest House."}, status=403)
+        from accounts.perimetres import est_admin_guesthouse_seul
         batiment, chambre_gh = Plainte.lieu_actuel_de(pers)
+        if est_admin_guesthouse_seul(request.user) and not chambre_gh:
+            return Response({"error": f"{pers.nom} {pers.prenom} ne loge pas à la Guest House en ce moment : sa plainte se dépose auprès du camp."}, status=403)
         if not batiment and not chambre_gh:
             return Response({"error": f"{pers.nom} {pers.prenom} n'a pas d'hébergement actif — impossible de créer une plainte liée à une chambre."}, status=400)
 
@@ -2523,7 +2521,7 @@ class PlainteViewSet(viewsets.ModelViewSet):
             categorie=categorie, sous_categorie=sous_categorie, description=description,
             commentaire=request.data.get("commentaire",""), photo_base64=photo, statut="a_qualifier",
         )
-        self._notifier_habilites("🧹 Nouvelle plainte (signalée par un admin)", f"{pers.nom} {pers.prenom} ({plainte.lieu}) — {categorie} : {description[:80]}", occupant=pers)
+        self._notifier_habilites("🧹 Nouvelle plainte (signalée par un admin)", f"{pers.nom} {pers.prenom} ({plainte.lieu}) — {categorie} : {description[:80]}", guesthouse=bool(chambre_gh))
         return Response(PlainteSerializer(plainte).data, status=201)
 
     @action(detail=True, methods=["post"])
@@ -2716,14 +2714,14 @@ class PlainteViewSet(viewsets.ModelViewSet):
             p.statut = "cloturee"
             p.date_cloture = timezone.now()
             p.save()
-            self._notifier_habilites("🧹 Plainte confirmée et clôturée", f"#{p.id} — {p.occupant.nom} {p.occupant.prenom} ({p.lieu})")
+            self._notifier_habilites("🧹 Plainte confirmée et clôturée", f"#{p.id} — {p.occupant.nom} {p.occupant.prenom} ({p.lieu})", guesthouse=bool(p.chambre_gh))
         else:
             p.statut = "reouverte"
             p.motif_reouverture = request.data.get("motif", "")
             p.save()
             p.statut = "en_cours"
             p.save()
-            self._notifier_habilites("🧹 Plainte réouverte", f"#{p.id} — {p.occupant.nom} {p.occupant.prenom} : le problème persiste.", occupant=p.occupant)
+            self._notifier_habilites("🧹 Plainte réouverte", f"#{p.id} — {p.occupant.nom} {p.occupant.prenom} : le problème persiste.", guesthouse=bool(p.chambre_gh))
             # La personne affectée doit aussi savoir que le travail est à reprendre.
             if p.affecte_a_id and not (p.affecte_a.is_staff or p.affecte_a.is_superuser):
                 self._notifier(p.affecte_a, "🧹 Plainte réouverte — à reprendre", f"#{p.id} ({p.lieu}) — le problème persiste. {p.motif_reouverture}".strip())
@@ -3039,10 +3037,13 @@ class ControleChambreViewSet(viewsets.ModelViewSet):
                 from evenements.models import SimpleNotification
                 from accounts.destinataires import comptes_admin
                 admins = set(comptes_admin())
+                if chambre_gh:
+                    from accounts.perimetres import comptes_admin_guesthouse
+                    admins |= set(comptes_admin_guesthouse())
                 for a in admins:
                     SimpleNotification.objects.create(
                         user=a, titre="⚠️ Signal de mécontentement (propreté)",
-                        message=f"{pers.nom} {pers.prenom} ({batiment.residence}) — note très basse sur : {noms_criteres}",
+                        message=f"{pers.nom} {pers.prenom} ({plainte.lieu}) — note très basse sur : {noms_criteres}",
                         type_notif="alerte",
                     )
             except Exception:

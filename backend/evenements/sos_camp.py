@@ -1,4 +1,4 @@
-"""Périmètre du camp tiré du SIG (carte de l'appli), pour savoir si une personne en SOS est AU CAMP.
+"""Périmètre du camp tiré du SIG (carte de l'appli) et position des Guest Houses, pour savoir où est une personne en SOS.
 
 Source, par ordre de préférence :
 1. la clôture tracée dans le SIG (CheminCirculation « cloture ») quand elle forme une boucle fermée ;
@@ -127,28 +127,60 @@ def _dist_segment(p, a, b):
     return _dist(p, (a[0] + t * dx, a[1] + t * dy))
 
 
-def situer(lat, lng, zone=None):
-    """{"au_camp": bool|None, "distance_camp_m": int|None} — None si le SIG ne permet pas de savoir."""
-    if lat is None or lng is None:
-        return {"au_camp": None, "distance_camp_m": None}
-    zone = zone or zone_camp()
-    poly = zone.get("polygone") or []
-    if len(poly) < 3:
-        return {"au_camp": None, "distance_camp_m": None}
+def sites_guesthouse():
+    """Guest Houses placées sur la carte (Paramétrage) : le SOS les connaît comme il connaît le camp (Edgar, 24/12/2026)."""
+    from guesthouse.models import BatimentGH
+    from guesthouse.reglages import reglage
+    rayon, sites = reglage("gh_rayon_sos"), []
+    for b in BatimentGH.objects.filter(actif=True, latitude__isnull=False, longitude__isnull=False).order_by("id"):
+        try:
+            emprise = [[float(c[1]), float(c[0])] for c in b.emprise_geojson["coordinates"][0]]
+        except (TypeError, KeyError, IndexError, ValueError):
+            emprise = []
+        sites.append({"id": b.pk, "nom": b.nom, "latitude": b.latitude, "longitude": b.longitude, "emprise": emprise, "rayon_m": rayon})
+    return sites
+
+
+def _distance_zone(lat, lng, poly):
+    """Mètres jusqu'à une zone (0 si dedans). Un seul point = distance à ce point."""
     lat0 = poly[0][0]
-    xy = [_xy(a, b, lat0) for a, b in poly]
-    p = _xy(lat, lng, lat0)
-    if _dans_polygone(p, xy):
-        return {"au_camp": True, "distance_camp_m": 0}
-    d = min(_dist_segment(p, xy[i - 1], xy[i]) for i in range(len(xy)))
-    marge = zone.get("marge_m") or 0
-    return {"au_camp": d <= marge, "distance_camp_m": 0 if d <= marge else int(round(d - marge))}
+    xy, p = [_xy(a, b, lat0) for a, b in poly], _xy(lat, lng, lat0)
+    if len(xy) >= 3 and _dans_polygone(p, xy):
+        return 0
+    return min(_dist_segment(p, xy[i - 1], xy[i]) for i in range(len(xy)))
+
+
+def situer(lat, lng, zone=None, sites=None):
+    """au_camp / distance_camp_m : par rapport au camp (None si le SIG ne permet pas de savoir).
+    site : là où est la personne, le camp ou une Guest House, sinon None. proche : hors site, le plus proche et sa distance."""
+    vide = {"au_camp": None, "distance_camp_m": None, "site": None, "proche": None}
+    if lat is None or lng is None:
+        return vide
+    zone = zone_camp() if zone is None else zone
+    r, connus = dict(vide), []
+    poly = zone.get("polygone") or []
+    if len(poly) >= 3:
+        d = max(0, _distance_zone(lat, lng, poly) - (zone.get("marge_m") or 0))
+        r["au_camp"], r["distance_camp_m"] = d == 0, int(round(d))
+        connus.append((d, {"type": "camp", "id": None, "nom": "Camp"}))
+    for s in sites_guesthouse() if sites is None else sites:
+        d = max(0, _distance_zone(lat, lng, s["emprise"] if len(s["emprise"]) >= 3 else [[s["latitude"], s["longitude"]]]) - s["rayon_m"])
+        connus.append((d, {"type": "guesthouse", "id": s["id"], "nom": s["nom"]}))
+    if connus:
+        d, lieu = min(connus, key=lambda x: x[0])      # à égalité (les deux à 0 m) : le camp, cité en premier
+        if d == 0:
+            r["site"] = lieu
+        else:
+            r["proche"] = {**lieu, "distance_m": int(round(d))}
+    return r
 
 
 def libelle(situation):
-    if situation["au_camp"] is None:
+    s, p = situation["site"], situation["proche"]
+    if s:
+        return "au camp" if s["type"] == "camp" else f"à la Guest House ({s['nom']})"
+    if not p:
         return ""
-    if situation["au_camp"]:
-        return "au camp"
-    d = situation["distance_camp_m"]
-    return f"HORS du camp, à {d / 1000:.1f} km".replace(".", ",") if d >= 1000 else f"HORS du camp, à {d} m"
+    d = p["distance_m"]
+    loin = f"{d / 1000:.1f} km".replace(".", ",") if d >= 1000 else f"{d} m"
+    return f"HORS du camp, à {loin}" if p["type"] == "camp" else f"HORS de la Guest House ({p['nom']}), à {loin}"

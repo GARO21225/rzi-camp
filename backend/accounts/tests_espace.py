@@ -7,7 +7,7 @@ from rest_framework.test import APIClient
 from rest_framework_simplejwt.tokens import AccessToken
 
 from accounts.models import Profile
-from guesthouse.models import ArticleStockGH, AppartementGH, BatimentGH, NiveauGH
+from guesthouse.models import ArticleStockGH, AppartementGH, BatimentGH, NiveauGH, OccupationGH
 from guesthouse.warehouse import enregistrer
 from maintenance.models import Incident
 from residences.models import Demande, Personnel
@@ -25,7 +25,7 @@ class EspaceTests(TestCase):
         self.sa = compte("sa", "admin", is_staff=True, is_superuser=True)
         b = BatimentGH.objects.create(code="GH", nom="GH")
         n = NiveauGH.objects.create(batiment=b, numero=0)
-        AppartementGH.objects.create(niveau=n, code="GH-A1")
+        a = AppartementGH.objects.create(niveau=n, code="GH-A1")
         self.gh = Incident.objects.create(titre="clim GH", description="d", categorie="p", residence="GH-A1", auteur=self.sa)
         self.camp = Incident.objects.create(titre="camp", description="d", categorie="p", residence="B12", auteur=compte("ag", "agent"))
         j = datetime.date.today()
@@ -34,6 +34,8 @@ class EspaceTests(TestCase):
             p = Personnel.objects.create(nom=nom, prenom="X", societe="S", est_expatrie=expat, user=u)
             Voyage.objects.create(personnel=p, date_depart=j, date_retour_prevue=j)
             Demande.objects.create(type_demande="voyage", demandeur=u)
+            if expat:      # passe par la Guest House : son voyage la concerne
+                OccupationGH.objects.create(appartement=a, personnel=p, date_arrivee=j, date_depart=j)
 
     def _get(self, url, espace=None, u=None):
         c = APIClient()

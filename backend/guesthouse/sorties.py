@@ -218,12 +218,18 @@ def semer_lieux():
         cache.delete("gh_semer_lieux")
 
 
-def copier_lieux(centre, delai=50, serveurs=OVERPASS):
-    """Copie les lieux d'OpenStreetMap autour de `centre`. Un lieu corrigé à la main, masqué ou recommandé n'est jamais écrasé.
-    Réponse vide ou service en panne : on garde ce qu'on a. Renvoie le nombre de lieux reçus."""
+def requete_lieux(centre, delai=50):
     autour = f"(around:{RAYON_M},{centre[0]:.6f},{centre[1]:.6f})"
-    req = f"[out:json][timeout:{delai - 10}];(" + "".join(f'nwr["{k}"~"^({"|".join(v)})$"]["name"]{autour};' for k, v in ETIQUETTES.items()) + ");out center tags 4000;"
-    reponse = _premier(serveurs, "", urllib.parse.urlencode({"data": req}).encode(), delai)
+    return f"[out:json][timeout:{delai - 10}];(" + "".join(f'nwr["{k}"~"^({"|".join(v)})$"]["name"]{autour};' for k, v in ETIQUETTES.items()) + ");out center tags 4000;"
+
+
+def copier_lieux(centre, delai=50, serveurs=OVERPASS):
+    """Copie les lieux d'OpenStreetMap autour de `centre`. Renvoie le nombre de lieux reçus."""
+    return garder_lieux(_premier(serveurs, "", urllib.parse.urlencode({"data": requete_lieux(centre, delai)}).encode(), delai), centre)
+
+
+def garder_lieux(reponse, centre):
+    """Un lieu corrigé à la main, masqué ou recommandé n'est jamais écrasé. Réponse vide : on garde ce qu'on a."""
     lieux = lire_lieux(reponse, centre)
     if not lieux:
         return 0
@@ -261,15 +267,49 @@ def _cle_maison(b):
     return f"maison{b.pk}_{b.latitude:.3f}_{b.longitude:.3f}"   # déplacée = à recharger
 
 
-def _actualiser_maison(b):
+def _actualiser_maison(b, **options):
     centre = (b.latitude, b.longitude)
     if any(x.distance_m is None for x in pres_de(centre) if x.actif and x.categorie != "quartier"):
         _distances_par_la_route(centre)      # les lieux du fichier n'attendent pas OpenStreetMap
-    n = copier_lieux(centre)
+    return _fini(b, copier_lieux(centre, **options))
+
+
+def _fini(b, n):
     if n:
         ZoneSortieGH.objects.update_or_create(cle=_cle_maison(b))
-        _distances_par_la_route(centre)
+        _distances_par_la_route((b.latitude, b.longitude))
     return n
+
+
+# OpenStreetMap refuse souvent les adresses de serveurs, rarement celle d'un téléphone (24/12/2026, Edgar : « le service des lieux ne
+# répond pas »). Bouton « Mettre à jour » : le serveur essaie une fois ; refusé, c'est le téléphone de l'administrateur qui interroge
+# OpenStreetMap (position de la Guest House seulement) et nous renvoie la réponse, contrôlée et enregistrée par le même code.
+def actualiser_ou_deleguer():
+    """(lieux reçus, [Guest Houses à lire depuis le téléphone])"""
+    recus, a_lire = 0, []
+    for b in maisons()[0]:
+        try:
+            recus += _actualiser_maison(b, delai=20, serveurs=OVERPASS[:1])
+        except Exception:
+            logger.warning("Sorties : OpenStreetMap refuse le serveur, le téléphone prend le relais", exc_info=True)
+            a_lire.append({"maison": b.pk, "nom": b.nom, "serveurs": OVERPASS, "requete": requete_lieux((b.latitude, b.longitude))})
+    return recus, a_lire
+
+
+def recevoir_lieux(b, reponse):
+    """Réponse d'OpenStreetMap lue par le téléphone. Illisible ou hors de la zone demandée : ValueError, rien ne change."""
+    centre = (b.latitude, b.longitude)
+    if not isinstance(reponse, dict) or not isinstance(reponse.get("elements"), list) or len(reponse["elements"]) > 5000:
+        raise ValueError("réponse illisible")
+    for e in reponse["elements"]:
+        try:
+            pos = e if "lat" in e else e.get("center") or {}
+            ici = e["type"] in ("node", "way", "relation") and int(e["id"]) and all(isinstance(v, str) for v in (e.get("tags") or {}).values())
+            if not ici or ("lat" in pos and distance(centre, (float(pos["lat"]), float(pos["lon"]))) > RAYON_M + 3000):
+                raise ValueError("élément hors zone")
+        except (AttributeError, KeyError, TypeError) as x:
+            raise ValueError("élément illisible") from x
+    return _fini(b, garder_lieux(reponse, (b.latitude, b.longitude)))
 
 
 def lieux_autour(point):

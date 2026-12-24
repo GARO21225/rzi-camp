@@ -16,6 +16,7 @@ REGLAGES = {
     "gh_jours_rappel_depart": (2, 0, 14, "jours", "Annonce des départs", "Combien de jours à l'avance les départs vous sont annoncés"),
     "gh_jours_rappel_transfert": (2, 0, 14, "jours", "Rappel des transferts aéroport", "Combien de jours avant un trajet que personne n'assure"),
     "gh_jours_rappel_inventaire": (1, 1, 30, "jours", "Rappel des inventaires en attente", "Après combien de jours sans être terminé ou validé"),
+    "gh_rayon_sos": (150, 20, 2000, "m", "SOS : distance autour de la Guest House", "Jusqu'à cette distance, une personne en SOS est indiquée « à la Guest House »"),
 }
 
 

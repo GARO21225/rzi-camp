@@ -62,6 +62,9 @@ class DroitsTests(TestCase):
         for p in (moi, autre):
             v = Voyage.objects.create(personnel=p, destination="Abidjan", date_depart=j, date_retour_prevue=j)
             EtapeVoyage.objects.create(voyage=v, ordre=1, origine="A", destination="B", date_etape=j)
+        from guesthouse.models import AppartementGH, BatimentGH, NiveauGH, OccupationGH
+        a = AppartementGH.objects.create(niveau=NiveauGH.objects.create(batiment=BatimentGH.objects.create(code="G", nom="G"), numero=0), code="G1")
+        OccupationGH.objects.create(appartement=a, personnel=autre, date_arrivee=j)      # AUTRE passe par la Guest House
         gh = User.objects.create_user("droits_gh", password="x"); Profile.objects.update_or_create(user=gh, defaults={"role": "admin_guesthouse"})
         manager = User.objects.create_user("droits_mgr", password="x"); Profile.objects.update_or_create(user=manager, defaults={"role": "manager"})
         for u, noms in ((self.agent, {"MOI"}), (gh, {"AUTRE"}), (manager, {"MOI", "AUTRE"}), (self.admin, {"MOI", "AUTRE"})):
