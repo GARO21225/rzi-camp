@@ -47,10 +47,13 @@ export function Kpi({ icon, label, value, color=C.accent, sub, glow=false }) {
   )
 }
 
+// Même teinte, assez foncée pour être lue sur son fond clair
+const LISIBLE = { [C.accent]: '#7A5200', [C.amber]: '#7A5200', [C.green]: '#166534', [C.red]: '#B91C1C' }
+
 export function Badge({ children, color=C.accent, small=false }) {
   return (
     <span style={{
-      background: color + '18', color,
+      background: color + '18', color: LISIBLE[color] || color,
       border: `0.5px solid ${color}40`,
       padding: small ? '2px 7px' : '3px 10px',
       borderRadius: 99,

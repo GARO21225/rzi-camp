@@ -612,9 +612,10 @@ def personnes(request):
         qs = qs.filter(est_expatrie=True)
     if q:
         qs = qs.filter(Q(nom__icontains=q) | Q(prenom__icontains=q) | Q(societe__icontains=q))
+    liste = qs.only("id", "nom", "prenom", "societe", "est_expatrie", "pays_origine").order_by("nom", "prenom")
     return Response([{"id": p.id, "nom": p.nom, "prenom": p.prenom, "societe": p.societe,
                       "est_expatrie": p.est_expatrie, "pays_origine": p.pays_origine}
-                     for p in qs.order_by("nom", "prenom")[:30]])
+                     for p in (liste if request.query_params.get("tout") == "1" else liste[:30])])      # tout=1 : liste déroulante complète
 
 
 # ── Tableau de bord ────────────────────────────────────────────────────────────────────────────

@@ -18,6 +18,7 @@ import { GanttBar } from '../features/mobility/components/MobilityGantt'
 import { MobilityNav, MobilitySubNav } from '../features/mobility/components/MobilityNav'
 import { vehiculesDuParc, lireFleetLocale } from '../features/mobility/utils/parcVehicules'
 import MobilityOverview from '../features/mobility/components/MobilityOverview'
+import InfosGuestHouse, { useInfosGuestHouse } from '../features/mobility/components/InfosGuestHouse'
 import ImportListePassagers from '../components/ImportListePassagers'
 import { messageJour, joursPour, libelleJours } from '../utils/itineraires'
 import { useIsMobile } from '../hooks/useIsMobile'
@@ -92,16 +93,21 @@ const VEHICULES_LIST = Object.entries(MODES_DEPLACEMENT).flatMap(([mode, cat]) =
 const TYPE_VEH = Object.values(MODES_DEPLACEMENT).flatMap(cat => cat.vehicules)
 
 
-export default function MissionControl() {
+/** guesthouse : le même écran vu par la Guest House (24/12/2026, Edgar) : le serveur n'envoie que les personnes qui y passent et le
+ *  nombre total de passagers ; les convois (véhicules, chauffeurs) restent au camp ; leurs voyages se gèrent là où le serveur l'accepte. */
+export default function MissionControl({ guesthouse = false }) {
   const isMobile = useIsMobile()
   const motifsMobilite = useMotifsMobilite()
   const { user } = useStore()
   const role = (user?.is_staff || user?.is_superuser) ? 'admin' : (user?.profile?.role || 'agent')
-  const isAdmin = user?.is_staff === true || user?.is_superuser === true || role === 'admin'
-  // La Guest House a sa propre page (pages/MobiliteGuestHouse.jsx, 24/12/2026)
+  const estAdmin = user?.is_staff === true || user?.is_superuser === true || role === 'admin'
+  const isAdmin = estAdmin && !guesthouse
   const [view,       setView]      = useState('apercu')
-  const { voyages, rotations, demandesAOrganiser, demandesVoyageEnAttente, personnel, stats, loading, rappels,
+  const { voyages, rotations, demandesAOrganiser, demandesVoyageEnAttente, personnel: tous, stats, loading, rappels,
     flotte, itineraires, retoursAnticipes, echecs, load } = useMobilityData()
+  const personnel = useMemo(() => (guesthouse ? tous.filter(p => p.est_expatrie) : tous), [guesthouse, tous])      // le serveur refuse les autres
+  const { infos: infosGH, erreur: erreurGH } = useInfosGuestHouse(guesthouse, voyages)
+  const gereVoyage = v => estAdmin || (guesthouse && !!infosGH[v?.id]?.expatrie)      // même règle que _gere_voyage (serveur)
   const [demandesSelectionnees, setDemandesSelectionnees] = useState([])
   // Demandes de voyage (page Demandes) encore en_attente - affichees ICI
   // AUSSI dans l'onglet Validations (demande d'Edgar : pouvoir valider
@@ -310,7 +316,7 @@ export default function MissionControl() {
       if (res.ok && data.echecs?.length && !data.voyages_crees) {
         flash(`Voyage NON créé : ${data.echecs[0].erreur || 'erreur serveur'}`, false)
       } else if (res.ok) {
-        flash('Voyage individuel créé')
+        flash(guesthouse ? 'Voyage créé. Il s\'affiche ici si la personne passe par la Guest House.' : 'Voyage individuel créé')
         setShowCreate(null)
         setFormIndiv({personnel_id:'',destination:'Abidjan',origine:'Camp Roxgold Sango',
           date_depart:'',date_retour_prevue:'',heure_depart:'06:00',
@@ -670,12 +676,12 @@ export default function MissionControl() {
     .mc-tab:not(.active) { background:rgba(201,151,43,.07); color:${C.muted}; }
     .mc-tab:not(.active):hover { background:rgba(201,151,43,.13); color:${C.text}; }
     .mc-btn { display:inline-flex; align-items:center; gap:6px; padding:8px 16px; border-radius:8px; border:none; cursor:pointer; font-family:'Space Grotesk',sans-serif; font-size:12px; font-weight:700; transition:background-color .15s ease-out, color .15s ease-out, border-color .15s ease-out, box-shadow .15s ease-out, opacity .15s ease-out, transform .15s ease-out; }
-    .mc-btn-primary { background:${C.accent}; color:${C.bg}; box-shadow:0 0 12px ${C.accent}40; }
+    .mc-btn-primary { background:${C.accent}; color:${C.text}; box-shadow:0 0 12px ${C.accent}40; }
     .mc-btn-primary:hover { background:#93c5fd; }
-    .mc-btn-ghost { background:rgba(201,151,43,.08); color:${C.accent}; border:0.5px solid ${C.border}; }
+    .mc-btn-ghost { background:rgba(201,151,43,.08); color:#7A5200; border:0.5px solid ${C.border}; }
     .mc-btn-ghost:hover { background:rgba(201,151,43,.15); }
-    .mc-btn-danger { background:rgba(248,113,113,.12); color:${C.red}; border:0.5px solid rgba(248,113,113,.3); }
-    .mc-btn-success { background:rgba(52,211,153,.12); color:${C.green}; border:0.5px solid rgba(52,211,153,.3); }
+    .mc-btn-danger { background:rgba(248,113,113,.12); color:#B91C1C; border:0.5px solid rgba(248,113,113,.3); }
+    .mc-btn-success { background:rgba(52,211,153,.12); color:#166534; border:0.5px solid rgba(52,211,153,.3); }
     .mc-input { background:rgba(255,255,255,.05); border:0.5px solid ${C.border}; borderRadius:8px; padding:8px 12px; fontSize:13px; color:${C.text}; fontFamily:'Space Grotesk',sans-serif; outline:none; width:100%; }
     .mc-input:focus { border-color:${C.accent}60; }
     @keyframes mcPulse { 0%,100%{opacity:1} 50%{opacity:.2} }
@@ -795,7 +801,7 @@ export default function MissionControl() {
                 Centre de Mobilité · Roxgold SiteLife
               </h1>
               <div style={{fontSize:10,color:C.muted,letterSpacing:.5,marginTop:1}}>
-                Rotations · Voyages · Itinéraires · Validations
+                {guesthouse ? 'Trajets des personnes qui passent par la Guest House' : 'Rotations · Voyages · Itinéraires · Validations'}
               </div>
             </div>
           </div>
@@ -819,6 +825,7 @@ export default function MissionControl() {
 
         <MobilitySubNav view={view} setView={setView} isAdmin={isAdmin} badges={badgesNav}/>
 
+        {erreurGH && <div role="alert" style={{margin:'0 0 12px',background:'#FEF2F2',border:'1px solid #FECACA',borderRadius:10,padding:'8px 12px',fontSize:12,color:'#991B1B'}}>Chambres et vols non chargés. <button onClick={load} style={{background:'#991B1B',color:'#fff',border:'none',borderRadius:6,padding:'4px 10px',fontWeight:700,cursor:'pointer'}}>Réessayer</button></div>}
         {echecs.length > 0 && (
           <div style={{margin:'0 0 12px',background:'#FEF2F2',border:'1px solid #FECACA',borderRadius:10,padding:'8px 12px',fontSize:12,color:'#991B1B',display:'flex',gap:10,alignItems:'center',flexWrap:'wrap'}}>
             ⚠️ Données incomplètes ({echecs.join(', ')}) — les dernières valeurs connues sont affichées.
@@ -827,7 +834,7 @@ export default function MissionControl() {
         )}
 
         {/* Retours anticipés — visible peu importe l'onglet actif */}
-        {isAdmin && retoursAnticipes.length > 0 && (
+        {(isAdmin || guesthouse) && retoursAnticipes.length > 0 && (
           <div style={{margin:'0 0 14px',background:`${C.green}12`,border:`1px solid ${C.green}40`,borderRadius:10,padding:'10px 14px'}}>
             <div style={{fontSize:12,fontWeight:700,color:C.green,marginBottom:4}}>
               ⚡ {retoursAnticipes.length} personne(s) rentrée(s) plus tôt que prévu récemment
@@ -881,7 +888,7 @@ export default function MissionControl() {
             <div style={{display:'grid',gridTemplateColumns:'repeat(5,1fr)',gap:10,marginBottom:14}}>
               <Kpi icon="📅" label="Planifiés" value={stats.planifies||0} color={C.accent} glow/>
               <Kpi icon="🧳" label="En transit" value={stats.en_voyage||0} color={C.amber}
-                sub={absents.length>0?`${absents.length} hors camp`:''}/>
+                sub={absents.length>0&&!guesthouse?`${absents.length} hors camp`:''}/>
               <Kpi icon="🏠" label="Retours" value={stats.retours||0} color={C.green}/>
               <Kpi icon="🔄" label="Rotations" value={rotations.length} color={C.purple}/>
               <Kpi icon="⚠️" label="Alertes" value={rotations.filter(r=>r.places_libres===0).length}
@@ -914,7 +921,7 @@ export default function MissionControl() {
                       onClick={()=>{setSelRot(r);setView('rotations')}}>
                       <div style={{fontFamily:'JetBrains Mono,monospace',fontSize:13,fontWeight:700,
                         color:r.statut==='en_voyage'?C.amber:C.text}}>{heure}</div>
-                      <div style={{fontSize:11,fontWeight:600,color:C.accent,
+                      <div style={{fontSize:11,fontWeight:600,color:'#7A5200',
                         fontFamily:'JetBrains Mono,monospace'}}>
                         {r.vehicule||'—'}
                       </div>
@@ -949,7 +956,7 @@ export default function MissionControl() {
 
               {/* Absents du camp */}
               <Panel style={{padding:'14px 16px'}}>
-                <Label>Absents du camp ({absents.length})</Label>
+                <Label>{guesthouse?'En route':'Absents du camp'} ({absents.length})</Label>
                 <div style={{maxHeight:200,overflowY:'auto'}}>
                   {absents.slice(0,8).map(v=>(
                     <div key={v.id} style={{display:'flex',gap:10,padding:'8px 0',
@@ -957,7 +964,7 @@ export default function MissionControl() {
                       <div style={{width:28,height:28,borderRadius:'50%',
                         background:`${C.accent}20`,border:`1px solid ${C.accent}40`,
                         display:'flex',alignItems:'center',justifyContent:'center',
-                        fontSize:10,fontWeight:700,color:C.accent,flexShrink:0}}>
+                        fontSize:10,fontWeight:700,color:'#7A5200',flexShrink:0}}>
                         {(v.personnel_nom||'?').split(' ').map(n=>n[0]).join('').slice(0,2)}
                       </div>
                       <div style={{flex:1,minWidth:0}}>
@@ -966,13 +973,13 @@ export default function MissionControl() {
                           → {v.destination} · Retour {fmt(v.date_retour_prevue)}
                         </div>
                       </div>
-                      {isAdmin && <button className="mc-btn mc-btn-success" style={{padding:'4px 10px',fontSize:10}}
+                      {gereVoyage(v) && <button className="mc-btn mc-btn-success" style={{padding:'4px 10px',fontSize:10}}
                         onClick={()=>marquerArrivee(v)}>{libelleArrivee(v)}</button>}
                     </div>
                   ))}
                   {absents.length===0&&(
                     <div style={{textAlign:'center',padding:'16px 0',color:C.green,fontSize:12}}>
-                      ✦ Tout le personnel est au camp
+                      {guesthouse?'Personne en route parmi ceux qui passent par la Guest House':'✦ Tout le personnel est au camp'}
                     </div>
                   )}
                 </div>
@@ -984,8 +991,8 @@ export default function MissionControl() {
                 {[
                   {icon:'✦',
                    text: absents.length>0
-                    ? `${absents.length} personne(s) hors camp. Taux d'occupation flotte (convois actifs): ${rotations.filter(r=>r.statut!=='retour').length>0?Math.round(rotations.filter(r=>r.statut!=='retour').reduce((s,r)=>s+(r.places_occupees||0)+(r.places_reservees||0),0)/rotations.filter(r=>r.statut!=='retour').reduce((s,r)=>s+(r.nb_places_total||15),0)*100):0}%.`
-                    : 'Tout le personnel est présent au camp. Aucun déplacement actif.',
+                    ? `${absents.length} personne(s) ${guesthouse?'en route':'hors camp'}. Taux d'occupation flotte (convois actifs): ${rotations.filter(r=>r.statut!=='retour').length>0?Math.round(rotations.filter(r=>r.statut!=='retour').reduce((s,r)=>s+(r.places_occupees||0)+(r.places_reservees||0),0)/rotations.filter(r=>r.statut!=='retour').reduce((s,r)=>s+(r.nb_places_total||15),0)*100):0}%.`
+                    : guesthouse ? 'Aucun déplacement en cours pour la Guest House.' : 'Tout le personnel est présent au camp. Aucun déplacement actif.',
                    conf:'Données temps réel'},
                   {icon:'✦',
                    text: rotations.filter(r=>r.places_libres>0 && r.statut!=='retour').length > 0
@@ -1093,7 +1100,7 @@ export default function MissionControl() {
                   title="Départ à partir du" style={{...inputStyle,width:150}}/>
                 <input type="date" value={rotFiltreDateFin} onChange={e=>setRotFiltreDateFin(e.target.value)}
                   title="Départ jusqu'au" style={{...inputStyle,width:150}}/>
-                <select value={rotFiltreStatut} onChange={e=>setRotFiltreStatut(e.target.value)} style={{...inputStyle,width:160}}>
+                <select aria-label="Statut" value={rotFiltreStatut} onChange={e=>setRotFiltreStatut(e.target.value)} style={{...inputStyle,width:160}}>
                   <option value="tous">Tous statuts</option>
                   <option value="planifie">Planifié</option>
                   <option value="en_voyage">En transit</option>
@@ -1136,6 +1143,7 @@ export default function MissionControl() {
                             {v.statut==='en_voyage' ? ' · En transit' : ' · Planifié'}
                             {v.vehicule_personnel && <b style={{color:C.text}}> · 🚗 Véhicule personnel{v.vehicule_matricule ? ` (${v.vehicule_matricule})` : ''}</b>}
                           </div>
+                          <InfosGuestHouse p={infosGH[v.id]} />
                         </div>
                         {isAdmin && !v.vehicule_personnel && (
                           <button className="mc-btn" style={{padding:'5px 12px',fontSize:11}}
@@ -1144,7 +1152,7 @@ export default function MissionControl() {
                             🔗 Ajouter à un convoi
                           </button>
                         )}
-                        {isAdmin && v.statut==='en_voyage' && (
+                        {gereVoyage(v) && v.statut==='en_voyage' && (
                           <button className="mc-btn mc-btn-success" style={{padding:'5px 12px',fontSize:11}}
                             onClick={e=>{e.stopPropagation();marquerArrivee(v)}}>
                             {libelleArrivee(v)}
@@ -1247,7 +1255,7 @@ export default function MissionControl() {
                           {r.depart_reel_at&&<span>🚦 Parti à {new Date(r.depart_reel_at).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})} (Ma conduite)</span>}
                         </div>
                         <div style={{display:'flex',gap:8,marginTop:2}}>
-                          {r.statut!=='retour' && (
+                          {!guesthouse && r.statut!=='retour' && (
                             <button className="mc-btn" style={{flex:1,justifyContent:'center',background:'#7c3aed20',color:'#7c3aed',border:'1px solid #7c3aed40'}}
                               onClick={async e=>{e.stopPropagation();await genererJMP(r)}}>
                               📄 JMP
@@ -1283,7 +1291,7 @@ export default function MissionControl() {
                       <div style={{flex:1,minWidth:0}}>
                         <div style={{display:'flex',alignItems:'center',gap:8,marginBottom:4}}>
                           <span style={{fontFamily:'JetBrains Mono,monospace',fontSize:14,
-                            fontWeight:700,color:C.accent}}>
+                            fontWeight:700,color:'#7A5200'}}>
                             {r.vehicule||'VEH'}
                           </span>
                           <span style={{fontFamily:'JetBrains Mono,monospace',fontSize:11,
@@ -1318,14 +1326,14 @@ export default function MissionControl() {
                           <div style={{width:`${res/total*100}%`,height:'100%',background:C.amber}} title={`${res} réservé(s)`}/>
                         </div>
                         <div style={{fontSize:9,color:C.muted,marginTop:3,display:'flex',gap:6}}>
-                          <span>● {occ}</span><span style={{color:C.amber}}>◐ {res}</span><span>○ {libres}</span>
+                          <span>● {occ}</span><span style={{color:'#7A5200'}}>◐ {res}</span><span>○ {libres}</span>
                         </div>
                       </div>
                       {/* Actions */}
                       <div style={{display:'flex',gap:6,flexShrink:0,alignItems:'center',flexWrap:'nowrap'}}>
                         {r.statut==='retour'&&<span style={{padding:'6px 12px',fontSize:11,fontWeight:700,
                           borderRadius:8,background:'#16a34a20',color:'#16a34a'}}>✅ Terminé</span>}
-                        {r.statut==='planifie'&&<button className="mc-btn"
+                        {!guesthouse && r.statut==='planifie'&&<button className="mc-btn"
                           style={{padding:'6px 12px',fontSize:11,background:'#7c3aed20',color:'#7c3aed',border:'1px solid #7c3aed40'}}
                           onClick={async e=>{
                             e.stopPropagation()
@@ -1345,7 +1353,7 @@ export default function MissionControl() {
                           {/camp/i.test(r.destination||'') && !/camp/i.test(r.origine||'') ? '🏠 Arrivé au camp' : '🏁 Arrivé'}
                         </button>}
                         {isAdmin && r.statut!=='retour' && <button className="mc-btn"
-                          style={{padding:'6px 10px',fontSize:11,background:`${C.accent}18`,color:C.accent}}
+                          style={{padding:'6px 10px',fontSize:11,background:`${C.accent}18`,color:'#7A5200'}}
                           title="Changer le chauffeur ou le véhicule (panne, indisponibilité)"
                           onClick={e=>{e.stopPropagation();ouvrirModifRot(r)}}>
                           🔁 Changer
@@ -1388,7 +1396,7 @@ export default function MissionControl() {
                             </div>
                             <SeatMap
                               total={total}
-                              passagers={r.passagers||[]}
+                              passagers={guesthouse ? [...(r.passagers||[]).filter(p=>p.statut!=='retour'), ...Array(Math.max(0, actifs-(r.passagers||[]).filter(p=>p.statut!=='retour').length)).fill({personnel__nom:'Autre passager'})] : (r.passagers||[])}
                               canBook={libres>0 && r.statut==='planifie'}
                               onBook={()=>{}}
                             />
@@ -1515,12 +1523,13 @@ export default function MissionControl() {
                           {/* Liste passagers — sur mobile, style cartes de la maquette
                               (avatar numéroté + nom + badge), sans le plan de cabine */}
                           <div>
-                            <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',marginBottom:10}}>
+                            <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',flexWrap:'wrap',gap:'4px 12px',marginBottom:10}}>
                               <span style={{fontSize:isMobile?13:11,fontWeight:isMobile?700:700,color:isMobile?C.text:C.muted,
                                 textTransform:isMobile?'none':'uppercase',letterSpacing:isMobile?0:.5}}>
-                                Manifeste {!isMobile && `(${prises} passager(s))`}
+                                Manifeste {!isMobile && !guesthouse && `(${prises} passager(s))`}
                               </span>
-                              {isMobile && <span style={{fontSize:11.5,color:C.muted}}>{prises} passager(s)</span>}
+                              {guesthouse ? <span style={{fontSize:12.5,fontWeight:700,color:C.text}}>{prises} passager{prises>1?'s':''}, dont {(r.passagers||[]).length} pour la Guest House</span>
+                                : isMobile && <span style={{fontSize:11.5,color:C.muted}}>{prises} passager(s)</span>}
                             </div>
                             {isAdmin && isMobile && libres>0 && r.statut==='planifie' && (
                               <button type="button" className="mc-btn" style={{width:'100%',fontSize:12,padding:'9px 12px',
@@ -1529,7 +1538,7 @@ export default function MissionControl() {
                                 📋 Importer une liste dans ce convoi
                               </button>
                             )}
-                            <div style={{maxHeight:180,overflowY:'auto'}}>
+                            <div style={{maxHeight:guesthouse?360:180,overflowY:'auto'}}>
                               {(r.passagers||[]).map((p,i)=>{
                                 const voyageComplet = voyages.find(v=>v.id===p.id)
                                 const destinationDiffere = voyageComplet && r.destination && voyageComplet.destination && voyageComplet.destination !== r.destination
@@ -1545,7 +1554,7 @@ export default function MissionControl() {
                                   <div style={{width:24,height:24,borderRadius:'50%',
                                     background:`${C.accent}20`,
                                     display:'flex',alignItems:'center',justifyContent:'center',
-                                    fontSize:9,fontWeight:700,color:C.accent,flexShrink:0}}>
+                                    fontSize:9,fontWeight:700,color:'#7A5200',flexShrink:0}}>
                                     {i+1}
                                   </div>
                                   <div style={{flex:1,minWidth:0}}>
@@ -1573,9 +1582,10 @@ export default function MissionControl() {
                                           quand ce convoi part (residence principale declaree, cf.
                                           rotations() cote backend). */}
                                       {p.chambre && (
-                                        <span style={{marginLeft:6,color:C.accent}} title="Chambre (résidence principale)">🏠 {p.chambre}</span>
+                                        <span style={{marginLeft:6,color:'#7A5200'}} title="Chambre (résidence principale)">🏠 {p.chambre}</span>
                                       )}
                                     </div>
+                                    <InfosGuestHouse p={infosGH[p.id]} />
                                   </div>
                                   <StatusBadge statut={p.statut} allerSeul={r.trajet_aller_seul}/>
                                   {isAdmin && p.statut==='planifie' && (
@@ -1608,7 +1618,7 @@ export default function MissionControl() {
                               )})}
                               {(r.passagers||[]).length===0&&(
                                 <div style={{color:C.muted,fontSize:12,padding:'8px 0'}}>
-                                  Aucun passager inscrit
+                                  {guesthouse ? 'Personne pour la Guest House' : 'Aucun passager inscrit'}
                                 </div>
                               )}
                             </div>
@@ -1634,7 +1644,7 @@ export default function MissionControl() {
                     Aucune rotation planifiée
                   </div>
                   <div style={{fontSize:12,color:C.muted,marginBottom:20}}>
-                    Créez votre première rotation pour commencer
+                    {guesthouse ? 'Les convois qui transportent une personne de la Guest House s\'affichent ici.' : 'Créez votre première rotation pour commencer'}
                   </div>
                   {isAdmin && (
                     <button className="mc-btn mc-btn-primary"
@@ -1696,7 +1706,7 @@ export default function MissionControl() {
                 <div style={{fontSize:13,fontWeight:700,color:C.text}}>{titre}</div>
                 <div style={{fontSize:11,color:C.muted}}>{sousTitre}</div>
               </div>
-              {badge && <span style={{fontSize:10,fontWeight:700,color:C.accent,background:`${C.accent}15`,border:`1px solid ${C.accent}40`,borderRadius:99,padding:'2px 8px',whiteSpace:'nowrap'}}>{badge}</span>}
+              {badge && <span style={{fontSize:10,fontWeight:700,color:'#7A5200',background:`${C.accent}15`,border:`1px solid ${C.accent}40`,borderRadius:99,padding:'2px 8px',whiteSpace:'nowrap'}}>{badge}</span>}
             </label>
           )
           const reinitialiser = () => {
@@ -1952,7 +1962,8 @@ export default function MissionControl() {
                         overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{v}</span>
                     </div>
                   ))}
-                  {isAdmin && (
+                  <InfosGuestHouse p={infosGH[selVoyage.id]} fiche />
+                  {gereVoyage(selVoyage) && (
                   <div style={{marginTop:10,display:'flex',gap:6}}>
                     {selVoyage.statut==='planifie'&&<button className="mc-btn mc-btn-primary"
                       style={{flex:1,fontSize:11}}
@@ -2468,9 +2479,9 @@ export default function MissionControl() {
                 return (v.personnel_nom||'').toLowerCase().includes(s) || (v.destination||'').toLowerCase().includes(s) || (v.origine||'').toLowerCase().includes(s)
               }).map(v=>{
                 const valCfg = {
-                  en_attente: {bg:'#fef3c722',color:'#f0a500',label:'⏳ En attente'},
-                  valide:     {bg:`${C.green}18`,color:C.green,label:'✅ Validé'},
-                  refuse:     {bg:`${C.red}18`,color:C.red,label:'❌ Refusé'},
+                  en_attente: {bg:'#fef3c7',color:'#7A5200',label:'⏳ En attente'},
+                  valide:     {bg:`${C.green}18`,color:'#166534',label:'✅ Validé'},
+                  refuse:     {bg:`${C.red}18`,color:'#B91C1C',label:'❌ Refusé'},
                 }[v.statut_validation] || {bg:C.border,color:C.muted,label:v.statut_validation}
                 const estSelectionne = selectionListe.has(v.id)
                 return (
@@ -2479,7 +2490,7 @@ export default function MissionControl() {
                     <div style={{display:'flex',alignItems:'stretch'}}>
                       {isAdmin && (
                       <div style={{display:'flex',alignItems:'center',padding:'0 4px 0 12px'}}>
-                        <input type="checkbox" checked={estSelectionne}
+                        <input type="checkbox" aria-label={`Sélectionner le voyage de ${v.personnel_nom||''}`} checked={estSelectionne}
                           onChange={()=>setSelectionListe(prev=>{
                             const next = new Set(prev)
                             if (next.has(v.id)) next.delete(v.id); else next.add(v.id)
@@ -2497,7 +2508,7 @@ export default function MissionControl() {
                           <span style={{background:valCfg.bg,color:valCfg.color,padding:'3px 10px',borderRadius:20,fontSize:10,fontWeight:700}}>{valCfg.label}</span>
                         </div>
                         <div style={{display:'flex',alignItems:'center',gap:12,fontFamily:'JetBrains Mono,monospace',fontSize:13,color:C.text}}>
-                          <span>🏕️ CAMP</span>
+                          <span>{(v.origine||'Camp').toUpperCase()}</span>
                           <span style={{flex:1,borderTop:`1px dashed ${C.border}`,position:'relative'}}>
                             <span style={{position:'absolute',right:0,top:-9,fontSize:12}}>🧳</span>
                           </span>
@@ -2506,14 +2517,15 @@ export default function MissionControl() {
                         <div style={{display:'flex',gap:16,marginTop:8,fontSize:11,color:C.muted}}>
                           <span>Départ : <b style={{color:C.text}}>{fmt(v.date_depart)}</b>{v.heure_depart?` à ${v.heure_depart}`:''}</span>
                           <span>Retour prévu : <b style={{color:C.text}}>{fmt(v.date_retour_prevue)}</b></span>
-                          {v.rotation_id && <span>Convoi : <b style={{color:C.accent}}>{v.rotation_id}</b></span>}
+                          {v.rotation_id && <span>Convoi : <b style={{color:'#7A5200'}}>{v.rotation_id}</b></span>}
                         </div>
+                        <InfosGuestHouse p={infosGH[v.id]} />
                       </div>
                       <div style={{width:150,padding:16,display:'flex',flexDirection:'column',gap:6,justifyContent:'center',background:`${C.accent}06`}}>
                         <a href={`${BASE}/api/voyages/${v.id}/billet/?token=${tok()}`} target="_blank" rel="noreferrer"
                           className="mc-btn mc-btn-primary" style={{fontSize:11,textDecoration:'none',justifyContent:'center'}}>🎫 Billet</a>
                         <button className="mc-btn" style={{fontSize:11,background:C.border,color:C.text}} onClick={()=>ouvrirDetail(v)}>Détails</button>
-                        {isAdmin && <button className="mc-btn" style={{fontSize:11,background:`${C.red}18`,color:C.red}}
+                        {gereVoyage(v) && <button className="mc-btn" style={{fontSize:11,background:`${C.red}18`,color:'#B91C1C'}}
                           onClick={async ()=>{
                             const ok = await confirmDialog(`Supprimer définitivement le voyage de ${v.personnel_nom} vers ${v.destination} ? Cette action est irréversible.`)
                             if (!ok) return
@@ -2556,7 +2568,7 @@ export default function MissionControl() {
                 <span style={{flex:1,borderTop:`1px dashed ${C.border}`,position:'relative'}}>
                   <span style={{position:'absolute',right:'50%',top:-9,fontSize:12}}>🧳</span>
                 </span>
-                <span style={{fontWeight:700,color:C.accent}}>{(detailVoyage.destination||'—').toUpperCase()}</span>
+                <span style={{fontWeight:700,color:'#7A5200'}}>{(detailVoyage.destination||'—').toUpperCase()}</span>
               </div>
 
               {/* Statut de validation — qui, quand */}
@@ -2579,6 +2591,8 @@ export default function MissionControl() {
                 )}
                 {detailVoyage.motif_refus && <div style={{fontSize:11,color:C.red,marginTop:4}}>Motif : {detailVoyage.motif_refus}</div>}
               </div>
+
+              {infosGH[detailVoyage.id] && <div style={{border:`1px solid ${C.border}`,borderRadius:10,padding:12,marginBottom:16}}><InfosGuestHouse p={infosGH[detailVoyage.id]} fiche /></div>}
 
               {isAdmin && (<>
               {/* Correspondance vol — flag simple et visible pour qu'un
@@ -2706,7 +2720,7 @@ export default function MissionControl() {
 
               {(detailVoyage.vehicule_retour || detailVoyage.conducteur_retour) && (
                 <div style={{background:C.bg,borderRadius:10,padding:12,marginBottom:16}}>
-                  <div style={{fontSize:11,fontWeight:700,color:C.accent,marginBottom:6}}>🔄 Trajet retour (différent de l'aller)</div>
+                  <div style={{fontSize:11,fontWeight:700,color:'#7A5200',marginBottom:6}}>🔄 Trajet retour (différent de l'aller)</div>
                   <div style={{fontSize:12,color:C.text}}>
                     {detailVoyage.vehicule_retour && <div>Véhicule : <b>{detailVoyage.vehicule_retour}</b> {detailVoyage.vehicule_matricule_retour && `(${detailVoyage.vehicule_matricule_retour})`}</div>}
                     {detailVoyage.conducteur_retour && <div>Conducteur : <b>{detailVoyage.conducteur_retour}</b></div>}
@@ -2721,7 +2735,7 @@ export default function MissionControl() {
               {/* Itinéraire détaillé */}
               {etapesDetail.length > 0 && (
                 <div style={{marginBottom:16}}>
-                  <div style={{fontSize:12,fontWeight:700,color:C.accent,marginBottom:8}}>🗺️ Itinéraire détaillé</div>
+                  <div style={{fontSize:12,fontWeight:700,color:'#7A5200',marginBottom:8}}>🗺️ Itinéraire détaillé</div>
                   {etapesDetail.map(e=>(
                     <div key={e.id} style={{padding:'8px 10px',background:C.bg,borderRadius:8,marginBottom:6,fontSize:11}}>
                       <div style={{display:'flex',alignItems:'center',gap:8}}>
@@ -2767,7 +2781,7 @@ export default function MissionControl() {
 
               {changerVehiculeForm && (
                 <div style={{background:C.bg,borderRadius:10,padding:12,marginBottom:16,border:`1px solid ${C.accent}40`}}>
-                  <div style={{fontSize:11,fontWeight:700,color:C.accent,marginBottom:8}}>🔄 Nouveau véhicule pour ce voyage</div>
+                  <div style={{fontSize:11,fontWeight:700,color:'#7A5200',marginBottom:8}}>🔄 Nouveau véhicule pour ce voyage</div>
                   <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(150px,1fr))',gap:6,marginBottom:8}}>
                     <SelectRecherche value={changerVehiculeForm.vehicule_flotte_id} onChange={e=>{
                         const id = e.target.value
@@ -2816,7 +2830,7 @@ export default function MissionControl() {
               {/* Carte de l'itinéraire */}
               <div style={{marginBottom:16}}>
                 <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:8}}>
-                  <div style={{fontSize:12,fontWeight:700,color:C.accent}}>🗺️ Trajet sur la carte</div>
+                  <div style={{fontSize:12,fontWeight:700,color:'#7A5200'}}>🗺️ Trajet sur la carte</div>
                   {detailVoyage.statut !== 'retour' && (
                   <div style={{display:'flex',gap:6}}>
                     <button className="mc-btn" style={{fontSize:10,padding:'4px 8px',background:C.bg}} onClick={()=>initNouvelleEtape('aller')}>➡️ + Étape</button>
@@ -2960,7 +2974,7 @@ export default function MissionControl() {
                         background:C.bg,borderRadius:8,padding:'10px 12px',fontSize:13,color:C.text}}>
                         <b>{formRot.origine}</b><span style={{color:C.muted}}>→</span><b>{formRot.destination}</b>
                         <button type="button" onClick={()=>setFormRot(p=>({...p,itineraire_id:''}))}
-                          style={{marginLeft:'auto',background:'none',border:'none',color:C.accent,cursor:'pointer',fontSize:11,textDecoration:'underline'}}>
+                          style={{marginLeft:'auto',background:'none',border:'none',color:'#7A5200',cursor:'pointer',fontSize:11,textDecoration:'underline'}}>
                           Changer
                         </button>
                       </div>

@@ -1,10 +1,11 @@
 // Attribuer une chambre à une personne depuis Résidences ou la fiche de la chambre (24/12/2026, Edgar : « on assigne comment à un
 // agent ? »). La chambre est déjà choisie ; toutes les règles (chambre libre sur ces dates, un seul séjour en cours) sont au serveur.
-import React, { useEffect, useState } from 'react'
+import React, { useState } from 'react'
 import { guesthouseAPI } from '../../api'
 import { toast } from '../../toast'
 import { TYPES_RESIDENT } from '../../pages/GuestHouse'
 import { VERS, jourLocal } from '../../utils/occupationGH'
+import ChoixPersonne from './ChoixPersonne'
 import { avecAccord } from './Sejour'
 import { Btn, C, Champ, Fenetre, messageErreur, STYLE_GH } from './ui'
 
@@ -15,21 +16,9 @@ const direction = (valeur, onChange) => <select className="ghx-in" value={valeur
 export default function AttribuerChambre({ chambre, onClose, onFait }) {
   const aujourdhui = jourLocal()
   const [f, setF] = useState({ personnel: null, occupant_nom: '', date_arrivee: aujourdhui, date_depart: '', type_resident: '', provenance: '', vers: '', heure_depart: '', presente: false })
-  const [l, setL] = useState(null), [occupe, setOccupe] = useState(false), [erreur, setErreur] = useState('')
+  const [occupe, setOccupe] = useState(false), [erreur, setErreur] = useState('')
   const maj = k => e => { setErreur(''); setF({ ...f, [k]: e.target.value }) }
   const q = f.occupant_nom.trim(), arrive = f.presente && f.date_arrivee <= aujourdhui
-  useEffect(() => {
-    if (f.personnel || q.length < 2) { setL(null); return }
-    let vivant = true
-    const t = setTimeout(async () => {      // « Awa Koné » : le serveur cherche dans le nom OU le prénom, donc mot par mot
-      const mots = q.toLowerCase().split(/\s+/).filter(m => m.length > 1).slice(0, 3)
-      try {
-        const x = (await Promise.all(mots.map(m => guesthouseAPI.personnes(m)))).flatMap(r => r.data), note = p => mots.filter(m => `${p.prenom} ${p.nom} ${p.societe || ''}`.toLowerCase().includes(m)).length
-        if (vivant) setL([...new Map(x.map(p => [p.id, p])).values()].sort((a, b) => note(b) - note(a)).slice(0, 8))
-      } catch (e) { if (vivant) { setL(null); setErreur(messageErreur(e)) } }
-    }, 300)
-    return () => { vivant = false; clearTimeout(t) }
-  }, [q, f.personnel])
   const enregistrer = async () => {
     setOccupe(true); setErreur('')
     const { presente, ...d } = f      // eslint-disable-line no-unused-vars
@@ -50,13 +39,9 @@ export default function AttribuerChambre({ chambre, onClose, onFait }) {
           {chambre.titulaire && !chambre.titulaire.present && chambre.titulaire.personnel !== f.personnel && <div style={{ background: C.marqueClair, color: C.encre, borderRadius: 9, padding: '9px 12px', fontSize: 13.5 }}>
             Chambre de {chambre.titulaire.nom}, résident permanent{chambre.titulaire.retour ? `, de retour le ${new Date(`${chambre.titulaire.retour}T12:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })}` : ', sans date de retour connue'}.</div>}
           <div>
-            <Champ label="Personne"><input data-focus className="ghx-in" autoComplete="off" placeholder="Nom, prénom ou société" value={f.occupant_nom} onChange={e => { setErreur(''); setF({ ...f, occupant_nom: e.target.value, personnel: null }) }} /></Champ>
-            {l?.length > 0 && <ul aria-label="Fiches trouvées" style={{ listStyle: 'none', margin: '6px 0 0', padding: 0, border: `1px solid ${C.filet}`, borderRadius: 9, maxHeight: 230, overflowY: 'auto' }}>{l.map(p => (
-              <li key={p.id}><button type="button" className="ghx-ligne-l" onClick={() => setF({ ...f, personnel: p.id, occupant_nom: `${p.prenom} ${p.nom}`.trim() })}
-                style={{ display: 'block', width: '100%', minHeight: 44, textAlign: 'left', border: 0, background: 'none', padding: '9px 12px', font: 'inherit', color: C.encre, cursor: 'pointer', overflowWrap: 'anywhere' }}>
-                <b style={{ fontWeight: 600 }}>{p.prenom} {p.nom}</b> <span className="ghx-doux">{[p.societe, p.est_expatrie && 'expatrié'].filter(Boolean).join(', ')}</span></button></li>))}</ul>}
+            <ChoixPersonne libre focus valeur={{ id: f.personnel, nom: f.occupant_nom }} onChange={p => { setErreur(''); setF({ ...f, personnel: p.id, occupant_nom: p.nom }) }} />
             <div role="status" style={{ marginTop: 6, fontSize: 13, color: f.personnel ? C.vert : C.texte }}>{f.personnel ? 'Fiche reliée : la personne suivra son séjour dans l\'application.'
-              : l && (l.length ? "Choisissez sa fiche. Un nom seul est accepté, mais n'ouvre pas d'accès à l'application." : "Aucune fiche à ce nom. Vous pouvez garder ce nom ; il n'ouvre pas d'accès à l'application.")}</div>
+              : q.length > 1 ? "Nom sans fiche : accepté, mais il n'ouvre pas d'accès à l'application." : ''}</div>
           </div>
           <div style={DEUX}>
             <Champ label="Arrivée"><input type="date" className="ghx-in" value={f.date_arrivee} onChange={maj('date_arrivee')} /></Champ>

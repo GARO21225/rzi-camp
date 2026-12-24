@@ -454,6 +454,7 @@ export const guesthouseAPI = {
   tableau: (p) => api.get('/api/guesthouse/tableau/', { params: p }),
   mobilite: (passes) => api.get('/api/guesthouse/mobilite/', { params: passes ? { passes: 1 } : {} }),
   personnes: (q, expatries) => api.get('/api/guesthouse/personnes/', { params: { q, expatries: expatries ? 1 : undefined } }),
+  toutesPersonnes: () => api.get('/api/guesthouse/personnes/', { params: { tout: 1 } }),
   demandes: (demande) => api.get('/api/guesthouse/demandes/', { params: { demande } }),
   sites: ghCrud('sites-origine'),
   attribuer: (demandeId, d) => api.post(`/api/guesthouse/demandes/${demandeId}/attribuer/`, d),

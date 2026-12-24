@@ -624,6 +624,12 @@ class MobilitePlaintesAdminGHTests(BaseGH):
         self.v_local_meme_convoi = Voyage.objects.create(personnel=self.local, rotation_id="EXP1", **commun)
         Voyage.objects.create(personnel=self.local, rotation_id="CAMP1", **{**commun, "date_depart": self.dans8})
 
+    def test_liste_complete_des_personnes_sans_rien_taper(self):
+        Personnel.objects.bulk_create([Personnel(nom=f"LISTE{i:02d}", prenom="X") for i in range(40)])
+        self.c.force_authenticate(self.gh)
+        self.assertGreaterEqual(len(self.c.get("/api/guesthouse/personnes/?tout=1").data), 40)
+        self.assertEqual(len(self.c.get("/api/guesthouse/personnes/").data), 30)
+
     def test_mobilite_nombre_de_passagers_et_personnes_de_la_guest_house(self):
         autre = Personnel.objects.create(nom="Berg", prenom="Eva", est_expatrie=True)      # expatriée, mais ne passe pas par ici
         Voyage.objects.create(personnel=autre, rotation_id="EXP1", destination="Abidjan", origine="Camp Roxgold Sango", date_depart=self.dans5, date_retour_prevue=self.dans8)

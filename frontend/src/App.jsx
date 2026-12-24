@@ -12,7 +12,6 @@ import { estNatif, verrouActive } from './utils/natif'
 import ToastContainer from './components/ToastContainer'
 const Dashboard = lazy(() => import('./pages/Dashboard'))
 const MapPage = lazy(() => import('./pages/MapPage'))
-const MobiliteGuestHouse = lazy(() => import('./pages/MobiliteGuestHouse'))
 const MissionControl = lazy(() => import('./pages/MissionControl'))
 const AssistantIA    = lazy(() => import('./pages/AssistantIA'))
 const InductionCamp  = lazy(() => import('./pages/InductionCamp'))
@@ -348,7 +347,7 @@ export default function App() {
           <Route path="sorties" element={<Suspense fallback={<div style={{padding:40,textAlign:"center",color:"#64748b"}}>Chargement…</div>}><Sorties /></Suspense>} />
           <Route path="sos" element={<Suspense fallback={<div style={{padding:40,textAlign:"center",color:"#94a3b8"}}>⏳ Chargement...</div>}><Sos /></Suspense>} />
           <Route path="conduite" element={<Suspense fallback={<div style={{padding:40,textAlign:"center",color:"#94a3b8"}}>⏳ Chargement...</div>}><Conduite /></Suspense>} />
-          <Route path="rotations" element={<Suspense fallback={<div style={{background:'#060d1f',minHeight:'100vh'}}/>}><SelonAdminGH gh={<MobiliteGuestHouse />}><MissionControl /></SelonAdminGH></Suspense>} />
+          <Route path="rotations" element={<Suspense fallback={<div style={{background:'#060d1f',minHeight:'100vh'}}/>}><SelonAdminGH gh={<MissionControl guesthouse />}><MissionControl /></SelonAdminGH></Suspense>} />
           <Route path="annuaire" element={<Suspense fallback={<div style={{padding:40,textAlign:'center',color:'#64748b'}}>⏳ Chargement...</div>}><AnnuairePage /></Suspense>} />
           <Route path="reservations" element={<Suspense fallback={<div style={{padding:40,textAlign:'center',color:'#64748b'}}>⏳ Chargement...</div>}><ReservationsPage /></Suspense>} />
           <Route path="assistant" element={<Suspense fallback={<div style={{padding:40,textAlign:'center',color:'#64748b'}}>⏳ Chargement...</div>}><AssistantIA /></Suspense>}/>

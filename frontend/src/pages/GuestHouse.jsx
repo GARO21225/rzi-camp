@@ -11,6 +11,8 @@ import { useNavigate } from 'react-router-dom'
 import { toast, confirmDialog } from '../toast'
 import { COULEURS_ETAT, LIBELLES_ETAT } from '../utils/guestHouse3d'
 import FicheEspace from '../components/guesthouse/FicheEspace'
+import ChoixPersonne from '../components/guesthouse/ChoixPersonne'
+import { STYLE_GH } from '../components/guesthouse/ui'
 import { avecAccord, BoutonsSejour, TYPE_COURT } from '../components/guesthouse/Sejour'
 import ImportTableau from '../components/ImportTableau'
 import { useIsMobile } from '../hooks/useIsMobile'
@@ -368,7 +370,6 @@ function Batiment3D({ maquette, entree, onFiche, onAdmin, onMaj, cote }) {
 // ── Séjours (Paramétrage → Guest House · Administration → Séjours) ─────────────────────────────
 function SejoursAdmin({ maquette, onMaj }) {
   const [formO, setFormO] = useState(null)
-  const [recherche, setRecherche] = useState([])
   const apts = (maquette?.niveaux || []).flatMap(n => n.appartements)
   const action = async (fn, ok) => { try { if (await fn() === null) return false; toast.success(ok); onMaj(); return true } catch (e) { toast.error(erreur(e)); return false } }
   if (!maquette) return attente
@@ -385,18 +386,9 @@ function SejoursAdmin({ maquette, onMaj }) {
               <option value="">— Chambre —</option>
               {apts.find(a => a.id === formO.appartement)?.pieces.filter(p => p.est_chambre).map(p => <option key={p.id} value={p.id}>{p.code} · {LIBELLES_ETAT[p.etat_affiche]}</option>)}
             </select>
-            <div style={{ position: 'relative' }}>
-              <input placeholder="Personne (rechercher ou saisir)" value={formO.occupant_nom} onChange={async e => {
-                const v = e.target.value; setFormO({ ...formO, occupant_nom: v, personnel: null })
-                if (v.length >= 2) guesthouseAPI.personnes(v).then(r => setRecherche(r.data)).catch(() => setRecherche([])); else setRecherche([])
-              }} style={inp} />
-              {recherche.length > 0 && (
-                <div style={{ position: 'absolute', zIndex: 5, top: '100%', left: 0, right: 0, background: '#fff', border: '1px solid #cbd5e1', borderRadius: 8, maxHeight: 200, overflowY: 'auto' }}>
-                  {recherche.map(p => <button key={p.id} type="button" onClick={() => { setFormO({ ...formO, personnel: p.id, occupant_nom: `${p.prenom} ${p.nom}` }); setRecherche([]) }}
-                    style={{ display: 'block', width: '100%', textAlign: 'left', border: 'none', background: '#fff', padding: '7px 9px', cursor: 'pointer', fontSize: 13 }}>{p.prenom} {p.nom} <span style={{ color: '#64748b' }}>· {p.societe}{p.est_expatrie ? ' · expatrié' : ''}</span></button>)}
-                </div>
-              )}
-              {formO.occupant_nom.trim().length > 1 && !recherche.length && <div style={{ fontSize: 12, marginTop: 4, color: formO.personnel ? '#1a7340' : '#8a5300' }}>
+            <div><style>{STYLE_GH}</style>
+              <ChoixPersonne libre valeur={{ id: formO.personnel, nom: formO.occupant_nom }} onChange={p => setFormO({ ...formO, personnel: p.id, occupant_nom: p.nom })} />
+              {formO.occupant_nom.trim().length > 1 && <div style={{ fontSize: 12, marginTop: 4, color: formO.personnel ? '#1a7340' : '#8a5300' }}>
                 {formO.personnel ? 'Aura accès à « Sorties en ville » pendant son séjour.' : 'Nom saisi à la main : choisissez la personne dans la liste pour lui ouvrir « Sorties en ville ».'}</div>}
             </div>
             <label style={{ fontSize: 12 }}>Arrivée<input type="date" value={formO.date_arrivee} onChange={e => setFormO({ ...formO, date_arrivee: e.target.value })} style={inp} /></label>
