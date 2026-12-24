@@ -11,7 +11,7 @@ import { useNavigate } from 'react-router-dom'
 import { toast, confirmDialog } from '../toast'
 import { COULEURS_ETAT, LIBELLES_ETAT } from '../utils/guestHouse3d'
 import FicheEspace from '../components/guesthouse/FicheEspace'
-import { BoutonsSejour, TYPE_COURT } from '../components/guesthouse/Sejour'
+import { avecReaffectation, BoutonsSejour, TYPE_COURT } from '../components/guesthouse/Sejour'
 import ImportTableau from '../components/ImportTableau'
 import { useIsMobile } from '../hooks/useIsMobile'
 import { VERS, suiteDepart, etatChambre, jourLocal } from '../utils/occupationGH'
@@ -23,6 +23,7 @@ const SitesOrigine = lazy(() => import('../components/guesthouse/SitesOrigine'))
 const GuestHouses = lazy(() => import('../components/guesthouse/GuestHouses'))
 const Reglages = lazy(() => import('../components/guesthouse/Reglages'))
 const StructureGH = lazy(() => import('../components/guesthouse/StructureGH'))
+const AttribuerChambre = lazy(() => import('../components/guesthouse/AttribuerChambre'))
 const Hotels = lazy(() => import('../components/guesthouse/Hotels'))
 const CarteGuestHouse = lazy(() => import('../components/guesthouse/CarteGuestHouse'))
 
@@ -189,6 +190,15 @@ export default function GuestHouse() {
   const [fiche, setFiche] = useState(null)
   const [entree, setEntree] = useState(null)   // « Entrer dans l'appartement » depuis une fiche
   const versAdministration = () => navigate('/parametrage?onglet=gh-admin')
+  // Maquette et situation sur la même ligne (Edgar, 24/12/2026) ; l'une sous l'autre quand la largeur ne suffit pas
+  const cote = !useIsMobile(1200)
+  const situation = batiment && (
+    <section key="situation" aria-labelledby="gh-titre-carte" id="gh-carte" className={cote ? 'ghx-carte' : undefined} style={cote ? { display: 'flex', flexDirection: 'column', minWidth: 0 } : undefined}>
+      <h2 id="gh-titre-carte" style={cote ? { minHeight: 34, marginBottom: 12, display: 'flex', alignItems: 'center' } : titreSection}>Situation</h2>
+      <Suspense fallback={attente}>
+        <CarteGuestHouse key={batiment.id + JSON.stringify(batiment.emprise_geojson)} batiment={batiment} onPlacer={versAdministration} remplir={cote} />
+      </Suspense>
+    </section>)
 
   if (!autorise) {
     return <div style={{ padding: 24 }}><div style={carte}>🔒 Module réservé au Super Admin et à l'Admin Guest House.</div></div>
@@ -213,15 +223,10 @@ export default function GuestHouse() {
       {batiment && (
         <>
           <section aria-labelledby="gh-titre-3d">
-            <h2 id="gh-titre-3d" style={{ ...titreSection, marginTop: 4 }}>Maquette</h2>
-            <Batiment3D maquette={maquette} entree={entree} onFiche={(type, id) => setFiche({ type, id })} onAdmin={versAdministration} onMaj={chargerMaquette} />
+            <h2 id="gh-titre-3d" style={{ ...titreSection, marginTop: 4 }}>{cote ? 'Maquette et situation' : 'Maquette'}</h2>
+            <Batiment3D maquette={maquette} entree={entree} onFiche={(type, id) => setFiche({ type, id })} onAdmin={versAdministration} onMaj={chargerMaquette} cote={cote && situation} />
           </section>
-          <section aria-labelledby="gh-titre-carte" id="gh-carte">
-            <h2 id="gh-titre-carte" style={titreSection}>Situation</h2>
-            <Suspense fallback={attente}>
-              <CarteGuestHouse key={batiment.id + JSON.stringify(batiment.emprise_geojson)} batiment={batiment} onPlacer={versAdministration} />
-            </Suspense>
-          </section>
+          {!cote && situation}
         </>
       )}
       {fiche && (
@@ -342,7 +347,7 @@ function EnTete({ batiment, batiments, bId, setBId, maquette, surtitre = 'Héber
 
 // ── Création du bâtiment (aucun bâtiment, aucun niveau n'est créé d'office) ───────────────────
 // ── Bâtiment 3D ────────────────────────────────────────────────────────────────────────────────
-function Batiment3D({ maquette, entree, onFiche, onAdmin, onMaj }) {
+function Batiment3D({ maquette, entree, onFiche, onAdmin, onMaj, cote }) {
   const [modele, setModele] = useState(false)
   if (!maquette) return attente
   const modeleDispo = maquette.batiment.a_modele_3d && maquette.batiment.modele_3d_format !== 'ifc'
@@ -354,8 +359,8 @@ function Batiment3D({ maquette, entree, onFiche, onAdmin, onMaj }) {
         </div>
       )}
       {modele && modeleDispo
-        ? <Vue3D maquette={maquette} mode="batiment" modeleActif rendu="realiste" panneaux={false} hauteur={window.innerWidth < 700 ? 380 : 560} onSelection={s => ['piece', 'appartement'].includes(s?.type) && onFiche(s.type, s.id)} />
-        : <MaquetteGH maquette={maquette} entree={entree} onFiche={onFiche} onAdmin={onAdmin} onMaj={onMaj} />}
+        ? <div style={cote ? { display: 'grid', gridTemplateColumns: 'minmax(0, 5fr) minmax(0, 4fr)', gap: 16 } : undefined}><Vue3D maquette={maquette} mode="batiment" modeleActif rendu="realiste" panneaux={false} hauteur={window.innerWidth < 700 ? 380 : 560} onSelection={s => ['piece', 'appartement'].includes(s?.type) && onFiche(s.type, s.id)} />{cote}</div>
+        : <MaquetteGH maquette={maquette} entree={entree} onFiche={onFiche} onAdmin={onAdmin} onMaj={onMaj} cote={cote} />}
     </Suspense>
   )
 }
@@ -365,7 +370,7 @@ function SejoursAdmin({ maquette, onMaj }) {
   const [formO, setFormO] = useState(null)
   const [recherche, setRecherche] = useState([])
   const apts = (maquette?.niveaux || []).flatMap(n => n.appartements)
-  const action = async (fn, ok) => { try { await fn(); toast.success(ok); onMaj(); return true } catch (e) { toast.error(erreur(e)); return false } }
+  const action = async (fn, ok) => { try { if (await fn() === null) return false; toast.success(ok); onMaj(); return true } catch (e) { toast.error(erreur(e)); return false } }
   if (!maquette) return attente
   return (
     <div>
@@ -406,7 +411,7 @@ function SejoursAdmin({ maquette, onMaj }) {
               <button type="button" style={{ ...btn(), flex: 1 }} onClick={async () => {
                 if (!formO.piece) { toast.error('Choisissez la chambre : on loge uniquement dans les chambres.'); return }
                 const d = { ...formO, date_depart: formO.date_depart || null, heure_depart: formO.heure_depart || null }
-                if (await action(() => guesthouseAPI.occupations.create(d), 'Séjour enregistré.')) setFormO(null)
+                if (await action(() => avecReaffectation(reaffectation => guesthouseAPI.occupations.create({ ...d, reaffectation })), 'Séjour enregistré.')) setFormO(null)
               }}>Enregistrer</button>
               <button type="button" style={btn('#fff', '#0f172a')} onClick={() => setFormO(null)}>Annuler</button>
             </div>
@@ -657,7 +662,8 @@ export function ResidencesGuestHouse() {
   const [data, setData] = useState(null)
   const [q, setQ] = useState('')
   const [etat, setEtat] = useState('')
-  const [fiche, setFiche] = useState(null)
+  const [fiche, setFiche] = useState(null), [attribuer, setAttribuer] = useState(null)
+  const etroit = useIsMobile(1100)
   const navigate = useNavigate()
   const charger = useCallback(() => guesthouseAPI.residences().then(r => setData(r.data)).catch(e => { toast.error(erreur(e)); setData({ chambres: [] }) }), [])
   useEffect(() => { charger() }, [charger])
@@ -665,6 +671,8 @@ export function ResidencesGuestHouse() {
   const compte = chambres.reduce((c, x) => ({ ...c, [x.etat]: (c[x.etat] || 0) + 1 }), {})
   const filtrees = chambres.filter(c => (!etat || c.etat === etat) && (!q || `${c.code} ${c.appartement_code} ${c.niveau} ${c.occupant} ${c.prochain}`.toLowerCase().includes(q.toLowerCase())))
   const fmt = d => d ? new Date(d).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short' }) : ''
+  const boutonAttribuer = c => ['disponible', 'reserve'].includes(c.etat) && !c.occupant && (
+    <button type="button" onClick={e => { e.stopPropagation(); setAttribuer(c) }} aria-label={`Attribuer la chambre ${c.code}`} style={{ ...btn('#33408b'), minHeight: etroit ? 44 : 34 }}>Attribuer</button>)
   return (
     <div className="gh-page" style={{ padding: '16px 16px 40px', maxWidth: 1400, margin: '0 auto' }}>
       <style>{STYLES_PAGE}</style>
@@ -688,6 +696,19 @@ export function ResidencesGuestHouse() {
       </div>
       {!data ? attente : !chambres.length ? (
         <div style={{ ...carte, maxWidth: 560 }}>Aucune chambre n'est encore créée dans le bâtiment. Ajoutez les appartements et leurs pièces de type « chambre » dans <b>Guest House › Administration</b> : elles apparaîtront ici.</div>
+      ) : etroit ? (
+        <ul style={{ ...carte, listStyle: 'none', margin: 0, padding: 0 }}>
+          {filtrees.map(c => (
+            <li key={c.id} style={{ borderTop: '1px solid #f1f5f9', padding: '10px 14px', display: 'flex', gap: 10, alignItems: 'center' }}>
+              <button type="button" onClick={() => setFiche(c.id)} aria-label={`Ouvrir la chambre ${c.code}`} style={{ flex: 1, minWidth: 0, minHeight: 44, textAlign: 'left', border: 0, background: 'none', padding: 0, font: 'inherit', fontSize: 13.5, color: '#0f172a', cursor: 'pointer', overflowWrap: 'anywhere' }}>
+                <b>{c.code}</b>{c.nom ? ` · ${c.nom}` : ''} <span style={{ color: '#475569' }}>{c.niveau}</span>
+                <span style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 3, fontSize: 13 }}><span aria-hidden="true" style={{ width: 9, height: 9, borderRadius: 3, flex: '0 0 auto', background: COULEURS_ETAT[c.etat] }} />{c.occupant || LIBELLES_ETAT[c.etat] || c.etat}{c.incidents.length ? `, ${c.incidents.length} panne${c.incidents.length > 1 ? 's' : ''}` : ''}</span>
+                {c.occupant && <span style={{ display: 'block', color: c.depart_depasse ? '#b91c1c' : '#475569', fontSize: 12.5, marginTop: 2 }}>{c.depart ? `Départ ${c.depart_depasse ? 'dépassé, prévu ' : ''}le ${fmt(c.depart)}` : 'Départ non précisé'}</span>}
+                {c.prochain && <span style={{ display: 'block', color: '#475569', fontSize: 12.5, marginTop: 2 }}>{c.prochain} arrive le {fmt(c.prochaine_arrivee)}</span>}
+              </button>{boutonAttribuer(c)}
+            </li>))}
+          {!filtrees.length && <li style={{ padding: 20, textAlign: 'center', color: '#475569' }}>Aucune chambre ne correspond.</li>}
+        </ul>
       ) : (
         <div role="region" aria-label="Tableau, défile sur le côté" tabIndex={0} style={{ ...carte, padding: 0, overflowX: 'auto' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13, minWidth: 760 }}>
@@ -702,7 +723,7 @@ export function ResidencesGuestHouse() {
                   <td style={{ padding: '10px 12px' }}>{c.niveau}</td>
                   <td style={{ padding: '10px 12px' }}><span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 700 }}>
                     <span aria-hidden="true" style={{ width: 9, height: 9, borderRadius: 3, background: COULEURS_ETAT[c.etat] }} />{LIBELLES_ETAT[c.etat] || c.etat}</span></td>
-                  <td style={{ padding: '10px 12px' }}>{c.occupant ? <>{c.occupant}<div style={{ fontSize: 12, color: '#64748b' }}>{fmt(c.arrivee)} → {c.depart ? fmt(c.depart) : '…'}{c.depart_depasse && <b style={{ color: '#b91c1c' }}> · départ à confirmer</b>}</div></> : '—'}</td>
+                  <td style={{ padding: '10px 12px' }}>{c.occupant ? <>{c.occupant}<div style={{ fontSize: 12, color: '#64748b' }}>{fmt(c.arrivee)} → {c.depart ? fmt(c.depart) : '…'}{c.depart_depasse && <b style={{ color: '#b91c1c' }}> · départ à confirmer</b>}</div></> : boutonAttribuer(c) || '—'}</td>
                   <td style={{ padding: '10px 12px' }}>{c.occupant ? TYPE_COURT[c.type_resident || ''] : '—'}</td>
                   <td style={{ padding: '10px 12px' }}>{c.prochain ? <>{c.prochain}<div style={{ fontSize: 12, color: '#64748b' }}>{fmt(c.prochaine_arrivee)}</div></> : '—'}</td>
                   <td style={{ padding: '10px 12px', color: c.incidents.length ? '#b91c1c' : '#64748b', fontWeight: c.incidents.length ? 700 : 400 }}>{c.incidents.length ? `🔧 ${c.incidents.length}` : '—'}</td>
@@ -715,6 +736,7 @@ export function ResidencesGuestHouse() {
       )}
       {fiche && <FicheEspace type="piece" id={fiche} onClose={() => setFiche(null)} onOuvrir={(type, id) => type === 'piece' && setFiche(id)} onChange={charger}
         onEntrer={() => navigate('/guesthouse')} />}
+      {attribuer && <Suspense fallback={null}><AttribuerChambre chambre={attribuer} onClose={() => setAttribuer(null)} onFait={() => { setAttribuer(null); charger() }} /></Suspense>}
     </div>
   )
 }

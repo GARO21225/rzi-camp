@@ -478,6 +478,31 @@ class OccupationGHViewSet(viewsets.ModelViewSet):
             qs = occupations_actives(qs)
         return qs
 
+    def _reaffectation(self, request, personnel_id, date, sauf=None):
+        """Comme au camp : la personne loge déjà ailleurs dans la Guest House → on demande (409), puis on libère l'ancienne chambre."""
+        from .sejours import _date, deja_en_sejour, partir
+        ancien = deja_en_sejour(personnel_id, sauf)
+        if not ancien:
+            return None
+        code = ancien.piece.code if ancien.piece else "—"
+        if str(request.data.get("reaffectation", "")).lower() not in ("1", "true", "yes", "oui"):
+            return Response({"error": f"{ancien.occupant_nom or 'Cette personne'} occupe déjà la chambre {code}.", "reaffectation_requise": True, "ancienne_chambre": code}, status=409)
+        partir(ancien.pk, max(ancien.date_arrivee, _date(date, timezone.localdate())))
+        return None
+
+    def create(self, request, *args, **kwargs):
+        from .sejours import SejourRefuse
+        try:
+            with transaction.atomic():      # nouvelle chambre refusée : l'ancienne reste à la personne
+                pers = str(request.data.get("personnel") or "")
+                if request.data.get("statut") == "en_cours" and pers.isdigit():
+                    refus = self._reaffectation(request, int(pers), request.data.get("date_arrivee"))
+                    if refus:
+                        return refus
+                return super().create(request, *args, **kwargs)
+        except SejourRefuse as e:
+            return Response({"error": str(e)}, status=400)
+
     def perform_create(self, serializer):
         from .sorties import annoncer_acces
         from .logement import quitter_camp
@@ -525,8 +550,20 @@ class OccupationGHViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=["post"])
     def arriver(self, request, pk=None):
         """« Arrivé » : {date?} = date réelle."""
-        from .sejours import arriver
-        return self._mouvement(request, pk, arriver)
+        from .sejours import SejourRefuse, arriver
+        o = self.get_object()
+        with transaction.atomic():
+            if o.statut == "prevue":
+                try:
+                    refus = self._reaffectation(request, o.personnel_id, request.data.get("date") or min(o.date_arrivee, timezone.localdate()), o.pk)
+                except SejourRefuse as e:
+                    return Response({"error": str(e)}, status=400)
+                if refus:
+                    return refus
+            r = self._mouvement(request, pk, arriver)
+            if r.status_code != 200:      # refusé : l'ancienne chambre n'est pas libérée
+                transaction.set_rollback(True)
+            return r
 
     @action(detail=True, methods=["post"])
     def partir(self, request, pk=None):

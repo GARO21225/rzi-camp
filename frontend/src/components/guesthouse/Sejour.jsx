@@ -2,12 +2,20 @@
 // ouvrent la même fenêtre. La chambre reste occupée tant que « Parti » n'est pas confirmé (serveur : guesthouse/sejours.py).
 import React, { useState } from 'react'
 import { guesthouseAPI } from '../../api'
-import { toast } from '../../toast'
+import { toast, confirmDialog } from '../../toast'
 import { Btn, C, Champ, Fenetre, messageErreur, STYLE_GH } from './ui'
 import { ajouterJours, jourLocal } from '../../utils/occupationGH'
 
 const O = guesthouseAPI.occupations
 const fr = d => (d ? new Date(`${d}T12:00:00`).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' }) : 'sans date')
+/** Comme au camp : la personne occupe déjà une autre chambre → on demande, puis `appel(true)` libère l'ancienne. null = refusé. */
+export async function avecReaffectation(appel) {
+  try { return await appel(false) } catch (e) {
+    const d = e.response?.data
+    if (e.response?.status !== 409 || !d?.reaffectation_requise) throw e
+    return await confirmDialog(`${d.error} La déplacer dans la nouvelle chambre ? La chambre ${d.ancienne_chambre} sera libérée.`) ? appel(true) : null
+  }
+}
 export const TYPE_COURT = { transitoire: 'Transitoire', semi_resident: 'Semi-résident', permanent: 'Permanent', '': 'Non précisé' }
 
 /** sejour : { id, occupant_nom | occupant, date_arrivee, date_depart, statut, piece_code | chambre } ; genre : 'arrivee' | 'depart' */
@@ -21,14 +29,14 @@ export function FenetreSejour({ sejour: s, genre, onClose, onFait }) {
     ? [['arriver', 'Est arrivé'], ['absent', 'Ne viendra pas']]
     : [['partir', 'Est parti'], ['prolonger', 'Reste plus longtemps'], ...(s.statut === 'prevue' ? [['absent', "N'est jamais venu"]] : [])]
   const faire = {
-    arriver: [() => O.arriver(s.id, date), `Arrivée de ${nom} enregistrée.`, "Confirmer l'arrivée"],
+    arriver: [() => avecReaffectation(r => O.arriver(s.id, date, r)), `Arrivée de ${nom} enregistrée.`, "Confirmer l'arrivée"],
     partir: [() => O.partir(s.id, date), `Départ de ${nom} enregistré${chambre ? `, la chambre ${chambre} est libre` : ''}.`, 'Confirmer le départ'],
     prolonger: [() => O.update(s.id, { date_depart: fin }), `Départ de ${nom} reporté au ${fr(fin)}.`, 'Enregistrer la nouvelle date'],
     absent: [() => O.delete(s.id), `Séjour de ${nom} annulé.`, 'Annuler le séjour'],
   }[choix]
   const valider = async () => {
     setOccupe(true)
-    try { const r = await faire[0](); toast.success(faire[1]); if (r.data?.camp_libere?.length) toast.info(`Sa chambre au camp (${r.data.camp_libere.join(', ')}) est libérée.`); onFait() } catch (e) { toast.error(messageErreur(e)); setOccupe(false) }
+    try { const r = await faire[0](); if (!r) { setOccupe(false); return } toast.success(faire[1]); if (r.data?.camp_libere?.length) toast.info(`Sa chambre au camp (${r.data.camp_libere.join(', ')}) est libérée.`); onFait() } catch (e) { toast.error(messageErreur(e)); setOccupe(false) }
   }
   return (
     <div className="ghx" style={{ padding: 0 }}><style>{STYLE_GH}</style>

@@ -1,7 +1,7 @@
 // Fiche RÉELLE d'un appartement ou d'une pièce, ouverte depuis la vue 3D, le plan ou l'administration :
 // état (calculé par le serveur), occupants, pièces, équipements, incidents de maintenance
 // (module Maintenance existant, lié par l'identifiant), historique des modifications.
-import React, { useCallback, useEffect, useState } from 'react'
+import React, { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import { guesthouseAPI, incidents as incidentsAPI } from '../../api'
 import { toast } from '../../toast'
 import { useStore } from '../../store'
@@ -10,6 +10,7 @@ import { droitsWarehouse } from '../../constants/roleNav'
 import { BoutonsSejour, TYPE_COURT } from './Sejour'
 import { COULEURS_ETAT, LIBELLES_ETAT } from '../../utils/guestHouse3d'
 
+const AttribuerChambre = lazy(() => import('./AttribuerChambre'))
 const fmt = d => d ? new Date(d).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'
 const inp = { padding: '8px 10px', border: '1px solid #cbd5e1', borderRadius: 8, fontSize: 13, width: '100%', boxSizing: 'border-box' }
 const CATEGORIES = ['Plomberie', 'Electricite', 'Serrurerie', 'Climatisation', 'Toiture', 'Proprete', 'Informatique', 'Autre']
@@ -35,7 +36,7 @@ function Section({ titre, children }) {
 export default function FicheEspace({ type, id, onClose, onOuvrir, onEntrer, onChange }) {
   const { user } = useStore()
   const [f, setF] = useState(null)
-  const [signal, setSignal] = useState(null), [biens, setBiens] = useState(null)      // objets suivis du warehouse (lot 3a)
+  const [signal, setSignal] = useState(null), [biens, setBiens] = useState(null), [attribuer, setAttribuer] = useState(false)      // objets suivis du warehouse (lot 3a)
   const charger = useCallback(() => {
     const api = type === 'piece' ? guesthouseAPI.pieces : guesthouseAPI.appartements
     api.fiche(id).then(r => setF(r.data)).catch(() => toast.error('Fiche introuvable.'))
@@ -108,6 +109,9 @@ export default function FicheEspace({ type, id, onClose, onOuvrir, onEntrer, onC
               </Section>
             )}
             <Section titre="Occupation">
+              {type === 'piece' && f.est_chambre && f.actif && ['disponible', 'reserve'].includes(f.etat_affiche) && (
+                <button type="button" onClick={() => setAttribuer(true)} style={{ width: '100%', minHeight: 44, marginBottom: 6, borderRadius: 10, border: 'none', background: '#33408b', color: '#fff', fontWeight: 700, cursor: 'pointer' }}>Attribuer à une personne</button>)}
+              {attribuer && <Suspense fallback={null}><AttribuerChambre chambre={{ id, code: f.code, appartement_code: f.appartement_code }} onClose={() => setAttribuer(false)} onFait={() => { setAttribuer(false); charger(); onChange?.() }} /></Suspense>}
               {f.occupations?.length ? f.occupations.slice(0, 12).map(o => (
                 <div key={o.id} style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', fontSize: 13.5, padding: '9px 0', borderBottom: '1px solid #f1f5f9' }}>
                   <div style={{ flex: '1 1 200px', minWidth: 0 }}>
