@@ -39,4 +39,5 @@ rm "$T/tar_code"
 cp "$ICI/backup.sh" "$T/appli/deploy/"; mkdir "$T/appli/backups"; V="$T/appli/backups/rzi_camp_20250101_020000.dump"; echo x > "$V"; touch -d "2025-01-01" "$V"
 (PATH="$T/bin:$PATH" bash "$T/appli/deploy/backup.sh") > "$T/sortie" 2>&1
 ok "backup.sh : nouvelle sauvegarde, la mensuelle ancienne reste" '[ -f "$V" ] && [ "$(ls "$T/appli/backups" | grep -c "dump$")" = 2 ]'
+ok "script modifié : l image change, donc le service redémarre avec" 'grep -q "^COPY sauvegarde-auto.sh " "$ICI/sauvegarde.Dockerfile"'
 [ "$RATES" = 0 ] && echo "Tous les essais sont passés." || exit 1
