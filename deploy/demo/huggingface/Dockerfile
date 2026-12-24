@@ -11,7 +11,7 @@ RUN git clone --depth 1 --branch "$BRANCHE" https://github.com/GARO21225/rzi-cam
 FROM node:22-alpine AS interface
 WORKDIR /app
 COPY --from=source /src/frontend/package.json /src/frontend/package-lock.json ./
-RUN npm install
+RUN npm ci
 COPY --from=source /src/frontend/ .
 COPY --from=source /src/deploy/demo/logo-demo.png /tmp/logo-demo.png
 COPY --from=source /src/deploy/demo/neutraliser-marque.sh /tmp/neutraliser-marque.sh
