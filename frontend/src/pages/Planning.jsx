@@ -86,7 +86,7 @@ export default function Planning() {
               <tbody>{vues.map((c, i) => (
                 <React.Fragment key={c.id}>
                   {c.niveau_id !== vues[i - 1]?.niveau_id && <tr className="pl-niv"><th colSpan={2} scope="colgroup"><span>{c.niveau}</span></th></tr>}
-                  <tr><th className="pl-ch" scope="row"><button type="button" className="pl-code" onClick={() => setFiche({ type: 'piece', id: c.id })} aria-label={`Chambre ${c.code}${c.indisponible ? ', indisponible aujourd\'hui' : ''}`}>{c.code}{c.indisponible && <span style={{ display: 'block', fontSize: 11.5, fontWeight: 500, color: C.rouge }}>Indisponible</span>}</button></th>
+                  <tr><th className="pl-ch" scope="row"><button type="button" className="pl-code" onClick={() => setFiche({ type: 'piece', id: c.id })} aria-label={`Chambre ${c.code}${c.indisponible ? ', indisponible aujourd\'hui' : ''}`}>{c.code}{c.indisponible && <span style={{ display: 'block', fontSize: 11.5, fontWeight: 500, color: C.rouge }}>Indispo.</span>}</button></th>
                     <td><div className="pl-zone" style={fond}>{(parPiece[c.id] || []).map(s => {
                       const b = barre(s, du, nb); if (!b) return null
                       const [f, t, bd, etat] = ton(s)

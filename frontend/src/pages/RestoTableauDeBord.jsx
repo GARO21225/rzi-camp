@@ -232,7 +232,7 @@ function Rapport({ restos }) {
 
         {/* ── Restaurants ── */}
         <div style={{ ...titreCarte, margin: '18px 0 8px', fontSize: 15 }}>🍽️ Par restaurant</div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(300px,1fr))', gap: 12, marginBottom: 14 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(min(300px, 100%),1fr))', gap: 12, marginBottom: 14 }}>
           {d.restaurants.map((r, i) => (
             <div key={r.nom} style={{ ...carte, borderTop: `4px solid ${PALETTE[i % PALETTE.length]}` }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
@@ -250,7 +250,7 @@ function Rapport({ restos }) {
         </div>
 
         {/* ── Affluence ── */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(380px,1fr))', gap: 12, marginBottom: 14 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(min(380px, 100%),1fr))', gap: 12, marginBottom: 14 }}>
           <div style={carte}>
             <div style={titreCarte}>🔥 Jour de la semaine × repas <span style={{ fontWeight: 500, fontSize: 11.5, color: '#64748b' }}>(moyenne de repas / jour)</span></div>
             <Heatmap serie={d.serie} />
@@ -267,7 +267,7 @@ function Rapport({ restos }) {
 
         {/* ── Entités ── */}
         <div style={{ ...titreCarte, margin: '18px 0 8px', fontSize: 15 }}>🏢 Par entité</div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(320px,1fr))', gap: 12, marginBottom: 14 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(min(320px, 100%),1fr))', gap: 12, marginBottom: 14 }}>
           <div style={carte}>
             <div style={titreCarte}>Répartition</div>
             {donut.length ? (
@@ -282,7 +282,7 @@ function Rapport({ restos }) {
         </div>
 
         {/* ── Superviseurs + sociétés ── */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(420px,1fr))', gap: 12, marginBottom: 14 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(min(420px, 100%),1fr))', gap: 12, marginBottom: 14 }}>
           <div style={carte}>
             <div style={titreCarte}>👨‍🍳 Superviseurs</div>
             {d.superviseurs.length ? (

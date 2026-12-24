@@ -162,7 +162,7 @@ const TYPE_PERS = { roxgold:'Roxgold', sous_traitant:'Sous-traitants', visiteur:
 const jourCourt = iso => new Date(iso + 'T00:00:00').toLocaleDateString('fr-FR', { day:'numeric', month:'short' })
 
 const Carte = ({ titre, children, span, aide }) => (
-  <div style={{ background:'#fff', border:'1px solid #e2e8f0', borderRadius:14, padding:'18px 20px', boxShadow:'0 1px 4px rgba(0,0,0,.05)', gridColumn: span ? `span ${span}` : undefined, minWidth:0 }}>
+  <div style={{ background:'#fff', border:'1px solid #e2e8f0', borderRadius:14, padding:'18px 20px', boxShadow:'0 1px 4px rgba(0,0,0,.05)', gridColumn: span ? '1 / -1' : undefined, minWidth:0 }}>
     <div style={{ fontWeight:800, fontSize:14, color:'var(--rzc-navy)' }}>{titre}</div>
     {aide && <div style={{ fontSize:11.5, color:'#94a3b8', margin:'2px 0 0' }}>{aide}</div>}
     <div style={{ marginTop:14 }}>{children}</div>

@@ -403,7 +403,7 @@ export default function Demandes() {
   const bt = (ton) => {
     const base = {
       display:'inline-flex', alignItems:'center', justifyContent:'center', gap:7,
-      flex: isMobile ? 1 : 'none', minHeight: isMobile ? 42 : 36, padding: isMobile ? '8px 12px' : '7px 14px',
+      flex: isMobile ? 1 : 'none', minWidth: 'max-content', minHeight: isMobile ? 42 : 36, padding: isMobile ? '8px 12px' : '7px 14px',
       borderRadius:10, cursor:'pointer', fontSize: isMobile ? 13 : 12.5, fontWeight:700, fontFamily:'inherit', letterSpacing:.1,
       whiteSpace:'nowrap', border:'1px solid transparent',
     }
