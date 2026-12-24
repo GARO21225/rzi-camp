@@ -3,7 +3,7 @@
 # Lancement :                               docker run -p 10000:10000 sitelife-demo
 # N'a aucun lien avec la production (docker-compose.yml) : autre image, autre base, jetable.
 
-FROM node:20-alpine AS interface
+FROM node:22-alpine AS interface
 WORKDIR /app
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm install

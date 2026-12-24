@@ -1,6 +1,7 @@
 """API du circuit des sorties et des fonctions du warehouse (lot 1b)."""
 from django.contrib.auth.models import User
 from django.db.models import Q
+from django.utils import timezone
 from rest_framework import viewsets
 from rest_framework.decorators import action, api_view, permission_classes
 from rest_framework.response import Response
@@ -8,7 +9,7 @@ from rest_framework.response import Response
 from accounts.perimetres import comptes_admin_guesthouse, est_super_admin
 
 from .demandes_stock import ACTIONS, RESERVENT, PasLeDroit, actions_possibles, creer, empechement, peuvent_remettre, reserves
-from .droits_warehouse import CLE_PERSONNES, CODES, FONCTIONS, SENSIBLES, droits_de, equipe_suffisante, exiger, personnes_sortie
+from .droits_warehouse import CLE_DEMARRAGE, CLE_PERSONNES, CODES, FONCTIONS, SENSIBLES, demarrage_termine, droits_de, equipe_suffisante, exiger, personnes_sortie
 from .lots import candidats, inutilisables
 from .models import DemandeStockGH, FonctionWarehouseGH, MouvementStockGH
 from .serializers import par_emplacement
@@ -103,6 +104,16 @@ def fonctions(request):
             return Response({"error": "Choisissez 2 ou 3 personnes."}, status=400)
         from accounts.models import Parametre
         Parametre.objects.update_or_create(cle=CLE_PERSONNES, defaults={"valeur": str(request.data["personnes_sortie"]), "description": "Guest House : personnes différentes pour une sortie de stock"})
+    elif request.method == "POST" and "demarrage_termine" in request.data:
+        if not sa:
+            return Response({"error": "Seul le Super Admin termine ou rouvre le démarrage du warehouse."}, status=403)
+        from accounts.models import Parametre
+        from restauration.models import AuditLog
+        fin = request.data["demarrage_termine"] in (True, "true", 1, "1")
+        if fin != bool(demarrage_termine()):
+            Parametre.objects.update_or_create(cle=CLE_DEMARRAGE, defaults={"valeur": timezone.localdate().isoformat() if fin else "", "description": "Guest House : date de fin du démarrage du warehouse"})
+            AuditLog.objects.create(utilisateur=request.user, module="warehouse", action="demarrage_termine" if fin else "demarrage_rouvert",
+                                    detail="Import des achats et stock initial " + ("fermés" if fin else "rouverts"))
     elif request.method == "POST":
         u = User.objects.filter(pk=request.data.get("user") or 0, is_active=True).first()
         choix = request.data.get("fonctions")
@@ -129,5 +140,5 @@ def fonctions(request):
         trouves = User.objects.filter(Q(first_name__icontains=q) | Q(last_name__icontains=q) | Q(username__icontains=q), is_active=True).order_by("last_name", "first_name")[:15]
         return Response({"candidats": [ligne(u) for u in trouves if not est_super_admin(u)]})
     comptes = User.objects.filter(Q(pk__in=admins) | Q(fonctions_warehouse__isnull=False), is_active=True).distinct()
-    return Response({"fonctions": [{"code": c, "libelle": l, "aide": a} for c, l, a in FONCTIONS], "super_admin": sa, "sensibles": sorted(SENSIBLES), "personnes_sortie": personnes_sortie(), "blocages": equipe_suffisante(),
+    return Response({"fonctions": [{"code": c, "libelle": l, "aide": a} for c, l, a in FONCTIONS], "super_admin": sa, "sensibles": sorted(SENSIBLES), "personnes_sortie": personnes_sortie(), "demarrage_termine": demarrage_termine(), "blocages": equipe_suffisante(),
                      "comptes": sorted((ligne(u) for u in comptes if not est_super_admin(u)), key=lambda x: (not x["admin_gh"], x["nom"].lower()))})

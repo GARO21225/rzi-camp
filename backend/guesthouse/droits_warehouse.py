@@ -22,6 +22,14 @@ FONCTIONS = [
 CODES = {c for c, _, _ in FONCTIONS}
 SENSIBLES = {"valider", "autoriser"}      # données et retirées par le Super Admin seulement
 CLE_PERSONNES = "gh_personnes_sortie"
+CLE_DEMARRAGE = "gh_demarrage_termine"      # vide = démarrage en cours ; sinon la date où le Super Admin l'a terminé
+MESSAGE_DEMARRAGE = "Le démarrage du warehouse est terminé : un achat entre en stock par la réception de sa commande. Seul le Super Admin peut le rouvrir."
+
+
+def demarrage_termine():
+    """Date de fin du démarrage, ou "". Une fois terminé (décision du 24/12/2026) : plus d'import d'achats ni de stock initial."""
+    from accounts.models import Parametre
+    return Parametre.get(CLE_DEMARRAGE, "") or ""
 
 
 def personnes_sortie():

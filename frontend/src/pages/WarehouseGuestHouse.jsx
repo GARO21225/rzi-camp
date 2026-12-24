@@ -76,7 +76,7 @@ const Etat = ({ a }) => { const [ton, l] = ETAT[etatArticle(a)]; return <Badge t
 let memoire = {}
 
 export default function WarehouseGuestHouse() {
-  const { user } = useStore()
+  const { user } = useStore(), demarre = !!user?.profile?.warehouse_demarrage_termine      // démarrage terminé : plus d'import ni de stock initial
   const mobile = useEtroit(999), naviguer = useNavigate()
   const [params, setParams] = useSearchParams(), [commandes, setCommandes] = useState([])
   const [vue, setVue] = useState(() => (params.get('demande') ? 'demandes' : params.get('achat') || params.get('commande') ? 'achats' : params.get('reforme') || params.get('objet') ? 'objets' : params.get('vue') === 'lots' ? 'lots' : params.get('vue') === 'chambres' || params.get('preparation') ? 'chambres' : params.get('vue') === 'inventaires' || params.get('inventaire') ? 'inventaires' : params.get('vue') === 'synthese' ? 'synthese' : 'stock'))
@@ -120,7 +120,7 @@ export default function WarehouseGuestHouse() {
   const tous = articles || [], actifs = tous.filter(a => a.actif), manque = aCommander(actifs), valeur = valeurStock(tous)
   const ouvert = tous.find(a => a.id === fiche)
   const groupes = groupesWarehouse(droits, { commander: manque.length, demandes: (demandes || []).filter(aFaire).length,
-    achats: (achats || []).filter(d => d.actions.includes('valider') || d.actions.includes('commander')).length + commandes.filter(c => c.actions.length).length })
+    achats: (achats || []).filter(d => d.actions.includes('valider') || d.actions.includes('commander')).length + commandes.filter(c => c.actions.length).length }, demarre)
   const groupe = groupeDe(groupes, vue)
   const demander = droits.has('demander') ? (genre, article) => setDemande({ genre, lignes: article ? [{ article }] : [] }) : null
   const acheter = droits.has('demander') ? lignes => setAchat({ lignes }) : null
@@ -165,7 +165,7 @@ export default function WarehouseGuestHouse() {
       </div>
       {groupe.vues.length > 1 && <div role="group" aria-label={groupe.libelle} style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 14 }}>{groupe.vues.map(([k, l, n]) => <Btn key={k} petit aria-pressed={vue === k} onClick={() => setVue(k)}>{l}{n > 0 && <span className="ghx-num" style={{ color: C.rouge }}>{n}</span>}</Btn>)}</div>}
 
-      {vue === 'stock' && <Stock {...{ articles, categories, lieux, filtre, setFiltre, mobile, manque, onFiche: setFiche, entrer, demander, onNouveau: nouveau, onImporter: () => setVue('import') }} />}
+      {vue === 'stock' && <Stock {...{ articles, categories, lieux, filtre, setFiltre, mobile, manque, onFiche: setFiche, entrer, demander, onNouveau: nouveau, onImporter: demarre ? null : () => setVue('import') }} />}
       {vue === 'demandes' && <Demandes ouvertes={demandes} version={version} onOuvrir={ouvrirDemande} onNouvelle={demander && actifs.length ? () => demander('sortie') : null} />}
       {vue === 'achats' && <Suspense fallback={<div role="status" className="ghx-doux">Chargement…</div>}><Achats commandesAFaire={commandes.some(c => c.actions.length)} droits={droits} articles={actifs} demandes={achats} version={version} onChange={charger} onNouvelle={acheter && actifs.length ? () => acheter([]) : null} onAchat={id => ouvrir('achat', id)} onCommande={id => ouvrir('commande', id)} /></Suspense>}
       {vue === 'objets' && <Suspense fallback={<div role="status" className="ghx-doux">Chargement…</div>}><Biens droits={droits} articles={actifs} lieux={lieux} reforme={Number(params.get('reforme')) || null} objet={Number(params.get('objet')) || null} onOuvrir={id => ouvrir('objet', id)} onChange={charger} /></Suspense>}
@@ -176,7 +176,7 @@ export default function WarehouseGuestHouse() {
       {vue === 'lots' && <Suspense fallback={<div role="status" className="ghx-doux">Chargement…</div>}><Lots droits={droits} articles={actifs} onChange={charger} onParametrer={() => naviguer('/parametrage?onglet=gh-warehouse')} onDetruire={demander ? l => setDemande({ genre: 'sortie', motif: 'perte', destination: 'Destruction', justification: `Lot ${l.code}, ${l.etat === 'perime' ? 'périmé' : l.raison || 'à détruire'}`, lignes: [{ article: l.article, lot: l.id, lot_code: l.code, quantite: l.quantite }] }) : null} /></Suspense>}
       {vue === 'commander' && <Commander onAcheter={acheter} articles={manque} pret={!!articles} mobile={mobile} onFiche={setFiche} />}
       {vue === 'mouvements' && <Journal lieux={lieux} articles={tous} mobile={mobile} version={version} onAnnuler={annulable} />}
-      {vue === 'import' && (
+      {vue === 'import' && !demarre && (
         <ImportTableau titre="Importer la liste des achats"
           aide={<>Une ligne par achat : <b>Article</b> et <b>Quantité</b>, et si vous les avez : Prix d'achat, Fournisseur, Date, Référence, Catégorie, Unité, Emplacement.
             Une quantité en cartons est convertie si le conditionnement est dans la fiche de l'article. Chaque ligne devient une entrée en stock, à sa date d'achat. Un article inconnu est ajouté au catalogue. Un achat déjà enregistré n'est pas compté une seconde fois.</>}
@@ -198,7 +198,7 @@ export default function WarehouseGuestHouse() {
         {achat && <FormAchat initial={achat} articles={actifs} onClose={() => setAchat(null)} onFait={d => { setAchat(null); charger(); ouvrir('achat', d.id) }} />}
       </Suspense>
       {transfert && <FormTransfert a={transfert} lieux={lieux} onClose={() => setTransfert(null)} onFait={() => { setTransfert(null); charger() }} />}
-      {form && <FormArticle lieux={lieux} initial={form} categories={categories} onClose={() => setForm(null)} onFait={retire => { setForm(null); if (retire) setFiche(null); charger() }} />}
+      {form && <FormArticle sansStock={demarre} lieux={lieux} initial={form} categories={categories} onClose={() => setForm(null)} onFait={retire => { setForm(null); if (retire) setFiche(null); charger() }} />}
       {annule && <FormAnnulation m={annule} onClose={() => setAnnule(null)} onFait={() => { setAnnule(null); charger() }} />}
       {mvt && <FormEntree onAcheter={acheter ? id => { setMvt(null); acheter(id ? [{ article: Number(id) }] : []) } : null} lieux={lieux} initial={mvt} articles={actifs} onClose={() => setMvt(null)} onFait={() => { setMvt(null); charger() }} />}
     </div>
@@ -222,8 +222,8 @@ function Stock({ articles, categories, lieux, filtre, setFiltre, mobile, manque,
     return (
       <section className="ghx-carte" style={{ padding: '44px 20px', textAlign: 'center' }}>
         <h2 style={{ fontSize: 17 }}>Le warehouse est vide</h2>
-        {onNouveau && <p style={{ color: C.texte, margin: '6px auto 16px', maxWidth: 440 }}>Importez votre liste d'achats (Excel ou CSV) pour créer tous les articles d'un coup, ou ajoutez-les un par un.</p>}
-        {onNouveau && <div style={{ display: 'flex', gap: 8, justifyContent: 'center', flexWrap: 'wrap' }}><Btn genre="plein" ico="importer" onClick={onImporter}>Importer des achats</Btn><Btn ico="plus" onClick={onNouveau}>Nouvel article</Btn></div>}
+        {onNouveau && <p style={{ color: C.texte, margin: '6px auto 16px', maxWidth: 440 }}>{onImporter ? "Importez votre liste d'achats (Excel ou CSV) pour créer tous les articles d'un coup, ou ajoutez-les un par un." : 'Ajoutez vos articles un par un. Leur stock arrive avec la réception des commandes.'}</p>}
+        {onNouveau && <div style={{ display: 'flex', gap: 8, justifyContent: 'center', flexWrap: 'wrap' }}>{onImporter && <Btn genre="plein" ico="importer" onClick={onImporter}>Importer des achats</Btn>}<Btn ico="plus" onClick={onNouveau}>Nouvel article</Btn></div>}
       </section>)
   }
   return (
@@ -354,7 +354,7 @@ function Courbe({ mouvements, seuil, mesure }) {
   )
 }
 
-function FormArticle({ initial, lieux, categories, onClose, onFait }) {
+function FormArticle({ sansStock, initial, lieux, categories, onClose, onFait }) {
   const [f, setF] = useState(() => ({ ...initial, conditionnements: (initial.conditionnements || []).map(c => ({ ...c, quantite: String(c.quantite).replace('.', ',') })) }))
   const [connus, setConnus] = useState({ unites: [], conditionnements: [] }), [fournisseurs, setFournisseurs] = useState([])
   useEffect(() => { W.fournisseurs.list().then(r => setFournisseurs(r.data)).catch(() => {}) }, [])
@@ -396,7 +396,7 @@ function FormArticle({ initial, lieux, categories, onClose, onFait }) {
           <Champ label="Fournisseur habituel"><select className="ghx-in" value={f.fournisseur_habituel || ''} onChange={maj('fournisseur_habituel')}><option value="">Aucun</option>{fournisseurs.filter(x => x.actif || x.id === f.fournisseur_habituel).map(x => <option key={x.id} value={x.id}>{x.nom}</option>)}</select></Champ>
           <Champ label="Délai d'approvisionnement (jours)"><input inputMode="numeric" className="ghx-in" value={f.delai_appro || ''} onChange={e => setF({ ...f, delai_appro: e.target.value.replace(/\D/g, '').slice(0, 3) })} /></Champ>
           {lieux.length > 1 && <Champ label="Emplacement habituel"><select className="ghx-in" value={f.emplacement || lieux.find(l => l.principal)?.id || ''} onChange={maj('emplacement')}>{lieux.map(l => <option key={l.id} value={l.id}>{l.nom}</option>)}</select></Champ>}
-          {!f.id && <Champ label="Quantité déjà en stock"><input inputMode="decimal" className="ghx-in" value={f.stock_initial} onChange={maj('stock_initial')} /></Champ>}
+          {!f.id && !sansStock && <Champ label="Quantité déjà en stock"><input inputMode="decimal" className="ghx-in" value={f.stock_initial} onChange={maj('stock_initial')} /></Champ>}
         </div>
         <datalist id="wh-unite">{connus.unites.map(u => <option key={u} value={u} />)}</datalist><datalist id="wh-cond">{connus.conditionnements.map(u => <option key={u} value={u} />)}</datalist>
         <fieldset style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }}><legend style={{ padding: 0, fontSize: 13, fontWeight: 600, color: C.texte }}>Acheté par carton, pack… (facultatif)</legend>

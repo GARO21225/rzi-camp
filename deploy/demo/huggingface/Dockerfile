@@ -8,7 +8,7 @@ FROM alpine/git AS source
 ARG BRANCHE=main
 RUN git clone --depth 1 --branch "$BRANCHE" https://github.com/GARO21225/rzi-camp.git /src
 
-FROM node:20-alpine AS interface
+FROM node:22-alpine AS interface
 WORKDIR /app
 COPY --from=source /src/frontend/package.json /src/frontend/package-lock.json ./
 RUN npm install
