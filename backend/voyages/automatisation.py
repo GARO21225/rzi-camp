@@ -9,6 +9,8 @@ Liaison convoi <-> résidence, appliquée AUTOMATIQUEMENT à la date du trajet.
                                      Départ  = date « Retourne quand ? »
                                    (Voyage.revenir, qui crée aussi l'historique).
 
+  Guest House                      mêmes règles : guesthouse/liaison_voyages.py.
+
   X -> Y hors camp (vol demandé)   part le jour J, jamais dès la validation (23/12/2026).
 
 Idempotent : ne traite que les trajets validés encore « planifie », donc
@@ -47,6 +49,12 @@ def _convoi_suivi_en_cours(v, today):
 
 def appliquer_voyages_du_jour(today=None):
     today = today or datetime.date.today()
+    try:      # Guest House d'abord : une arrivée jamais confirmée doit exister avant que le voyage vers le camp ne la termine
+        from guesthouse.liaison_voyages import appliquer
+        guesthouse = appliquer(today)
+    except Exception:
+        logger.warning("appliquer_voyages_du_jour : Guest House, échec ignoré (non bloquant)", exc_info=True)
+        guesthouse = {}
     debut = today - datetime.timedelta(days=FENETRE_RATTRAPAGE_JOURS)
     # Camp -> X : encore « planifie » ; X -> Camp : « planifie » ou « en_voyage »
     # (convoi parti mais arrivée non saisie) -> logé à la date du voyage.
@@ -55,7 +63,7 @@ def appliquer_voyages_du_jour(today=None):
                   date_depart__gte=debut, date_depart__lte=today)
           .exclude(personnel__isnull=True)
           .order_by("date_depart", "id"))
-    resultat = {"departs": 0, "arrivees": 0, "conflits": []}
+    resultat = {"departs": 0, "arrivees": 0, "conflits": [], "guesthouse": guesthouse}
     for v in qs:
         try:
             if est_camp(v.origine) and not est_camp(v.destination):

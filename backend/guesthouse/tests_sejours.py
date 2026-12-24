@@ -171,9 +171,9 @@ class UnSeulLieuTests(BaseSejours):
         self.assertTrue(ResidentPrincipal.objects.filter(personnel=self.expat, date_fin__isnull=True).exists())      # son droit reste
         self.assertEqual(self.logement(), (("R-90", False), [("A1-1", True)]))
         self.assertTrue(SimpleNotification.objects.filter(user=self.chef, titre="🏠 Chambre R-90 libérée").exists())
-        # pas non plus dans deux chambres de la Guest House
+        # pas non plus dans deux chambres de la Guest House : on propose de le déplacer, comme au camp
         r = self.agir(self.sejour("X", 0, 3, "prevue", ch=1, personnel=self.expat), "arriver")
-        self.assertEqual((r.status_code, "loge déjà" in r.json()["error"]), (400, True))
+        self.assertEqual((r.status_code, r.json()["reaffectation_requise"], r.json()["ancienne_chambre"]), (409, True, "A1-1"))
 
     def test_saisie_directe_en_cours(self):
         r = self.c.post("/api/guesthouse/occupations/", {"piece": self.ch[0].id, "personnel": self.expat.id, "date_arrivee": self.d(0), "date_depart": self.d(4), "statut": "en_cours"}, format="json")

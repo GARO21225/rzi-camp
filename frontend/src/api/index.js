@@ -601,7 +601,7 @@ export const guesthouseAPI = {
   },
   occupations: { ...ghCrud('occupations'),
     preparee: (id, fait) => api.post(`/api/guesthouse/occupations/${id}/preparee/`, { preparee: fait }),
-    arriver: (id, date) => api.post(`/api/guesthouse/occupations/${id}/arriver/`, { date }),
+    arriver: (id, date, reaffectation) => api.post(`/api/guesthouse/occupations/${id}/arriver/`, { date, reaffectation }),
     partir: (id, date) => api.post(`/api/guesthouse/occupations/${id}/partir/`, { date }),
   },
 }
