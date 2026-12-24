@@ -34,6 +34,11 @@ function Suivi({ etapes }) {
 const Vide = ({ children }) => <div style={{ padding: '34px 20px', textAlign: 'center', color: C.texte }}>{children}</div>
 const Attente = () => <div role="status" className="ghx-doux" style={{ padding: 20 }}>Chargement…</div>
 
+async function supprimerFournisseur(x, onFait) {
+  if (!(await confirmDialog(`Supprimer « ${x.nom} » ? S'il a déjà servi, il est retiré de la liste, son historique est conservé et vous pourrez le remettre.`))) return
+  try { const r = await F.delete(x.id); toast.success(r.data?.message || 'Fournisseur supprimé.'); onFait() } catch (e) { toast.error(messageErreur(e)) }
+}
+
 /** Onglet « Achats » : demandes, commandes, fournisseurs. */
 export default function Achats({ commandesAFaire, droits, articles, demandes, version, onChange, onNouvelle, onAchat, onCommande }) {
   const acheteur = droits.has('approvisionner'), voit = [...droits].some(d => d !== 'demander')
@@ -56,12 +61,12 @@ export default function Achats({ commandesAFaire, droits, articles, demandes, ve
         <Btn petit genre="lien" onClick={() => setTout(x => !x)}>{tout ? (vue === 'fournisseurs' ? 'Masquer les retirés' : 'Seulement en cours') : vue === 'fournisseurs' ? 'Voir aussi les retirés' : 'Voir tout'}</Btn>
         {vue === 'demandes' && onNouvelle && <Btn petit genre="plein" ico="plus" onClick={onNouvelle}>Demander un achat</Btn>}
         {vue === 'commandes' && acheteur && <Btn petit genre="plein" ico="plus" disabled={!aCommander} title={aCommander ? undefined : "Aucune demande d'achat validée à commander"} onClick={() => setCommander({})}>Préparer une commande</Btn>}
-        {vue === 'fournisseurs' && acheteur && <Btn petit genre="plein" ico="plus" onClick={() => setF({})}>Nouveau fournisseur</Btn>}
+        {vue === 'fournisseurs' && acheteur && <Btn petit genre="plein" ico="plus" onClick={() => setF({})}>Ajouter un fournisseur</Btn>}
       </div>
       {!liste ? <Attente /> : !liste.length ? <Vide>{vue === 'demandes' ? (tout ? "Aucune demande d'achat." : "Aucune demande d'achat en cours.") : vue === 'commandes' ? (aCommander ? 'Aucune commande en cours. Des demandes validées attendent d’être commandées.' : 'Aucune commande en cours. Une commande se prépare à partir d’une demande d’achat validée.') : 'Aucun fournisseur enregistré.'}</Vide> : (
         <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>{vus.map(x => (
-          <li key={x.id} style={{ borderTop: '1px solid #eceff6' }}>
-            <button type="button" className="ghx-ligne-l" style={ligneListe} onClick={() => (vue === 'demandes' ? onAchat(x.id) : vue === 'commandes' ? onCommande(x.id) : setF(x))}>
+          <li key={x.id} style={{ borderTop: '1px solid #eceff6', display: 'flex', alignItems: 'center', flexWrap: 'wrap' }}>
+            <button type="button" className="ghx-ligne-l" style={{ ...ligneListe, flex: '1 1 320px', width: 'auto', minWidth: 0 }} onClick={() => (vue === 'demandes' ? onAchat(x.id) : vue === 'commandes' ? onCommande(x.id) : setF(x))}>
               {vue === 'fournisseurs' ? <>
                 <span style={{ flex: '1 1 240px', minWidth: 0, overflowWrap: 'anywhere' }}><span style={{ display: 'block', fontWeight: 600 }}>{x.nom}</span><span className="ghx-doux" style={{ display: 'block' }}>{[x.contact, x.telephone, x.categories_noms.join(', ')].filter(Boolean).join(' · ') || 'Fiche à compléter'}</span></span>
                 {!x.actif && <Badge>Retiré</Badge>}<span className="ghx-doux">{x.nb_commandes ? `${x.nb_commandes} commande${x.nb_commandes > 1 ? 's' : ''}` : ''}</span></> : vue === 'commandes' ? <>
@@ -71,7 +76,9 @@ export default function Achats({ commandesAFaire, droits, articles, demandes, ve
                   <span className="ghx-doux" style={{ display: 'block' }}>{x.numero}, {x.a_moi ? 'ma demande' : x.demandeur}{x.date_souhaitee ? `, pour le ${jour(x.date_souhaitee)}` : ''}</span></span>
                 {x.priorite === 'urgente' && !['cloturee', 'rejetee', 'annulee'].includes(x.statut) && <Badge ton="rouge">Urgente</Badge>}{achatAFaire(x) && <b style={{ color: C.marque, fontSize: 13 }}>{achatAFaire(x)}</b>}<Badge ton={TON[x.statut]}>{x.statut_label}</Badge></>}
               <Ico n="chevron" />
-            </button></li>))}</ul>)}
+            </button>
+            {vue === 'fournisseurs' && acheteur && <div className="ghx-actions" style={{ padding: '6px 16px' }}>{x.actif ? <><Btn petit ico="crayon" onClick={() => setF(x)} aria-label={`Modifier ${x.nom}`}>Modifier</Btn><Btn petit genre="danger" ico="corbeille" onClick={() => supprimerFournisseur(x, onChange)} aria-label={`Supprimer ${x.nom}`}>Supprimer</Btn></>
+              : <Btn petit onClick={async () => { try { await F.update(x.id, { actif: true }); toast.success(`${x.nom} est de nouveau dans la liste.`); onChange() } catch (e) { toast.error(messageErreur(e)) } }}>Remettre dans la liste</Btn>}</div>}</li>))}</ul>)}
       {suite}
       {commander && <FormCommande initial={commander} articles={articles} onClose={() => setCommander(null)} onFait={c => { setCommander(null); onChange(); onCommande(c.id) }} />}
       {f && <Fournisseur initial={f} modifiable={acheteur} onClose={() => setF(null)} onFait={() => { setF(null); onChange() }} />}
@@ -266,7 +273,7 @@ function Fournisseur({ initial, modifiable, onClose, onFait }) {
   const corps = { nom: f.nom.trim(), contact: f.contact, telephone: f.telephone, email: f.email.trim(), adresse: f.adresse, conditions: f.conditions, categories: f.categories }
   return (
     <Fenetre panneau titre={f.id ? initial.nom : 'Nouveau fournisseur'} sous={f.code} onClose={onClose} largeur={520} pied={modifiable && (f.actif ? <><Btn genre="plein" disabled={occupe || !f.nom.trim()} onClick={() => agir(() => (f.id ? F.update(f.id, corps) : F.create(corps)), f.id ? 'Fournisseur modifié.' : 'Fournisseur ajouté.')} style={{ flex: 1 }}>{f.id ? 'Enregistrer' : 'Ajouter le fournisseur'}</Btn>
-      {f.id && <Btn genre="danger" disabled={occupe} onClick={async () => { if (await confirmDialog(`Retirer « ${initial.nom} » de la liste ? Son historique est conservé.`)) agir(() => F.delete(f.id), 'Fournisseur supprimé.') }}>Retirer</Btn>}</> : <Btn genre="plein" disabled={occupe} onClick={() => agir(() => F.update(f.id, { actif: true }), 'Fournisseur remis dans la liste.')} style={{ flex: 1 }}>Remettre dans la liste</Btn>)}>
+      {f.id && <Btn genre="danger" disabled={occupe} ico="corbeille" onClick={() => supprimerFournisseur(initial, onFait)}>Supprimer</Btn>}</> : <Btn genre="plein" disabled={occupe} onClick={() => agir(() => F.update(f.id, { actif: true }), 'Fournisseur remis dans la liste.')} style={{ flex: 1 }}>Remettre dans la liste</Btn>)}>
       <div style={{ display: 'grid', gap: 12 }}>
         {champ('nom', 'Raison sociale', { maxLength: 150 })}<div style={DEUX}>{champ('contact', 'Personne à contacter')}{champ('telephone', 'Téléphone', { type: 'tel' })}</div><div style={DEUX}>{champ('email', 'E-mail', { type: 'email' })}{champ('adresse', 'Adresse')}</div>
         {cat.length > 0 && <fieldset style={{ border: 0, padding: 0, margin: 0 }} disabled={!modifiable}><legend className="ghx-champ" style={{ marginBottom: 6 }}>Ce qu'il fournit</legend><div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>{cat.map(c => <Btn key={c.id} petit aria-pressed={f.categories.includes(c.id)} onClick={() => setF({ ...f, categories: f.categories.includes(c.id) ? f.categories.filter(x => x !== c.id) : [...f.categories, c.id] })}>{c.nom}</Btn>)}</div></fieldset>}

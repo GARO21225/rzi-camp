@@ -136,7 +136,7 @@ class FournisseurViewSet(viewsets.ModelViewSet):
 
     def destroy(self, request, *args, **kwargs):
         f = self.get_object()
-        if f.commandes.exists() or f.mouvements.exists() or f.articles_habituels.exists():
+        if f.commandes.exists() or f.mouvements.exists() or f.articles_habituels.exists() or f.biens.exists() or f.lots.exists():
             f.actif = False
             f.save(update_fields=["actif"])
             return Response({"archive": True, "message": "Fournisseur retiré de la liste (son historique est conservé)."})

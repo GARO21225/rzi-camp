@@ -12,7 +12,7 @@ from django.utils import timezone
 from evenements.models import SimpleNotification
 from evenements.signals import page_notification
 from guesthouse.achats import creer_commande, creer_demande, rappeler_commandes, valider
-from guesthouse.models import ArticleStockGH, CategorieGH, CommandeAchatGH, ConditionnementGH, DemandeAchatGH, FonctionWarehouseGH, FournisseurGH, MouvementStockGH
+from guesthouse.models import ArticleStockGH, BienGH, CategorieGH, CommandeAchatGH, ConditionnementGH, DemandeAchatGH, EmplacementStockGH, FonctionWarehouseGH, FournisseurGH, MouvementStockGH
 from guesthouse.tests import _compte
 from guesthouse.tests_demandes import W, DemandesTests as _Base
 from guesthouse.warehouse import MouvementRefuse, enregistrer
@@ -175,6 +175,23 @@ class AchatsTests(_Base):
         self.assertTrue(self.c.delete(f"{W}fournisseurs/{self.f.pk}/").json()["archive"])
         d = self.valide()
         self.en(self.ach).commande(d, 400)                  # fournisseur retiré
+
+    def test_article_seulement_demande_retire_et_remis(self):
+        """Un article sans aucun mouvement mais cité dans une demande d'achat : retiré, jamais une erreur 500."""
+        neuf = ArticleStockGH.objects.create(nom="Éponge")
+        self.en(self.ass).achat(lignes=[{"article": neuf.pk, "quantite": 5}])
+        r = self.en(self.gh).c.delete(f"{W}articles/{neuf.pk}/")
+        self.assertEqual((r.status_code, r.json()["archive"]), (200, True))
+        neuf.refresh_from_db()
+        self.assertFalse(neuf.actif)
+        r = self.c.patch(f"{W}articles/{neuf.pk}/", {"actif": True}, format="json")
+        self.assertEqual((r.status_code, r.json()["actif"]), (200, True))
+        meubles = FournisseurGH.objects.create(nom="Meubles Ivoire")      # n'a vendu qu'un objet suivi
+        BienGH.objects.create(genre="mobilier", statut="en_stock", designation="Table", fournisseur=meubles, emplacement=EmplacementStockGH.objects.create(nom="Réserve"))
+        self.assertTrue(self.c.delete(f"{W}fournisseurs/{meubles.pk}/").json()["archive"])
+        jamais = ArticleStockGH.objects.create(nom="Saisi par erreur")
+        self.assertEqual(self.c.delete(f"{W}articles/{jamais.pk}/").status_code, 204)
+        self.assertFalse(ArticleStockGH.objects.filter(pk=jamais.pk).exists())
 
     def test_categories_et_article(self):
         self.en(self.gh)

@@ -30,6 +30,7 @@ const MOTIFS_ENTREE = [['don', 'Don ou dotation'], ['retour', 'Retour en stock']
 const TYPES = [['entree', 'Entrée', 'entree'], ['sortie', 'Sortie', 'sortie'], ['correction', 'Inventaire', 'compter'], ['transfert', 'Transfert', 'depart']]
 const ETAT = { epuise: ['rouge', 'Épuisé'], bas: ['ambre', 'Stock bas'], ok: ['vert', 'En stock'], retire: ['gris', 'Retiré'] }
 // Achats (lot 2a) : chargés seulement quand on les ouvre
+const Rangement = lazy(() => import('../components/guesthouse/ParametrageWarehouse').then(m => ({ default: m.Rangement })))
 const morceau = nom => lazy(() => import('../components/guesthouse/Achats').then(m => ({ default: m[nom] })))
 const Inventaires = lazy(() => import('../components/guesthouse/Inventaires')), Synthese = lazy(() => import('../components/guesthouse/SyntheseWarehouse')), LecteurQR = lazy(() => import('../components/guesthouse/LecteurQR'))
 const Chambres = lazy(() => import('../components/guesthouse/Chambres')), Lots = lazy(() => import('../components/guesthouse/Lots')), Biens = lazy(() => import('../components/guesthouse/Biens'))
@@ -46,6 +47,7 @@ const STYLE = `
   font: inherit; font-weight: 600; cursor: pointer; white-space: nowrap; transition: color .15s ease-out, border-color .15s ease-out; }
 .wh-onglets button[aria-selected=true] { color: ${C.marque}; border-color: ${C.marque}; }
 .wh-filtres { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; padding: 14px 16px; border-bottom: 1px solid ${C.filet}; }
+.wh-actions { display: grid; grid-template-columns: repeat(2, minmax(104px, 1fr)); gap: 6px; justify-content: end; }
 .wh-nom { border: 0; background: none; padding: 0; font: inherit; font-weight: 600; color: ${C.encre}; cursor: pointer; text-align: left; overflow-wrap: anywhere; }
 @media (hover: hover) and (pointer: fine) { .wh-nom:hover { color: ${C.marque}; text-decoration: underline; } }
 `
@@ -125,6 +127,9 @@ export default function WarehouseGuestHouse() {
   const demander = droits.has('demander') ? (genre, article) => setDemande({ genre, lignes: article ? [{ article }] : [] }) : null
   const acheter = droits.has('demander') ? lignes => setAchat({ lignes }) : null
   const entrer = droits.has('gerer') ? article => setMvt({ article }) : null, nouveau = droits.has('gerer') ? () => setForm(NOUVEAU) : null
+  const modifier = droits.has('gerer') ? a => setForm({ ...a }) : null
+  const supprimer = droits.has('gerer') ? async a => { if (await supprimerArticle(a)) { setFiche(null); charger() } } : null
+  const remettre = droits.has('gerer') ? async a => { try { await W.articles.update(a.id, { actif: true }); toast.success(`${a.nom} est de nouveau au catalogue.`); charger() } catch (e) { toast.error(messageErreur(e)) } } : null
   const deplacer = (droits.has('gerer') || droits.has('delivrer')) && lieux.length > 1 ? setTransfert : null
   // Étiquette lue : un article ouvre sa fiche, un objet suivi à l'unité ouvre la sienne
   const lu = async code => {
@@ -145,7 +150,7 @@ export default function WarehouseGuestHouse() {
       <style>{STYLE_GH + STYLE}</style>
       <header className="ghx-tete" style={{ marginBottom: 18 }}>
         <div style={{ flex: '1 1 220px' }}><h1>Warehouse</h1><div className="ghx-doux" style={{ marginTop: 3 }}>Entrepôt de la Guest House, séparé du bar du camp</div></div>
-        <div className="ghx-actions"><Btn ico="chercher" onClick={() => setScan(true)} disabled={!articles}>Scanner</Btn>{nouveau && <Btn ico="plus" onClick={nouveau}>Nouvel article</Btn>}{entrer && <Btn ico="entree" onClick={() => entrer('')} disabled={!actifs.length}>Entrée</Btn>}
+        <div className="ghx-actions"><Btn ico="chercher" onClick={() => setScan(true)} disabled={!articles}>Scanner</Btn>{nouveau && <Btn ico="plus" onClick={nouveau}>Ajouter un article</Btn>}{entrer && <Btn ico="entree" onClick={() => entrer('')} disabled={!actifs.length}>Entrée</Btn>}
         {demander && <Btn genre="plein" ico="sortie" onClick={() => demander('sortie')} disabled={!actifs.length}>Demander une sortie</Btn>}</div>
       </header>
 
@@ -165,7 +170,7 @@ export default function WarehouseGuestHouse() {
       </div>
       {groupe.vues.length > 1 && <div role="group" aria-label={groupe.libelle} style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 14 }}>{groupe.vues.map(([k, l, n]) => <Btn key={k} petit aria-pressed={vue === k} onClick={() => setVue(k)}>{l}{n > 0 && <span className="ghx-num" style={{ color: C.rouge }}>{n}</span>}</Btn>)}</div>}
 
-      {vue === 'stock' && <Stock {...{ articles, categories, lieux, filtre, setFiltre, mobile, manque, onFiche: setFiche, entrer, demander, onNouveau: nouveau, onImporter: demarre ? null : () => setVue('import') }} />}
+      {vue === 'stock' && <Stock {...{ articles, categories, lieux, filtre, setFiltre, mobile, manque, onFiche: setFiche, entrer, demander, modifier, supprimer, remettre, onNouveau: nouveau, onImporter: demarre ? null : () => setVue('import') }} />}
       {vue === 'demandes' && <Demandes ouvertes={demandes} version={version} onOuvrir={ouvrirDemande} onNouvelle={demander && actifs.length ? () => demander('sortie') : null} />}
       {vue === 'achats' && <Suspense fallback={<div role="status" className="ghx-doux">Chargement…</div>}><Achats commandesAFaire={commandes.some(c => c.actions.length)} droits={droits} articles={actifs} demandes={achats} version={version} onChange={charger} onNouvelle={acheter && actifs.length ? () => acheter([]) : null} onAchat={id => ouvrir('achat', id)} onCommande={id => ouvrir('commande', id)} /></Suspense>}
       {vue === 'objets' && <Suspense fallback={<div role="status" className="ghx-doux">Chargement…</div>}><Biens droits={droits} articles={actifs} lieux={lieux} reforme={Number(params.get('reforme')) || null} objet={Number(params.get('objet')) || null} onOuvrir={id => ouvrir('objet', id)} onChange={charger} /></Suspense>}
@@ -176,6 +181,7 @@ export default function WarehouseGuestHouse() {
       {vue === 'lots' && <Suspense fallback={<div role="status" className="ghx-doux">Chargement…</div>}><Lots droits={droits} articles={actifs} onChange={charger} onParametrer={() => naviguer('/parametrage?onglet=gh-warehouse')} onDetruire={demander ? l => setDemande({ genre: 'sortie', motif: 'perte', destination: 'Destruction', justification: `Lot ${l.code}, ${l.etat === 'perime' ? 'périmé' : l.raison || 'à détruire'}`, lignes: [{ article: l.article, lot: l.id, lot_code: l.code, quantite: l.quantite }] }) : null} /></Suspense>}
       {vue === 'commander' && <Commander onAcheter={acheter} articles={manque} pret={!!articles} mobile={mobile} onFiche={setFiche} />}
       {vue === 'mouvements' && <Journal lieux={lieux} articles={tous} mobile={mobile} version={version} onAnnuler={annulable} />}
+      {vue === 'rangement' && droits.has('gerer') && <Suspense fallback={<div role="status" className="ghx-doux">Chargement…</div>}><Rangement onChange={charger} /></Suspense>}
       {vue === 'import' && !demarre && (
         <ImportTableau titre="Importer la liste des achats"
           aide={<>Une ligne par achat : <b>Article</b> et <b>Quantité</b>, et si vous les avez : Prix d'achat, Fournisseur, Date, Référence, Catégorie, Unité, Emplacement.
@@ -189,7 +195,7 @@ export default function WarehouseGuestHouse() {
           onImporte={charger} />
       )}
 
-      {ouvert && <FicheArticle a={ouvert} version={version} lieux={lieux} deplacer={deplacer} journal={voitTout} onClose={() => setFiche(null)} entrer={entrer} demander={demander} onModifier={droits.has('gerer') ? () => setForm({ ...ouvert }) : null} onAnnuler={annulable} />}
+      {ouvert && <FicheArticle a={ouvert} version={version} lieux={lieux} deplacer={deplacer} journal={voitTout} onClose={() => setFiche(null)} entrer={entrer} demander={demander} {...{ modifier, supprimer, remettre }} onAnnuler={annulable} />}
       {ouverte && <FicheDemande key={ouverte} id={ouverte} onClose={() => ouvrirDemande(null)} onChange={charger} onModifier={d => { ouvrirDemande(null); setDemande(d) }} />}
       {demande && <FormDemande lieux={lieux} initial={demande} articles={actifs} onClose={() => setDemande(null)} onFait={d => { setDemande(null); setFiche(null); charger(); ouvrirDemande(d.id) }} />}
       <Suspense fallback={null}>
@@ -205,7 +211,14 @@ export default function WarehouseGuestHouse() {
   )
 }
 
-function Stock({ articles, categories, lieux, filtre, setFiltre, mobile, manque, onFiche, entrer, demander, onNouveau, onImporter }) {
+/** Demande confirmation, puis supprime. Le serveur efface un article jamais utilisé et retire les autres du catalogue (historique gardé). */
+async function supprimerArticle(a) {
+  const reste = a.stock > 0 ? ` Il en reste ${nombre(a.stock)} ${unite(a.stock, a.unite)} en stock.` : ''
+  if (!(await confirmDialog(`Supprimer « ${a.nom} » ?${reste} S'il a déjà servi, il est retiré du catalogue, son historique est conservé et vous pourrez le remettre.`))) return false
+  try { const r = await W.articles.delete(a.id); toast.success(r.data?.message || 'Article supprimé.'); return true } catch (e) { toast.error(messageErreur(e)); return false }
+}
+
+function Stock({ articles, categories, lieux, filtre, setFiltre, mobile, manque, onFiche, entrer, demander, modifier, supprimer, remettre, onNouveau, onImporter }) {
   const { q, cat, etat, lieu } = filtre
   const serre = useEtroit(1320)
   const visibles = useMemo(() => (articles || []).filter(a => (etat === 'retire' ? !a.actif : a.actif) && (!cat || a.categorie === cat) && (!lieu || dans(a, lieu) > 0)
@@ -214,16 +227,18 @@ function Stock({ articles, categories, lieux, filtre, setFiltre, mobile, manque,
   const maj = (k, v) => setFiltre(f => ({ ...f, [k]: v }))
   const rangement = a => lieux.length > 1 && a.emplacements.length > 0 && <div className="ghx-doux ghx-num" style={{ fontSize: 12.5 }}>{a.emplacements.length === 1 ? a.emplacements[0].nom : a.emplacements.map(l => `${l.nom} : ${nombre(l.quantite)}`).join(' · ')}</div>
   const boutons = a => (
-    <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
+    !a.actif ? remettre && <div style={{ textAlign: 'right' }}><Btn petit onClick={() => remettre(a)} aria-label={`Remettre ${a.nom} au catalogue`}>Remettre au catalogue</Btn></div> : <div className="wh-actions">
       {entrer && <Btn petit ico="entree" disabled={!a.actif} onClick={() => entrer(a.id)} aria-label={`Entrée en stock de ${a.nom}`}>Entrée</Btn>}
       {demander && <Btn petit ico="sortie" disabled={!a.actif || a.stock <= 0} onClick={() => demander('sortie', a.id)} aria-label={`Demander une sortie de ${a.nom}`}>Demander</Btn>}
+      {modifier && <Btn petit ico="crayon" onClick={() => modifier(a)} aria-label={`Modifier ${a.nom}`}>Modifier</Btn>}
+      {supprimer && <Btn petit genre="danger" ico="corbeille" onClick={() => supprimer(a)} aria-label={`Supprimer ${a.nom}`}>Supprimer</Btn>}
     </div>)
   if (articles && !articles.length) {
     return (
       <section className="ghx-carte" style={{ padding: '44px 20px', textAlign: 'center' }}>
         <h2 style={{ fontSize: 17 }}>Le warehouse est vide</h2>
         {onNouveau && <p style={{ color: C.texte, margin: '6px auto 16px', maxWidth: 440 }}>{onImporter ? "Importez votre liste d'achats (Excel ou CSV) pour créer tous les articles d'un coup, ou ajoutez-les un par un." : 'Ajoutez vos articles un par un. Leur stock arrive avec la réception des commandes.'}</p>}
-        {onNouveau && <div style={{ display: 'flex', gap: 8, justifyContent: 'center', flexWrap: 'wrap' }}>{onImporter && <Btn genre="plein" ico="importer" onClick={onImporter}>Importer des achats</Btn>}<Btn ico="plus" onClick={onNouveau}>Nouvel article</Btn></div>}
+        {onNouveau && <div style={{ display: 'flex', gap: 8, justifyContent: 'center', flexWrap: 'wrap' }}>{onImporter && <Btn genre="plein" ico="importer" onClick={onImporter}>Importer des achats</Btn>}<Btn ico="plus" onClick={onNouveau}>Ajouter un article</Btn></div>}
       </section>)
   }
   return (
@@ -303,7 +318,7 @@ function Commander({ articles, pret, mobile, onFiche, onAcheter }) {
   )
 }
 
-function FicheArticle({ a, version, lieux, deplacer, journal, onClose, entrer, demander, onModifier, onAnnuler }) {
+function FicheArticle({ a, version, lieux, deplacer, journal, onClose, entrer, demander, modifier, supprimer, remettre, onAnnuler }) {
   const [m, setM] = useState(null)
   useEffect(() => {
     let vivant = true
@@ -318,7 +333,7 @@ function FicheArticle({ a, version, lieux, deplacer, journal, onClose, entrer, d
     <Fenetre panneau titre={a.nom} sous={[a.code, a.categorie, a.reference].filter(Boolean).join(' · ')} onClose={onClose} largeur={480}
       pied={<>{demander && <Btn ico="sortie" genre="plein" disabled={!a.actif || a.stock <= 0} onClick={() => demander('sortie', a.id)} style={{ flex: '1 1 150px' }}>Demander une sortie</Btn>}
         {entrer && <Btn ico="entree" disabled={!a.actif} onClick={() => entrer(a.id)}>Entrée</Btn>}{demander && <Btn ico="compter" disabled={!a.actif} onClick={() => demander('correction', a.id)}>Écart</Btn>}
-        <Btn ico="imprimer" onClick={() => etiqueter([a])}>Étiquette</Btn>{onModifier && <Btn ico="crayon" onClick={onModifier} aria-label="Modifier l'article" style={{ width: 44, padding: 0 }} />}</>}>
+        <Btn ico="imprimer" onClick={() => etiqueter([a])}>Étiquette</Btn>{a.actif ? <>{modifier && <Btn ico="crayon" onClick={() => modifier(a)}>Modifier</Btn>}{supprimer && <Btn genre="danger" ico="corbeille" onClick={() => supprimer(a)}>Supprimer</Btn>}</> : remettre && <Btn genre="plein" onClick={() => remettre(a)}>Remettre au catalogue</Btn>}</>}>
       <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}><div style={{ flex: 1 }}><Niveau a={a} large />{enConditionnement(a.stock, a) && <div className="ghx-doux ghx-num" style={{ marginTop: 6 }}>soit {enConditionnement(a.stock, a)}</div>}</div><Etat a={a} /></div>
       {lieux.length > 1 && a.emplacements.length > 0 && <><div className="ghx-tete" style={{ margin: '20px 0 4px' }}><h2 style={{ fontSize: 14, flex: 1 }}>Où il est rangé</h2>{deplacer && a.actif && <Btn petit onClick={() => deplacer(a)}>Transférer</Btn>}</div>
         {a.emplacements.map(l => <div key={l.id} className="ghx-num" style={{ display: 'flex', gap: 12, padding: '8px 0', borderTop: '1px solid #eceff6' }}><span style={{ flex: 1, overflowWrap: 'anywhere' }}>{l.nom}</span><b>{nombre(l.quantite)} {unite(l.quantite, a.unite)}</b></div>)}</>}
@@ -377,14 +392,13 @@ function FormArticle({ sansStock, initial, lieux, categories, onClose, onFait })
     }
   }
   const retirer = async () => {
-    if (!(await confirmDialog(`Retirer « ${f.nom} » du catalogue ? Son historique est conservé.`))) return
-    try { const r = await W.articles.delete(f.id); toast.success(r.data?.message || 'Article supprimé.'); onFait(true) } catch (e) { toast.error(messageErreur(e)) }
+    if (await supprimerArticle(initial)) onFait(true)
   }
   const deux = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 12 }
   return (
     <Fenetre titre={f.id ? "Modifier l'article" : 'Nouvel article'} onClose={onClose}
       pied={<><Btn genre="plein" disabled={occupe || !f.nom.trim() || !condOk} onClick={enregistrer} style={{ flex: 1 }}>{f.id ? 'Enregistrer' : "Ajouter l'article"}</Btn>
-        {f.id && (initial.actif ? <Btn genre="danger" onClick={retirer}>Retirer</Btn> : <Btn aria-pressed={!!f.actif} onClick={() => setF({ ...f, actif: !f.actif })}>Remettre au catalogue</Btn>)}</>}>
+        {f.id && (initial.actif ? <Btn genre="danger" ico="corbeille" onClick={retirer}>Supprimer</Btn> : <Btn aria-pressed={!!f.actif} onClick={() => setF({ ...f, actif: !f.actif })}>Remettre au catalogue</Btn>)}</>}>
       <div style={{ display: 'grid', gap: 12 }}>
         <Champ label="Nom"><input data-focus className="ghx-in" value={f.nom} onChange={maj('nom')} /></Champ>
         <div style={deux}>

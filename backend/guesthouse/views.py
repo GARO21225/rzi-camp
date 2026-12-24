@@ -5,7 +5,7 @@ import math
 import os
 
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import ProtectedError, Q
 from django.http import FileResponse
 from django.utils import timezone
 from rest_framework import permissions, serializers, viewsets
@@ -1158,11 +1158,13 @@ class ArticleStockGHViewSet(viewsets.ModelViewSet):
 
     def destroy(self, request, *args, **kwargs):
         art = self.get_object()
-        if art.mouvements.exists() or art.biens.exists():
+        try:
+            with transaction.atomic():      # jamais utilisé : effacé
+                art.delete()
+        except ProtectedError:      # mouvement, objet, demande, commande, inventaire… : retiré, rien n'est perdu
             art.actif = False
             art.save(update_fields=["actif"])
             return Response({"archive": True, "message": "Article retiré du catalogue (son historique est conservé)."})
-        art.delete()
         return Response(status=204)
 
     @action(detail=True, methods=["post"])
@@ -1267,12 +1269,18 @@ class EmplacementStockGHViewSet(viewsets.ModelViewSet):
     def destroy(self, request, *args, **kwargs):
         from .models import DemandeStockGH
         e = self.get_object()
-        if e.principal or e.mouvements.exists() or e.biens.exists() or e.stocks.exists() or DemandeStockGH.objects.filter(emplacement=e).exists():
+        garder = e.principal or e.mouvements.exists() or e.biens.exists() or e.stocks.exists() or DemandeStockGH.objects.filter(emplacement=e).exists()
+        if not garder:
+            try:
+                with transaction.atomic():
+                    e.delete()
+            except ProtectedError:      # réception, inventaire…
+                garder = True
+        if garder:
             s = self.get_serializer(e, data={"actif": False}, partial=True)
             s.is_valid(raise_exception=True)
             s.save()
             return Response({"archive": True, "message": f"« {e.nom} » est retiré de la liste (son historique est conservé)."})
-        e.delete()
         return Response(status=204)
 
 

@@ -52,7 +52,7 @@ textarea.ghx-in { padding: 9px 11px; }
 const TRACES = {
   plus: 'M12 5v14M5 12h14', moins: 'M5 12h14', entree: 'M12 4v11m0 0-4-4m4 4 4-4M5 20h14', sortie: 'M12 15V4m0 0L8 8m4-4 4 4M5 20h14',
   compter: 'M9 5h6M9 3h6v4H9zM7 5H5v16h14V5h-2M9 13l2 2 4-4', export: 'M12 3v12m0 0-4-4m4 4 4-4M4 17v3h16v-3', imprimer: 'M6 9V3h12v6M6 18H4v-8h16v8h-2M7 14h10v7H7z',
-  crayon: 'M4 20h4L19 9l-4-4L4 16zM13 7l4 4', fermer: 'M18 6 6 18M6 6l12 12', chevron: 'M9 6l6 6-6 6', arrivee: 'M4 12h11m0 0-4-4m4 4-4 4M20 4v16', depart: 'M9 12h11m0 0-4-4m4 4-4 4M4 4v16',
+  crayon: 'M4 20h4L19 9l-4-4L4 16zM13 7l4 4', corbeille: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5', fermer: 'M18 6 6 18M6 6l12 12', chevron: 'M9 6l6 6-6 6', arrivee: 'M4 12h11m0 0-4-4m4 4-4 4M20 4v16', depart: 'M9 12h11m0 0-4-4m4 4-4 4M4 4v16',
   outil: 'M14.5 6.5a4 4 0 0 0 5 5L11 20a2.1 2.1 0 0 1-3-3l8.5-8.5a4 4 0 0 0-2-2z', alerte: 'M12 4l9 16H3zM12 10v4M12 17v.5', coche: 'M5 12l5 5L20 7', lit: 'M3 18V6M3 14h18v4M21 14v-2a3 3 0 0 0-3-3h-7v5',
   chercher: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4', horloge: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 2', importer: 'M12 15V3m0 0L8 7m4-4 4 4M4 15v5h16v-5', valise: 'M3 8h18v12H3zM9 8V4h6v4',
 }
