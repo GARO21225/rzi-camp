@@ -57,6 +57,9 @@ jobs:
       - run: python manage.py makemigrations --check --dry-run
         env:
           DEBUG: "True"
+      - run: bash ../deploy/tests/test-sauvegarde.sh && bash ../deploy/tests/test-mise-a-jour-auto.sh
+        env:
+          DATABASE_URL: postgresql://rzi:rzi@localhost:5432/postgres
       # Restaurer une sauvegarde doit marcher le jour où il le faut
       - run: bash ../deploy/tests/test-restauration.sh
         env:

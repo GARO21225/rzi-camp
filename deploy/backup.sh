@@ -20,7 +20,6 @@ umask 077   # sauvegardes = TOUTES les données du camp : lisibles par root seul
 cd "$(dirname "$0")/.."
 
 BACKUP_DIR="./backups"
-RETENTION_JOURS=30
 TIMESTAMP=$(date +%Y%m%d_%H%M%S)
 FICHIER="$BACKUP_DIR/rzi_camp_${TIMESTAMP}.dump"
 
@@ -28,14 +27,17 @@ mkdir -p "$BACKUP_DIR"
 
 echo "[$(date '+%Y-%m-%d %H:%M:%S')] Démarrage sauvegarde -> $FICHIER"
 
-docker compose exec -T db pg_dump -U rzi -Fc rzi_camp > "$FICHIER"
+rm -f "$BACKUP_DIR"/manuelle_*.tmp
+TMP="$BACKUP_DIR/manuelle_${TIMESTAMP}.tmp"   # nom provisoire : jamais de fichier coupé pris pour une sauvegarde
+docker compose exec -T db pg_dump -U rzi -Fc rzi_camp > "$TMP" || true
 
-# Vérification : fichier non vide ET lisible par pg_restore (sinon on supprime et on échoue bruyamment)
-if [ ! -s "$FICHIER" ] || ! docker compose exec -T db pg_restore -l < "$FICHIER" > /dev/null 2>&1; then
-  echo "[$(date '+%Y-%m-%d %H:%M:%S')] ❌ SAUVEGARDE INVALIDE — $FICHIER supprimé"
-  rm -f "$FICHIER"
+# Vérification : TOUTES les données relues (« pg_restore -l » acceptait un fichier coupé à 90 %)
+if ! docker compose exec -T db pg_restore -f /dev/null < "$TMP" 2> /dev/null; then
+  echo "[$(date '+%Y-%m-%d %H:%M:%S')] ❌ SAUVEGARDE INVALIDE — $TMP supprimé"
+  rm -f "$TMP"
   exit 1
 fi
+mv "$TMP" "$FICHIER"
 
 TAILLE=$(du -h "$FICHIER" | cut -f1)
 echo "[$(date '+%Y-%m-%d %H:%M:%S')] Sauvegarde base terminée ($TAILLE)"
@@ -58,10 +60,8 @@ if [ -f .env ]; then
   echo "[$(date '+%Y-%m-%d %H:%M:%S')] .env sauvegardé (confidentiel — ne pas partager)"
 fi
 
-# Purge des sauvegardes de plus de $RETENTION_JOURS jours
-find "$BACKUP_DIR" -name "rzi_camp_*.dump" -mtime "+${RETENTION_JOURS}" -print -delete
-find "$BACKUP_DIR" -name "env_*.bak" -mtime "+${RETENTION_JOURS}" -print -delete
-find "$BACKUP_DIR" -name "media_*.tgz" -mtime "+${RETENTION_JOURS}" -print -delete
+# AUCUNE purge ici : elle effaçait aussi la sauvegarde mensuelle, gardée POUR TOUJOURS. Le ménage est fait
+# par le service « sauvegarde » seul (deploy/sauvegarde-auto.sh, fonction purger).
 
 NB_RESTANTES=$(find "$BACKUP_DIR" -name "rzi_camp_*.dump" | wc -l)
-echo "[$(date '+%Y-%m-%d %H:%M:%S')] $NB_RESTANTES sauvegarde(s) conservée(s) (rétention ${RETENTION_JOURS}j)"
+echo "[$(date '+%Y-%m-%d %H:%M:%S')] $NB_RESTANTES sauvegarde(s) conservée(s)"

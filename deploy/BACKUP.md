@@ -49,8 +49,8 @@ crontab -e
 0 2 * * * cd /opt/stacks/rzi-camp && ./deploy/backup.sh >> /var/log/rzi-camp-backup.log 2>&1
 ```
 
-Rétention par défaut : **30 jours** glissants (modifiable en tête de
-`deploy/backup.sh`, variable `RETENTION_JOURS`).
+`backup.sh` n'efface rien (24/12/2026 : il supprimait tout après 30 jours, y compris la sauvegarde mensuelle
+gardée pour toujours). Le ménage est fait par le service `sauvegarde` seul.
 
 ## Vérifier que ça tourne
 
