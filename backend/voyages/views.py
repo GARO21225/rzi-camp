@@ -222,6 +222,17 @@ def _filtre_voyages_perimetre(u, qs, champ="personnel"):
     return qs.filter(**{f"{champ}__user": u})
 
 
+def _voyages_visibles(u):
+    """Qui voit les déplacements de qui : l'administration et les responsables (mêmes rôles que l'historique des chambres) voient tout,
+    l'Admin Guest House les expatriés, chacun les siens. Avant le 24/12/2026, la vue d'ensemble et l'export étaient ouverts à tous."""
+    from residences.views import OccupationHistoryViewSet
+    if OccupationHistoryViewSet._voit_tout(u):
+        return Voyage.objects.all()
+    if _est_admin_gh(u):
+        return Voyage.objects.filter(Q(personnel__est_expatrie=True) | Q(personnel__user=u))
+    return Voyage.objects.filter(personnel__user=u)
+
+
 class VoyageViewSet(viewsets.ModelViewSet):
     queryset = Voyage.objects.select_related("personnel","batiment","enregistre_par").all()
     serializer_class = VoyageSerializer
@@ -2018,9 +2029,9 @@ class VoyageViewSet(viewsets.ModelViewSet):
     # ── Vue ensemble ───────────────────────────────────────────────
     @action(detail=False, methods=["get"])
     def vue_ensemble(self, request):
-        qs = Voyage.objects.select_related("personnel","batiment").order_by("-date_depart")
+        qs = _voyages_visibles(request.user).select_related("personnel","batiment").order_by("-date_depart")
         from django.db.models import Count
-        top = (Voyage.objects.values("personnel__nom","personnel__prenom","personnel_id")
+        top = (_voyages_visibles(request.user).values("personnel__nom","personnel__prenom","personnel_id")
                .annotate(nb=Count("id")).order_by("-nb")[:10])
         voyages_data = [{
             "id":v.id,
@@ -2042,7 +2053,7 @@ class VoyageViewSet(viewsets.ModelViewSet):
     # ── Export CSV ─────────────────────────────────────────────────
     @action(detail=False, methods=["get"], permission_classes=[TokenInQueryOrHeader])
     def export_csv(self, request):
-        qs = Voyage.objects.select_related("personnel","batiment").order_by("-date_depart")
+        qs = _voyages_visibles(request.user).select_related("personnel","batiment").order_by("-date_depart")
         response = HttpResponse(content_type="text/csv; charset=utf-8")
         response["Content-Disposition"] = "attachment; filename=voyages_rzi.csv"
         response.write("\ufeff")
@@ -2074,7 +2085,9 @@ class EtapeVoyageViewSet(viewsets.ModelViewSet):
     filter_backends = [filters.SearchFilter]
 
     def get_queryset(self):
-        qs = EtapeVoyage.objects.select_related("voyage", "vehicule_flotte").all()
+        # Étapes des voyages que l'on a le droit de voir, plus ceux que l'on conduit
+        qs = EtapeVoyage.objects.select_related("voyage", "vehicule_flotte").filter(
+            Q(voyage__in=_voyages_visibles(self.request.user)) | Q(voyage__conducteur_personnel__user=self.request.user))
         voyage_id = self.request.query_params.get("voyage")
         if voyage_id:
             qs = qs.filter(voyage_id=voyage_id)

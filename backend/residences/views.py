@@ -366,6 +366,8 @@ class PersonnelViewSet(viewsets.ModelViewSet):
         return Response({"ok":True,"regenerated":count,"message":f"{count} QR régénérés"})
     @action(detail=True, methods=["post"])
     def regenerer_qr(self, request, pk=None):
+        if not self._gere_fiches(request.user):
+            return Response({"error": "Réservé aux administrateurs."}, status=403)
         p = self.get_object()
         p.qr_code_data = ""; p.qr_code_string = ""
         p.save(update_fields=["qr_code_data","qr_code_string"])
@@ -652,7 +654,9 @@ class PersonnelViewSet(viewsets.ModelViewSet):
 
     @action(detail=False, methods=["get"])
     def scans_historique(self, request):
-        """Historique des scans de repas pour le restaurant"""
+        """Historique des scans de repas pour le restaurant (qui a mangé quoi et quand : pas pour tout le monde, 24/12/2026)"""
+        if not (OccupationHistoryViewSet._voit_tout(request.user) or getattr(getattr(request.user, "profile", None), "role", "") == "restauration"):
+            return Response({"error": "Réservé au restaurant et à l'administration."}, status=403)
         from restauration.models import RepasLog
         from restauration.serializers import RepasLogSerializer
         type_repas = request.query_params.get("type_repas")

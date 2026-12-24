@@ -412,8 +412,8 @@ class TransitEtGuestHouseCompleteTests(BaseGH):
 
     def test_guest_house_complete_hotel_ou_par_ses_moyens(self):
         # la seule chambre est prise sur la période
-        OccupationGH.objects.create(appartement=self.apt, piece=self.ch, occupant_nom="Autre",
-                                    date_arrivee=datetime.date.today(), date_depart=datetime.date.today() + datetime.timedelta(days=10))
+        OccupationGH.objects.create(appartement=self.apt, piece=self.ch, occupant_nom="Autre",      # jusqu'après dans8 : « J+10 » échouait chaque jeudi
+                                    date_arrivee=datetime.date.today(), date_depart=datetime.date.fromisoformat(self.dans8) + datetime.timedelta(days=2))
         libres = self.c.get(f"/api/guesthouse/chambres-libres/?du={self.dans5}&au={self.dans8}").data["chambres"]
         self.assertEqual(libres, [])
         d = Demande.objects.create(type_demande="reservation_residence", demandeur=self.expat_user,

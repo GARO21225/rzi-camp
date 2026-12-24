@@ -672,6 +672,11 @@ class AuditLogViewSet(viewsets.ReadOnlyModelViewSet):
 
     TYPE_LABEL = {'+': 'Création', '~': 'Modification', '-': 'Suppression'}
 
+    def retrieve(self, request, *args, **kwargs):      # la liste était protégée, pas une entrée seule (adresse IP, identifiant tenté)
+        if not self._est_admin(request.user):
+            return Response({"detail": "Réservé aux administrateurs."}, status=403)
+        return super().retrieve(request, *args, **kwargs)
+
     def _est_admin(self, user):
         return bool(user.is_staff or user.is_superuser or (hasattr(user, 'profile') and getattr(user.profile, 'role', '') == 'admin'))
 
