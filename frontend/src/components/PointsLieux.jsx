@@ -1,11 +1,11 @@
 // Les lieux de « Sorties » sur la carte : une pastille par lieu, avec la couleur et le pictogramme de sa catégorie (Edgar,
-// 24/12/2026). Dessinées sur le canevas de Leaflet, pas en éléments de page : 400 lieux restent fluides sur un téléphone.
+// 24/12/2026). Dessinées sur le canevas de Leaflet, pas en éléments de page, et seulement dans le cadre visible : fluide sur un téléphone.
 // Quand deux pastilles se recouvriraient, la moins utile devient un simple point de couleur ; zoomer la rend entière.
 import { useEffect, useRef, useState } from 'react'
 import { useMap, useMapEvents } from 'react-leaflet'
 import L from 'leaflet'
 import { COULEURS_LIEU, TRACES } from './RechercheSortie'
-import { placerPastilles } from '../utils/sorties'
+import { dansLeCadre, placerPastilles } from '../utils/sorties'
 
 const traces = {}
 const Pastille = L.CircleMarker.extend({
@@ -21,11 +21,16 @@ const Pastille = L.CircleMarker.extend({
   },
 })
 
-export default function PointsLieux({ lieux, vu, onVoir }) {
-  const map = useMap(), [zoom, setZoom] = useState(map.getZoom()), voir = useRef(onVoir)
+const lireCadre = map => { const b = map.getBounds().pad(.35); return { zoom: map.getZoom(), s: b.getSouth(), n: b.getNorth(), o: b.getWest(), e: b.getEast() } }
+
+export default function PointsLieux({ lieux: tous, vu, onVoir }) {
+  const map = useMap(), [cadre, setCadre] = useState(() => lireCadre(map)), voir = useRef(onVoir)
   voir.current = onVoir
-  useMapEvents({ zoomend: () => setZoom(map.getZoom()) })
+  // Un petit déplacement reste dans la marge déjà dessinée : rien à refaire
+  const suivre = () => setCadre(c => { const b = map.getBounds(); return c.zoom === map.getZoom() && b.getSouth() >= c.s && b.getNorth() <= c.n && b.getWest() >= c.o && b.getEast() <= c.e ? c : lireCadre(map) })
+  useMapEvents({ moveend: suivre, resize: suivre })
   useEffect(() => {
+    const { zoom } = cadre, lieux = dansLeCadre(tous, cadre, 800, vu)
     const r = zoom >= 15 ? 15 : zoom >= 13 ? 13 : 11
     const pts = lieux.map(l => { const p = map.project([l.latitude, l.longitude], zoom); return { id: l.id, x: p.x, y: p.y, avant: l.id === vu ? 2 : l.recommande ? 1 : 0 } })
     const grandes = placerPastilles(pts, r * 1.7), groupe = L.layerGroup()
@@ -38,6 +43,6 @@ export default function PointsLieux({ lieux, vu, onVoir }) {
     })
     groupe.addTo(map)
     return () => { groupe.remove() }
-  }, [map, lieux, vu, zoom])
+  }, [map, tous, vu, cadre])
   return null
 }
