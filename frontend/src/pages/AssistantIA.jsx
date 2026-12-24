@@ -22,8 +22,8 @@ function MessageBubble({ msg }) {
   return (
     <div style={{ display:'flex', justifyContent: isUser?'flex-end':'flex-start', marginBottom:12 }}>
       {!isUser && (
-        <div style={{ width:32, height:32, borderRadius:10, background:'linear-gradient(135deg,#1e3a8a,#7c3aed)',
-          display:'flex', alignItems:'center', justifyContent:'center', fontSize:16, flexShrink:0, marginRight:8 }}>
+        <div style={{ width:32, height:32, borderRadius:10, background:'linear-gradient(135deg,#0F2A5C,#33408b)',
+          display:'flex', alignItems:'center', justifyContent:'center', fontSize:16, color:'#fff', flexShrink:0, marginRight:8 }}>
           🤖
         </div>
       )}
@@ -191,7 +191,7 @@ export default function AssistantIA() {
   return (
     <div style={{ display:'flex', flexDirection:'column', height:'100%', background:'var(--rzc-charcoal)' }}>
       {/* Header */}
-      <div style={{ background:'linear-gradient(135deg,#1e3a8a,#7c3aed)', color:'var(--rzc-white)',
+      <div style={{ background:'linear-gradient(135deg,#0F2A5C,#33408b)', color:'var(--rzc-white)',
         padding: isMobile ? '12px 14px' : '16px 20px', display:'flex', alignItems:'center', gap: isMobile ? 10 : 12 }}>
         <div style={{ width: isMobile?36:44, height: isMobile?36:44, borderRadius:14, background:'rgba(255,255,255,.2)',
           display:'flex', alignItems:'center', justifyContent:'center', fontSize: isMobile?18:24, flexShrink:0 }}>🤖</div>
@@ -250,7 +250,7 @@ export default function AssistantIA() {
         />
         <button onClick={() => send()}
           disabled={!input.trim() || loading}
-          style={{ background: (!input.trim()||loading) ? 'var(--rzc-border-light)' : 'linear-gradient(135deg,#1e3a8a,#7c3aed)',
+          style={{ background: (!input.trim()||loading) ? 'var(--rzc-border-light)' : 'linear-gradient(135deg,#0F2A5C,#33408b)',
             color: (!input.trim()||loading) ? 'var(--rzc-text-4)' : 'var(--rzc-white)',
             border:'none', borderRadius:12, width:48, height:48,
             cursor: (!input.trim()||loading) ? 'not-allowed' : 'pointer',

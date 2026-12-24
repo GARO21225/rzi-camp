@@ -450,7 +450,7 @@ function QuestionsAvisTab() {
           {questions.sort((a,b)=>a.ordre-b.ordre).map(q => (
             <div key={q.id} style={{ display:'flex', alignItems:'center', gap:10, padding:'10px 12px',
               background:'#f8fafc', border:'1px solid #e2e8f0', borderRadius:9, opacity: q.actif?1:0.5 }}>
-              <span style={{ fontSize:11, color:'#475569', fontFamily:'monospace', width:20 }}>#{q.ordre}</span>
+              <span style={{ fontSize:11, color:'#475569', fontFamily:'Icones, monospace', width:20 }}>#{q.ordre}</span>
               <div style={{ flex:1 }}>
                 <div style={{ fontSize:13, fontWeight:600 }}>{q.label}{q.obligatoire && <span style={{color:'#dc2626'}}> *</span>}</div>
                 <div style={{ fontSize:11, color:'#475569' }}>{q.type_question_label}{q.type_question==='choix' && q.options?.length ? ` — ${q.options.join(', ')}` : ''}</div>
@@ -1871,7 +1871,7 @@ function ApparenceTab({ isAdmin, valeurs, sauvegarder, saving }) {
                 onChange={e=>setPrimaire(e.target.value)}
                 style={{ width:44, height:36, border:'1px solid #e2e8f0', borderRadius:8, cursor: isAdmin?'pointer':'default', padding:2 }}/>
               <input type="text" value={primaire} disabled={!isAdmin}
-                onChange={e=>setPrimaire(e.target.value)} style={{...inputStyle(isAdmin), fontFamily:'monospace'}}/>
+                onChange={e=>setPrimaire(e.target.value)} style={{...inputStyle(isAdmin), fontFamily:'Icones, monospace'}}/>
             </div>
           </div>
           <div>
@@ -1881,7 +1881,7 @@ function ApparenceTab({ isAdmin, valeurs, sauvegarder, saving }) {
                 onChange={e=>setAccent(e.target.value)}
                 style={{ width:44, height:36, border:'1px solid #e2e8f0', borderRadius:8, cursor: isAdmin?'pointer':'default', padding:2 }}/>
               <input type="text" value={accent} disabled={!isAdmin}
-                onChange={e=>setAccent(e.target.value)} style={{...inputStyle(isAdmin), fontFamily:'monospace'}}/>
+                onChange={e=>setAccent(e.target.value)} style={{...inputStyle(isAdmin), fontFamily:'Icones, monospace'}}/>
             </div>
           </div>
 
@@ -1892,7 +1892,7 @@ function ApparenceTab({ isAdmin, valeurs, sauvegarder, saving }) {
                 onChange={e=>setSucces(e.target.value)}
                 style={{ width:44, height:36, border:'1px solid #e2e8f0', borderRadius:8, cursor: isAdmin?'pointer':'default', padding:2 }}/>
               <input type="text" value={succes} disabled={!isAdmin}
-                onChange={e=>setSucces(e.target.value)} style={{...inputStyle(isAdmin), fontFamily:'monospace'}}/>
+                onChange={e=>setSucces(e.target.value)} style={{...inputStyle(isAdmin), fontFamily:'Icones, monospace'}}/>
             </div>
           </div>
 
@@ -1903,7 +1903,7 @@ function ApparenceTab({ isAdmin, valeurs, sauvegarder, saving }) {
                 onChange={e=>setDanger(e.target.value)}
                 style={{ width:44, height:36, border:'1px solid #e2e8f0', borderRadius:8, cursor: isAdmin?'pointer':'default', padding:2 }}/>
               <input type="text" value={danger} disabled={!isAdmin}
-                onChange={e=>setDanger(e.target.value)} style={{...inputStyle(isAdmin), fontFamily:'monospace'}}/>
+                onChange={e=>setDanger(e.target.value)} style={{...inputStyle(isAdmin), fontFamily:'Icones, monospace'}}/>
             </div>
           </div>
 
@@ -1914,7 +1914,7 @@ function ApparenceTab({ isAdmin, valeurs, sauvegarder, saving }) {
                 onChange={e=>setInfo(e.target.value)}
                 style={{ width:44, height:36, border:'1px solid #e2e8f0', borderRadius:8, cursor: isAdmin?'pointer':'default', padding:2 }}/>
               <input type="text" value={info} disabled={!isAdmin}
-                onChange={e=>setInfo(e.target.value)} style={{...inputStyle(isAdmin), fontFamily:'monospace'}}/>
+                onChange={e=>setInfo(e.target.value)} style={{...inputStyle(isAdmin), fontFamily:'Icones, monospace'}}/>
             </div>
           </div>
 
@@ -1937,7 +1937,7 @@ function ApparenceTab({ isAdmin, valeurs, sauvegarder, saving }) {
                 onChange={e=>setFondInduction(e.target.value)}
                 style={{ width:44, height:36, border:'1px solid #e2e8f0', borderRadius:8, cursor: isAdmin?'pointer':'default', padding:2 }}/>
               <input type="text" value={fondInduction} disabled={!isAdmin}
-                onChange={e=>setFondInduction(e.target.value)} style={{...inputStyle(isAdmin), fontFamily:'monospace'}}/>
+                onChange={e=>setFondInduction(e.target.value)} style={{...inputStyle(isAdmin), fontFamily:'Icones, monospace'}}/>
             </div>
           </div>
 
@@ -1948,7 +1948,7 @@ function ApparenceTab({ isAdmin, valeurs, sauvegarder, saving }) {
                 onChange={e=>setFondApp(e.target.value)}
                 style={{ width:44, height:36, border:'1px solid #e2e8f0', borderRadius:8, cursor: isAdmin?'pointer':'default', padding:2 }}/>
               <input type="text" value={fondApp} disabled={!isAdmin}
-                onChange={e=>setFondApp(e.target.value)} style={{...inputStyle(isAdmin), fontFamily:'monospace'}}/>
+                onChange={e=>setFondApp(e.target.value)} style={{...inputStyle(isAdmin), fontFamily:'Icones, monospace'}}/>
             </div>
           </div>
         </div>

@@ -821,12 +821,12 @@ export default function MissionControl({ guesthouse = false }) {
           <div style={{display:'flex',alignItems:'center',gap:14}}>
             <div style={{display:'flex',alignItems:'center',gap:6,fontSize:10,
               color:C.green,letterSpacing:1,textTransform:'uppercase'}}>
-              <LiveDot/>LIVE
+              <LiveDot/>En direct
             </div>
             <Clock/>
             {isAdmin && (
               <button className="mc-btn mc-btn-primary" onClick={()=>setShowCreate('rotation')}>
-                ✦ Nouvelle rotation
+                Nouvelle rotation
               </button>
             )}
           </div>
@@ -910,7 +910,7 @@ export default function MissionControl({ guesthouse = false }) {
 
               {/* Flight Board */}
               <Panel style={{padding:'14px 16px'}}>
-                <Label>Flight Board — Aujourd'hui</Label>
+                <Label>Départs du jour</Label>
                 <div style={{display:'grid',gridTemplateColumns:'50px 90px 1fr 70px 100px',gap:8,
                   padding:'5px 6px',borderBottom:`0.5px solid ${C.accent}30`,marginBottom:4}}>
                   {['Heure','Véhicule','Destination','Passagers','Statut'].map(h=>(
@@ -957,7 +957,7 @@ export default function MissionControl({ guesthouse = false }) {
 
               {/* Flow Map */}
               <Panel style={{padding:'14px 16px'}}>
-                <Label>Personnel Flow Map</Label>
+                <Label>Flux des personnes</Label>
                 <FlowMap stats={stats}/>
               </Panel>
             </div>
@@ -989,47 +989,41 @@ export default function MissionControl({ guesthouse = false }) {
                   ))}
                   {absents.length===0&&(
                     <div style={{textAlign:'center',padding:'16px 0',color:C.green,fontSize:12}}>
-                      {guesthouse?'Personne en route parmi ceux qui passent par la Guest House':'✦ Tout le personnel est au camp'}
+                      {guesthouse?'Personne en route parmi ceux qui passent par la Guest House':'Tout le personnel est au camp'}
                     </div>
                   )}
                 </div>
               </Panel>
 
-              {/* AI Recommendations */}
-              <Panel style={{padding:'14px 16px',borderColor:'rgba(167,139,250,.2)'}}>
-                <Label style={{color:C.purple}}>AI · Recommandations Opérationnelles</Label>
+              {/* Ce qu'il faut savoir : phrases calculées depuis les convois et voyages chargés */}
+              <Panel style={{padding:'14px 16px'}}>
+                <Label>À retenir</Label>
                 {[
-                  {icon:'✦',
+                  {icon:'🧳',
                    text: absents.length>0
                     ? `${absents.length} personne(s) ${guesthouse?'en route':'hors camp'}. Taux d'occupation flotte (convois actifs): ${rotations.filter(r=>r.statut!=='retour').length>0?Math.round(rotations.filter(r=>r.statut!=='retour').reduce((s,r)=>s+(r.places_occupees||0)+(r.places_reservees||0),0)/rotations.filter(r=>r.statut!=='retour').reduce((s,r)=>s+(r.nb_places_total||15),0)*100):0}%.`
-                    : guesthouse ? 'Aucun déplacement en cours pour la Guest House.' : 'Tout le personnel est présent au camp. Aucun déplacement actif.',
-                   conf:'Données temps réel'},
-                  {icon:'✦',
+                    : guesthouse ? 'Aucun déplacement en cours pour la Guest House.' : 'Tout le personnel est présent au camp. Aucun déplacement actif.'},
+                  {icon:'🚌',
                    text: rotations.filter(r=>r.places_libres>0 && r.statut!=='retour').length > 0
                     ? `${rotations.filter(r=>r.places_libres>0 && r.statut!=='retour').reduce((s,r)=>s+r.places_libres,0)} siège(s) disponible(s) sur ${rotations.filter(r=>r.places_libres>0 && r.statut!=='retour').length} convoi(s) actif(s). Optimisez le remplissage.`
-                    : 'Aucun convoi actif avec des places libres actuellement.',
-                   conf:'Analyse occupation'},
-                  {icon:'✦',
+                    : 'Aucun convoi actif avec des places libres actuellement.'},
+                  {icon:'⬆️',
                    text: departs.length>0
                     ? `${departs.length} départ(s) prévu(s) aujourd'hui. Vérifiez la disponibilité véhicule et confirmez les embarquements.`
-                    : 'Aucun départ planifié pour aujourd\'hui.',
-                   conf:'Planning J'},
-                  {icon:'✦',
+                    : 'Aucun départ planifié pour aujourd\'hui.'},
+                  {icon:'🏠',
                    text: retours.length>0
                     ? `${retours.length} retour(s) attendu(s) aujourd'hui. Préparez la réaffectation des chambres.`
-                    : 'Aucun retour prévu aujourd\'hui.',
-                   conf:'Hébergement'},
+                    : 'Aucun retour prévu aujourd\'hui.'},
                 ].map((a,i)=>(
                   <div key={i} style={{display:'flex',gap:10,padding:'8px 0',
                     borderBottom:i<3?`0.5px solid rgba(255,255,255,.04)`:'none'}}>
                     <div style={{width:24,height:24,borderRadius:'50%',
-                      background:'rgba(167,139,250,.15)',border:`0.5px solid rgba(167,139,250,.3)`,
+                      background:`${C.accent}18`,border:`0.5px solid ${C.accent}40`,
                       display:'flex',alignItems:'center',justifyContent:'center',
-                      flexShrink:0,fontSize:12,color:C.purple}}>{a.icon}</div>
+                      flexShrink:0,fontSize:12,color:'#7A5200'}}>{a.icon}</div>
                     <div>
                       <div style={{fontSize:12,color:C.text,lineHeight:1.5}}>{a.text}</div>
-                      <div style={{fontFamily:'JetBrains Mono,monospace',fontSize:9,
-                        color:C.purple,marginTop:2}}>{a.conf}</div>
                     </div>
                   </div>
                 ))}
@@ -1097,7 +1091,7 @@ export default function MissionControl({ guesthouse = false }) {
                 </button>
                 {isAdmin && (
                   <button className="mc-btn mc-btn-primary" onClick={()=>setShowCreate('rotation')}>
-                    ✦ Nouvelle rotation
+                    Nouvelle rotation
                   </button>
                 )}
               </div>
@@ -1659,7 +1653,7 @@ export default function MissionControl({ guesthouse = false }) {
                   {isAdmin && (
                     <button className="mc-btn mc-btn-primary"
                       onClick={()=>setShowCreate('rotation')}>
-                      ✦ Créer une rotation
+                      Créer une rotation
                     </button>
                   )}
                 </Panel>
@@ -1752,7 +1746,7 @@ export default function MissionControl({ guesthouse = false }) {
                 {nbSel > 0 && (
                   <div style={{background:C.panel,border:`1px solid ${C.border}`,borderRadius:10,padding:16}}>
                     <div style={{display:'flex',gap:6,marginBottom:12,flexWrap:'wrap'}}>
-                      {[['nouvelle','✦ Nouvelle rotation'],['existante','🔗 Ajouter à une rotation existante']].map(([m,l])=>(
+                      {[['nouvelle','Nouvelle rotation'],['existante','🔗 Ajouter à une rotation existante']].map(([m,l])=>(
                         <button key={m} className={`mc-tab ${organiserMode===m?'active':''}`} onClick={()=>setOrganiserMode(m)}>{l}</button>
                       ))}
                     </div>
@@ -1864,7 +1858,7 @@ export default function MissionControl({ guesthouse = false }) {
                         } else { toast.error(d.error || 'Erreur') }
                       })}>
                       {enCours.organiser ? '⏳ Organisation en cours…' : <>
-                      {organiserMode==='existante' ? `🔗 Ajouter ${nbSel} voyageur(s) à la rotation` : (convoiAuto ? `✦ Organiser le convoi (${nbSel} voyageur(s))` : `✦ Créer la rotation (${nbSel} voyageur(s))`)}</>}
+                      {organiserMode==='existante' ? `🔗 Ajouter ${nbSel} voyageur(s) à la rotation` : (convoiAuto ? `Organiser le convoi (${nbSel} voyageur(s))` : `Créer la rotation (${nbSel} voyageur(s))`)}</>}
                     </button>
                   </div>
                 )}
@@ -2759,7 +2753,7 @@ export default function MissionControl({ guesthouse = false }) {
                         <div style={{display:'flex',gap:10,marginTop:4,paddingLeft:26,color:C.muted,flexWrap:'wrap'}}>
                           {e.vehicule_nom && <span>🚗 <b style={{color:C.text}}>{e.vehicule_nom}</b>{e.vehicule_matricule?` (${e.vehicule_matricule})`:''}</span>}
                           {e.conducteur && <span>🧑‍✈️ {e.conducteur}</span>}
-                          {e.reference && <span style={{fontFamily:'monospace'}}>{e.reference}</span>}
+                          {e.reference && <span style={{fontFamily:'Icones, monospace'}}>{e.reference}</span>}
                           {e.billet_fichier && (
                             <a href={e.billet_fichier} download={`billet-${e.reference||e.id}.pdf`} onClick={ev=>ev.stopPropagation()}
                               style={{color:C.green,textDecoration:'underline'}}>🎫 Billet</a>
@@ -2932,7 +2926,7 @@ export default function MissionControl({ guesthouse = false }) {
                 alignItems:'center',marginBottom:20}}>
                 <div>
                   <div style={{fontSize:16,fontWeight:800,color:C.text}}>
-                    {showCreate==='rotation' ? '✦ Nouvelle rotation groupe' : '🧳 Voyage individuel'}
+                    {showCreate==='rotation' ? 'Nouvelle rotation groupe' : '🧳 Voyage individuel'}
                   </div>
                   <div style={{fontSize:11,color:C.muted,marginTop:2}}>
                     {showCreate==='rotation'
@@ -3203,7 +3197,7 @@ export default function MissionControl({ guesthouse = false }) {
                     style={{width:'100%',justifyContent:'center',padding:13,fontSize:14}}
                     disabled={saving||!formRot.date_depart||formRot._origineValide===false||formRot._destinationValide===false}
                     onClick={creerRotation}>
-                    {saving ? '⏳ Création...' : `✦ Créer le convoi ${formRot.vehicule||'—'}`}
+                    {saving ? '⏳ Création...' : `Créer le convoi ${formRot.vehicule||'—'}`}
                   </button>
                 </div>
               )}

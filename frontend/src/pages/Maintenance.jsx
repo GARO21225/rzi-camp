@@ -27,7 +27,7 @@ class MaintenanceBoundary extends React.Component {
         </div>
         <div style={{ background: '#fef2f2', border: '1px solid #fca5a5', borderRadius: 10,
           padding: '10px 16px', fontSize: 11, color: '#991b1b', maxWidth: 400,
-          margin: '0 auto 16px', fontFamily: 'monospace' }}>
+          margin: '0 auto 16px', fontFamily: 'Icones, monospace' }}>
           {String(this.state.err?.message || this.state.err)}
         </div>
         <button onClick={() => this.setState({ err: null })}

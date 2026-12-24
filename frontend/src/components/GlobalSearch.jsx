@@ -80,7 +80,7 @@ export default function GlobalSearch({ onNavigate }) {
   return (
     <div ref={ref} style={{ position:'relative', flex:1, maxWidth: onNavigate ? 'none' : 340 }}>
       <div className="global-search">
-        <span style={{ fontSize:15, opacity:.7 }}>🔍</span>
+        <span aria-hidden="true" style={{ fontSize:15, color:'rgba(255,255,255,.75)' }}>🔍</span>
         <input
           value={q}
           onChange={e => setQ(e.target.value)}

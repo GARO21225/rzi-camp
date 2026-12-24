@@ -66,7 +66,7 @@ export default function SalleControle() {
           </div>
         </div>
         <div style={{ textAlign:'right' }}>
-          <div style={{ fontSize:34, fontWeight:900, fontFamily:'monospace', color:'#38bdf8' }}>
+          <div style={{ fontSize:34, fontWeight:900, fontFamily:'Icones, monospace', color:'#38bdf8' }}>
             {horloge.toLocaleTimeString('fr-FR')}
           </div>
           <div style={{ fontSize:13, color:'#64748b' }}>
@@ -85,7 +85,7 @@ export default function SalleControle() {
           <div key={i} style={{ background:'rgba(255,255,255,.04)', border:'1px solid rgba(255,255,255,.08)',
             borderRadius:18, padding:'24px 20px', textAlign:'center' }}>
             <div style={{ fontSize:32, marginBottom:6 }}>{k.icone}</div>
-            <div style={{ fontSize:44, fontWeight:900, color:k.couleur, fontFamily:'monospace', lineHeight:1 }}>{k.valeur}</div>
+            <div style={{ fontSize:44, fontWeight:900, color:k.couleur, fontFamily:'Icones, monospace', lineHeight:1 }}>{k.valeur}</div>
             <div style={{ fontSize:13, color:'#94a3b8', marginTop:8, textTransform:'uppercase', letterSpacing:1 }}>{k.label}</div>
           </div>
         ))}

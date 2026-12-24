@@ -169,7 +169,7 @@ export default function BoutiquePOS() {
       {debugLog.length > 0 && (
         <details style={{ background:'#0f172a', borderRadius:8, padding:'6px 10px', marginBottom:8, fontSize:10 }}>
           <summary style={{ color:'var(--rzc-text-4)', cursor:'pointer' }}>🔍 Debug ({debugLog.length})</summary>
-          {debugLog.map((l,i)=><div key={i} style={{color:'var(--rzc-border-light)',fontFamily:'monospace',marginTop:2}}>{l}</div>)}
+          {debugLog.map((l,i)=><div key={i} style={{color:'var(--rzc-border-light)',fontFamily:'Icones, monospace',marginTop:2}}>{l}</div>)}
           <button onClick={()=>setDebugLog([])} style={{background:'var(--rzc-text-2)',color:'var(--rzc-white)',border:'none',borderRadius:4,padding:'2px 8px',cursor:'pointer',marginTop:4,fontSize:10}}>Effacer</button>
         </details>
       )}
@@ -192,7 +192,7 @@ export default function BoutiquePOS() {
             ['📦 Articles dispo', articles.filter(a=>a.actif).length, '#93c5fd'],
           ].map(([l, v, c]) => (
             <div key={l} style={{ background: 'rgba(255,255,255,.1)', borderRadius: 10, padding: '10px 14px', textAlign: 'center' }}>
-              <div style={{ fontFamily: 'monospace', fontSize: 20, fontWeight: 900, color: c }}>{v}</div>
+              <div style={{ fontFamily: 'Icones, monospace', fontSize: 20, fontWeight: 900, color: c }}>{v}</div>
               <div style={{ fontSize: 10, color: 'rgba(255,255,255,.6)', marginTop: 2 }}>{l}</div>
             </div>
           ))}
@@ -254,7 +254,7 @@ export default function BoutiquePOS() {
                       <div style={{ fontSize: 28, marginBottom: 6, textAlign: 'center' }}>🛒</div>
                       <div style={{ fontWeight: 700, fontSize: 12, color: '#1e293b', overflow: 'hidden',
                         textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{a.nom}</div>
-                      <div style={{ fontWeight: 900, color: 'var(--rzc-navy)', fontSize: 13, fontFamily: 'monospace' }}>
+                      <div style={{ fontWeight: 900, color: 'var(--rzc-navy)', fontSize: 13, fontFamily: 'Icones, monospace' }}>
                         {parseInt(a.prix).toLocaleString()} <span style={{ fontSize: 9, color: 'var(--rzc-text-4)' }}>FCFA</span>
                       </div>
                       <div style={{ fontSize: 10, color: 'var(--rzc-text-4)' }}>Stock: {a.stock}</div>
@@ -296,7 +296,7 @@ export default function BoutiquePOS() {
                           <div style={{ height: '100%', width: `${Math.max(2, 100 - bonAgent.pourcentage)}%`, borderRadius: 99,
                             background: bonAgent.credit_restant > 30000 ? '#16a34a' : bonAgent.credit_restant > 10000 ? '#f59e0b' : '#dc2626' }} />
                         </div>
-                        <div style={{ fontWeight: 900, fontSize: 14, color: 'var(--rzc-navy)', fontFamily: 'monospace' }}>
+                        <div style={{ fontWeight: 900, fontSize: 14, color: 'var(--rzc-navy)', fontFamily: 'Icones, monospace' }}>
                           {parseInt(bonAgent.credit_restant).toLocaleString()} FCFA
                         </div>
                       </div>
@@ -339,7 +339,7 @@ export default function BoutiquePOS() {
                     <div style={{ background: 'linear-gradient(135deg,#0f2447,#1e3a8a)', borderRadius: 10, padding: '10px 14px',
                       marginBottom: 10, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                       <span style={{ color: 'rgba(255,255,255,.7)', fontSize: 12 }}>TOTAL</span>
-                      <span style={{ fontFamily: 'monospace', fontSize: 20, fontWeight: 900, color: '#f0a500' }}>{total.toLocaleString()} <span style={{ fontSize: 10 }}>FCFA</span></span>
+                      <span style={{ fontFamily: 'Icones, monospace', fontSize: 20, fontWeight: 900, color: '#f0a500' }}>{total.toLocaleString()} <span style={{ fontSize: 10 }}>FCFA</span></span>
                     </div>
 
                     {/* Mode paiement */}
@@ -397,7 +397,7 @@ export default function BoutiquePOS() {
               ['🎫 Par bon', consos.filter(c => c.mode_paiement === 'bon').length, '#7c3aed'],
             ].map(([l, v, c]) => (
               <div key={l} style={{ background: 'var(--rzc-white)', borderRadius: 12, padding: '12px 16px', borderTop: `3px solid ${c}`, boxShadow: '0 1px 4px rgba(0,0,0,.06)' }}>
-                <div style={{ fontFamily: 'monospace', fontSize: 22, fontWeight: 900, color: c }}>{v}</div>
+                <div style={{ fontFamily: 'Icones, monospace', fontSize: 22, fontWeight: 900, color: c }}>{v}</div>
                 <div style={{ fontSize: 10, color: 'var(--rzc-text-4)', textTransform: 'uppercase', letterSpacing: 1, marginTop: 3 }}>{l}</div>
               </div>
             ))}
@@ -423,12 +423,12 @@ export default function BoutiquePOS() {
                 <tbody>
                   {consos.map((c, i) => (
                     <tr key={c.id} style={{ borderTop: '1px solid #f1f5f9', background: i % 2 ? '#fafafa' : 'var(--rzc-white)' }}>
-                      <td style={{ padding: '10px 14px', fontFamily: 'monospace', fontSize: 11, color: 'var(--rzc-text-3)' }}>
+                      <td style={{ padding: '10px 14px', fontFamily: 'Icones, monospace', fontSize: 11, color: 'var(--rzc-text-3)' }}>
                         {new Date(c.date_conso).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}
                       </td>
                       <td style={{ padding: '10px 14px', fontSize: 12, fontWeight: 600 }}>{c.personnel_nom&&c.personnel_nom!=='—'?c.personnel_nom:'Anonyme'}</td>
                       <td style={{ padding: '10px 14px', fontSize: 12 }}>🛒 {c.article_nom}</td>
-                      <td style={{ padding: '10px 14px', fontFamily: 'monospace', textAlign: 'center' }}>{c.quantite}</td>
+                      <td style={{ padding: '10px 14px', fontFamily: 'Icones, monospace', textAlign: 'center' }}>{c.quantite}</td>
                       <td style={{ padding: '10px 14px', fontWeight: 800, color: 'var(--rzc-navy)' }}>
                         {(parseInt(c.montant)||Math.round(parseFloat(c.article_prix||0)*parseInt(c.quantite||1))||0).toLocaleString()} FCFA
                       </td>

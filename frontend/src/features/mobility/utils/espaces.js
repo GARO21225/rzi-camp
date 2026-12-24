@@ -7,7 +7,7 @@ export const ESPACES = [
   { id: 'planification', label: '🗓️ Planification', vues: [
     ['rotations', '🚀 Rotations'], ['organiser', '📋 À organiser', true], ['calendrier', '🗓️ Calendrier'], ['gantt', '📅 Gantt'],
   ] },
-  { id: 'exploitation', label: '🛰️ Exploitation', vues: [['command', '🛰️ Command'], ['direct', '📡 En direct', true]] },
+  { id: 'exploitation', label: '🛰️ Exploitation', vues: [['command', '🛰️ Suivi du jour'], ['direct', '📡 En direct', true]] },
   { id: 'passagers', label: '🎫 Passagers', vues: [['liste', '🎫 Tous les voyages'], ['manifest', '📋 Manifest']] },
   { id: 'validations', label: '✅ Validations', admin: true, vues: [['validations', 'Demandes à valider']] },
 ]

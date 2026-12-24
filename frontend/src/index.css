@@ -390,7 +390,7 @@ input, select, textarea {
   --rzc-radius-lg:  16px;
 
   /* Typographie */
-  --rzc-font:       'IBM Plex Sans', system-ui, sans-serif;
+  --rzc-font:       'IBM Plex Sans', Icones, system-ui, sans-serif;
   --rzc-font-mono:  'JetBrains Mono', monospace;
 }
 
@@ -859,13 +859,7 @@ input:focus, select:focus, textarea:focus {
   -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
   animation: tbEntree 520ms var(--ease-drawer) both;
 }
-@supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
-  .bottom-tab-bar {
-    background: rgba(8,24,54,.84);
-    -webkit-backdrop-filter: blur(18px) saturate(160%);
-    backdrop-filter: blur(18px) saturate(160%);
-  }
-}
+/* Pas de flou derrière cette barre : elle reste au-dessus de la page qui défile, le téléphone le recalculait à chaque image (24/12/2026). */
 @keyframes tbEntree { from { transform: translateY(calc(100% + 28px)); } to { transform: none; } }
 
 .tb-pastille {
@@ -1043,3 +1037,13 @@ body:has(.bottom-tab-bar) .pwa-invite { bottom: calc(92px + var(--zone-bas)) !im
 
 /* Texte lu par les lecteurs d'écran, invisible à l'écran */
 .lecteur-ecran { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+
+/* ── Fluidité sur téléphone et tablette (24/12/2026) ──
+   Le flou derrière une fenêtre se recalcule à chaque image (ouverture, défilement) : le voile sombre suffit. */
+@media (pointer: coarse) {
+  .modal-overlay, .ghx-voile, [style*="backdrop-filter"] { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+}
+/* Boutons et champs : la police de la page (celle du système ne connaît pas les icônes au trait) */
+button, input, select, textarea { font-family: inherit; }
+/* Icônes au trait (assets/polices) : une seule couleur, celle du texte */
+html { font-variant-emoji: text; }

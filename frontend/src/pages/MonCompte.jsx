@@ -329,7 +329,7 @@ export default function MonCompte() {
           <button role="switch" aria-checked={verrou} onClick={basculerVerrou}
             style={{ width:52, height:30, borderRadius:99, border:'none', cursor:'pointer', position:'relative', flexShrink:0,
               background: verrou ? '#16a34a' : '#cbd5e1', transition:'background .2s' }}>
-            <span style={{ position:'absolute', top:3, left: verrou ? 25 : 3, width:24, height:24, borderRadius:'50%', background:'#fff', transition:'left .2s' }} />
+            <span style={{ position:'absolute', top:3, left:3, transform: verrou ? 'translateX(22px)' : 'none', width:24, height:24, borderRadius:'50%', background:'#fff', transition:'transform .15s ease-out' }} />
           </button>
         </div>
       )}

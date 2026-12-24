@@ -683,7 +683,7 @@ export default function InductionCamp() {
             <button className="ic-btn ic-btn-primary"
               style={{width:'100%',padding:'16px',fontSize:16,borderRadius:14}}
               onClick={()=>setEtape(1)}>
-              Commencer l'induction ✦
+              Commencer l'induction
             </button>
           </div>
         )}

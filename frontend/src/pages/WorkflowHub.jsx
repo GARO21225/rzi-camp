@@ -204,7 +204,7 @@ export default function WorkflowHub() {
         ].map(([l,v,c])=>(
           <div key={l} style={{background:'var(--rzc-white)',borderRadius:12,padding:'12px 14px',
             borderTop:`3px solid ${c}`,boxShadow:'0 1px 4px rgba(0,0,0,.06)'}}>
-            <div style={{fontFamily:'monospace',fontSize:22,fontWeight:900,color:c}}>{v}</div>
+            <div style={{fontFamily:'Icones, monospace',fontSize:22,fontWeight:900,color:c}}>{v}</div>
             <div style={{fontSize:10,color:'var(--rzc-text-4)',marginTop:2}}>{l}</div>
           </div>
         ))}
@@ -218,7 +218,7 @@ export default function WorkflowHub() {
           onViewAll={()=>navigate('/maintenance')}/>
 
         <WorkflowCard
-          icon="🚌" title="Voyages" color="linear-gradient(135deg,#7c3aed,#6d28d9)"
+          icon="🚌" title="Voyages" color="linear-gradient(135deg,#0F2A5C,#33408b)"
           count={voyagesData.length} items={voyagesData} loading={loading}
           onViewAll={()=>navigate('/voyages')}/>
 

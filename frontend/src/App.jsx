@@ -114,7 +114,7 @@ class GlobalErrorBoundary extends Component {
   render() {
     if (this.state.hasError) {
       return (
-        <div style={{padding:40,textAlign:'center',fontFamily:'sans-serif'}}>
+        <div style={{padding:40,textAlign:'center',fontFamily:'Icones, sans-serif'}}>
           <div style={{fontSize:48,marginBottom:16}}>⚠️</div>
           <div style={{fontSize:20,fontWeight:700,color:'#dc2626',marginBottom:8}}>
             Une erreur s'est produite

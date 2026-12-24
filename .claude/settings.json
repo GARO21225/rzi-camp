@@ -12,6 +12,19 @@
           }
         ]
       }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=\"$CLAUDE_PROJECT_DIR/scripts/verifier-style.mjs\"; [ -f \"$f\" ] || f=\"$CLAUDE_PROJECT_DIR/rzi-camp/scripts/verifier-style.mjs\"; if [ -f \"$f\" ]; then node \"$f\"; fi",
+            "timeout": 20,
+            "statusMessage": "Contrôle du style et de la fluidité…"
+          }
+        ]
+      }
     ]
   }
 }

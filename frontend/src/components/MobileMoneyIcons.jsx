@@ -8,7 +8,7 @@ import React from 'react'
  * sans reproduire l'artwork exact d'une marque tierce.
  */
 
-const base = { display:'inline-flex', alignItems:'center', justifyContent:'center', borderRadius:8, fontWeight:800, fontFamily:'system-ui,sans-serif', flexShrink:0 }
+const base = { display:'inline-flex', alignItems:'center', justifyContent:'center', borderRadius:8, fontWeight:800, fontFamily:'Icones, system-ui,sans-serif', flexShrink:0 }
 
 export function OrangeMoneyIcon({ size=28 }) {
   return (

@@ -559,7 +559,7 @@ export default function MapPage() {
           </button>
         )}
 
-        <div style={{marginLeft:'auto',display:'flex',gap:8,fontSize:10,fontFamily:'monospace'}}>
+        <div style={{marginLeft:'auto',display:'flex',gap:8,fontSize:10,fontFamily:'Icones, monospace'}}>
           {[['Libre','var(--rzc-green)'],['Occupé','var(--rzc-red)'],['Réservé','var(--rzc-blue)']].map(([l,c])=>(
             <span key={l} style={{display:'flex',alignItems:'center',gap:3,color:'var(--text-dim)',cursor:'pointer'}}
               onClick={()=>setFilterStatut(filterStatut===l?'':l)}>
@@ -755,7 +755,7 @@ export default function MapPage() {
             const st = POI_STYLE[poi.categorie] || POI_STYLE.autre
             const iconeAffichee = iconePoi(poi.categorie)
             const popupContent = (
-              <div style={{fontFamily:'sans-serif',minWidth:180}}>
+              <div style={{fontFamily:'Icones, sans-serif',minWidth:180}}>
                 <div style={{fontWeight:700,color:st.color,fontSize:14,marginBottom:4}}>{iconeAffichee} {poi.nom}</div>
                 <div style={{fontSize:11,color:'#64748b',marginBottom:6}}>{GROUPE_LABEL[COUCHE_SIG[poi.categorie]] || 'Point d\'intérêt'} — {poi.categorie_label}</div>
                 {poi.description && !/^Importé de /.test(poi.description) && <div style={{fontSize:12,marginBottom:8}}>{poi.description}</div>}
@@ -846,7 +846,7 @@ export default function MapPage() {
               <Polyline key={`chemin-${c.id}`} positions={c.points} color={st.color} weight={4}
                 dashArray={st.dash} opacity={0.85}>
                 <Popup>
-                  <div style={{fontFamily:'sans-serif'}}>
+                  <div style={{fontFamily:'Icones, sans-serif'}}>
                     <div style={{fontSize:11,color:'#64748b',marginBottom:2}}>{GROUPE_LABEL[COUCHE_SIG[c.type_chemin]] || 'Circulation / Aménagements'}</div>
                     <b style={{color:st.color}}>{st.label}</b>{c.nom && <> — {c.nom}</>}
                     {isSuperuser && (
@@ -872,7 +872,7 @@ export default function MapPage() {
             const st = CHEMIN_STYLE.talus
             const popup = (
               <Popup>
-                <div style={{fontFamily:'sans-serif'}}>
+                <div style={{fontFamily:'Icones, sans-serif'}}>
                   <div style={{fontSize:11,color:'#64748b',marginBottom:2}}>{GROUPE_LABEL.relief}</div>
                   <b style={{color:st.color}}>{st.label}</b>{c.nom && <> — {c.nom}</>}
                   {isSuperuser && (
@@ -901,7 +901,7 @@ export default function MapPage() {
             const st = CHEMIN_STYLE.escalier
             const popup = (
               <Popup>
-                <div style={{fontFamily:'sans-serif'}}>
+                <div style={{fontFamily:'Icones, sans-serif'}}>
                   <div style={{fontSize:11,color:'#64748b',marginBottom:2}}>{GROUPE_LABEL.circulation}</div>
                   <b style={{color:st.color}}>{st.label}</b>{c.nom && <> — {c.nom}</>}
                   {isSuperuser && (
@@ -933,7 +933,7 @@ export default function MapPage() {
               <Polyline key={`chemin-${c.id}`} positions={c.points} color={st.color} weight={5} opacity={0.95}>
                 <Tooltip sticky opacity={0.95}>{st.label}{c.nom ? ` — ${c.nom}` : ''}</Tooltip>
                 <Popup>
-                  <div style={{fontFamily:'sans-serif'}}>
+                  <div style={{fontFamily:'Icones, sans-serif'}}>
                     <div style={{fontSize:11,color:'#64748b',marginBottom:2}}>{GROUPE_LABEL.securite_delim}</div>
                     <b style={{color:st.color}}>{st.label}</b>{c.nom && <> — {c.nom}</>}
                     {isSuperuser && (
@@ -1066,7 +1066,7 @@ export default function MapPage() {
                 <textarea value={poiForm.description} onChange={e=>setPoiForm(f=>({...f,description:e.target.value}))}
                   placeholder="Description (optionnel)"
                   style={{border:'2px solid var(--border)',borderRadius:8,padding:'8px 10px',fontSize:12,outline:'none',minHeight:50,resize:'vertical'}}/>
-                <div style={{fontSize:10,color:'#94a3b8',fontFamily:'monospace'}}>
+                <div style={{fontSize:10,color:'#94a3b8',fontFamily:'Icones, monospace'}}>
                   {poiDraft.lat.toFixed(6)}, {poiDraft.lng.toFixed(6)}
                 </div>
                 <div style={{display:'flex',gap:8}}>
@@ -1095,7 +1095,7 @@ export default function MapPage() {
                 style={{background:'none',border:'none',fontSize:14,cursor:'pointer',color:'var(--text-dim)'}}>✕</button>
             </div>
           )}
-          <div style={{fontFamily:'monospace',fontSize:9,color:'var(--text-dim)',letterSpacing:2,marginBottom:8,textTransform:'uppercase'}}>Légende</div>
+          <div style={{fontFamily:'Icones, monospace',fontSize:9,color:'var(--text-dim)',letterSpacing:2,marginBottom:8,textTransform:'uppercase'}}>Légende</div>
           {[['Libre','var(--rzc-green)'],['Occupé','var(--rzc-red)'],['Réservé','var(--rzc-blue)'],['Maintenance','var(--rzc-ore-gold)']].map(([l,c])=>(
             <div key={l} style={{display:'flex',alignItems:'center',gap:8,margin:'4px 0',cursor:'pointer'}}
               onClick={()=>setFilterStatut(filterStatut===l?'':l)}>
@@ -1107,7 +1107,7 @@ export default function MapPage() {
 
           {/* Couches SIG (résidences / infrastructures / circulation / relief / sécurité) */}
           <div style={{marginTop:10,paddingTop:8,borderTop:'1px solid var(--border)'}}>
-            <div style={{fontFamily:'monospace',fontSize:9,color:'var(--text-dim)',letterSpacing:2,marginBottom:6,textTransform:'uppercase'}}>Couches SIG</div>
+            <div style={{fontFamily:'Icones, monospace',fontSize:9,color:'var(--text-dim)',letterSpacing:2,marginBottom:6,textTransform:'uppercase'}}>Couches SIG</div>
             {COUCHES_TOGGLE.map(([code,label])=>(
               <label key={code} style={{display:'flex',alignItems:'center',gap:8,margin:'4px 0',cursor:'pointer',fontSize:11,fontWeight:couchesActives[code]?700:400,opacity:couchesActives[code]?1:.5}}>
                 <input type="checkbox" checked={!!couchesActives[code]} onChange={()=>toggleCouche(code)} style={{cursor:'pointer'}}/>

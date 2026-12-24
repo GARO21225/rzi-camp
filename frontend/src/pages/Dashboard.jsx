@@ -754,7 +754,7 @@ export default function Dashboard() {
       {/* ── DIGITAL TWIN + ALERTES ── */}
       <div style={{ display: 'grid', gridTemplateColumns: isMobile ? 'minmax(0,1fr)' : 'minmax(0,1.7fr) minmax(280px,1fr)', gap: 14, marginBottom: 18 }}>
 
-        <Panel title="🗺️ Carte du camp — Digital Twin"
+        <Panel title="🗺️ Carte du camp"
           action={
             <span style={{ fontSize: 11, color: 'var(--rzc-text-3)' }}>
               {dbBats.length} structure(s) géolocalisée(s)

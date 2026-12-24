@@ -195,7 +195,7 @@ function AnalysesPanel({ periode, onPeriodeChange, data, loading, onLoad }) {
                       <div style={{fontSize:11,color:'var(--rzc-text-3)',fontWeight:600,marginBottom:4,display:'flex',alignItems:'center',gap:6}}>
                         {['om','wave','mtn','moov'].includes(key) ? <MobileMoneyBadge operateur={key} size={18} showLabel={false}/> : icon} {label}
                       </div>
-                      <div style={{fontFamily:'monospace',fontSize:16,fontWeight:800,color:'var(--rzc-text)'}}>{m.total.toLocaleString()} <span style={{fontSize:10,fontWeight:600}}>FCFA</span></div>
+                      <div style={{fontFamily:'Icones, monospace',fontSize:16,fontWeight:800,color:'var(--rzc-text)'}}>{m.total.toLocaleString()} <span style={{fontSize:10,fontWeight:600}}>FCFA</span></div>
                       <div style={{fontSize:10,color:'var(--rzc-text-4)'}}>{m.count} transaction{m.count>1?'s':''}</div>
                     </div>
                   )
@@ -213,7 +213,7 @@ function AnalysesPanel({ periode, onPeriodeChange, data, loading, onLoad }) {
               ['📈 Panier moyen',data.nb_transactions?`${Math.round(data.total_ca/data.nb_transactions).toLocaleString()} FCFA`:'—','#f59e0b','CA total ÷ nombre de transactions'],
             ].map(([l,v,c,formule])=>(
               <div key={l} style={{background:'var(--rzc-white)',borderRadius:12,padding:'14px 16px',borderTop:`3px solid ${c}`,boxShadow:'0 1px 6px rgba(0,0,0,.07)'}}>
-                <div style={{fontFamily:'monospace',fontSize:20,fontWeight:900,color:c}}>{v}</div>
+                <div style={{fontFamily:'Icones, monospace',fontSize:20,fontWeight:900,color:c}}>{v}</div>
                 <div style={{fontSize:11,color:'var(--rzc-text-4)',marginTop:3}}>{l}</div>
                 <div style={{fontSize:9.5,color:'var(--rzc-text-4)',marginTop:5,lineHeight:1.35,fontStyle:'italic'}}>{formule}</div>
               </div>
@@ -295,7 +295,7 @@ function AnalysesPanel({ periode, onPeriodeChange, data, loading, onLoad }) {
                 return (
                   <div key={i} style={{padding:'10px 12px',background:`${col}10`,borderRadius:10,borderLeft:`3px solid ${col}`}}>
                     <div style={{fontWeight:700,fontSize:12,color:col}}>{cat.article__categorie||'autre'}</div>
-                    <div style={{fontFamily:'monospace',fontSize:16,fontWeight:900,color:col,margin:'4px 0'}}>
+                    <div style={{fontFamily:'Icones, monospace',fontSize:16,fontWeight:900,color:col,margin:'4px 0'}}>
                       {cat.ca.toLocaleString()} FCFA
                     </div>
                     <div style={{fontSize:10,color:'var(--rzc-text-4)'}}>{cat.qte} unités · {pct}% du CA</div>
@@ -319,7 +319,7 @@ function AnalysesPanel({ periode, onPeriodeChange, data, loading, onLoad }) {
                     return (
                       <div key={i} title={`${d.jour}: ${d.ca.toLocaleString()} FCFA`}
                         style={{flex:1,display:'flex',flexDirection:'column',alignItems:'center',gap:2,cursor:'help'}}>
-                        <div style={{width:'100%',background:'var(--rzc-navy)',borderRadius:'3px 3px 0 0',height:h,minHeight:2,transition:'height .2s'}}/>
+                        <div style={{width:'100%',background:'var(--rzc-navy)',borderRadius:'3px 3px 0 0',height:h,minHeight:2}}/>
                         <div style={{fontSize:7,color:'var(--rzc-text-4)',transform:'rotate(-45deg)',whiteSpace:'nowrap'}}>
                           {new Date(d.jour).toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit'})}
                         </div>
@@ -421,7 +421,7 @@ function GererBonsPanel({ bons, personnel, annee, onRefresh }) {
           </div>
         </div>
         <div style={{textAlign:'right',fontSize:12}}>
-          <div style={{fontFamily:'monospace',fontSize:20,fontWeight:900,color:'#f0a500'}}>
+          <div style={{fontFamily:'Icones, monospace',fontSize:20,fontWeight:900,color:'#f0a500'}}>
             {totalRestant.toLocaleString()}
           </div>
           <div style={{color:'rgba(255,255,255,.6)'}}>FCFA restants / {totalCredit.toLocaleString()}</div>
@@ -437,7 +437,7 @@ function GererBonsPanel({ bons, personnel, annee, onRefresh }) {
             ['🛒 Total consommé',`${totalUtilise.toLocaleString()} FCFA`,'#dc2626'],
           ].map(([l,v,c])=>(
             <div key={l} style={{background:'var(--rzc-charcoal)',borderRadius:10,padding:'12px 14px',borderTop:`3px solid ${c}`}}>
-              <div style={{fontFamily:'monospace',fontSize:16,fontWeight:900,color:c}}>{v}</div>
+              <div style={{fontFamily:'Icones, monospace',fontSize:16,fontWeight:900,color:c}}>{v}</div>
               <div style={{fontSize:10,color:'var(--rzc-text-4)',marginTop:2}}>{l}</div>
             </div>
           ))}
@@ -516,7 +516,7 @@ function GererBonsPanel({ bons, personnel, annee, onRefresh }) {
                     <span style={{fontSize:11,color:'var(--rzc-text-4)',marginLeft:8}}>{b.personnel_info?.societe}</span>
                   </div>
                   <div style={{textAlign:'right'}}>
-                    <span style={{fontFamily:'monospace',fontWeight:900,fontSize:14,
+                    <span style={{fontFamily:'Icones, monospace',fontWeight:900,fontSize:14,
                       color:barColor}}>{parseInt(b.credit_restant).toLocaleString()}</span>
                     <span style={{fontSize:9,color:'var(--rzc-text-4)',marginLeft:3}}>/ {parseInt(b.credit_initial).toLocaleString()} FCFA</span>
                   </div>
@@ -579,7 +579,7 @@ function GererBonsPanel({ bons, personnel, annee, onRefresh }) {
                 <label style={{display:'block',fontSize:11,fontWeight:700,color:'var(--rzc-text-3)',marginBottom:4}}>MONTANT À RESTITUER</label>
                 <input type="number" value={rembForm.montant} max={rembBon.credit_restant} min={1}
                   onChange={e=>setRembForm(f=>({...f,montant:Number(e.target.value)}))}
-                  style={{width:'100%',border:'1px solid var(--rzc-border-light)',borderRadius:9,padding:'9px 12px',fontSize:14,outline:'none',boxSizing:'border-box',fontFamily:'monospace'}}/>
+                  style={{width:'100%',border:'1px solid var(--rzc-border-light)',borderRadius:9,padding:'9px 12px',fontSize:14,outline:'none',boxSizing:'border-box',fontFamily:'Icones, monospace'}}/>
               </div>
               <div>
                 <label style={{display:'block',fontSize:11,fontWeight:700,color:'var(--rzc-text-3)',marginBottom:6}}>MOYEN DE PAIEMENT</label>
@@ -953,7 +953,7 @@ function ArticleCard({ a, qty, onAdd, compact=false }) {
             </span>
           </div>
           <div style={{display:'flex',justifyContent:'space-between',alignItems:'center'}}>
-            <div style={{fontWeight:900,color:cfg.c,fontSize:15,fontFamily:'monospace'}}>
+            <div style={{fontWeight:900,color:cfg.c,fontSize:15,fontFamily:'Icones, monospace'}}>
               {parseInt(a.prix).toLocaleString()}<span style={{fontSize:9,marginLeft:2}}>FCFA</span>
             </div>
             <div style={{fontSize:9.5,color:'var(--rzc-text-4)'}}>{a.stock} · {a.unite}</div>
@@ -1281,7 +1281,7 @@ export default function Boutique({ embedded = false } = {}) {
             ['💰 CA',`${(statsJour.montant||0).toLocaleString()} FCFA`,'#16a34a'],
             ['📦 Articles',articles.length,'#7c3aed']].map(([l,v,c])=>(
             <div key={l} style={{background:'var(--rzc-white)',borderRadius:12,padding:'12px 16px',borderTop:`3px solid ${c}`,boxShadow:'0 1px 4px rgba(0,0,0,.06)'}}>
-              <div style={{fontFamily:'monospace',fontSize:22,fontWeight:900,color:c}}>{v}</div>
+              <div style={{fontFamily:'Icones, monospace',fontSize:22,fontWeight:900,color:c}}>{v}</div>
               <div style={{fontSize:10,color:'var(--rzc-text-4)',textTransform:'uppercase',letterSpacing:1,marginTop:3}}>{l}</div>
             </div>
           ))}
@@ -1290,7 +1290,7 @@ export default function Boutique({ embedded = false } = {}) {
 
       {/* BANDEAU MODE RÉORGANISATION */}
       {reorganize && (
-        <div style={{background:'linear-gradient(135deg,#5b21b6,#7c3aed)',color:'var(--rzc-white)',borderRadius:12,
+        <div style={{background:'linear-gradient(135deg,#0F2A5C,#33408b)',color:'var(--rzc-white)',borderRadius:12,
           padding:'12px 18px',marginBottom:14,display:'flex',alignItems:'center',gap:12}}>
           <span style={{fontSize:22}}>↔️</span>
           <div style={{flex:1}}>
@@ -1495,7 +1495,7 @@ export default function Boutique({ embedded = false } = {}) {
                         </div>
                         <div style={{display:'flex',justifyContent:'space-between',alignItems:'center'}}>
                           <div>
-                            <span style={{fontFamily:'monospace',fontSize:16,fontWeight:900,
+                            <span style={{fontFamily:'Icones, monospace',fontSize:16,fontWeight:900,
                               color: bonAgent.credit_restant > 30000 ? '#16a34a'
                                 : bonAgent.credit_restant > 10000 ? '#f59e0b' : '#dc2626'}}>
                               {parseInt(bonAgent.credit_restant).toLocaleString()}
@@ -1662,7 +1662,7 @@ export default function Boutique({ embedded = false } = {}) {
                           display:'flex',alignItems:'center',gap:8,fontSize:12}}>
                           <MobileMoneyBadge operateur={modePaiement} size={18} showLabel={false}/>
                           {numerosMarchands[modePaiement] ? (
-                            <span>Envoyer à : <b style={{fontFamily:'monospace'}}>{numerosMarchands[modePaiement]}</b></span>
+                            <span>Envoyer à : <b style={{fontFamily:'Icones, monospace'}}>{numerosMarchands[modePaiement]}</b></span>
                           ) : (
                             <span style={{color:'#b45309'}}>Numéro marchand non configuré — Paramétrage &gt; Mobile Money</span>
                           )}
@@ -1719,7 +1719,7 @@ export default function Boutique({ embedded = false } = {}) {
                     </div>
                     <div style={{background:'linear-gradient(135deg,#0f2447,#1e3a8a)',borderRadius:12,padding:'12px 16px',marginBottom:10,display:'flex',justifyContent:'space-between',alignItems:'center'}}>
                       <span style={{color:'rgba(255,255,255,.7)',fontSize:13}}>TOTAL</span>
-                      <span style={{fontFamily:'monospace',fontSize:22,fontWeight:900,color:'#f0a500'}}>{totalP.toLocaleString()} <span style={{fontSize:11}}>FCFA</span></span>
+                      <span style={{fontFamily:'Icones, monospace',fontSize:22,fontWeight:900,color:'#f0a500'}}>{totalP.toLocaleString()} <span style={{fontSize:11}}>FCFA</span></span>
                     </div>
                     {msg&&<div style={{padding:'8px 12px',borderRadius:8,marginBottom:10,fontSize:12,fontWeight:600,
                       background:msg.type==='success'?'#f0fdf4':'#fef2f2',
@@ -1767,7 +1767,7 @@ export default function Boutique({ embedded = false } = {}) {
                           display:'flex',alignItems:'center',gap:8,fontSize:12}}>
                           <MobileMoneyBadge operateur={modePaiement} size={20} showLabel={false}/>
                           {numerosMarchands[modePaiement] ? (
-                            <span>Envoyer à : <b style={{fontFamily:'monospace'}}>{numerosMarchands[modePaiement]}</b></span>
+                            <span>Envoyer à : <b style={{fontFamily:'Icones, monospace'}}>{numerosMarchands[modePaiement]}</b></span>
                           ) : (
                             <span style={{color:'#b45309'}}>Numéro marchand non configuré — Paramétrage &gt; Mobile Money</span>
                           )}
@@ -1861,11 +1861,11 @@ export default function Boutique({ embedded = false } = {}) {
                   return (
                   <tr key={c.id} style={{borderTop:'1px solid #f1f5f9',background:i%2?'#fafafa':'var(--rzc-white)'}}>
                     <td style={{padding:'10px 14px',fontSize:11,color:'var(--rzc-text-3)'}}>{c.date_conso?new Date(c.date_conso).toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit'}):''}</td>
-                    <td style={{padding:'10px 14px',fontFamily:'monospace',fontSize:11,color:'var(--rzc-text-3)'}}>{new Date(c.date_conso||'').toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})}</td>
+                    <td style={{padding:'10px 14px',fontFamily:'Icones, monospace',fontSize:11,color:'var(--rzc-text-3)'}}>{new Date(c.date_conso||'').toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})}</td>
                     <td style={{padding:'10px 14px',fontSize:12,fontWeight:600}}>{c.personnel_nom&&c.personnel_nom!=='—'?c.personnel_nom:'Anonyme'}</td>
                     <td style={{padding:'10px 14px',fontSize:11.5,color:'var(--rzc-text-3)'}}>{c.valide_par_nom&&c.valide_par_nom!=='—'?c.valide_par_nom:'—'}</td>
                     <td style={{padding:'10px 14px',fontSize:12}}>{getEmoji(c.article_nom||'')} {c.article_nom}</td>
-                    <td style={{padding:'10px 14px',fontFamily:'monospace',textAlign:'center'}}>{c.quantite}</td>
+                    <td style={{padding:'10px 14px',fontFamily:'Icones, monospace',textAlign:'center'}}>{c.quantite}</td>
                     <td style={{padding:'10px 14px',fontWeight:800,color:'var(--rzc-navy)'}}>
                       {(parseInt(c.montant)||Math.round(parseFloat(c.article_prix||0)*parseInt(c.quantite||1))||0).toLocaleString()} FCFA
                     </td>
@@ -2157,7 +2157,7 @@ export default function Boutique({ embedded = false } = {}) {
                             <span style={{fontSize:22}}>{cfg.icon}</span>
                             <div>
                               <div style={{fontWeight:700,color:'#111827',fontSize:13}}>{a.nom}</div>
-                              <div style={{fontSize:11,color:'var(--rzc-text-4)',fontFamily:'monospace'}}>REF-{a.id}</div>
+                              <div style={{fontSize:11,color:'var(--rzc-text-4)',fontFamily:'Icones, monospace'}}>REF-{a.id}</div>
                             </div>
                           </div>
                         </td>
@@ -2209,7 +2209,7 @@ export default function Boutique({ embedded = false } = {}) {
 
                         {/* Valeur stock */}
                         <td style={{padding:'12px 14px'}}>
-                          <div style={{fontWeight:700,color:'#059669',fontFamily:'monospace'}}>
+                          <div style={{fontWeight:700,color:'#059669',fontFamily:'Icones, monospace'}}>
                             {valeur.toLocaleString('fr-FR')} F
                           </div>
                         </td>
@@ -2303,7 +2303,7 @@ export default function Boutique({ embedded = false } = {}) {
                           <div style={{
                             width:'100%', clipPath:`inset(0 ${100 - Math.min(100, Math.max(0, Math.round(conso/maxConso*100)))}% 0 0 round 99px)`, backgroundSize:`${Math.max(1, Math.round(conso/maxConso*100))}% 100%`, backgroundRepeat:'no-repeat',
                             height:'100%',borderRadius:99,
-                            background:'linear-gradient(90deg,#7c3aed,#a78bfa)',
+                            background:'linear-gradient(90deg,#0F2A5C,#33408b)',
                             transition:'clip-path .3s cubic-bezier(.23,1,.32,1)'
                           }}/>
                         </div>
@@ -2516,7 +2516,7 @@ export default function Boutique({ embedded = false } = {}) {
           onClick={e=>e.target===e.currentTarget&&setQuickCatArt(null)}>
           <div style={{background:'var(--rzc-white)',borderRadius:18,width:'100%',maxWidth:440,overflow:'hidden',
             boxShadow:'0 20px 60px rgba(0,0,0,.3)'}}>
-            <div style={{background:'linear-gradient(135deg,#5b21b6,#7c3aed)',color:'var(--rzc-white)',
+            <div style={{background:'linear-gradient(135deg,#0F2A5C,#33408b)',color:'var(--rzc-white)',
               padding:'14px 20px',display:'flex',justifyContent:'space-between',alignItems:'center'}}>
               <div>
                 <div style={{fontWeight:700,fontSize:15}}>↔️ Changer la catégorie</div>
