@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { batiments, personnel as personnelAPI, evenements as evtAPI, voyages as voyAPI } from '../api'
+import { batiments, personnel as personnelAPI, evenements as evtAPI, voyages as voyAPI, guesthouseAPI } from '../api'
+import { useStore } from '../store'
+import { espaceDe } from '../utils/espace'
 
 const CATEGORIES = [
   { key:'personnel', label:'Personnel', icon:'👤', color:'#7c3aed' },
@@ -15,6 +17,7 @@ export default function GlobalSearch({ onNavigate }) {
   const [open,    setOpen]    = useState(false)
   const [loading, setLoading] = useState(false)
   const navigate = useNavigate()
+  const { user, espace } = useStore(), gh = espaceDe(user, espace) === 'guesthouse'      // chambres de la Guest House, pas celles du camp
   const ref = useRef(null)
   const timer = useRef(null)
 
@@ -35,7 +38,7 @@ export default function GlobalSearch({ onNavigate }) {
         const p = { search: q, page_size: 4 }
         const [pers, bats, evts, voys] = await Promise.allSettled([
           personnelAPI.list(p),
-          batiments.list(p),
+          gh ? guesthouseAPI.residences().then(r => ({ data: r.data.chambres.filter(c => `${c.code} ${c.occupant}`.toLowerCase().includes(q.trim().toLowerCase())).map(c => ({ nom: c.code, residence: c.occupant || c.niveau })) })) : batiments.list(p),
           evtAPI.list(p),
           voyAPI.list(p),
         ])
@@ -73,7 +76,7 @@ export default function GlobalSearch({ onNavigate }) {
       } catch {}
       setLoading(false)
     }, 320)
-  }, [q])
+  }, [q, gh])
 
   const go = (url) => { navigate(url); setQ(''); setOpen(false); onNavigate?.() }
 

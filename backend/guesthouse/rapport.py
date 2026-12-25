@@ -30,7 +30,6 @@ def section_guesthouse(o, today):
     from maintenance.models import Incident
     from residences.models import Demande
     from voyages.models import Voyage
-    from accounts.perimetres import codes_guesthouse
     from .etats import chambres_avec_etat
     from .models import HebergementExterneGH, OccupationGH
     from .sejours import fin_effective
@@ -89,8 +88,7 @@ def section_guesthouse(o, today):
                                                dem.values_list("statut").annotate(n=Count("id")).order_by("-n")], "#1D4ED8"))
 
     # ── Maintenance de la Guest House ──
-    codes = codes_guesthouse()
-    inc = Incident.objects.filter(residence__in=codes)
+    inc = Incident.objects.filter(guesthouse=True)
     inc_p = inc.filter(date_creation__date__gte=debut, date_creation__date__lte=fin)
     ouverts = inc.exclude(statut__in=("resolu", "cloture", "annule"))
     out.append(_titre("🛠️ Maintenance Guest House"))

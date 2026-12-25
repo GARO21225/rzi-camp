@@ -6765,7 +6765,6 @@
 "0 = aucune alerte": "0 = no alert",
 "local-m, EPSG:32630…": "local-m, EPSG:32630…",
 "Accès à l'application : §": "App access: §",
-"Séjours terminés, hébergements hors Guest House, demandes traitées, voyages des expatriés, pannes clôturées et événements passés.": "Finished stays, accommodation outside the Guest House, handled requests, expatriate trips, closed breakdowns and past events.",
 "Aucun événement de la Guest House sur cette période.": "No Guest House events in this period.",
 "Passés": "Past",
 "À l'aéroport, pour un vol": "To the airport, for a flight",
@@ -6801,5 +6800,7 @@
 "destination à préciser": "destination to be specified",
 "🧳 Départ enregistré (§) : votre voyage vers § commence, la § est libérée.": "🧳 Departure recorded (§): your trip to § is starting, § is freed.",
 "L'Admin Guest House a toutes les fonctions par défaut. Son assistant peut demander. Personne ne valide sa propre demande : l'Admin Guest House désigne donc ici une autre personne pour valider les siennes. Sans personne désignée, elles vont au Super Admin, qui peut aussi valider les siennes.": "The Guest House Admin has every function by default. Their assistant can request. Nobody approves their own request: the Guest House Admin therefore names another person here to approve theirs. If nobody is named, they go to the Super Admin, who can also approve their own.",
-"À valider : vous pouvez le faire vous-même.": "To approve: you can do it yourself."
+"À valider : vous pouvez le faire vous-même.": "To approve: you can do it yourself.",
+"Séjours terminés, hébergements hors Guest House, demandes traitées, voyages des expatriés, pannes clôturées, événements passés et mouvements du warehouse.": "Finished stays, accommodation outside the Guest House, handled requests, expatriate trips, closed breakdowns, past events and warehouse movements.",
+"📦 Warehouse": "📦 Warehouse"
 }

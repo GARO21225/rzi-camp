@@ -223,7 +223,7 @@ class BatimentGHViewSet(viewsets.ModelViewSet):
         pieces = list(PieceGH.objects.filter(appartement__in=apts, actif=True).select_related("type_piece"))
         occs = list(occupations_actives(OccupationGH.objects.filter(appartement__in=apts)))
         codes = [a.code for a in apts] + [p.code for p in pieces]
-        incs = incidents_par_code(codes, b.code)
+        incs = incidents_par_code(codes)
 
         def ouverts(code):
             return [i for i in incs.get(code, []) if i.statut in INCIDENT_OUVERT]
@@ -295,7 +295,7 @@ def suivre_code(ancien, nouveau):
     from maintenance.models import Incident
     from residences.models import Demande, Plainte
     Plainte.objects.filter(chambre_gh=ancien).update(chambre_gh=nouveau)
-    Incident.objects.filter(residence=ancien).update(residence=nouveau)
+    Incident.objects.filter(residence=ancien, guesthouse=True).update(residence=nouveau)
     Demande.objects.filter(residence_attribuee=ancien, donnees__hebergement="guesthouse").update(residence_attribuee=nouveau)
 
 
@@ -305,7 +305,7 @@ class _EspaceViewSet(viewsets.ModelViewSet):
 
     def _a_historique(self, obj):
         from maintenance.models import Incident
-        return obj.occupations.exists() or Incident.objects.filter(residence=obj.code).exists()
+        return obj.occupations.exists() or Incident.objects.filter(residence=obj.code, guesthouse=True).exists()
 
     @action(detail=True, methods=["patch"])
     def geometrie(self, request, pk=None):
@@ -351,7 +351,7 @@ class _EspaceViewSet(viewsets.ModelViewSet):
 
     def _fiche(self, obj, codes, occupations):
         from maintenance.models import Incident
-        incs = Incident.objects.filter(residence__in=codes).order_by("-date_creation")[:50]
+        incs = Incident.objects.filter(residence__in=codes, guesthouse=True).order_by("-date_creation")[:50]
         return {
             "occupations": [_occupation_json(o) for o in occupations.order_by("-date_arrivee")[:50]],
             "incidents": [dict(_incident_json(i), date_creation=i.date_creation) for i in incs],
@@ -376,7 +376,7 @@ class AppartementGHViewSet(_EspaceViewSet):
     def _a_historique(self, obj):
         from maintenance.models import Incident
         codes = [obj.code] + list(obj.pieces.values_list("code", flat=True))
-        return obj.occupations.exists() or Incident.objects.filter(residence__in=codes).exists()
+        return obj.occupations.exists() or Incident.objects.filter(residence__in=codes, guesthouse=True).exists()
 
     def destroy(self, request, *args, **kwargs):
         a = self.get_object()
@@ -1108,7 +1108,6 @@ def historique(request):
     from maintenance.models import Incident
     from residences.models import Demande
     from voyages.models import Voyage
-    from accounts.perimetres import codes_guesthouse
     j = timezone.localdate()
     fin = _date(request.query_params.get("fin")) or j
     debut = _date(request.query_params.get("debut")) or (fin - datetime.timedelta(days=89))
@@ -1147,6 +1146,13 @@ def historique(request):
             p = v.personnel
             lignes.append({"date": v.date_depart, "type": "voyage", "titre": f"{(p.nom + ' ' + p.prenom).strip() if p else '—'} · {v.origine or '—'} → {v.destination or '—'}",
                            "detail": "", "statut": v.get_statut_display() if hasattr(v, "get_statut_display") else v.statut})
+    from .droits_warehouse import droits_de
+    from .models import MouvementStockGH
+    if t in ("", "stock") and droits_de(request.user) - {"demander"}:      # ce qui est entré ou sorti du warehouse, corrections comprises
+        for m in (MouvementStockGH.objects.filter(date_reelle__range=(debut, fin), transfert_de__isnull=True).select_related("article").order_by("-date_reelle", "-id")[:1500]):
+            q = f"{m.quantite.normalize():f}".replace(".", ",")
+            lignes.append({"date": m.date_reelle, "type": "stock", "titre": f"{m.article.nom} · {'+' if m.quantite > 0 else ''}{q} {m.article.unite}",
+                           "detail": " · ".join(x for x in (m.get_motif_display() if m.motif else "", m.destination, m.reference, m.par_nom) if x), "statut": m.get_type_mouvement_display()})
     if t in ("", "evenement"):
         from evenements.models import Evenement
         for e in Evenement.objects.filter(guesthouse=True, statut__in=("termine", "annule"), date_debut__date__range=(debut, fin)).only("id", "titre", "lieu", "statut", "type_event", "date_debut"):
@@ -1160,7 +1166,7 @@ def historique(request):
             lignes.append({"date": (p.date_resolution or p.date_creation).date(), "type": "plainte", "titre": f"{p.chambre_gh} · {p.occupant.nom} {p.occupant.prenom}".strip() if p.occupant else p.chambre_gh,
                            "detail": f"{p.categorie} : {p.description[:120]}", "statut": p.get_statut_display()})
     if t in ("", "maintenance"):
-        for i in (Incident.objects.filter(residence__in=codes_guesthouse(), statut__in=("resolu", "cloture", "annule"))
+        for i in (Incident.objects.filter(guesthouse=True, statut__in=("resolu", "cloture", "annule"))
                   .filter(Q(date_resolution__date__gte=debut, date_resolution__date__lte=fin)
                           | Q(date_resolution__isnull=True, date_creation__date__gte=debut, date_creation__date__lte=fin))):
             lignes.append({"date": (i.date_resolution or i.date_creation).date(), "type": "maintenance",

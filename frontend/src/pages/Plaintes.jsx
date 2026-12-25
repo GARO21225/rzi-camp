@@ -1,7 +1,8 @@
 import { useState, useEffect, useCallback } from 'react'
 import ChoixPersonne from '../components/ChoixPersonne'
 import { useNavigate } from 'react-router-dom'
-import { plaintes as plaintesAPI, controlesChambre as controlesAPI, personnel as personnelAPI } from '../api'
+import { plaintes as plaintesAPI, controlesChambre as controlesAPI, personnel as personnelAPI, guesthouseAPI } from '../api'
+import { espaceDe } from '../utils/espace'
 import { useStore } from '../store'
 import { toast, confirmDialog } from '../toast'
 import { usePlainteCategories } from '../constants/plaintes'
@@ -47,10 +48,10 @@ export default function Plaintes() {
   const navigate = useNavigate()
   const isMobile = useIsMobile()
   const { user } = useStore()
-  // Admin Guest House (pas admin du camp)
-  const estAdminGH = user?.profile?.role === 'admin_guesthouse' && !user?.is_staff && !user?.is_superuser
+  // Écran de la Guest House : Admin Guest House, ou Super Admin dans cet espace
+  const vueGH = espaceDe(user, useStore(s => s.espace)) === 'guesthouse'
   const isAdmin = !!(user?.is_staff || user?.is_superuser) || user?.profile?.role === 'admin' || user?.profile?.role === 'manager' || user?.profile?.role === 'superviseur'
-    || estAdminGH   // Admin Guest House : plaintes des expatriés / logés GH (filtré par le serveur, 16/12/2026)
+    || vueGH   // Admin Guest House : plaintes des expatriés / logés GH (filtré par le serveur, 16/12/2026)
   const CATEGORIES = usePlainteCategories()
 
   const [liste, setListe] = useState([])
@@ -90,9 +91,13 @@ export default function Plaintes() {
   const [personnes, setPersonnes] = useState([])
   const [pourPersonne, setPourPersonne] = useState(null)
   useEffect(() => {
+    if (vueGH && nouvelleModal && personnes.length === 0) {      // plainte sur une chambre d'ici : ceux qui y dorment
+      guesthouseAPI.residents().then(r => setPersonnes(r.data.residents.filter(x => x.statut === 'en_cours' && x.personnel).map(x => ({ id: x.personnel, nom: x.occupant, detail: x.chambre || '' })))).catch(() => {})
+      return
+    }
     if (isAdmin && nouvelleModal && personnes.length === 0)
-      personnelAPI.list({ page_size: 5000 }).then(r => setPersonnes((r.data?.results || r.data || []).filter(p => !estAdminGH || p.est_expatrie).map(p => ({ id: p.id, nom: `${p.nom} ${p.prenom || ''}`.trim(), detail: p.societe || '' })))).catch(() => {})
-  }, [isAdmin, nouvelleModal])
+      personnelAPI.list({ page_size: 5000 }).then(r => setPersonnes((r.data?.results || r.data || []).map(p => ({ id: p.id, nom: `${p.nom} ${p.prenom || ''}`.trim(), detail: p.societe || '' })))).catch(() => {})
+  }, [isAdmin, nouvelleModal, vueGH])
   const chargerFrise = useCallback(async (id) => {
     setFrise(null)
     try { const r = await plaintesAPI.chronologie(id); setFrise(r.data) } catch { setFrise({ etapes: [] }) }
