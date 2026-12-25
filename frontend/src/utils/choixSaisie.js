@@ -3,7 +3,8 @@ export const simple = t => String(t || '').normalize('NFD').replace(/[\u0300-\u0
 export function filtrerLieux(groupes, texte) {
   const mots = simple(texte).split(/\s+/).filter(Boolean)
   if (!mots.length) return groupes.filter(g => g.lieux.length)
-  return groupes.map(g => ({ ...g, lieux: g.lieux.filter(l => { const t = simple(`${g.groupe} ${l.nom} ${l.detail || ''}`); return mots.every(m => t.includes(m)) }) })).filter(g => g.lieux.length)
+  const debut = l => simple(l.nom).startsWith(simple(texte).trim())      // ce qui commence par le texte d'abord
+  return groupes.map(g => ({ ...g, lieux: g.lieux.filter(l => { const t = simple(`${g.groupe} ${l.nom} ${l.detail || ''} ${l.cherche || ''}`); return mots.every(m => t.includes(m)) }).sort((a, b) => debut(b) - debut(a)) })).filter(g => g.lieux.length)
 }
 
 /** Les fiches du personnel en liste déroulante : expatriés d'abord. Valeur « #12 » = fiche 12 (un nom écrit à la main ne commence pas par #). */

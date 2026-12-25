@@ -123,6 +123,24 @@ class DemandesTests(BaseGH):
         self.assertEqual(self.stock()[0], 20)
         self.assertEqual(self.remise(d["id"])["statut"], "delivree")
 
+    def test_remettre_une_autre_quantite(self):
+        """Edgar, 25/12/2026 : « si la quantité est différente, ça ne marche pas »."""
+        d = self.en(self.ass).demande(lignes=[{"article": self.savon.pk, "quantite": 4}])
+        l, u = str(d["lignes"][0]["id"]), f"demandes/{d['id']}/delivrer/"
+        self.assertFalse(self.par(self.gh, f"demandes/{d['id']}/valider/")["lignes"][0]["delivree"])
+        self.assertIn("ne reste que 4", self.remise(d["id"], {"quantites": {l: 6}}, 400)["error"])        # le magasinier ne valide pas
+        self.assertIn("20 pièce disponible", self.en(self.super).post(u, {"quantites": {l: 21}}, 400)["error"])
+        self.demande(lignes=[{"article": self.savon.pk, "quantite": 10}])
+        autre = DemandeStockGH.objects.latest("id")
+        self.post(f"demandes/{autre.pk}/valider/")
+        self.assertIn("10 pièce disponible", self.post(u, {"quantites": {l: 11}}, 400)["error"])           # 10 promis à une autre demande
+        d = self.post(u, {"quantites": {l: 6}})
+        x = d["lignes"][0]
+        self.assertEqual((d["statut"], x["quantite"], x["validee"], x["delivree"], self.stock()[0]), ("delivree", 4, 6, 6, 14))
+        self.assertIn("Savon : 6 au lieu de 4", d["etapes"][-1]["detail"])
+        m = self.remise(autre.pk, {"quantites": {str(autre.lignes.get().pk): 7}, "solder": True})          # moins, et le reste ne viendra pas
+        self.assertEqual((m["statut"], self.stock()[0], reserves(), m["etapes"][-1]["action"]), ("delivree", 7, {}, "soldee"))
+
     def test_le_demandeur_sait_qui_doit_agir(self):
         """Edgar, 25/12/2026 : « on dit validation, je ne vois rien »."""
         lire = lambda pk: self.c.get(f"{W}demandes/{pk}/").json()["attend"]
@@ -168,7 +186,11 @@ class DemandesTests(BaseGH):
         f = lambda: self.en(self.super).c.get(W + "fonctions/").json()["blocages"]
         self.assertEqual(f(), [])                                                       # le Super Admin valide la sienne, l'Admin GH remet
         FonctionWarehouseGH.objects.create(user=self.gh, fonctions=["demander"])
-        self.assertEqual([x[:13] for x in f()], ["Aucun achat n"])     # le Super Admin va jusqu'à la remise ; l'accord d'achat demande une autre personne
+        self.assertEqual(f(), [])                                                       # le Super Admin peut tout mener seul
+        self.super.is_active = False
+        self.super.save()
+        from .droits_warehouse import equipe_suffisante
+        self.assertEqual([x[:13] for x in equipe_suffisante()], ["Aucune sortie", "Aucun achat n"])
 
     def test_seul_le_super_admin_donne_autoriser(self):
         d = {"user": self.ass.pk, "fonctions": ["demander", "autoriser"]}

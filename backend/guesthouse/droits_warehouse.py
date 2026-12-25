@@ -48,7 +48,7 @@ def equipe_suffisante():
     d3 = personnes_sortie() == 3
     seuls = {u.pk for u in comptes if valide_la_sienne(u)}
     sortie = any((v != a or a in seuls) and (r in seuls or (r != a and (not d3 or r != v))) for a in ont("demander") for v in ont("valider") for r in ont("delivrer"))
-    achat = any(x != y for x in ont("approvisionner") for y in ont("autoriser"))
+    achat = any(x != y or x in seuls for x in ont("approvisionner") for y in ont("autoriser"))
     return [*([] if sortie else [f"Aucune sortie de stock n'est possible : il faut {personnes_sortie()} personnes différentes pour demander, valider et remettre."]),
             *([] if achat else ["Aucun achat n'est possible : la personne qui autorise doit être différente de celle qui commande."])]
 
@@ -67,7 +67,8 @@ def droits_de(user):
 def valide_la_sienne(user):
     """Un Super Admin valide aussi ses propres demandes de stock et d'achat (Edgar, 25/12/2026 : « je suis superadmin donc je dois
     pouvoir valider ») et remet les articles qu'il a demandés ou validés (« ça s'arrête à bon de préparation »). Tout autre compte a
-    besoin d'une autre personne. L'accord d'achat, les inventaires et les réformes restent à quelqu'un d'autre."""
+    besoin d'une autre personne. De même il donne l'accord d'achat et passe la commande. Les retours au fournisseur,
+    les inventaires et les réformes restent à quelqu'un d'autre."""
     return est_super_admin(user)
 
 

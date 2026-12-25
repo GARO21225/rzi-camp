@@ -1,9 +1,11 @@
 // Arrivée et départ d'un résident de la Guest House (23/12/2026) : tableau de bord, fiche d'une chambre et Paramétrage
 // ouvrent la même fenêtre. La chambre reste occupée tant que « Parti » n'est pas confirmé (serveur : guesthouse/sejours.py).
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { guesthouseAPI } from '../../api'
 import { toast, confirmDialog } from '../../toast'
 import { Btn, C, Champ, Fenetre, messageErreur, STYLE_GH } from './ui'
+import ChoixSaisie from './ChoixSaisie'
+import { groupesDestinations } from '../../utils/destinations'
 import { ajouterJours, jourLocal } from '../../utils/occupationGH'
 
 const O = guesthouseAPI.occupations
@@ -30,7 +32,7 @@ export const TYPE_COURT = { transitoire: 'Transitoire', semi_resident: 'Semi-ré
 const VERS = [['camp', 'Au camp'], ['aeroport', "À l'aéroport, pour un vol"], ['autre', 'Ailleurs'], ['', 'Je ne sais pas encore']]
 /** Où part la personne ? Comme « Il part » au camp : la réponse ouvre son voyage (serveur : guesthouse/departs.py). */
 function OuPart({ id, s, setS, prevu, inconnu }) {
-  const v = prevu?.voyage
+  const v = prevu?.voyage, lieux = useMemo(() => groupesDestinations(s.vers === 'aeroport'), [s.vers])
   return (
     <fieldset style={{ border: 0, margin: '14px 0 0', padding: 0 }}>
       <legend className="ghx-champ" style={{ marginBottom: 2 }}>Où va cette personne ?</legend>
@@ -38,7 +40,7 @@ function OuPart({ id, s, setS, prevu, inconnu }) {
         <label key={k || 'non'} style={{ display: 'flex', alignItems: 'center', gap: 10, minHeight: 42, cursor: 'pointer' }}>
           <input type="radio" name={`vers-${id}`} checked={s.vers === k} onChange={() => setS({ ...s, vers: k })} style={{ width: 18, height: 18, accentColor: C.marque }} />{l}</label>))}</div>
       {['aeroport', 'autre'].includes(s.vers) && <div style={{ display: 'grid', gap: 10, marginTop: 6 }}>
-        <Champ label="Destination (ville ou pays)"><input className="ghx-in" maxLength={150} value={s.destination} onChange={e => setS({ ...s, destination: e.target.value })} /></Champ>
+        <ChoixSaisie label="Destination (ville ou pays)" libre maxLength={150} groupes={lieux} valeur={s.destination} onChange={destination => setS({ ...s, destination })} />
         {s.vers === 'aeroport' && <Champ label="Numéro du vol (facultatif)"><input className="ghx-in" maxLength={30} value={s.vol} onChange={e => setS({ ...s, vol: e.target.value })} /></Champ>}</div>}
       <p className="ghx-doux" style={{ margin: '10px 0 0' }}>{s.vers === '' ? 'La chambre est libérée. La destination restera à préciser dans « À faire ».'
         : s.vers && v && (s.vers === 'camp') === /camp/i.test(v.destination) ? `Son voyage vers ${v.destination} est déjà prévu : il sera utilisé.`
