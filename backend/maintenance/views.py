@@ -9,6 +9,7 @@ from .models import Incident, CommentaireIncident, SLA_HEURES, get_sla_heures
 from .serializers import IncidentSerializer, CommentaireSerializer
 from django.db.models import Q, Count
 import logging
+from accounts.perimetres import lieu_guesthouse
 logger = logging.getLogger(__name__)
 
 
@@ -74,16 +75,16 @@ def _est_admin(u):
 
 def _filtrer_perimetre(qs, user):
     """Même périmètre que IncidentViewSet.get_queryset (accounts/perimetres.py)."""
-    from accounts.perimetres import perimetre_maintenance, codes_guesthouse, ses_incidents_aussi
+    from accounts.perimetres import perimetre_maintenance, ses_incidents_aussi
     p = perimetre_maintenance(user)
     if p == "guesthouse" and not ses_incidents_aussi(user):
-        return qs.filter(residence__in=codes_guesthouse())
+        return qs.filter(guesthouse=True)
     if p == "tout":
         return qs
     if p == "camp":
-        return qs.exclude(residence__in=codes_guesthouse())
+        return qs.filter(guesthouse=False)
     if p == "guesthouse":
-        return qs.filter(Q(residence__in=codes_guesthouse()) | Q(auteur=user) | Q(assigne_a=user))
+        return qs.filter(Q(guesthouse=True) | Q(auteur=user) | Q(assigne_a=user))
     return qs.filter(Q(auteur=user) | Q(assigne_a=user))
 
 
@@ -91,20 +92,17 @@ def _portee_sql(request, alias="i"):
     """Fragment SQL + paramètres limitant un NON-admin à ses incidents (déclarés par lui ou à lui assignés).
     Les endpoints SQL directs contournaient get_queryset() de IncidentViewSet : tout utilisateur
     connecté voyait donc tous les incidents du camp."""
-    from accounts.perimetres import perimetre_maintenance, codes_guesthouse, ses_incidents_aussi
+    from accounts.perimetres import perimetre_maintenance, ses_incidents_aussi
     p = perimetre_maintenance(request.user)
     if p == "tout":
         return "", []
     if p in ("camp", "guesthouse"):
-        codes = codes_guesthouse() or ["\x00"]   # liste jamais vide (IN () invalide en SQL)
-        marques = ", ".join(["%s"] * len(codes))
         if p == "camp":   # Admin Camp : tout le camp, sauf la Guest House
-            return f" AND ({alias}.residence IS NULL OR {alias}.residence NOT IN ({marques}))", codes
+            return f" AND {alias}.guesthouse = FALSE", []
         if not ses_incidents_aussi(request.user):
-            return f" AND {alias}.residence IN ({marques})", codes
+            return f" AND {alias}.guesthouse = TRUE", []
         # Admin Guest House : la Guest House + ce qu'il a déclaré / ce qui lui est assigné
-        return (f" AND ({alias}.residence IN ({marques}) OR {alias}.auteur_id = %s OR {alias}.assigne_a_id = %s)",
-                codes + [request.user.id, request.user.id])
+        return f" AND ({alias}.guesthouse = TRUE OR {alias}.auteur_id = %s OR {alias}.assigne_a_id = %s)", [request.user.id, request.user.id]
     return f" AND ({alias}.auteur_id = %s OR {alias}.assigne_a_id = %s)", [request.user.id, request.user.id]
 
 @api_view(['GET'])
@@ -346,15 +344,15 @@ def declarer_incident(request):
                      photo_base64, photo_mime, photo_resolution_base64,
                      date_creation, sla_echeance, sla_depasse,
                      sla_notification_envoyee,
-                     commentaire_resolution, commentaire_cloture)
+                     commentaire_resolution, commentaire_cloture, guesthouse)
                 VALUES (%s,%s,%s,%s,'declare',%s,%s,%s,
                         %s,%s,'',
-                        %s,%s,FALSE,FALSE,'','')
+                        %s,%s,FALSE,FALSE,'','',%s)
                 RETURNING id
             """, [titre, description, categorie, priorite,
                     residence, bloc, auteur_id,
                     photo_b64, photo_mime,
-                    now, sla_echeance])
+                    now, sla_echeance, lieu_guesthouse(residence, request.user)])
             incident_id = c.fetchone()[0]
 
             # Commentaire initial
@@ -402,7 +400,7 @@ class IncidentViewSet(viewsets.ModelViewSet):
         403 prete a renvoyer telle quelle."""
         u = request.user
         from accounts.perimetres import administre_incident
-        if administre_incident(u, Incident.objects.filter(pk=pk).values_list("residence", flat=True).first()):
+        if administre_incident(u, Incident.objects.filter(pk=pk).values_list("guesthouse", flat=True).first()):
             return None
         from django.db import connection
         with connection.cursor() as c:
@@ -447,13 +445,13 @@ class IncidentViewSet(viewsets.ModelViewSet):
         # explicite). S'applique a TOUT role non-admin (technicien, hse,
         # etc.), pas seulement 'technicien'.
         # Périmètres (16/12/2026) : Admin Camp sans la Guest House, Admin Guest House seulement la Guest House.
-        from accounts.perimetres import perimetre_maintenance, codes_guesthouse, ses_incidents_aussi
+        from accounts.perimetres import perimetre_maintenance, ses_incidents_aussi
         p = perimetre_maintenance(req.user, fiche=self.action != "list")
         if p == "camp":
-            qs = qs.exclude(residence__in=codes_guesthouse())
+            qs = qs.filter(guesthouse=False)
         elif p == "guesthouse":
             a_lui = Q(assigne_a=req.user) | Q(auteur=req.user) if ses_incidents_aussi(req.user) else Q()
-            qs = qs.filter(Q(residence__in=codes_guesthouse()) | a_lui)
+            qs = qs.filter(Q(guesthouse=True) | a_lui)
         elif p is None:
             qs = qs.filter(Q(assigne_a=req.user) | Q(auteur=req.user))
 
@@ -463,7 +461,7 @@ class IncidentViewSet(viewsets.ModelViewSet):
         """Suppression complète via SQL - tous les DELETE en séquence"""
         u = request.user
         from accounts.perimetres import administre_incident
-        is_admin = administre_incident(u, Incident.objects.filter(pk=kwargs.get("pk")).values_list("residence", flat=True).first())
+        is_admin = administre_incident(u, Incident.objects.filter(pk=kwargs.get("pk")).values_list("guesthouse", flat=True).first())
         if not is_admin:
             return Response({"error":"Admin requis"}, status=403)
         from django.db import connection
@@ -514,7 +512,7 @@ class IncidentViewSet(viewsets.ModelViewSet):
         pk = kwargs.get('pk')
         u = request.user
         from accounts.perimetres import administre_incident
-        is_admin = administre_incident(u, Incident.objects.filter(pk=kwargs.get("pk")).values_list("residence", flat=True).first())
+        is_admin = administre_incident(u, Incident.objects.filter(pk=kwargs.get("pk")).values_list("guesthouse", flat=True).first())
         if not is_admin:
             # Un non-admin ne peut modifier que l'incident qui lui est
             # assigne (workflow normal d'un technicien) - pas n'importe
@@ -534,6 +532,10 @@ class IncidentViewSet(viewsets.ModelViewSet):
                 values.append(data[f])
         if not fields:
             return Response({'detail': 'Aucun champ à modifier'}, status=400)
+        avant = Incident.objects.filter(pk=pk).values_list('residence', flat=True).first()
+        if 'residence' in data and data['residence'] != avant:      # autre lieu : camp ou Guest House, à revoir
+            fields.append('guesthouse=%s')
+            values.append(lieu_guesthouse(data['residence'], u))
         values.append(pk)
         try:
             with connection.cursor() as c:
@@ -569,9 +571,9 @@ class IncidentViewSet(viewsets.ModelViewSet):
                          latitude, longitude,
                          date_creation, sla_echeance, sla_depasse,
                          sla_notification_envoyee,
-                         commentaire_resolution, commentaire_cloture)
+                         commentaire_resolution, commentaire_cloture, guesthouse)
                     VALUES (%s,%s,%s,%s,'declare',%s,%s,%s,'','image/jpeg','',
-                            NULL,NULL,%s,%s,FALSE,FALSE,'','')
+                            NULL,NULL,%s,%s,FALSE,FALSE,'','',%s)
                     RETURNING id
                 """, [
                     data.get('titre', ''),
@@ -583,6 +585,7 @@ class IncidentViewSet(viewsets.ModelViewSet):
                     auteur_id,
                     now,
                     sla_echeance,
+                    lieu_guesthouse(data.get('residence', ''), auteur),
                 ])
                 incident_id = c.fetchone()[0]
             incident = Incident.objects.get(id=incident_id)
@@ -616,7 +619,7 @@ class IncidentViewSet(viewsets.ModelViewSet):
         from django.db import connection
         u = request.user
         from accounts.perimetres import administre_incident
-        is_admin = administre_incident(u, Incident.objects.filter(pk=pk).values_list("residence", flat=True).first())
+        is_admin = administre_incident(u, Incident.objects.filter(pk=pk).values_list("guesthouse", flat=True).first())
         from accounts.perimetres import perimetre_maintenance
         if not is_admin and perimetre_maintenance(u) in ("camp", "guesthouse"):
             # Un admin de périmètre n'agit pas hors de son périmètre (16/12/2026)
@@ -652,7 +655,7 @@ class IncidentViewSet(viewsets.ModelViewSet):
         u = request.user
         from accounts.perimetres import administre_incident
         inc = Incident.objects.filter(pk=pk).first()
-        if not administre_incident(u, inc.residence if inc else None):
+        if not administre_incident(u, inc.guesthouse if inc else None):
             return Response({'error': 'Admin requis'}, status=403)
         if not inc:
             return Response({'error': 'Incident introuvable'}, status=404)
@@ -778,7 +781,7 @@ class IncidentViewSet(viewsets.ModelViewSet):
         incident = self.get_object()
         u = request.user
         from accounts.perimetres import administre_incident
-        is_admin = administre_incident(u, incident.residence)
+        is_admin = administre_incident(u, incident.guesthouse)
         # Cas particulier: contrairement aux autres actions de workflow, on
         # laisse aussi l'auteur (declarant) annuler SON PROPRE signalement
         # tant que personne ne l'a encore pris en charge (ex: doublon,

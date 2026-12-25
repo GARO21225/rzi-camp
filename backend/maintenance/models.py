@@ -66,6 +66,9 @@ class Incident(models.Model):
     # Localisation
     residence   = models.CharField(max_length=20)
     bloc        = models.CharField(max_length=30, blank=True)
+    # Lieu de la Guest House ? Le code seul ne suffit pas : l'appartement « A1 » et la résidence « A1 » du camp portent le même
+    # (25/12/2026 : les pannes du camp s'affichaient à la Guest House). Posé à la déclaration : accounts/perimetres.lieu_guesthouse
+    guesthouse  = models.BooleanField(default=False, db_default=False, db_index=True)
 
     # Acteurs
     auteur      = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, related_name='incidents_crees')
@@ -105,6 +108,9 @@ class Incident(models.Model):
         return f"[{self.get_priorite_display()}] {self.titre}"
 
     def save(self, *args, **kwargs):
+        if self._state.adding and not self.guesthouse:
+            from accounts.perimetres import lieu_guesthouse
+            self.guesthouse = lieu_guesthouse(self.residence, self.auteur)
         # Calculer SLA à la création
         if not self.pk and not self.sla_echeance:
             heures = get_sla_heures().get(self.priorite, 24)

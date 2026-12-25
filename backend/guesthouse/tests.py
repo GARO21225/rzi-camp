@@ -6,6 +6,7 @@ from django.test import TestCase
 from rest_framework.test import APIClient
 
 from evenements.models import SimpleNotification
+from maintenance.models import Incident
 from residences.models import Demande, Personnel
 from voyages.models import Voyage
 
@@ -54,6 +55,60 @@ class BaseGH(TestCase):
                                            "date_fin_souhaitee": self.dans8, "donnees": donnees}, format="json")
         self.assertEqual(r.status_code, 201, r.content)
         return Demande.objects.get(pk=r.data["id"])
+
+
+class PannesMemeCodeTests(BaseGH):
+    """Edgar, 25/12/2026 : « guest house maintenance, ça affiche les résidences du camp ». « A1 » existe des deux côtés."""
+    def setUp(self):
+        super().setUp()
+        from residences.models import Batiment
+        b = BatimentGH.objects.create(code="GH", nom="GH")
+        self.apt = AppartementGH.objects.create(niveau=NiveauGH.objects.create(batiment=b, numero=0), code="A1")
+        self.ch = PieceGH.objects.create(appartement=self.apt, code="A1-1", type_piece=TypePieceGH.objects.get(code="chambre"))
+        Batiment.objects.create(residence="A1", bloc="Bloc_A1", statut="Libre")
+
+    def declarer(self, user, residence, espace=None):
+        self.c.force_authenticate(user)
+        user.espace = espace
+        r = self.c.post("/api/incidents/", {"titre": f"{residence} {espace or user.username}", "description": "x", "categorie": "Plomberie", "residence": residence}, format="json")
+        self.assertEqual(r.status_code, 201, r.content)
+        return Incident.objects.latest("id")
+
+    def liste(self, user, espace=None):
+        self.c.force_authenticate(user)
+        user.espace = espace
+        r = self.c.get("/api/incidents/").json()
+        n = self.c.get("/api/incidents/stats-sql/").json()["total"]
+        titres = sorted(i["titre"] for i in (r["results"] if "results" in r else r))
+        self.assertEqual(n, len(titres))      # compteurs et liste disent la même chose
+        return titres
+
+    def test_chaque_site_a_ses_pannes(self):
+        self.declarer(self.super, "A1", "camp")
+        self.declarer(self.super, "A1", "guesthouse")
+        self.declarer(self.gh, "A1-1")
+        self.assertEqual(self.liste(self.super, "guesthouse"), ["A1 guesthouse", "A1-1 admingh"])
+        self.assertEqual(self.liste(self.gh), ["A1 guesthouse", "A1-1 admingh"])
+        self.assertEqual(self.liste(self.super, "camp"), ["A1 camp"])
+        self.assertEqual(self.liste(self.camp), ["A1 camp"])
+        i = Incident.objects.get(titre="A1 camp")
+        self.c.force_authenticate(self.gh)
+        self.assertIn(self.c.post(f"/api/incidents/{i.id}/annuler/", {"raison": "x"}, format="json").status_code, (403, 404))
+        self.assertEqual([x["titre"] for x in self.c.get(f"/api/guesthouse/appartements/{self.apt.id}/fiche/").json()["incidents"]].count("A1 camp"), 0)
+
+    def test_un_resident_declare_la_ou_il_dort(self):
+        self.assertFalse(self.declarer(self.expat_user, "A1").guesthouse)
+        OccupationGH.objects.create(personnel=self.expat, occupant_nom="J", appartement=self.apt, piece=self.ch, date_arrivee=datetime.date.today(), statut="en_cours")
+        u = User.objects.get(pk=self.expat_user.pk)
+        self.assertTrue(self.declarer(u, "A1").guesthouse)
+
+    def test_historique_montre_le_warehouse(self):
+        from guesthouse.models import ArticleStockGH
+        from guesthouse.warehouse import enregistrer
+        a = ArticleStockGH.objects.create(nom="Savon", unite="pièce")
+        enregistrer(a.pk, "entree", 10, self.gh)
+        self.c.force_authenticate(self.gh)
+        self.assertEqual([x["titre"] for x in self.c.get("/api/guesthouse/historique/?type=stock").json()["lignes"]], ["Savon · +10 pièce"])
 
 
 class EvenementsGuestHouseTests(BaseGH):

@@ -1441,7 +1441,7 @@ class BatimentViewSet(viewsets.ModelViewSet):
             if nouveau != ancien:
                 try:
                     from maintenance.models import Incident
-                    Incident.objects.filter(residence=ancien).update(residence=nouveau)
+                    Incident.objects.filter(residence=ancien, guesthouse=False).update(residence=nouveau)
                 except Exception:
                     logger.warning("renommer : échec ignoré (non bloquant)", exc_info=True)
         return Response(self.get_serializer(b).data)

@@ -143,7 +143,7 @@ def _incident(valeur, b, user):
         return None
     from maintenance.models import Incident
     code = b.piece.code if b.piece_id else b.appartement.code if b.appartement_id else None
-    i = Incident.objects.filter(pk=valeur, auteur=user, residence=code).first() if str(valeur).isdigit() and code else None
+    i = Incident.objects.filter(pk=valeur, auteur=user, residence=code, guesthouse=True).first() if str(valeur).isdigit() and code else None
     if not i:
         raise MouvementRefuse("Cette panne ne correspond pas au lieu de l'objet.")
     return i

@@ -42,15 +42,13 @@ def etat_affiche(objet, occupations, incidents_ouverts, aujourd_hui=None):
     return "disponible"
 
 
-def incidents_par_code(codes, bloc=None):
+def incidents_par_code(codes):
     """{code: [incidents]} — maintenance.Incident relié par son champ residence (= code GH)."""
     from maintenance.models import Incident
     codes = [c for c in codes if c]
     if not codes:
         return {}
-    qs = Incident.objects.filter(residence__in=codes)
-    if bloc:
-        qs = qs.filter(Q(bloc=bloc) | Q(bloc=""))
+    qs = Incident.objects.filter(residence__in=codes, guesthouse=True)
     out = {}
     for inc in qs.order_by("-id").only("id", "titre", "statut", "priorite", "residence", "categorie"):
         out.setdefault(inc.residence, []).append(inc)

@@ -152,16 +152,27 @@ class EstAdminParametrage(BasePermission):
 
 
 # ── Maintenance par périmètre (16/12/2026, demande d'Edgar : « il ne doit voir que celle de son camp ») ──
-# Un incident Guest House = Incident.residence égal au code d'un appartement ou d'une pièce Guest House
-# (règle déjà posée par le module, docs/GUEST-HOUSE.md). Admin Guest House : SEULEMENT ces incidents
-# (+ ceux qu'il a déclarés / qui lui sont assignés) ; Admin Camp : tout SAUF ceux-là ; Super Admin : tout.
+# Un incident Guest House = Incident.guesthouse (25/12/2026), jamais déduit du code seul : « A1 » existe aussi au camp.
+# Admin Guest House : SEULEMENT ces incidents (+ ceux qu'il a déclarés / qui lui sont assignés) ; Admin Camp : tout SAUF
+# ceux-là ; Super Admin : tout.
 
-def codes_guesthouse():
-    try:
-        from guesthouse.models import AppartementGH, PieceGH
-    except Exception:   # module absent : aucun code
-        return []
-    return list(AppartementGH.objects.values_list("code", flat=True)) + list(PieceGH.objects.values_list("code", flat=True))
+def lieu_guesthouse(residence, user=None):
+    """Ce lieu, déclaré par cette personne, est-il à la Guest House ? Code propre à l'un des deux sites : sans ambiguïté. Code porté
+    par les DEUX : l'espace où elle se trouve, son rôle, ou la chambre où elle dort ; sinon le camp."""
+    from guesthouse.models import AppartementGH, PieceGH
+    from residences.models import Batiment
+    r = (residence or "").strip()
+    if not r or not (AppartementGH.objects.filter(code=r).exists() or PieceGH.objects.filter(code=r).exists()):
+        return False
+    if not Batiment.objects.filter(residence=r).exists():
+        return True
+    if not user:
+        return False
+    if liste_guesthouse(user):
+        return True
+    from guesthouse.logement import lieu_actuel
+    _, sejour = lieu_actuel(getattr(user, "personnel", None))
+    return bool(sejour and sejour.piece_id and r in (sejour.piece.code, sejour.appartement.code))
 
 
 def perimetre_maintenance(user, fiche=False):
@@ -181,14 +192,13 @@ def ses_incidents_aussi(user):
     return espace_de(user) != "guesthouse"
 
 
-def administre_incident(user, residence):
-    """Peut agir en administrateur sur un incident de cette résidence (assigner, modifier, annuler…)."""
+def administre_incident(user, est_gh):
+    """Peut agir en administrateur sur un incident (assigner, modifier, annuler…) ; est_gh = Incident.guesthouse."""
     p = perimetre_maintenance(user, fiche=True)
     if p == "tout":
         return True
-    est_gh = (residence or "") in set(codes_guesthouse())
     if p == "camp":
         return not est_gh
     if p == "guesthouse":
-        return est_gh
+        return bool(est_gh)
     return False
