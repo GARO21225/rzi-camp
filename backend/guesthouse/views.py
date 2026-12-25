@@ -579,9 +579,24 @@ class OccupationGHViewSet(viewsets.ModelViewSet):
 
     @action(detail=True, methods=["post"])
     def partir(self, request, pk=None):
-        """« Parti » : {date?} = date réelle ; libère la chambre."""
-        from .sejours import partir
-        return self._mouvement(request, pk, partir)
+        """« Parti » : {date?, vers, destination?, vol?} ; libère la chambre et ouvre le voyage, comme « Il part » au camp."""
+        from .departs import partir_vers
+        return self._depart(request, pk, partir_vers)
+
+    def _depart(self, request, pk, agir):
+        from .sejours import SejourRefuse
+        self.get_object()
+        try:
+            o, v, cree = agir(pk, request.data, request.user)
+        except SejourRefuse as e:
+            return Response({"error": str(e)}, status=400)
+        return Response({**OccupationGHSerializer(o).data, "voyage": {"id": v.id, "destination": v.destination, "date": v.date_depart, "cree": cree} if v else None})
+
+    @action(detail=True, methods=["get", "post"])
+    def destination(self, request, pk=None):
+        """GET : ce que l'on sait déjà de la suite. POST {vers, destination?, vol?} : précise un départ déjà confirmé."""
+        from .departs import preciser, prevu
+        return self._depart(request, pk, preciser) if request.method == "POST" else Response(prevu(self.get_object()))
 
     @action(detail=True, methods=["post"])
     def preparee(self, request, pk=None):
@@ -803,6 +818,7 @@ def tableau(request):
             break
     occ_ser = OccupationGHSerializer
     modifs = _modifications_recentes(timezone.now() - datetime.timedelta(days=30))
+    from .departs import a_preciser
     from .suivi import ecarts
     return Response({
         "date": j,
@@ -817,6 +833,7 @@ def tableau(request):
         "nouvelles_demandes": [_demande_json(d) for d in nouvelles[:60]],
         "modifications": modifs,
         "ecarts": ecarts(),
+        "departs_a_preciser": [{"id": o.id, "occupant": o.occupant_nom or str(o.personnel or ""), "chambre": o.piece.code if o.piece else "", "date_arrivee": o.date_arrivee, "date_depart": o.date_depart, "statut": o.statut} for o in a_preciser(j)],
         "voyages": vj,
         "arrivees_guesthouse": occ_ser(arrivees_gh[:60], many=True).data,
         "departs_guesthouse": occ_ser(departs_gh[:60], many=True).data,

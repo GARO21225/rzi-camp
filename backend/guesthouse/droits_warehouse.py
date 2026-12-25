@@ -20,7 +20,7 @@ FONCTIONS = [
     ("gerer", "Gérer", "Catalogue, entrées en stock et import des achats"),
 ]
 CODES = {c for c, _, _ in FONCTIONS}
-SENSIBLES = {"valider", "autoriser"}      # données et retirées par le Super Admin seulement
+SENSIBLES = {"autoriser"}      # donnée et retirée par le Super Admin seulement. « Valider » : l'Admin GH la délègue (Edgar, 25/12/2026)
 CLE_PERSONNES = "gh_personnes_sortie"
 CLE_DEMARRAGE = "gh_demarrage_termine"      # vide = démarrage en cours ; sinon la date où le Super Admin l'a terminé
 MESSAGE_DEMARRAGE = "Le démarrage du warehouse est terminé : un achat entre en stock par la réception de sa commande. Seul le Super Admin peut le rouvrir."

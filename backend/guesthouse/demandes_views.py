@@ -95,8 +95,8 @@ class DemandeStockViewSet(viewsets.ViewSet):
 @api_view(["GET", "POST"])
 @permission_classes([AccesGuestHouse])
 def fonctions(request):
-    """Paramétrage : qui fait quoi. L'Admin Guest House nomme ses assistants ; « Valider » et les fonctions d'un Admin
-    Guest House ne sont changés que par le Super Admin."""
+    """Paramétrage : qui fait quoi. L'Admin Guest House nomme ses assistants et désigne qui valide à sa place
+    (25/12/2026) ; « Autoriser un achat » et les fonctions d'un Admin Guest House ne sont changés que par le Super Admin."""
     sa = est_super_admin(request.user)
     if request.method == "POST" and "personnes_sortie" in request.data:
         if not sa:
@@ -127,19 +127,29 @@ def fonctions(request):
             if u.pk == request.user.pk or comptes_admin_guesthouse().filter(pk=u.pk).exists():
                 return Response({"error": "Seul le Super Admin change les fonctions d'un Admin Guest House."}, status=403)
             if choix & SENSIBLES != avant & SENSIBLES:
-                return Response({"error": "Seul le Super Admin donne ou retire les fonctions « Valider » et « Autoriser un achat »."}, status=403)
+                return Response({"error": "Seul le Super Admin donne ou retire la fonction « Autoriser un achat »."}, status=403)
         if choix:
             choix.add("consulter") if choix - {"demander"} else None
         if choix or comptes_admin_guesthouse().filter(pk=u.pk).exists():
             FonctionWarehouseGH.objects.update_or_create(user=u, defaults={"fonctions": sorted(choix), "modifie_par": request.user})
         else:
             FonctionWarehouseGH.objects.filter(user=u).delete()
+        if "valider" in choix - avant:
+            from evenements.models import SimpleNotification
+            n = DemandeStockGH.objects.filter(statut="en_attente").exclude(demandeur=u).count()
+            SimpleNotification.objects.create(user=u, titre="🏨 Guest House · Warehouse · Vous validez les demandes", type_notif="info", lien="/warehouse?vue=demandes",
+                                              message="Vous êtes désigné pour valider les demandes du warehouse." + (f" En attente : {n}." if n else ""))
     admins = set(comptes_admin_guesthouse().values_list("pk", flat=True))
     q = (request.query_params.get("q") or "").strip()
     ligne = lambda u: {"id": u.pk, "nom": u.get_full_name() or u.username, "identifiant": u.username, "admin_gh": u.pk in admins, "fonctions": sorted(droits_de(u))}
     if q:
         trouves = User.objects.filter(Q(first_name__icontains=q) | Q(last_name__icontains=q) | Q(username__icontains=q), is_active=True).order_by("last_name", "first_name")[:15]
         return Response({"candidats": [ligne(u) for u in trouves if not est_super_admin(u)]})
+    if request.query_params.get("tous") == "1":      # liste déroulante complète : écrire ne fait que la réduire
+        f = dict(FonctionWarehouseGH.objects.values_list("user_id", "fonctions"))
+        l = User.objects.filter(is_active=True).select_related("profile").order_by("last_name", "first_name", "username")[:1000]
+        return Response({"candidats": [{"id": u.pk, "nom": u.get_full_name() or u.username, "identifiant": u.username, "admin_gh": u.pk in admins,
+                                        "fonctions": sorted(CODES & set(f.get(u.pk, CODES if u.pk in admins else ())))} for u in l if not est_super_admin(u)]})
     comptes = User.objects.filter(Q(pk__in=admins) | Q(fonctions_warehouse__isnull=False), is_active=True).distinct()
     return Response({"fonctions": [{"code": c, "libelle": l, "aide": a} for c, l, a in FONCTIONS], "super_admin": sa, "sensibles": sorted(SENSIBLES), "personnes_sortie": personnes_sortie(), "demarrage_termine": demarrage_termine(), "blocages": equipe_suffisante(),
                      "comptes": sorted((ligne(u) for u in comptes if not est_super_admin(u)), key=lambda x: (not x["admin_gh"], x["nom"].lower()))})

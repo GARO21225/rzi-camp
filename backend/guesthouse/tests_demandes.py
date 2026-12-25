@@ -134,6 +134,21 @@ class DemandesTests(BaseGH):
         d = self.en(self.super).demande(lignes=[{"article": self.savon.pk, "quantite": 2}])
         self.assertEqual(d["attend"], {"etape": "validation", "par": [], "super_admin": False})
 
+    def test_l_admin_guest_house_designe_qui_valide(self):
+        """Edgar, 25/12/2026 : « l'admin peut désigner une autre personne pour valider »."""
+        self.en(self.gh).demande(lignes=[{"article": self.savon.pk, "quantite": 2}])
+        d = self.c.get(W + "demandes/").json()[0]["id"]
+        u = f"demandes/{d}/valider/"
+        self.par(self.mag, u, attendu=400)
+        with self.assertNumQueries(3):                                              # la liste s'ouvre sans rien écrire, quel que soit le nombre de comptes
+            l = {c["identifiant"]: c["fonctions"] for c in self.c.get(W + "fonctions/?tous=1").json()["candidats"]}
+        self.assertEqual((l["magasinier"], l["local"], "superadmin" in l), (["consulter", "delivrer"], [], False))
+        self.post("fonctions/", {"user": self.mag.pk, "fonctions": ["consulter", "delivrer", "valider"]})
+        self.assertIn("En attente : 1", SimpleNotification.objects.filter(user=self.mag).latest("id").message)
+        self.post(u, attendu=403)                                                   # toujours pas la sienne
+        self.assertEqual(self.par(self.mag, u)["statut"], "validee")
+        self.post("fonctions/", {"user": self.mag.pk, "fonctions": ["consulter", "valider", "autoriser"]}, 403)
+
     def test_petite_equipe_deux_personnes(self):
         r = {"personnes_sortie": 2}
         self.en(self.gh).post("fonctions/", r, 403)
@@ -282,7 +297,7 @@ class DemandesTests(BaseGH):
         self.assertEqual([(c["identifiant"], c["admin_gh"]) for c in r["comptes"]], [("admingh", True), ("assistant", False), ("magasinier", False)])
         self.post("fonctions/", {"user": self.local_user.pk, "fonctions": ["demander", "delivrer"]})
         self.assertEqual(sorted(FonctionWarehouseGH.objects.get(user=self.local_user).fonctions), ["consulter", "delivrer", "demander"])
-        self.post("fonctions/", {"user": self.local_user.pk, "fonctions": ["valider"]}, 403)
+        self.post("fonctions/", {"user": self.local_user.pk, "fonctions": ["autoriser"]}, 403)
         self.post("fonctions/", {"user": self.gh.pk, "fonctions": ["demander"]}, 403)
         self.post("fonctions/", {"user": self.local_user.pk, "fonctions": ["tout"]}, 400)
         self.post("fonctions/", {"user": self.super.pk, "fonctions": []}, 400)
