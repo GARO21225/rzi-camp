@@ -72,6 +72,11 @@ def empechement(d, user, personnes=None):
     return ""
 
 
+def peut_depasser(d, user, droits=None):
+    """Remettre plus que validé = valider le supplément : réservé à qui pourrait valider CETTE demande (Edgar, 25/12/2026)."""
+    return "valider" in (droits_de(user) if droits is None else droits) and (d.demandeur_id != user.pk or valide_la_sienne(user))
+
+
 def peuvent_remettre(d):
     return comptes_ayant("delivrer", exclus={d.demandeur_id, *([d.valide_par_id] if personnes_sortie() == 3 else [])} - {None})
 
@@ -297,7 +302,8 @@ def preparer(pk, donnees, user):
 
 @transaction.atomic
 def delivrer(pk, donnees, user):
-    """Remise physique : c'est ICI que le stock diminue. Sans quantités : tout ce qui reste."""
+    """Remise physique : c'est ICI que le stock diminue. Sans quantités : tout ce qui reste. Moins que validé : le reste attend, ou
+    `solder` le clôt aussitôt. Plus que validé : seulement `peut_depasser`, dans la limite du disponible."""
     cle = str(donnees.get("cle") or "")[:40]
     d = DemandeStockGH.objects.select_for_update().get(pk=pk)
     if cle and d.etapes.filter(action="delivrance", detail__startswith=f"[{cle}]").exists():
@@ -315,32 +321,46 @@ def delivrer(pk, donnees, user):
         if reste <= 0 or str(q).strip() in ("0", "0.0", ""):
             continue
         q = _quantite(l.article, "sortie", q)
+        a = ArticleStockGH.objects.select_for_update().get(pk=l.article_id)
+        note = ""
         if q > reste:
-            raise MouvementRefuse(f"« {l.article.nom} » : il ne reste que {texte(reste)} à délivrer.")
-        ArticleStockGH.objects.select_for_update().get(pk=l.article_id)
+            if not peut_depasser(d, user):
+                raise MouvementRefuse(f"« {l.article.nom} » : il ne reste que {texte(reste)} à délivrer.")
+            dispo = a.stock - reserves([a.pk], sauf=d).get(a.pk, Decimal(0)) - (inutilisables([a.pk]).get(a.pk, Decimal(0)) if d.motif != "perte" else 0)
+            if q > dispo:
+                raise MouvementRefuse(f"« {a.nom} » : {texte(max(dispo, Decimal(0)))} {a.unite} disponible(s) pour {texte(q)} à remettre.")
+            LigneDemandeStockGH.objects.filter(pk=l.pk).update(validee=l.delivree + q)
+            note = f" au lieu de {texte(reste)}"
         for lot, lieu, n in repartir(l.article, q, ou.get(str(l.pk)), d.motif, l.lot, par_lots.get(str(l.pk))):
             enregistrer(l.article_id, "sortie", n, user, d.motif, destination=d.destination, reference=d.numero,
                         commentaire=d.justification, ligne_demande=l, emplacement=lieu, lot=lot)
         LigneDemandeStockGH.objects.filter(pk=l.pk).update(delivree=F("delivree") + q)
-        remis.append(f"{l.article.nom} : {texte(q)}")
+        remis.append(f"{l.article.nom} : {texte(q)}{note}")
     if not remis:
         raise MouvementRefuse("Indiquez au moins une quantité remise.")
     fini = not d.lignes.filter(validee__gt=F("delivree")).exists()
     d.statut = "delivree" if fini else "partielle"
     d.save()
     _etape(d, "delivrance", user, (f"[{cle}] " if cle else "") + " ; ".join(remis))
+    if not fini and donnees.get("solder"):
+        fini = True
+        _solder(d, user)
     _prevenir([d.demandeur] if d.demandeur_id != user.pk else [], d, "Délivrée :" if fini else "Délivrée en partie :", "\n".join(remis) + "\nConfirmez la réception dans le warehouse.")
     return d
 
 
-@transaction.atomic
-def solder(pk, donnees, user):
-    d = _ouvrir(pk, user, "solder")
+def _solder(d, user):
     reste = [f"{l.article.nom} : {texte(l.validee - l.delivree)}" for l in d.lignes.select_related("article") if (l.validee or 0) > l.delivree]
     d.lignes.update(validee=F("delivree"))
     d.statut = "delivree"
     d.save()
     _etape(d, "soldee", user, "Reliquat abandonné. " + " ; ".join(reste))
+
+
+@transaction.atomic
+def solder(pk, donnees, user):
+    d = _ouvrir(pk, user, "solder")
+    _solder(d, user)
     return d
 
 

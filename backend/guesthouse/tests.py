@@ -564,9 +564,9 @@ class AdminGuestHouseDroitsTests(BaseGH):
         r = self.c.post("/api/boutique/articles/", {"nom": "Eau 50 cl", "prix": 300, "stock": 10, "categorie": "boisson"}, format="json")
         self.assertIn(r.status_code, (200, 201), r.content)
 
-    def test_parametrage_admin_gh_modifie_ses_onglets_seulement(self):
-        """16/12/2026 : l'Admin GH modifie les onglets qu'il voit (départements, motifs, groupes de diffusion),
-        jamais les réglages généraux, secrets ni rôles."""
+    def test_parametrage_commun_ferme_a_l_admin_gh(self):
+        """25/12/2026 (Edgar : « il voit assez qu'il ne devrait voir ») : l'Admin GH ne règle que la Guest House, jamais les listes
+        communes (départements, motifs, groupes de diffusion), les réglages généraux, les secrets ni les rôles."""
         self.c.force_authenticate(self.super)
         r = self.c.post("/api/parametres/sauver/", {"parametres": [{"cle": "sla_haute_h", "valeur": "6"}]}, format="json")
         self.assertEqual(r.status_code, 200, r.content)
@@ -574,9 +574,11 @@ class AdminGuestHouseDroitsTests(BaseGH):
         self.assertEqual(self.c.get("/api/parametres/").status_code, 200)
         r = self.c.post("/api/parametres/sauver/", {"parametres": [{"cle": "sla_haute_h", "valeur": "7"}]}, format="json")
         self.assertEqual(r.status_code, 403)
-        self.assertEqual(self.c.post("/api/departements/", {"nom": "Dépt GH"}, format="json").status_code, 201)
+        self.assertEqual(self.c.post("/api/departements/", {"nom": "Dépt GH"}, format="json").status_code, 403)
+        self.assertEqual(self.c.get("/api/departements/").status_code, 200)            # il s'en sert pour créer une fiche
+        self.assertEqual(self.c.post("/api/groupes-diffusion/", {"nom": "X"}, format="json").status_code, 403)
         r = self.c.post("/api/parametres/sauver/", {"parametres": [{"cle": "mobilite_motifs", "valeur": "Mission,Congé"}]}, format="json")
-        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(r.status_code, 403)
         r = self.c.post("/api/parametres/sauver/", {"parametres": [{"cle": "mobilite_motifs", "valeur": "A"}, {"cle": "sms_smspro_token", "valeur": "x"}]}, format="json")
         self.assertEqual(r.status_code, 403)
         self.assertFalse(any(p["cle"] == "sms_smspro_token" for p in self.c.get("/api/parametres/").data))

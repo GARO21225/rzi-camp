@@ -72,6 +72,19 @@ class AchatsTests(_Base):
         c = self.en(self.ach).post(u + "passer/")
         self.assertEqual((c["statut"], self.statut(d)), ("passee", "commandee_partie"))
 
+    def test_le_super_admin_mene_son_achat_seul(self):
+        """Edgar, 25/12/2026 : « change aussi l'accord d'achat pour le superadmin »."""
+        d = self.en(self.super).achat(cle=None)
+        d = self.post(f"achats/{d['id']}/valider/")
+        c = self.commande(d, passer=False)
+        u = f"commandes/{c['id']}/"
+        self.post(u + "soumettre/")
+        self.assertIn("pas encore autorisé", self.post(u + "passer/", attendu=400)["error"])      # l'accord reste une étape, tracée
+        c = self.post(u + "autoriser/")
+        self.assertEqual((c["statut"], "passer" in c["actions"]), ("autorisee", True))
+        self.assertEqual(self.post(u + "passer/")["statut"], "passee")
+        self.assertEqual([t for t in self.titres(self.super) if "autorisé" in t], [])              # pas de notification à soi-même
+
     def test_ni_l_acheteur_ni_le_demandeur_n_autorise(self):
         d = self.en(self.gh).achat()
         d = self.en(self.super).post(f"achats/{d['id']}/valider/")
@@ -80,7 +93,8 @@ class AchatsTests(_Base):
         self.assertIn("Vous avez demandé", self.en(self.gh).post(f"commandes/{c['id']}/autoriser/", attendu=403)["error"])
         self.en(self.super).post(f"commandes/{c['id']}/autoriser/")
         l[0]["ligne_demande"] = d["lignes"][1]["id"]; l[0]["quantite"] = 1
-        c = self.post("commandes/", {"fournisseur": self.f.pk, "date_livraison_prevue": self.d(7), "soumettre": True, "lignes": l}, 201)
+        FonctionWarehouseGH.objects.filter(user=self.ach).update(fonctions=["approvisionner", "autoriser"])
+        c = self.en(self.ach).post("commandes/", {"fournisseur": self.f.pk, "date_livraison_prevue": self.d(7), "soumettre": True, "lignes": l}, 201)
         self.assertIn("Vous avez préparé", self.post(f"commandes/{c['id']}/autoriser/", attendu=403)["error"])
 
     def test_circuit_complet(self):

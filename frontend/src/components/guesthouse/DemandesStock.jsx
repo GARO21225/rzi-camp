@@ -147,7 +147,7 @@ const MODES = {
 }
 export function FicheDemande({ id, onClose, onModifier, onChange }) {
   const [d, setD] = useState(null), [mode, setMode] = useState(null), [q, setQ] = useState({}), [raison, setRaison] = useState('')
-  const [occupe, setOccupe] = useState(false), [cle, setCle] = useState(nouvelleCle), [ou, setOu] = useState({}), [parts, setParts] = useState({})   // parts : quantité prise dans chaque lot, si on change la proposition
+  const [occupe, setOccupe] = useState(false), [cle, setCle] = useState(nouvelleCle), [ou, setOu] = useState({}), [parts, setParts] = useState({}), [clore, setClore] = useState(false)   // parts : quantité prise dans chaque lot, si on change la proposition
   const recevoir = x => { setD(x); setQ(aValider(x)) }
   const charger = useCallback(() => D.get(id).then(r => recevoir(r.data)).catch(e => { toast.error(messageErreur(e)); onClose() }), [id])   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { charger() }, [charger])
@@ -155,7 +155,7 @@ export function FicheDemande({ id, onClose, onModifier, onChange }) {
   const peut = a => d.actions.includes(a), sortie = d.genre === 'sortie'
   const reste = l => Math.round(((l.validee || 0) - l.delivree) * 1000) / 1000
   const ouvrir = m => {
-    setMode(m); setRaison(''); setCle(nouvelleCle()); setParts({})
+    setMode(m); setRaison(''); setClore(false); setCle(nouvelleCle()); setParts({})
     // Remise : l'emplacement le plus fourni d'abord ; modifiable ligne par ligne
     setOu(Object.fromEntries(d.lignes.map(l => [l.id, [...l.emplacements].sort((a, b) => b.quantite - a.quantite)[0]?.id])))
     setQ(Object.fromEntries(d.lignes.map(l => [l.id, virgule(reste(l))])))
@@ -168,7 +168,8 @@ export function FicheDemande({ id, onClose, onModifier, onChange }) {
   // À valider : les quantités se changent directement dans la fiche, sans bouton à toucher avant (25/12/2026)
   const direct = !mode && sortie && peut('valider'), acte = direct ? 'valider' : mode
   const m = MODES[mode], saisie = direct || mode === 'delivrer'
-  const maximum = l => (direct ? Math.max(0, l.disponible) : reste(l))
+  const maximum = l => (direct ? Math.max(0, l.disponible) : d.depasser && reste(l) > 0 ? Math.max(reste(l), l.disponible) : reste(l))
+  const moins = mode === 'delivrer' && d.lignes.some(l => reste(l) > 0 && (enNombre(q[l.id]) ?? reste(l)) < reste(l))
   const lisible = l => { const n = enNombre(q[l.id]); return n !== null && n <= maximum(l) && (l.fractionnable || Number.isInteger(n)) }
   const saisieBonne = !saisie || (d.lignes.every(lisible) && d.lignes.some(l => enNombre(q[l.id]) > 0))
   const pret = m && (m.raison ? raison.trim() || d.statut === 'brouillon' : saisieBonne)
@@ -176,7 +177,7 @@ export function FicheDemande({ id, onClose, onModifier, onChange }) {
   const partsDe = l => parts[l.id] || Object.fromEntries(Object.entries(repartirLots(l.lots, enNombre(q[l.id]))).map(([k, n]) => [k, n ? virgule(n) : '']))
   const choisis = l => l.lots.map((x, i) => ({ lot: x.lot, emplacement: x.emplacement, quantite: enNombre(partsDe(l)[i] || '0') })).filter(x => x.quantite !== 0)
   const lotsBons = l => !l.lots?.length || mode !== 'delivrer' || (choisis(l).every((x) => x.quantite !== null) && Math.abs(choisis(l).reduce((n, x) => n + x.quantite, 0) - enNombre(q[l.id])) < 1e-6)
-  const confirmer = () => agir(acte, m?.raison ? { raison } : { cle, ...(mode === 'delivrer' ? { emplacements: ou, lots: Object.fromEntries(d.lignes.filter(l => l.lots?.length && enNombre(q[l.id]) > 0).map(l => [l.id, choisis(l)])) } : {}), ...(saisie ? { quantites: Object.fromEntries(d.lignes.map(l => [l.id, enNombre(q[l.id])])) } : {}) }, acte === 'valider' && !sortie ? 'Stock corrigé.' : MODES[acte].fait)
+  const confirmer = () => agir(acte, m?.raison ? { raison } : { cle, ...(mode === 'delivrer' ? { solder: moins && clore, emplacements: ou, lots: Object.fromEntries(d.lignes.filter(l => l.lots?.length && enNombre(q[l.id]) > 0).map(l => [l.id, choisis(l)])) } : {}), ...(saisie ? { quantites: Object.fromEntries(d.lignes.map(l => [l.id, enNombre(q[l.id])])) } : {}) }, acte === 'valider' && !sortie ? 'Stock corrigé.' : MODES[acte].fait)
   const solder = async () => { if (await confirmDialog(`Clôturer ${d.numero} sans remettre le reste ? Les quantités restantes redeviennent disponibles.`)) agir('solder', {}, 'Demande clôturée.') }
   const pied = m ? <><Btn genre="plein" disabled={occupe || !pret || !d.lignes.every(lotsBons)} onClick={confirmer} style={{ flex: 1 }}>{m.bouton}</Btn><Btn disabled={occupe} onClick={() => setMode(null)}>Retour</Btn></> : (
     <>{peut('valider') && <Btn genre="plein" ico="coche" disabled={occupe || (direct && !saisieBonne)} onClick={direct ? confirmer : () => ouvrir('valider')} style={{ flex: 1 }}>Valider</Btn>}
@@ -202,12 +203,13 @@ export function FicheDemande({ id, onClose, onModifier, onChange }) {
           <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontWeight: 600, overflowWrap: 'anywhere' }}>{l.nom}{l.lot_code && <span className="ghx-doux"> lot {l.lot_code}, {jourLot(l.peremption)}</span>}</div>
             <div className="ghx-doux ghx-num">{!sortie ? (l.theorique == null ? `${nombre(l.stock)} dans l'application` : `${nombre(l.theorique)} dans l'application au moment du comptage, écart de ${l.quantite === l.theorique ? '0' : ecart(l.quantite, l.theorique)}`) : direct ? `${nombre(l.quantite)} demandé${l.quantite >= 2 ? 's' : ''}, ${nombre(Math.max(0, l.disponible))} disponible${l.disponible >= 2 ? 's' : ''}`
               : [l.validee != null && l.validee !== l.quantite && `${nombre(l.quantite)} demandé${l.quantite >= 2 ? 's' : ''}`, l.delivree > 0 && `${nombre(l.delivree)} remis`, l.validee != null && reste(l) > 0 && `reste ${nombre(reste(l))}`].filter(Boolean).join(', ') || `${nombre(l.stock)} en stock`}</div>
-            {direct && enNombre(q[l.id]) > maximum(l) && <div role="alert" style={{ color: C.rouge }}>Pas plus que le disponible.</div>}
+            {saisie && enNombre(q[l.id]) > maximum(l) && <div role="alert" style={{ color: C.rouge }}>{direct || d.depasser ? 'Pas plus que le disponible.' : 'Pas plus que la quantité validée : une personne qui valide peut remettre davantage.'}</div>}
             {mode === 'delivrer' && maximum(l) > 0 && !l.par_lot && l.emplacements.length > 1 && <select className="ghx-in" style={{ marginTop: 6 }} aria-label={`Pris dans : ${l.nom}`} value={ou[l.id]} onChange={e => { setOu({ ...ou, [l.id]: Number(e.target.value) }); setCle(nouvelleCle()) }}>{l.emplacements.map(x => <option key={x.id} value={x.id}>Pris dans : {x.nom} ({nombre(x.quantite)})</option>)}</select>}
             {mode === 'delivrer' && maximum(l) > 0 && l.par_lot && <div style={{ marginTop: 8, display: 'grid', gap: 6 }}>{!l.lots.length && <div style={{ color: C.rouge }}>Aucun lot utilisable : tout est périmé ou isolé.</div>}{l.lots.map((x, i) => <label key={i} style={{ display: 'flex', gap: 8, alignItems: 'center' }}><input className="ghx-in ghx-num" style={{ width: 70, textAlign: 'right' }} inputMode="decimal" aria-label={`Pris dans le lot ${x.code || 'sans date'} : ${l.nom}`} value={partsDe(l)[i] ?? ''} placeholder="0" onChange={e => { setParts({ ...parts, [l.id]: { ...partsDe(l), [i]: e.target.value } }); setCle(nouvelleCle()) }} /><span className="ghx-doux ghx-num" style={{ minWidth: 0, overflowWrap: 'anywhere', color: x.perime || x.isole ? C.rouge : undefined }}>{x.lot ? `lot ${x.code}, ${x.perime ? 'périmé le' : 'péremption'} ${jourLot(x.peremption)}` : 'sans date'}, {nombre(x.quantite)} {x.emplacement_nom}</span></label>)}{!lotsBons(l) && l.lots.length > 0 && <div role="alert" style={{ color: C.rouge }}>Les lots doivent faire {q[l.id]} au total.</div>}</div>}</div>
           {saisie && (direct || maximum(l) > 0) ? <label style={{ display: 'flex', alignItems: 'center', gap: 7 }}><input className="ghx-in ghx-num" style={{ width: 84, textAlign: 'right' }} aria-label={`${MODES[acte].titre} : ${l.nom}`} inputMode={l.fractionnable ? 'decimal' : 'numeric'} value={q[l.id] ?? ''} aria-invalid={!lisible(l) || undefined} onChange={e => { setQ({ ...q, [l.id]: e.target.value }); setParts(({ [l.id]: _, ...p }) => p); setCle(nouvelleCle()) }} /><span className="ghx-doux">{unite(2, l.unite)}</span></label>
             : <b className="ghx-num" style={{ whiteSpace: 'nowrap' }}>{nombre(l.validee ?? l.quantite)} {unite(l.validee ?? l.quantite, l.unite)}</b>}
         </div>))}
+      {moins && <label style={{ display: 'flex', gap: 10, alignItems: 'center', minHeight: 44, marginTop: 8, cursor: 'pointer' }}><input type="checkbox" checked={clore} onChange={e => { setClore(e.target.checked); setCle(nouvelleCle()) }} style={{ width: 20, height: 20, flexShrink: 0, accentColor: C.marque }} />Le reste ne sera pas remis, clôturer la demande</label>}
       {!m && <><h2 style={{ fontSize: 14, margin: '20px 0 8px' }}>Suivi</h2>
         <ol style={{ listStyle: 'none', margin: 0, padding: 0 }}>{d.etapes.map((e, i) => (
           <li key={e.id} style={{ position: 'relative', padding: '0 0 14px 20px' }}>

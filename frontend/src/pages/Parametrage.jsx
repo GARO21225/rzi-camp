@@ -3,6 +3,7 @@ import { htmlBadges, optionsBadges } from '../utils/badgesQr'
 import React, { lazy, Suspense, useEffect, useState, useRef } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { accesGuestHouse } from '../constants/roleNav'
+import { espaceDe } from '../utils/espace'
 // Guest House : Administration + Modélisation déplacées ici (16/12/2026, demande d'Edgar)
 const ParametrageWarehouse = lazy(() => import('../components/guesthouse/ParametrageWarehouse'))
 const ParametrageGuestHouse = lazy(() => import('./GuestHouse').then(m => ({ default: m.ParametrageGuestHouse })))
@@ -124,7 +125,6 @@ const LIENS_RAPIDES = [
   { to: '/mon-compte',      label: 'Mon compte', icon: '👤', desc: 'Mot de passe, informations personnelles' },
 ]
 
-const ONGLETS_ADMIN_GH = ['gh-admin', 'gh-modelisation', 'gh-warehouse', 'departements', 'motifs-mobilite', 'groupes-diffusion', 'badges']   // catalogue du bar = camp ; son warehouse : /warehouse
 const ONGLETS_GUESTHOUSE = [['gh-admin', '🏨 Guest House · Administration'], ['gh-modelisation', '📐 Guest House · Modélisation'], ['gh-warehouse', '🏬 Guest House · Warehouse']]
 
 const TABS = [
@@ -165,20 +165,18 @@ export default function Parametrage() {
   const navigate = useNavigate()
   const isMobile = useIsMobile()
   const { user } = useStore()
-  // Admin Guest House (16/12/2026, Edgar : « vide ce qui ne vaut pas la peine, il doit se concentrer sur ce
-  // qu'il doit faire ») : seulement les réglages de son travail — Guest House (administration, modélisation),
-  // sociétés / départements, motifs de déplacement, groupes de diffusion, badges QR, catalogue du bar —
-  // et il les MODIFIE (« je t'ai dit que les admin guest house peuvent modifier ») : serveur =
-  // accounts/perimetres.peut_modifier_referentiels / CLES_PARAMETRES_ADMIN_GH. Réglages généraux, secrets et
-  // rôles : Super Admin (+ Admin Camp hors rôles).
-  const adminGH = user?.profile?.role === 'admin_guesthouse' && !user?.is_staff && !user?.is_superuser
-  const tous = adminGH ? [...ONGLETS_GUESTHOUSE, ...TABS] : accesGuestHouse(user) ? [TABS[0], ...ONGLETS_GUESTHOUSE, ...TABS.slice(1)] : TABS
-  const onglets = adminGH ? tous.filter(([k]) => ONGLETS_ADMIN_GH.includes(k)) : tous
+  // Espace Guest House = réglages de la Guest House SEULEMENT, pour l'Admin GH comme pour le Super Admin (25/12/2026, Edgar :
+  // « il voit assez qu'il ne devrait voir »). Départements, motifs, groupes de diffusion, badges… sont communs à toute
+  // l'application : ils se règlent dans l'espace Camp. Un lien « ?onglet=gh-… » ouvre toujours les réglages Guest House.
+  const [params, setParams] = useSearchParams()
+  const espace = useStore(x => x.espace), adminGH = user?.profile?.role === 'admin_guesthouse' && !user?.is_staff && !user?.is_superuser
+  const [parLien] = useState(() => /^gh-/.test(params.get('onglet') || ''))
+  const dansGH = espaceDe(user, espace) === 'guesthouse' || (parLien && accesGuestHouse(user))
+  const onglets = dansGH ? ONGLETS_GUESTHOUSE : TABS
   const superAdmin = !!(user?.is_superuser || ((user?.is_staff || user?.profile?.role === 'admin') && !['admin_camp', 'admin_guesthouse'].includes(user?.profile?.role)))
   const isAdmin = !!(user?.is_staff || user?.is_superuser) && user?.profile?.role !== 'admin_guesthouse'
   const peutModifier = isAdmin || adminGH   // onglets que l'Admin GH voit : il les modifie
 
-  const [params, setParams] = useSearchParams()
   const [tab, setTabEtat] = useState(() => (onglets.some(([k]) => k === params.get('onglet')) ? params.get('onglet') : onglets[0][0]))
   const setTab = k => { setTabEtat(k); setParams(k === onglets[0][0] ? {} : { onglet: k }, { replace: true }) }
   const [mobileOpen, setMobileOpen] = useState(() => !!params.get('onglet'))   // lien direct (?onglet=) : ouvre l'onglet sur téléphone
@@ -232,6 +230,7 @@ export default function Parametrage() {
       <div style={{ padding:16 }}>
         <h1 style={{ fontSize:20, fontWeight:700, marginBottom:4 }}>⚙️ Paramétrage</h1>
         <p style={{ fontSize:13, color:'#475569', marginBottom:16 }}>
+          {dansGH && superAdmin && "Réglages de la Guest House. Les réglages communs (rôles, départements, apparence…) sont dans l'espace Camp."}
           {!peutModifier && "Lecture seule — les modifications (valables pour toute l'application) sont réservées au Super Admin."}
         </p>
         <div style={{background:'#fff',border:'1px solid #e2e8f0',borderRadius:14,padding:'4px 14px'}}>
@@ -261,7 +260,7 @@ export default function Parametrage() {
       <>
       <h1 style={{ fontSize:20, fontWeight:700, marginBottom:4 }}>⚙️ Paramétrage</h1>
       <p style={{ fontSize:13, color:'#475569', marginBottom:16 }}>
-        Réglages centraux de l'application. {!peutModifier && "Lecture seule — les modifications (valables pour toute l'application) sont réservées au Super Admin."}
+        {dansGH ? 'Réglages de la Guest House.' : "Réglages centraux de l'application."}{dansGH && superAdmin && ' Les réglages communs (rôles, départements, apparence…) sont dans l\'espace Camp.'} {!peutModifier && "Lecture seule — les modifications (valables pour toute l'application) sont réservées au Super Admin."}
       </p>
 
       <div style={{ display:'flex', gap:6, marginBottom:18, flexWrap:'wrap' }}>

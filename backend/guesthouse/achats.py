@@ -6,7 +6,7 @@ Commande : brouillon → en attente d'autorisation → achat autorisé → comma
 - Le demandeur ne valide pas sa propre demande, sauf un Super Admin (`valide_la_sienne`, 25/12/2026).
 - Une commande ne porte que sur des demandes VALIDÉES, jamais au-delà de ce qui a été validé (brouillons de commande compris).
 - Personne ne commande sans l'accord d'une AUTRE personne, qui a la fonction « Autoriser un achat » et n'a pas demandé ces articles
-  (étape 5 du plan validé, 23/12/2026). Modifier une commande autorisée annule l'autorisation.
+  (étape 5 du plan validé, 23/12/2026), sauf un Super Admin, qui autorise et passe aussi les siennes (Edgar, 25/12/2026). Modifier une commande autorisée annule l'autorisation.
 - Une commande passée ne se modifie plus : on l'annule, avec une raison, et les quantités redeviennent à commander.
 - RIEN ici ne touche au stock : l'entrée se fait à la réception (receptions.py).
 Verrous toujours dans le même ordre : la commande, puis les demandes par identifiant."""
@@ -331,12 +331,14 @@ def actions_commande(c, user, droits=None):
         out += ["autoriser", "refuser"]
     if "approvisionner" in droits:
         out += {"brouillon": ["modifier", "soumettre", "supprimer"], "attente": ["modifier", "supprimer"], "autorisee": ["passer", "modifier", "supprimer"], "passee": ["cloturer", "annuler"], "partielle": ["cloturer"]}.get(s, [])
-    if s == "autorisee" and c.autorisee_par_id == user.pk and "passer" in out:
+    if s == "autorisee" and c.autorisee_par_id == user.pk and "passer" in out and not valide_la_sienne(user):
         out.remove("passer")      # la fonction « Autoriser » reçue entre-temps : celui qui autorise ne commande pas
     return out
 
 
 def empeche_d_autoriser(c, user):
+    if valide_la_sienne(user):
+        return ""
     if c.par_id == user.pk:
         return "Vous avez préparé cette commande : une autre personne doit autoriser l'achat."
     if any(l.ligne_demande.demande.demandeur_id == user.pk for l in c.lignes.all()):
@@ -505,7 +507,8 @@ def autoriser(pk, donnees, user):
     c.statut, c.autorisee_par = "autorisee", user
     c.save(update_fields=["statut", "autorisee_par"])
     _etape("autorisee", user, _total(c), commande=c)
-    _prevenir([c.par] if c.par and "approvisionner" in droits_de(c.par) else comptes_ayant("approvisionner", sauf=user), c, "Achat autorisé :", f"Par {_nom(user)} : {c.fournisseur.nom}, {_total(c)}. Vous pouvez commander.")
+    acheteurs = [c.par] if c.par and "approvisionner" in droits_de(c.par) else comptes_ayant("approvisionner", sauf=user)
+    _prevenir([u for u in acheteurs if u.pk != user.pk], c, "Achat autorisé :", f"Par {_nom(user)} : {c.fournisseur.nom}, {_total(c)}. Vous pouvez commander.")
     return c
 
 
@@ -518,7 +521,7 @@ def refuser(pk, donnees, user):
     c.statut = "brouillon"
     c.save(update_fields=["statut"])
     _etape("non_autorisee", user, raison, commande=c)
-    _prevenir([c.par], c, "Achat non autorisé :", f"Par {_nom(user)} : {raison}. Modifiez la commande ou supprimez-la.")
+    _prevenir([c.par] if c.par_id != user.pk else [], c, "Achat non autorisé :", f"Par {_nom(user)} : {raison}. Modifiez la commande ou supprimez-la.")
     return c
 
 
