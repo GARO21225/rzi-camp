@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react'
 import { useStore } from '../../store'
 import { guesthouseAPI } from '../../api'
 import { toast, confirmDialog } from '../../toast'
+import { simple } from '../../utils/choixSaisie'
 import { Badge, Btn, C, Champ, messageErreur, STYLE_GH } from './ui'
 
 const F = guesthouseAPI.warehouse.fonctions
@@ -78,12 +79,8 @@ export default function ParametrageWarehouse() {
   const [d, setD] = useState(null), [erreur, setErreur] = useState(''), [occupe, setOccupe] = useState(false)
   const [q, setQ] = useState(''), [trouves, setTrouves] = useState(null)
   useEffect(() => { F.get().then(r => setD(r.data)).catch(e => setErreur(messageErreur(e))) }, [])
-  useEffect(() => {
-    if (q.trim().length < 2) { setTrouves(null); return }
-    let vivant = true
-    const t = setTimeout(() => F.get(q.trim()).then(r => vivant && setTrouves(r.data.candidats)).catch(() => vivant && setTrouves([])), 300)
-    return () => { vivant = false; clearTimeout(t) }
-  }, [q])
+  const ouvrir = () => { if (!trouves) F.tous().then(r => setTrouves(r.data.candidats)).catch(e => toast.error(messageErreur(e))) }
+  const liste = trouves && (q.trim() ? trouves.filter(c => simple(`${c.nom} ${c.identifiant}`).includes(simple(q.trim()))) : trouves)
   if (erreur) return <div role="alert" className="ghx-carte">{erreur}</div>
   if (!d) return <div role="status">Chargement…</div>
   const poser = async (c, fonctions, message) => {
@@ -110,7 +107,7 @@ export default function ParametrageWarehouse() {
       <style>{STYLE_GH}</style>
       <section className="ghx-carte">
         <h2>Qui fait quoi dans le warehouse</h2>
-        <p style={{ margin: '6px 0 14px', color: C.texte, lineHeight: 1.5, maxWidth: 640 }}>L'Admin Guest House a toutes les fonctions par défaut. Son assistant peut demander. Personne ne valide sa propre demande : celle de l'Admin Guest House va à une autre personne qui valide, sinon au Super Admin.</p>
+        <p style={{ margin: '6px 0 14px', color: C.texte, lineHeight: 1.5, maxWidth: 640 }}>L'Admin Guest House a toutes les fonctions par défaut. Son assistant peut demander. Personne ne valide sa propre demande : l'Admin Guest House désigne donc ici une autre personne pour valider les siennes. Sans personne désignée, elles vont au Super Admin.</p>
         {d.blocages.map(b => <div key={b} role="alert" style={{ background: C.rougeClair, color: C.rouge, borderRadius: 9, padding: '10px 12px', fontWeight: 600, marginBottom: 12 }}>{b} Donnez les fonctions à une personne de plus.</div>)}
         <fieldset style={{ border: 0, borderTop: `1px solid ${C.filet}`, margin: 0, padding: '14px 0' }} disabled={!d.super_admin || occupe}>
           <legend style={{ float: 'left', width: '100%', padding: 0, marginBottom: 6 }}><b style={{ fontSize: 15 }}>Personnes différentes pour une sortie de stock</b></legend>
@@ -129,14 +126,15 @@ export default function ParametrageWarehouse() {
                 <span><span style={{ display: 'block', fontWeight: 600 }}>{f.libelle}</span><span className="ghx-doux">{f.aide}</span></span></label>))}</div>
           </fieldset>))}
         {!d.comptes.length && <p style={{ color: C.texte }}>Aucun compte n'a encore de fonction.</p>}
-        {!d.super_admin && <p className="ghx-doux" style={{ margin: 0 }}>Les fonctions « Valider » et « Autoriser un achat », et vos propres fonctions, sont réglées par le Super Admin.</p>}
+        {!d.super_admin && <p className="ghx-doux" style={{ margin: 0 }}>La fonction « Autoriser un achat » et vos propres fonctions sont réglées par le Super Admin.</p>}
       </section>
       <section className="ghx-carte" style={{ marginTop: 14 }}>
-        <h2 style={{ marginBottom: 10 }}>Ajouter un assistant</h2>
-        <Champ label="Nom ou identifiant du compte"><input type="search" className="ghx-in" value={q} onChange={e => setQ(e.target.value)} placeholder="2 lettres au moins" /></Champ>
-        {trouves && (trouves.length ? <ul style={{ listStyle: 'none', margin: '8px 0 0', padding: 0 }}>{trouves.map(c => (
-          <li key={c.id} style={{ display: 'flex', gap: 10, alignItems: 'center', padding: '9px 0', borderTop: '1px solid #eceff6' }}><span style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}><b style={{ fontWeight: 600 }}>{c.nom}</b> <span className="ghx-doux">{c.identifiant}</span></span>
-            {presents.has(c.id) ? <span className="ghx-doux">déjà dans la liste</span> : <Btn petit ico="plus" disabled={occupe} onClick={() => poser(c, ['demander'], `${c.nom} peut maintenant demander.`).then(() => setQ(''))}>Peut demander</Btn>}</li>))}</ul>
+        <h2 style={{ marginBottom: 10 }}>Désigner un assistant ou un valideur</h2>
+        <Champ label="Nom ou identifiant du compte"><input type="search" className="ghx-in" value={q} onChange={e => setQ(e.target.value)} onFocus={ouvrir} placeholder="Choisir ou écrire un nom…" /></Champ>
+        {liste && (liste.length ? <ul style={{ listStyle: 'none', margin: '8px 0 0', padding: 0, maxHeight: 340, overflowY: 'auto' }}>{liste.map(c => (
+          <li key={c.id} style={{ display: 'flex', gap: '6px 10px', flexWrap: 'wrap', alignItems: 'center', padding: '9px 0', borderTop: '1px solid #eceff6' }}><span style={{ flex: '1 1 180px', minWidth: 0, overflowWrap: 'anywhere' }}><b style={{ fontWeight: 600 }}>{c.nom}</b> <span className="ghx-doux">{c.identifiant}</span></span>
+            {c.fonctions.includes('valider') ? <span className="ghx-doux">valide déjà</span> : !c.admin_gh && c.id !== user?.id && <Btn petit genre="plein" ico="coche" disabled={occupe} onClick={() => poser(c, [...c.fonctions, 'consulter', 'valider'], `${c.nom} peut maintenant valider.`).then(() => { setQ(''); setTrouves(null) })}>Peut valider</Btn>}
+            {presents.has(c.id) ? <span className="ghx-doux">déjà dans la liste</span> : <Btn petit ico="plus" disabled={occupe} onClick={() => poser(c, ['demander'], `${c.nom} peut maintenant demander.`).then(() => { setQ(''); setTrouves(null) })}>Peut demander</Btn>}</li>))}</ul>
           : <p className="ghx-doux" style={{ margin: '10px 0 0' }}>Aucun compte trouvé. La personne doit d'abord avoir un compte dans l'application.</p>)}
       </section>
       <section className="ghx-carte" style={{ marginTop: 14 }}>

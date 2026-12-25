@@ -222,6 +222,7 @@ class OccupationGH(models.Model):
     VERS = [("aeroport", "Aéroport"), ("camp", "Camp"), ("autre", "Autre")]
     vers = models.CharField(max_length=10, choices=VERS, blank=True, default="")
     heure_depart = models.TimeField(null=True, blank=True)
+    destination = models.CharField(max_length=150, blank=True, default="", help_text="Où est partie la personne (guesthouse/departs.py)")
     # D'où elle arrive et à quelle heure on l'attend (boucle pays → aéroport → Guest House → camp → …, Edgar, 23/12/2026)
     provenance = models.CharField(max_length=10, choices=VERS, blank=True, default="")
     heure_arrivee = models.TimeField(null=True, blank=True)

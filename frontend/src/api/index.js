@@ -600,6 +600,7 @@ export const guesthouseAPI = {
     },
     fonctions: {
       get: (q) => api.get('/api/guesthouse/warehouse/fonctions/', { params: { q } }),
+      tous: () => api.get('/api/guesthouse/warehouse/fonctions/', { params: { tous: 1 } }),
       poser: (user, fonctions) => api.post('/api/guesthouse/warehouse/fonctions/', { user, fonctions }),
       personnes: (n) => api.post('/api/guesthouse/warehouse/fonctions/', { personnes_sortie: n }),
       demarrage: (termine) => api.post('/api/guesthouse/warehouse/fonctions/', { demarrage_termine: termine }),
@@ -615,7 +616,9 @@ export const guesthouseAPI = {
   occupations: { ...ghCrud('occupations'),
     preparee: (id, fait) => api.post(`/api/guesthouse/occupations/${id}/preparee/`, { preparee: fait }),
     arriver: (id, date, reaffectation) => api.post(`/api/guesthouse/occupations/${id}/arriver/`, { date, reaffectation }),
-    partir: (id, date) => api.post(`/api/guesthouse/occupations/${id}/partir/`, { date }),
+    partir: (id, d) => api.post(`/api/guesthouse/occupations/${id}/partir/`, d),      // { date, vers, destination, vol }
+    suite: id => api.get(`/api/guesthouse/occupations/${id}/destination/`),
+    preciser: (id, d) => api.post(`/api/guesthouse/occupations/${id}/destination/`, d),
   },
 }
 

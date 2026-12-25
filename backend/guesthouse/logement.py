@@ -85,6 +85,7 @@ def quitter_guesthouse(personnel, date, ou):
             partir(o.pk, max(date or j, o.date_arrivee))
         except SejourRefuse:      # clos entre-temps par quelqu'un d'autre
             continue
+        OccupationGH.tous.filter(pk=o.pk).update(vers="camp", destination="Camp Roxgold Sango")
         if o.hotel:      # parti de l'hôtel : aucune chambre à libérer ici
             continue
         codes.append(o.piece.code if o.piece else "")

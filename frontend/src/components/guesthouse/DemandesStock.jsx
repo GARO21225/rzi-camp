@@ -8,6 +8,9 @@ import { repartirLots } from '../../utils/lots'
 import { effetStock, etapesSortie, quiDoitAgir } from '../../utils/demandesStock'
 import { bonDeSortie, bonPossible } from '../../utils/bons'
 import { imprimerHtml } from '../../utils/impression'
+import { Link } from 'react-router-dom'
+import { useStore } from '../../store'
+import { accesGuestHouse } from '../../constants/roleNav'
 import ChoixSaisie from './ChoixSaisie'
 import { Badge, Btn, C, Champ, Fenetre, Ico, messageErreur, useTranche } from './ui'
 
@@ -120,7 +123,7 @@ export function FormDemande({ initial, lieux = [], articles: catalogue, onClose,
 
 /** Demande → Validation → Remise → Réception, puis qui doit agir et quand le stock baisse. */
 function Avancement({ d }) {
-  const etapes = etapesSortie(d), qui = quiDoitAgir(d.attend), effet = effetStock(d), personne = d.attend && !d.attend.par.length && !d.attend.super_admin
+  const { user } = useStore(), etapes = etapesSortie(d), qui = quiDoitAgir(d.attend), effet = effetStock(d), personne = d.attend && !d.attend.par.length && !d.attend.super_admin
   return <>
     {d.genre === 'sortie' && etapes.length > 0 && <ol aria-label="Avancement de la demande" style={{ listStyle: 'none', margin: '16px 0 0', padding: 0, display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' }}>{etapes.map((e, i) => (
       <li key={e.nom} aria-current={e.etat === 'en_cours' ? 'step' : undefined} style={{ position: 'relative', textAlign: 'center', fontSize: 12.5, fontWeight: e.etat === 'en_cours' ? 700 : 500, color: e.etat === 'fait' ? C.vert : e.etat === 'en_cours' ? C.marque : C.doux }}>
@@ -130,6 +133,7 @@ function Avancement({ d }) {
     {(qui || effet) && <div style={{ margin: '14px 0 0', padding: '10px 12px', borderRadius: 9, lineHeight: 1.5, background: personne ? C.rougeClair : C.fond, color: C.texte }}>
       {qui && <div style={{ fontWeight: 600, color: personne ? C.rouge : C.encre, overflowWrap: 'anywhere' }}>{qui}</div>}
       {d.a_moi && d.statut === 'en_attente' && !personne && <div>Vous ne pouvez pas valider votre propre demande. Vous serez prévenu de la réponse.</div>}
+      {d.a_moi && d.statut === 'en_attente' && accesGuestHouse(user) && <Link to="/parametrage?onglet=gh-warehouse" style={{ color: C.marque, fontWeight: 600, display: 'inline-block', padding: '6px 0' }}>Désigner une autre personne pour valider</Link>}
       {effet && <div>{effet}</div>}</div>}
   </>
 }

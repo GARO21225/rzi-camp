@@ -40,13 +40,15 @@ export const VERS = [['aeroport', 'Aéroport'], ['camp', 'Camp'], ['autre', 'Aut
 /** « 14:30 → Aéroport » : heure et direction du départ, si elles sont connues. */
 export const suiteDepart = r => [r.heure_depart, r.vers && `→ ${VERS.find(([k]) => k === r.vers)?.[1] || ''}`].filter(Boolean).join(' ')
 const plus = (jour, n) => { const d = new Date(`${jour}T12:00:00`); d.setDate(d.getDate() + n); return jourLocal(d) }
-const ORDRE = { ecart: 0, depart: 0, sansdate: 0, transfert: 1, bientot: 1, arrivee: 1, preparer: 2, loger: 3, voyage: 4, stock: 5 }
+const ORDRE = { ecart: 0, depart: 0, sansdate: 0, destination: 0, transfert: 1, bientot: 1, arrivee: 1, preparer: 2, loger: 3, voyage: 4, stock: 5 }
 
 /** File « À faire » : départs et arrivées à confirmer (prévus aujourd'hui ou avant), puis le reste par date. */
 export function aFaire(tableau, residents, aujourdhui, demandesStock = []) {
   const l = [
     // La demande a changé, pas la chambre : à décider avant de préparer pour rien
     ...(tableau?.ecarts || []).map(e => ({ cle: `e${e.sejour}`, genre: 'ecart', retard: true, date: e.date, tri: aujourdhui, nom: e.nom, lieu: e.hotel ? e.lieu : `chambre ${e.lieu}`, ref: e })),
+    // Parti sans qu'on sache où : la réponse ouvre son voyage
+    ...(tableau?.departs_a_preciser || []).map(r => ({ cle: `o${r.id}`, genre: 'destination', date: r.date_depart, tri: aujourdhui, nom: r.occupant, lieu: r.chambre, ref: r })),
     // Transit : savoir à l'avance quand la personne repart
     ...residents.filter(r => r.type_resident === 'transitoire' && !r.date_depart).map(r => ({ cle: `x${r.id}`, genre: 'sansdate', date: aujourdhui, nom: r.occupant, lieu: r.chambre || r.appartement, ref: r })),
     ...residents.filter(r => r.statut === 'en_cours' && r.date_depart > aujourdhui && r.date_depart <= plus(aujourdhui, 2)).map(r => ({ cle: `b${r.id}`, genre: 'bientot', date: r.date_depart, nom: r.occupant, lieu: r.chambre || r.appartement, ref: r })),

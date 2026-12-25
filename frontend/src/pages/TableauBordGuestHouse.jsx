@@ -257,6 +257,7 @@ const GENRES = {
   depart: ['rouge', 'depart', x => [x.retard ? 'Départ dépassé' : 'Départ prévu', suiteDepart(x.ref), x.lieu || 'chambre ?'].filter(Boolean).join(' · ')],
   bientot: ['ambre', 'depart', x => ['Part bientôt', suiteDepart(x.ref), x.ref.vol, x.lieu].filter(Boolean).join(' · ')], sansdate: ['ambre', 'horloge', x => `En transit, départ à renseigner · ${x.lieu}`],
   arrivee: ['vert', 'arrivee', x => `${x.retard ? 'Arrivée à confirmer' : 'Arrivée prévue'} · ${x.lieu || 'chambre ?'}`], preparer: ['ambre', 'lit', x => `Préparer ${x.lieu}`],
+  destination: ['ambre', 'depart', x => `Parti de la chambre ${x.lieu}, destination à préciser`],
   transfert: ['ambre', 'valise', x => `Trajet aéroport à organiser · ${x.lieu}`],
   loger: ['bleu', 'lit', x => (x.ref.transit ? 'À loger pendant son voyage' : 'À loger')], voyage: ['marque', 'valise', x => `Demande de voyage${x.lieu ? ` · ${x.lieu}` : ''}`],
   stock: ['bleu', 'sortie', x => `Warehouse, ${x.ref.actions.includes('valider') ? 'à valider' : 'à remettre'} · ${x.ref.demandeur}`],
@@ -286,6 +287,7 @@ function AFaire({ file, pret, indisponible, onEcart, onLoger, onRefuser, onPrete
                   {x.genre === 'ecart' && <Btn petit genre="plein" onClick={() => onEcart(x.ref)}>Décider</Btn>}
                   {x.genre === 'depart' && <Btn petit onClick={() => onSejour(x)}>Départ</Btn>}
                   {x.genre === 'sansdate' && <Btn petit genre="plein" onClick={() => onSejour({ ...x, genre: 'depart' })}>Renseigner</Btn>}
+                  {x.genre === 'destination' && <Btn petit genre="plein" onClick={() => onSejour(x)}>Où ?</Btn>}
                   {x.genre === 'transfert' && <Btn petit genre="plein" onClick={onTransfert}>Organiser</Btn>}
                   {x.genre === 'arrivee' && <Btn petit genre="plein" onClick={() => onSejour(x)}>Arrivé</Btn>}
                   {x.genre === 'preparer' && <><Btn petit onClick={onPreparer}>Préparer</Btn><Btn petit ico="coche" onClick={() => onPrete(x.ref)}>Prête</Btn></>}

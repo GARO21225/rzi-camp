@@ -89,6 +89,7 @@ def appliquer(today=None):
         if pas_encore(jour, o.heure_depart) or _chauffeur_attendu(o, "depart", jour, j):
             return
         partir(o.pk, jour)
+        OccupationGH.objects.filter(pk=o.pk).update(destination=v.destination[:150])
         res["departs"] += 1
         _dire(o, f"🧳 Départ enregistré ({jour:%d/%m/%Y}) : votre voyage vers {v.destination} commence, la chambre {o.piece.code if o.piece else ''} est libérée.")
         notifier_guesthouse("Départ enregistré", f"{_nom(o)} part vers {v.destination} : son séjour est terminé" + (f" et la chambre {o.piece.code} est libérée." if o.piece else "."))
