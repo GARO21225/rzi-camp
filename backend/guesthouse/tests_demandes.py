@@ -164,9 +164,9 @@ class DemandesTests(BaseGH):
     def test_equipe_trop_petite_signalee(self):
         FonctionWarehouseGH.objects.all().delete()
         f = lambda: self.en(self.super).c.get(W + "fonctions/").json()["blocages"]
-        self.assertEqual([x[:13] for x in f()], ["Aucune sortie"])                      # Admin GH + Super Admin : deux personnes
-        self.post("fonctions/", {"personnes_sortie": 2})
-        self.assertEqual(f(), [])
+        self.assertEqual(f(), [])                                                       # le Super Admin valide la sienne, l'Admin GH remet
+        FonctionWarehouseGH.objects.create(user=self.gh, fonctions=["demander"])
+        self.assertEqual([x[:13] for x in f()], ["Aucune sortie", "Aucun achat n"])     # personne d'autre pour remettre
 
     def test_seul_le_super_admin_donne_autoriser(self):
         d = {"user": self.ass.pk, "fonctions": ["demander", "autoriser"]}
@@ -192,13 +192,22 @@ class DemandesTests(BaseGH):
         annuler(MouvementStockGH.objects.latest("id").pk, "Rendu", self.super)
         self.assertEqual([x["quantite"] for x in self.c.get(f"{W}demandes/{d['id']}/").json()["lignes"][0]["remises"]], [5])
 
-    def test_personne_ne_valide_sa_propre_demande(self):
-        for auteur, valideur in ((self.gh, self.super), (self.super, self.gh)):
-            d = self.en(auteur).demande(lignes=[{"article": self.savon.pk, "quantite": 1}])
-            self.assertIn("votre propre demande", self.post(f"demandes/{d['id']}/valider/", attendu=403)["error"])
-            self.post(f"demandes/{d['id']}/rejeter/", {"raison": "x"}, 403)
-            self.assertEqual(self.en(valideur).post(f"demandes/{d['id']}/valider/")["statut"], "validee")
+    def test_on_ne_valide_pas_sa_propre_demande(self):
+        d = self.en(self.gh).demande(lignes=[{"article": self.savon.pk, "quantite": 1}])
+        self.assertIn("votre propre demande", self.post(f"demandes/{d['id']}/valider/", attendu=403)["error"])
+        self.post(f"demandes/{d['id']}/rejeter/", {"raison": "x"}, 403)
+        self.assertEqual(self.en(self.super).post(f"demandes/{d['id']}/valider/")["statut"], "validee")
         self.assertEqual(self.titres(self.super)[0][:9], "À valider")        # demande de l'Admin GH : le Super Admin est prévenu
+
+    def test_le_super_admin_valide_la_sienne_mais_un_autre_remet(self):
+        """Edgar, 25/12/2026 : « je suis superadmin donc je dois pouvoir valider »."""
+        d = self.en(self.super).demande(lignes=[{"article": self.savon.pk, "quantite": 1}])
+        self.assertIn("valider", d["actions"])
+        d = self.post(f"demandes/{d['id']}/valider/")
+        self.assertEqual((d["statut"], self.stock()[0], self.titres(self.super)), ("validee", 20, []))      # pas de notification à soi-même
+        self.assertIn("Vous avez fait cette demande", self.post(f"demandes/{d['id']}/delivrer/", attendu=403)["error"])
+        self.remise(d["id"])
+        self.assertEqual(self.stock()[0], 19)
 
     def test_plus_de_sortie_directe_ni_droit_par_defaut(self):
         for t in ("sortie", "correction"):

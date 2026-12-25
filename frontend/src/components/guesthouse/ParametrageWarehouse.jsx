@@ -107,7 +107,7 @@ export default function ParametrageWarehouse() {
       <style>{STYLE_GH}</style>
       <section className="ghx-carte">
         <h2>Qui fait quoi dans le warehouse</h2>
-        <p style={{ margin: '6px 0 14px', color: C.texte, lineHeight: 1.5, maxWidth: 640 }}>L'Admin Guest House a toutes les fonctions par défaut. Son assistant peut demander. Personne ne valide sa propre demande : l'Admin Guest House désigne donc ici une autre personne pour valider les siennes. Sans personne désignée, elles vont au Super Admin.</p>
+        <p style={{ margin: '6px 0 14px', color: C.texte, lineHeight: 1.5, maxWidth: 640 }}>L'Admin Guest House a toutes les fonctions par défaut. Son assistant peut demander. Personne ne valide sa propre demande : l'Admin Guest House désigne donc ici une autre personne pour valider les siennes. Sans personne désignée, elles vont au Super Admin, qui peut aussi valider les siennes.</p>
         {d.blocages.map(b => <div key={b} role="alert" style={{ background: C.rougeClair, color: C.rouge, borderRadius: 9, padding: '10px 12px', fontWeight: 600, marginBottom: 12 }}>{b} Donnez les fonctions à une personne de plus.</div>)}
         <fieldset style={{ border: 0, borderTop: `1px solid ${C.filet}`, margin: 0, padding: '14px 0' }} disabled={!d.super_admin || occupe}>
           <legend style={{ float: 'left', width: '100%', padding: 0, marginBottom: 6 }}><b style={{ fontSize: 15 }}>Personnes différentes pour une sortie de stock</b></legend>

@@ -46,7 +46,8 @@ def equipe_suffisante():
     d = {u.pk: droits_de(u) for u in comptes}
     ont = lambda f: {k for k, x in d.items() if f in x}
     d3 = personnes_sortie() == 3
-    sortie = any(v != a and r != a and (not d3 or r != v) for a in ont("demander") for v in ont("valider") for r in ont("delivrer"))
+    seuls = {u.pk for u in comptes if valide_la_sienne(u)}
+    sortie = any((v != a or a in seuls) and r != a and (not d3 or r != v) for a in ont("demander") for v in ont("valider") for r in ont("delivrer"))
     achat = any(x != y for x in ont("approvisionner") for y in ont("autoriser"))
     return [*([] if sortie else [f"Aucune sortie de stock n'est possible : il faut {personnes_sortie()} personnes différentes pour demander, valider et remettre."]),
             *([] if achat else ["Aucun achat n'est possible : la personne qui autorise doit être différente de celle qui commande."])]
@@ -61,6 +62,12 @@ def droits_de(user):
     if ligne:
         return set(ligne.fonctions) & CODES
     return set(CODES) if est_admin_guesthouse_seul(user) else set()
+
+
+def valide_la_sienne(user):
+    """Un Super Admin valide aussi ses propres demandes de stock et d'achat (Edgar, 25/12/2026 : « je suis superadmin donc je dois
+    pouvoir valider »). Tout autre compte a besoin d'une autre personne. La remise et l'accord d'achat restent à quelqu'un d'autre."""
+    return est_super_admin(user)
 
 
 def comptes_ayant(fonction, sauf=None, exclus=()):

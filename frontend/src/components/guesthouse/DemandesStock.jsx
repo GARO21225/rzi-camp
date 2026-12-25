@@ -123,7 +123,7 @@ export function FormDemande({ initial, lieux = [], articles: catalogue, onClose,
 
 /** Demande → Validation → Remise → Réception, puis qui doit agir et quand le stock baisse. */
 function Avancement({ d }) {
-  const { user } = useStore(), etapes = etapesSortie(d), qui = quiDoitAgir(d.attend), effet = effetStock(d), personne = d.attend && !d.attend.par.length && !d.attend.super_admin
+  const { user } = useStore(), etapes = etapesSortie(d), qui = quiDoitAgir(d.attend), effet = effetStock(d), seul = d.a_moi && d.actions.includes('valider'), personne = !seul && d.attend && !d.attend.par.length && !d.attend.super_admin
   return <>
     {d.genre === 'sortie' && etapes.length > 0 && <ol aria-label="Avancement de la demande" style={{ listStyle: 'none', margin: '16px 0 0', padding: 0, display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' }}>{etapes.map((e, i) => (
       <li key={e.nom} aria-current={e.etat === 'en_cours' ? 'step' : undefined} style={{ position: 'relative', textAlign: 'center', fontSize: 12.5, fontWeight: e.etat === 'en_cours' ? 700 : 500, color: e.etat === 'fait' ? C.vert : e.etat === 'en_cours' ? C.marque : C.doux }}>
@@ -131,9 +131,9 @@ function Avancement({ d }) {
         <span aria-hidden="true" style={{ display: 'flex', width: 28, height: 28, margin: '0 auto 5px', borderRadius: 99, alignItems: 'center', justifyContent: 'center', color: e.etat === 'vide' ? C.doux : '#fff', background: e.etat === 'fait' ? C.vert : e.etat === 'en_cours' ? C.marque : '#fff', border: e.etat === 'vide' ? `2px solid ${C.filet}` : 0 }}>{e.etat === 'fait' ? <Ico n="coche" /> : i + 1}</span>
         {e.nom}{e.etat === 'fait' && <span style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clipPath: 'inset(50%)' }}>, fait</span>}</li>))}</ol>}
     {(qui || effet) && <div style={{ margin: '14px 0 0', padding: '10px 12px', borderRadius: 9, lineHeight: 1.5, background: personne ? C.rougeClair : C.fond, color: C.texte }}>
-      {qui && <div style={{ fontWeight: 600, color: personne ? C.rouge : C.encre, overflowWrap: 'anywhere' }}>{qui}</div>}
-      {d.a_moi && d.statut === 'en_attente' && !personne && <div>Vous ne pouvez pas valider votre propre demande. Vous serez prévenu de la réponse.</div>}
-      {d.a_moi && d.statut === 'en_attente' && accesGuestHouse(user) && <Link to="/parametrage?onglet=gh-warehouse" style={{ color: C.marque, fontWeight: 600, display: 'inline-block', padding: '6px 0' }}>Désigner une autre personne pour valider</Link>}
+      {seul ? <div style={{ fontWeight: 600, color: C.encre }}>À valider : vous pouvez le faire vous-même.</div> : qui && <div style={{ fontWeight: 600, color: personne ? C.rouge : C.encre, overflowWrap: 'anywhere' }}>{qui}</div>}
+      {d.a_moi && d.statut === 'en_attente' && !personne && !seul && <div>Vous ne pouvez pas valider votre propre demande. Vous serez prévenu de la réponse.</div>}
+      {d.a_moi && d.statut === 'en_attente' && !seul && accesGuestHouse(user) && <Link to="/parametrage?onglet=gh-warehouse" style={{ color: C.marque, fontWeight: 600, display: 'inline-block', padding: '6px 0' }}>Désigner une autre personne pour valider</Link>}
       {effet && <div>{effet}</div>}</div>}
   </>
 }

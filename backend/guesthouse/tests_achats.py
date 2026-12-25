@@ -105,10 +105,11 @@ class AchatsTests(_Base):
         self.assertEqual((self.statut(d), MouvementStockGH.objects.count()), ("cloturee", 2))
 
     def test_personne_ne_valide_sa_demande(self):
-        for u in (self.gh, self.super):
-            d = self.en(u).achat(cle=None)
-            self.assertNotIn("valider", d["actions"])
-            self.assertIn("propre demande", self.post(f"achats/{d['id']}/valider/", attendu=403)["error"])
+        d = self.en(self.gh).achat(cle=None)
+        self.assertNotIn("valider", d["actions"])
+        self.assertIn("propre demande", self.post(f"achats/{d['id']}/valider/", attendu=403)["error"])
+        d = self.en(self.super).achat(cle=None)                 # sauf un Super Admin (Edgar, 25/12/2026)
+        self.assertEqual(self.post(f"achats/{d['id']}/valider/")["statut"], "validee")
 
     def test_jamais_plus_que_valide(self):
         d = self.valide()
