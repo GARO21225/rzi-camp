@@ -3,7 +3,7 @@
 Sortie : brouillon → en attente → validée (ou rejetée) → en préparation → délivrée en partie ou en totalité → reçue.
 Correction d'inventaire : brouillon → en attente → délivrée (appliquée dès la validation) ou rejetée.
 
-- Le demandeur ne valide jamais sa propre demande.
+- Le demandeur ne valide pas sa propre demande, sauf un Super Admin (`valide_la_sienne`, 25/12/2026).
 - Celui qui remet les articles n'est ni le demandeur, ni celui qui a validé (`empechement`, étape 5 du plan validé, 23/12/2026).
 - Le stock ne bouge qu'à la délivrance, par warehouse.enregistrer().
 - Disponible = stock − quantités validées pas encore remises : deux demandes ne se promettent pas le même article.
@@ -18,7 +18,7 @@ from django.db.models import F, Q, Sum
 from django.utils import timezone
 
 from .destinations import normaliser
-from .droits_warehouse import comptes_ayant, droits_de, personnes_sortie, qui_peut
+from .droits_warehouse import comptes_ayant, droits_de, personnes_sortie, qui_peut, valide_la_sienne
 from .models import ArticleStockGH, DemandeStockGH, EmplacementStockGH, EtapeDemandeStockGH, LigneDemandeStockGH, StockEmplacementGH
 from .lots import dans_lot, inutilisables, repartir, trouver_lot
 from .warehouse import MOTIFS_PAR_TYPE, MouvementRefuse, _nom, _quantite, corrige_depuis, emplacement_principal, enregistrer, texte, trouver_emplacement
@@ -89,7 +89,7 @@ def actions_possibles(d, user, droits=None, personnes=None):
     out = []
     if sien and rien_remis and s != "en_preparation" and "demander" in droits:
         out += ["modifier", "soumettre"] if s == "brouillon" else ["modifier"]
-    if s == "en_attente" and "valider" in droits and not sien:
+    if s == "en_attente" and "valider" in droits and (not sien or valide_la_sienne(user)):
         out += ["valider", "rejeter"]
     if sortie and "delivrer" in droits:
         out += ["preparer"] if s == "validee" else []
@@ -266,7 +266,7 @@ def valider(pk, donnees, user):
         detail = "Quantités réduites. " + " ; ".join(reduites) if reduites else ""
     d.save()
     _etape(d, "validee", user, detail)
-    _prevenir([d.demandeur], d, "Validée :", f"Par {_nom(user)}.\n{detail or _resume(d)}")
+    _prevenir([d.demandeur] if d.demandeur_id != user.pk else [], d, "Validée :", f"Par {_nom(user)}.\n{detail or _resume(d)}")
     if d.genre == "sortie":
         _prevenir([u for u in peuvent_remettre(d) if u.pk != user.pk], d, "À préparer :", _resume(d))
     return d
@@ -281,7 +281,7 @@ def rejeter(pk, donnees, user):
     d.statut = "rejetee"
     d.save()
     _etape(d, "rejetee", user, raison)
-    _prevenir([d.demandeur], d, "Rejetée :", f"Par {_nom(user)} : {raison}")
+    _prevenir([d.demandeur] if d.demandeur_id != user.pk else [], d, "Rejetée :", f"Par {_nom(user)} : {raison}")
     return d
 
 

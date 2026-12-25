@@ -6789,7 +6789,6 @@
 "Peut valider": "Can approve",
 "§ peut maintenant valider.": "§ can now approve.",
 "Désigner une autre personne pour valider": "Name another person to approve",
-"L'Admin Guest House a toutes les fonctions par défaut. Son assistant peut demander. Personne ne valide sa propre demande : l'Admin Guest House désigne donc ici une autre personne pour valider les siennes. Sans personne désignée, elles vont au Super Admin.": "The Guest House Admin has every function by default. Their assistant can request. Nobody approves their own request: the Guest House Admin therefore names another person here to approve theirs. If nobody is named, they go to the Super Admin.",
 "Seul le Super Admin donne ou retire la fonction « Autoriser un achat ».": "Only the Super Admin gives or removes the “Authorise a purchase” function.",
 "Vous validez les demandes": "You approve requests",
 "Vous êtes désigné pour valider les demandes du warehouse.": "You have been named to approve warehouse requests.",
@@ -6800,5 +6799,7 @@
 "§ a quitté la § le § et part vers : §. Son voyage est dans le Centre de Mobilité.": "§ left § on § and is going to: §. Their trip is in the Mobility Centre.",
 "§ a quitté la § le § et part vers : §.": "§ left § on § and is going to: §.",
 "destination à préciser": "destination to be specified",
-"🧳 Départ enregistré (§) : votre voyage vers § commence, la § est libérée.": "🧳 Departure recorded (§): your trip to § is starting, § is freed."
+"🧳 Départ enregistré (§) : votre voyage vers § commence, la § est libérée.": "🧳 Departure recorded (§): your trip to § is starting, § is freed.",
+"L'Admin Guest House a toutes les fonctions par défaut. Son assistant peut demander. Personne ne valide sa propre demande : l'Admin Guest House désigne donc ici une autre personne pour valider les siennes. Sans personne désignée, elles vont au Super Admin, qui peut aussi valider les siennes.": "The Guest House Admin has every function by default. Their assistant can request. Nobody approves their own request: the Guest House Admin therefore names another person here to approve theirs. If nobody is named, they go to the Super Admin, who can also approve their own.",
+"À valider : vous pouvez le faire vous-même.": "To approve: you can do it yourself."
 }

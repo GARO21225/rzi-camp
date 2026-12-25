@@ -3,7 +3,7 @@
 Demande : brouillon → en attente → validée (ou rejetée) → commandée en partie / commandée → clôturée.
 Commande : brouillon → en attente d'autorisation → achat autorisé → commandée → reçue en partie → reçue (receptions.py), ou clôturée (le reste n'est plus attendu), ou annulée.
 
-- Le demandeur ne valide jamais sa propre demande, quel que soit son rôle.
+- Le demandeur ne valide pas sa propre demande, sauf un Super Admin (`valide_la_sienne`, 25/12/2026).
 - Une commande ne porte que sur des demandes VALIDÉES, jamais au-delà de ce qui a été validé (brouillons de commande compris).
 - Personne ne commande sans l'accord d'une AUTRE personne, qui a la fonction « Autoriser un achat » et n'a pas demandé ces articles
   (étape 5 du plan validé, 23/12/2026). Modifier une commande autorisée annule l'autorisation.
@@ -19,7 +19,7 @@ from django.utils import timezone
 
 from .reglages import reglage
 from .demandes_stock import PasLeDroit, _prevenir
-from .droits_warehouse import comptes_ayant, droits_de
+from .droits_warehouse import comptes_ayant, droits_de, valide_la_sienne
 from .models import ArticleStockGH, CommandeAchatGH, DemandeAchatGH, EtapeAchatGH, FournisseurGH, LigneCommandeGH, LigneDemandeAchatGH, LigneFactureGH, LigneReceptionGH, MouvementStockGH, RetourFournisseurGH
 from .warehouse import MouvementRefuse, _argent, _convertir, _nom, _quantite, texte
 
@@ -118,7 +118,7 @@ def actions_demande(d, user, droits=None):
     out = []
     if sien and ouverte and "demander" in droits:
         out += ["modifier", "soumettre"] if s == "brouillon" else ["modifier"]
-    if s == "en_attente" and "valider" in droits and not sien:
+    if s == "en_attente" and "valider" in droits and (not sien or valide_la_sienne(user)):
         out += ["valider", "rejeter"]
     if s in A_COMMANDER and "approvisionner" in droits:
         out.append("commander")
@@ -246,7 +246,7 @@ def valider(pk, donnees, user):
     d.save()
     detail = "Quantités réduites. " + " ; ".join(reduites) if reduites else ""
     _etape("validee", user, detail, demande=d)
-    _prevenir([d.demandeur], d, "Achat validé :", f"Par {_nom(user)}.\n{detail or _resume(d)}")
+    _prevenir([d.demandeur] if d.demandeur_id != user.pk else [], d, "Achat validé :", f"Par {_nom(user)}.\n{detail or _resume(d)}")
     _prevenir([u for u in comptes_ayant("approvisionner") if u.pk not in (d.demandeur_id, user.pk)], d, "À commander :", _resume(d))
     return d
 
@@ -260,7 +260,7 @@ def rejeter(pk, donnees, user):
     d.statut = "rejetee"
     d.save()
     _etape("rejetee", user, raison, demande=d)
-    _prevenir([d.demandeur], d, "Achat rejeté :", f"Par {_nom(user)} : {raison}")
+    _prevenir([d.demandeur] if d.demandeur_id != user.pk else [], d, "Achat rejeté :", f"Par {_nom(user)} : {raison}")
     return d
 
 
