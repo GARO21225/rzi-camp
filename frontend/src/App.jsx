@@ -4,7 +4,7 @@ import { Routes, Route, Navigate, useNavigate } from 'react-router-dom'
 import { espaceDe } from './utils/espace'
 import { useStore } from './store'
 import { useInactivityLogout } from './hooks/useInactivityLogout'
-import { auth, parametres } from './api'
+import { auth, sessionRefusee, parametres } from './api'
 import { isAdminUser } from './constants/roleNav'
 import Login from './pages/Login'
 import Layout from './components/Layout'
@@ -262,13 +262,16 @@ export default function App() {
   const { token, setUser, logout, setLogoUrl } = useStore()
   useTheme()
   useEffect(() => {
+    let arrete = false, minuterie = null
     if (token) {
-      auth.me().then(r => {
-        setUser(r.data)
-      }).catch(() => {
-        logout() // Nettoie le store et localStorage
-        // Pas de redirect ici: le Router redirige vers /login via ProtectedRoute
+      // Déconnexion seulement si le serveur REFUSE la session. S'il ne répond pas (redémarrage après une mise à jour, réseau coupé),
+      // on garde la session et la file d'attente hors ligne, et on réessaie. Le Router redirige vers /login via ProtectedRoute.
+      const lireProfil = () => auth.me().then(r => arrete || setUser(r.data)).catch(e => {
+        if (arrete) return
+        if (sessionRefusee(e)) logout()
+        else minuterie = setTimeout(lireProfil, 6000)
       })
+      lireProfil()
       // Charge le logo personnalise sauvegarde (s'il existe) des le demarrage.
       // Avant ce correctif, le logo change dans Parametrage ne s'appliquait
       // que dans LA session ou l'admin venait de l'uploader - setLogoUrl()
@@ -287,6 +290,7 @@ export default function App() {
         }
       }).catch(() => {})
     }
+    return () => { arrete = true; clearTimeout(minuterie) }
   }, [token])
 
   return (

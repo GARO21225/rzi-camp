@@ -34,6 +34,18 @@ describe('espace Camp / Guest House', () => {
     expect(faux.mock.calls.map(c => c[1]?.headers?.['X-Espace'])).toEqual(['guesthouse', undefined, undefined])
     window.fetch = avant
   })
+  it('session expirée : renouvelle le jeton une fois et renvoie la demande', async () => {
+    const avant = window.fetch, faux = vi.fn((_, o) => Promise.resolve({ status: o.headers.Authorization === 'Bearer neuf' ? 200 : 401 }))
+    window.fetch = faux; const renouveler = vi.fn(() => Promise.resolve('neuf')); installerEspaceFetch('https://srv', renouveler)
+    const h = { Authorization: 'Bearer vieux' }
+    expect((await window.fetch('https://srv/api/voyages/', { headers: h })).status).toBe(200)
+    expect((await window.fetch('https://srv/api/voyages/', { method: 'POST', headers: h, body: 'x' })).status).toBe(200)
+    expect(faux.mock.calls[3][1].body).toBe('x')
+    renouveler.mockImplementation(() => Promise.reject(new Error('non')))
+    expect((await window.fetch('https://srv/api/voyages/', { headers: h })).status).toBe(401)
+    expect(faux).toHaveBeenCalledTimes(5)
+    window.fetch = avant
+  })
   it('abandonne une lecture sans réponse, jamais un envoi', async () => {
     vi.useFakeTimers()
     const avant = window.fetch, muet = vi.fn((_, o) => new Promise((ok, non) => o.signal?.addEventListener('abort', () => non(new Error('abandon')))))

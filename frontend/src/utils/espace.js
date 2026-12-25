@@ -37,7 +37,8 @@ export function enteteEspace() {
 
 /** Les écrans qui appellent fetch() directement envoient aussi l'en-tête, vers NOTRE API uniquement. */
 export const DELAI_LECTURE = 45000
-export function installerEspaceFetch(baseApi) {
+/** renouveler : () => nouveau jeton. Un écran en fetch() renouvelle sa session comme axios au lieu d'échouer après 24 h. */
+export function installerEspaceFetch(baseApi, renouveler) {
   const origine = window.fetch.bind(window)
   window.fetch = (cible, options = {}) => {
     const url = typeof cible === 'string' ? cible : cible instanceof URL ? cible.href : null
@@ -47,8 +48,14 @@ export function installerEspaceFetch(baseApi) {
     const envoi = { ...options, headers: { ...ent, ...enteteEspace() } }
     // Lecture sans réponse (réseau du camp qui se coupe) : abandonnée après 45 s, l'écran dit son erreur au lieu de tourner sans fin.
     // Jamais pour un envoi : abandonné chez nous, il a pu être enregistré par le serveur.
-    if (options.signal || (options.method || 'GET').toUpperCase() !== 'GET') return origine(cible, envoi)
+    const avecSession = async envoyer => {
+      const r = await envoyer(envoi)
+      if (r?.status !== 401 || !renouveler) return r
+      const jeton = await renouveler().catch(() => null)      // 401 = rien n'a été fait par le serveur : on peut renvoyer, même un enregistrement
+      return jeton ? envoyer({ ...envoi, headers: { ...envoi.headers, Authorization: `Bearer ${jeton}` } }) : r
+    }
+    if (options.signal || (options.method || 'GET').toUpperCase() !== 'GET') return avecSession(e => origine(cible, e))
     const arret = new AbortController(), minuterie = setTimeout(() => arret.abort(), DELAI_LECTURE)
-    return Promise.resolve(origine(cible, { ...envoi, signal: arret.signal })).finally(() => clearTimeout(minuterie))
+    return avecSession(e => origine(cible, { ...e, signal: arret.signal })).finally(() => clearTimeout(minuterie))
   }
 }
