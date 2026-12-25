@@ -364,11 +364,11 @@ export default function Evenements() {
       )}
 
       {/* KPIs — masqués sur mobile (la maquette validée n'en montre pas ;
-          le total est déjà affiché dans l'en-tête juste au-dessus) */}
+          le nombre d'actifs est déjà affiché dans l'en-tête juste au-dessus) */}
       {!isMobile && (
       <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit,minmax(150px,1fr))', gap:10, marginBottom:16 }}>
         {[
-          [events.length,'Total','var(--blue)','📅'],
+          [events.length - actifs.length,'Passés','var(--blue)','🗂️'],
           [upcoming.length,'À venir','#16a34a','🗓️'],
           [enCoursListe.length,'En cours','#ea580c','▶️'],
           [alertes.length,'Alertes actives','#dc2626','⚠️'],

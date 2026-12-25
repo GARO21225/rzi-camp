@@ -786,12 +786,13 @@ export function RapportsGuestHouse() {
 
 // ── Historique de la Guest House (« Pilotage & Analyse › Historique », 16/12/2026) ─────────────────────
 const FAMILLES_HIST = [['', 'Tout'], ['sejour', '🛏️ Séjours'], ['externe', '🏨 Hors Guest House'], ['demande', '📝 Demandes'],
-  ['voyage', '🧳 Voyages'], ['maintenance', '🛠️ Maintenance'], ['plainte', '🧹 Plaintes']]
+  ['voyage', '🧳 Voyages'], ['maintenance', '🛠️ Maintenance'], ['plainte', '🧹 Plaintes'], ['evenement', '📅 Événements']]
 export function HistoriqueGuestHouse() {
   const aujourd = new Date().toISOString().slice(0, 10)
   const [debut, setDebut] = useState(new Date(Date.now() - 89 * 86400000).toISOString().slice(0, 10))
   const [fin, setFin] = useState(aujourd)
-  const [type, setType] = useState('')
+  // « Événements passés » de la page Événements ouvre /historique?tab=evenements
+  const [type, setType] = useState(() => (new URLSearchParams(window.location.search).get('tab') === 'evenements' ? 'evenement' : ''))
   const [q, setQ] = useState('')
   const [data, setData] = useState(null)
   useEffect(() => {
@@ -809,7 +810,7 @@ export function HistoriqueGuestHouse() {
     <div className="gh-page" style={{ padding: '16px 16px 40px', maxWidth: 1200, margin: '0 auto' }}>
       <style>{STYLES_PAGE}</style>
       <h1 style={{ margin: '0 0 2px', fontSize: 22, color: '#0f172a' }}>📋 Historique · Guest House</h1>
-      <div style={{ fontSize: 13, color: '#475569', marginBottom: 12 }}>Séjours terminés, hébergements hors Guest House, demandes traitées, voyages des expatriés et pannes clôturées.</div>
+      <div style={{ fontSize: 13, color: '#475569', marginBottom: 12 }}>Séjours terminés, hébergements hors Guest House, demandes traitées, voyages des expatriés, pannes clôturées et événements passés.</div>
       <div style={{ ...carte, display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'flex-end', marginBottom: 12 }}>
         <label style={{ fontSize: 12, fontWeight: 700, color: '#475569' }}>Du<br /><input type="date" value={debut} max={fin} onChange={e => setDebut(e.target.value)} style={{ ...inp, width: 'auto' }} /></label>
         <label style={{ fontSize: 12, fontWeight: 700, color: '#475569' }}>Au<br /><input type="date" value={fin} min={debut} onChange={e => setFin(e.target.value)} style={{ ...inp, width: 'auto' }} /></label>
@@ -823,7 +824,7 @@ export function HistoriqueGuestHouse() {
         ))}
       </div>
       <div role="region" aria-label="Tableau, défile sur le côté" tabIndex={0} style={{ ...carte, padding: 0, overflowX: 'auto' }}>
-        {!data ? attente : !lignes.length ? <div style={{ padding: 24, textAlign: 'center', color: '#64748b' }}>Rien sur cette période.</div> : (
+        {!data ? attente : !lignes.length ? <div style={{ padding: 24, textAlign: 'center', color: '#64748b' }}>{type === 'evenement' ? 'Aucun événement de la Guest House sur cette période.' : 'Rien sur cette période.'}</div> : (
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13, minWidth: 680 }}>
             <thead><tr style={{ background: '#f8fafc', textAlign: 'left' }}>
               {['Date', 'Type', 'Objet', 'Détail', 'Statut'].map(h => <th key={h} style={{ padding: '10px 12px', fontSize: 12, color: '#475569' }}>{h}</th>)}

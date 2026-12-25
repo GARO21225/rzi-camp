@@ -13,7 +13,7 @@ from . import receptions
 from .achats import (A_COMMANDER, ACTIONS_COMMANDE, ACTIONS_DEMANDE, ATTENDUES, PASSEES, PREPAREES, actions_commande, actions_demande, creer_commande, creer_demande, deja_commande,
                      historique_fournisseur, reste, suivi)
 from .demandes_stock import PasLeDroit
-from .droits_warehouse import CODES, droits_de, exiger
+from .droits_warehouse import CODES, droits_de, exiger, qui_peut
 from .models import ArticleStockGH, CategorieGH, CommandeAchatGH, DemandeAchatGH, FamilleGH, FournisseurGH, MouvementStockGH, PieceAchatGH
 from .warehouse import MouvementRefuse, _nom, nombre
 
@@ -172,6 +172,7 @@ def _demande(d, user, droits, detail=False):
         faites, prises = deja_commande(ids), deja_commande(ids, (*PREPAREES, *PASSEES))
         out["pieces"] = [{"id": p.id, "nom": p.nom, "par": p.par_nom} for p in d.pieces.all()]
         out["etapes"] = _etapes(d)
+        out["attend"] = {"etape": "validation", **qui_peut("valider", {d.demandeur_id} - {None})} if d.statut == "en_attente" else None
         out["commandes"] = [_resume_commande(c) for c in CommandeAchatGH.objects.filter(lignes__ligne_demande__demande=d).distinct().select_related("fournisseur").prefetch_related("lignes")] if droits - {"demander"} else []
     out["lignes"] = [{"id": l.id, "article": l.article_id, "nom": l.article.nom, "unite": l.article.unite, "fractionnable": l.article.fractionnable, "stock": nombre(l.article.stock),
                       "quantite": nombre(l.quantite), "validee": nombre(l.validee),

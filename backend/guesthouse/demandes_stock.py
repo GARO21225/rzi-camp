@@ -18,7 +18,7 @@ from django.db.models import F, Q, Sum
 from django.utils import timezone
 
 from .destinations import normaliser
-from .droits_warehouse import comptes_ayant, droits_de, personnes_sortie
+from .droits_warehouse import comptes_ayant, droits_de, personnes_sortie, qui_peut
 from .models import ArticleStockGH, DemandeStockGH, EmplacementStockGH, EtapeDemandeStockGH, LigneDemandeStockGH, StockEmplacementGH
 from .lots import dans_lot, inutilisables, repartir, trouver_lot
 from .warehouse import MOTIFS_PAR_TYPE, MouvementRefuse, _nom, _quantite, corrige_depuis, emplacement_principal, enregistrer, texte, trouver_emplacement
@@ -71,6 +71,15 @@ def empechement(d, user, personnes=None):
 
 def peuvent_remettre(d):
     return comptes_ayant("delivrer", exclus={d.demandeur_id, *([d.valide_par_id] if personnes_sortie() == 3 else [])} - {None})
+
+
+def attend(d):
+    """Étape qui bloque la demande et qui peut la faire (25/12/2026 : « on dit validation, je ne vois rien »)."""
+    if d.statut == "en_attente":
+        return {"etape": "validation", **qui_peut("valider", {d.demandeur_id} - {None})}
+    if d.genre == "sortie" and d.statut in RESERVENT:
+        return {"etape": "remise", **qui_peut("delivrer", {d.demandeur_id, *([d.valide_par_id] if personnes_sortie() == 3 else [])} - {None})}
+    return None
 
 
 def actions_possibles(d, user, droits=None, personnes=None):

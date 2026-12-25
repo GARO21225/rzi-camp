@@ -6,6 +6,7 @@ import { confirmDialog, toast } from '../../toast'
 import { convertir, enNombre, montantLigne, nouvelleCle, quantiteValable, unite } from '../../utils/entrepot'
 import { imprimerHtml } from '../../utils/impression'
 import { FormFacture, FormReception, PiecesCommande, SuiteCommande } from './Receptions'
+import { quiDoitAgir } from '../../utils/demandesStock'
 import { Badge, Btn, C, Champ, Fenetre, Ico, messageErreur, useTranche } from './ui'
 
 const W = guesthouseAPI.warehouse, A = W.achats, B = W.commandes, F = W.fournisseurs
@@ -144,7 +145,7 @@ export function FicheAchat({ id, articles, onClose, onModifier, onChange, onComm
   return (
     <Fenetre panneau titre={d.motif || "Demande d'achat"} sous={`${d.numero}, ${d.demandeur}, ${quand(d.date)}`} onClose={onClose} largeur={520} pied={mode || d.actions.some(a => a !== 'joindre') ? pied : null}>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}><Badge ton={TON[d.statut]}>{d.statut_label}</Badge>{d.priorite !== 'normale' && <Badge ton={d.priorite === 'urgente' ? 'rouge' : 'gris'}>Priorité {d.priorite_label.toLowerCase()}</Badge>}{d.date_souhaitee && <span className="ghx-doux">Pour le {jour(d.date_souhaitee)}</span>}</div>
-      {d.a_moi && d.statut === 'en_attente' && <p style={{ margin: '12px 0 0', padding: '10px 12px', borderRadius: 9, background: C.fond, color: C.texte }}>En attente d'une autre personne : vous ne pouvez pas valider votre propre demande.</p>}
+      {d.a_moi && d.statut === 'en_attente' && <p style={{ margin: '12px 0 0', padding: '10px 12px', borderRadius: 9, background: C.fond, color: C.texte }}>{quiDoitAgir(d.attend)} Vous ne pouvez pas valider votre propre demande.</p>}
       {m && <div style={{ marginTop: 16 }}><Champ label={m[0]}><textarea className="ghx-in" rows={2} autoFocus value={raison} onChange={e => setRaison(e.target.value)} /></Champ></div>}
       <h2 style={{ fontSize: 14, margin: '20px 0 2px' }}>{mode === 'valider' ? 'Quantités à valider' : 'Articles'}</h2>
       {d.lignes.map(l => (

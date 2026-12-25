@@ -56,6 +56,31 @@ class BaseGH(TestCase):
         return Demande.objects.get(pk=r.data["id"])
 
 
+class EvenementsGuestHouseTests(BaseGH):
+    def test_l_espace_guest_house_ne_compte_pas_les_evenements_du_camp(self):
+        """Edgar, 25/12/2026 : « on totalise 7 or il n'y en a eu aucun »."""
+        from django.utils import timezone
+        from evenements.models import Evenement
+        hier = timezone.now() - datetime.timedelta(days=1)
+        camp = Evenement.objects.create(titre="Barbecue du camp", date_debut=hier, statut="termine")
+
+        def titres(user, espace=None, url="/api/evenements/"):
+            self.c.force_authenticate(user)
+            user.espace = espace
+            r = self.c.get(url).json()
+            return [e["titre"] for e in (r["results"] if "results" in r else r["lignes"])]
+        self.assertEqual((titres(self.super, "guesthouse"), titres(self.gh)), ([], []))
+        self.assertEqual((titres(self.super, "camp"), titres(self.local_user)), (["Barbecue du camp"],) * 2)
+        self.c.force_authenticate(self.super)
+        self.super.espace = "guesthouse"
+        r = self.c.post("/api/evenements/", {"titre": "Pot de départ", "date_debut": hier.isoformat(), "notifier_residents": False}, format="json")
+        self.assertEqual(r.status_code, 201, r.content)
+        self.assertEqual((titres(self.super, "guesthouse"), titres(self.super, "camp")), (["Pot de départ"], ["Barbecue du camp"]))
+        self.assertEqual(titres(self.gh, url="/api/guesthouse/historique/?type=evenement"), ["Pot de départ"])
+        camp.scanneurs.add(self.gh)                      # désigné pour scanner : il le voit
+        self.assertEqual(sorted(titres(self.gh)), ["Barbecue du camp", "Pot de départ"])
+
+
 class NotificationsGuestHouseTests(BaseGH):
     def test_nouvelle_demande_de_voyage_expatrie_previent_l_admin_guest_house(self):
         self.creer_demande_voyage(self.expat_user)

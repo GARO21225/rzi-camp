@@ -3,6 +3,7 @@ import re
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 import logging
+from django.db.models import Q
 logger = logging.getLogger(__name__)
 
 @api_view(['POST'])
@@ -193,7 +194,6 @@ class EvenementViewSet(viewsets.ModelViewSet):
     def _cloturer_evenements_perimes(self):
         from django.utils import timezone
         from datetime import timedelta
-        from django.db.models import Q
         maintenant = timezone.now()
         seuil_sans_date_fin = maintenant - timedelta(hours=self.DUREE_PAR_DEFAUT_H)
         Evenement.objects.filter(statut__in=["planifie", "en_cours"]).filter(
@@ -209,12 +209,18 @@ class EvenementViewSet(viewsets.ModelViewSet):
         self._cloturer_evenements_perimes()
         # select_related('cree_par') + annotation Count : élimine le N+1
         # (était 2 requêtes par événement avant ce fix, voir ERROR_LOG.md #7 pour le pattern jumeau)
+        from accounts.perimetres import q_evenements
         return (Evenement.objects
+            .filter(q_evenements(self.request.user) if self.action == "list" else Q())
             .select_related('cree_par', 'groupe_diffusion')
             .prefetch_related('scanneurs')
             .sans_image()
             .annotate(nb_notifies_annot=_nb_notifies_sq(), nb_boissons_annot=_boissons_servies_sq())
             .order_by("-date_debut"))
+
+    def perform_create(self, serializer):
+        from accounts.perimetres import espace_de
+        serializer.save(cree_par=self.request.user, guesthouse=espace_de(self.request.user) == "guesthouse")
 
     def _is_admin(self, u):
         return u.is_staff or u.is_superuser or (hasattr(u,"profile") and getattr(u.profile,"role","")=="admin")
@@ -541,7 +547,8 @@ class EvenementViewSet(viewsets.ModelViewSet):
             return Response({"error": "Non habilité."}, status=403)
         from .rapport import analyse_evenements
         self._cloturer_evenements_perimes()
-        qs = Evenement.objects.all()
+        from accounts.perimetres import q_evenements
+        qs = Evenement.objects.filter(q_evenements(request.user))
         p = request.query_params
         if p.get("debut"):
             qs = qs.filter(date_debut__date__gte=p["debut"])
@@ -711,7 +718,8 @@ class EvenementViewSet(viewsets.ModelViewSet):
     @action(detail=False, methods=["get"])
     def agenda(self, request):
         import django.utils.timezone as tz
-        qs = (Evenement.objects
+        from accounts.perimetres import q_evenements
+        qs = (Evenement.objects.filter(q_evenements(request.user))
             .select_related('cree_par', 'groupe_diffusion')
             .prefetch_related('scanneurs')
             .sans_image()

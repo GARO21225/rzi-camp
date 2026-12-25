@@ -121,6 +121,19 @@ class DemandesTests(BaseGH):
         self.assertEqual(self.stock()[0], 20)
         self.assertEqual(self.remise(d["id"])["statut"], "delivree")
 
+    def test_le_demandeur_sait_qui_doit_agir(self):
+        """Edgar, 25/12/2026 : « on dit validation, je ne vois rien »."""
+        lire = lambda pk: self.c.get(f"{W}demandes/{pk}/").json()["attend"]
+        d = self.en(self.ass).demande(lignes=[{"article": self.savon.pk, "quantite": 2}])
+        self.assertEqual((d["attend"]["etape"], len(d["attend"]["par"]), d["attend"]["super_admin"]), ("validation", 1, True))
+        self.par(self.gh, f"demandes/{d['id']}/valider/")
+        self.assertEqual(lire(d["id"]), {"etape": "remise", "par": ["Magasinier"], "super_admin": True})
+        self.assertIsNone(self.remise(d["id"])["attend"])
+        # Le seul Super Admin demande, personne d'autre ne valide : liste vide, jamais son propre nom
+        FonctionWarehouseGH.objects.create(user=self.gh, fonctions=["consulter"])
+        d = self.en(self.super).demande(lignes=[{"article": self.savon.pk, "quantite": 2}])
+        self.assertEqual(d["attend"], {"etape": "validation", "par": [], "super_admin": False})
+
     def test_petite_equipe_deux_personnes(self):
         r = {"personnes_sortie": 2}
         self.en(self.gh).post("fonctions/", r, 403)

@@ -5,6 +5,7 @@ import { guesthouseAPI } from '../../api'
 import { toast, confirmDialog } from '../../toast'
 import { dans, enNombre, nouvelleCle, quantiteValable, unite } from '../../utils/entrepot'
 import { repartirLots } from '../../utils/lots'
+import { effetStock, etapesSortie, quiDoitAgir } from '../../utils/demandesStock'
 import { bonDeSortie, bonPossible } from '../../utils/bons'
 import { imprimerHtml } from '../../utils/impression'
 import ChoixSaisie from './ChoixSaisie'
@@ -117,6 +118,22 @@ export function FormDemande({ initial, lieux = [], articles: catalogue, onClose,
   )
 }
 
+/** Demande → Validation → Remise → Réception, puis qui doit agir et quand le stock baisse. */
+function Avancement({ d }) {
+  const etapes = etapesSortie(d), qui = quiDoitAgir(d.attend), effet = effetStock(d), personne = d.attend && !d.attend.par.length && !d.attend.super_admin
+  return <>
+    {d.genre === 'sortie' && etapes.length > 0 && <ol aria-label="Avancement de la demande" style={{ listStyle: 'none', margin: '16px 0 0', padding: 0, display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' }}>{etapes.map((e, i) => (
+      <li key={e.nom} aria-current={e.etat === 'en_cours' ? 'step' : undefined} style={{ position: 'relative', textAlign: 'center', fontSize: 12.5, fontWeight: e.etat === 'en_cours' ? 700 : 500, color: e.etat === 'fait' ? C.vert : e.etat === 'en_cours' ? C.marque : C.doux }}>
+        {i > 0 && <span aria-hidden="true" style={{ position: 'absolute', top: 13, right: 'calc(50% + 15px)', width: 'calc(100% - 30px)', height: 2, background: e.etat === 'vide' ? C.filet : C.vert }} />}
+        <span aria-hidden="true" style={{ display: 'flex', width: 28, height: 28, margin: '0 auto 5px', borderRadius: 99, alignItems: 'center', justifyContent: 'center', color: e.etat === 'vide' ? C.doux : '#fff', background: e.etat === 'fait' ? C.vert : e.etat === 'en_cours' ? C.marque : '#fff', border: e.etat === 'vide' ? `2px solid ${C.filet}` : 0 }}>{e.etat === 'fait' ? <Ico n="coche" /> : i + 1}</span>
+        {e.nom}{e.etat === 'fait' && <span style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clipPath: 'inset(50%)' }}>, fait</span>}</li>))}</ol>}
+    {(qui || effet) && <div style={{ margin: '14px 0 0', padding: '10px 12px', borderRadius: 9, lineHeight: 1.5, background: personne ? C.rougeClair : C.fond, color: C.texte }}>
+      {qui && <div style={{ fontWeight: 600, color: personne ? C.rouge : C.encre, overflowWrap: 'anywhere' }}>{qui}</div>}
+      {d.a_moi && d.statut === 'en_attente' && !personne && <div>Vous ne pouvez pas valider votre propre demande. Vous serez prévenu de la réponse.</div>}
+      {effet && <div>{effet}</div>}</div>}
+  </>
+}
+
 const MODES = {
   valider: { titre: 'Quantités à valider', bouton: 'Valider', fait: 'Demande validée.' },
   delivrer: { titre: 'Quantités remises', bouton: 'Confirmer la remise', fait: 'Remise enregistrée, stock mis à jour.' },
@@ -167,8 +184,8 @@ export function FicheDemande({ id, onClose, onModifier, onChange }) {
     <Fenetre panneau titre={sortie ? d.destination || 'Sans destination' : `Correction de stock${d.emplacement_nom ? `, ${d.emplacement_nom}` : ''}`} sous={`${d.numero} · ${d.demandeur} · ${quand(d.date)}`} onClose={onClose} largeur={500} pied={m || d.actions.length || bonPossible(d) ? pied : null}>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}><Statut d={d} />{sortie && <span className="ghx-doux">{d.motif_label}</span>}</div>
       {d.justification && <p style={{ margin: '10px 0 0', color: C.texte, overflowWrap: 'anywhere' }}>{d.justification}</p>}
-      {d.a_moi && d.statut === 'en_attente' && <p style={{ margin: '12px 0 0', padding: '10px 12px', borderRadius: 9, background: C.fond, color: C.texte }}>En attente d'une autre personne : vous ne pouvez pas valider votre propre demande.</p>}
-      {d.remise_bloquee && <p style={{ margin: '12px 0 0', padding: '10px 12px', borderRadius: 9, background: C.fond, color: C.texte }}>{d.remise_bloquee.raison} {d.remise_bloquee.par.length ? `Peut le faire : ${d.remise_bloquee.par.join(', ')}.` : 'Personne d\'autre n\'a la fonction « Préparer et délivrer » : le Super Admin peut la donner dans Paramétrage.'}</p>}
+      {!m && <Avancement d={d} />}
+      {d.remise_bloquee && <p style={{ margin: '12px 0 0', padding: '10px 12px', borderRadius: 9, background: C.fond, color: C.texte }}>{d.remise_bloquee.raison}</p>}
       {m?.raison && <div style={{ marginTop: 16 }}><Champ label={m.raison}><textarea className="ghx-in" rows={2} autoFocus value={raison} onChange={e => setRaison(e.target.value)} /></Champ></div>}
       <h2 style={{ fontSize: 14, margin: '20px 0 2px' }}>{(saisie && m.titre) || (sortie ? 'Articles' : 'Quantités comptées')}</h2>
       {d.lignes.map(l => (
