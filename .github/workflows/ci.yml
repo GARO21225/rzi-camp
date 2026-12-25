@@ -72,6 +72,8 @@ jobs:
 
   frontend:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write      # publier l'interface sur la Release « interface » (main seulement)
     timeout-minutes: 15
     defaults:
       run:
@@ -89,4 +91,19 @@ jobs:
       # douteuse…) annonce souvent une page blanche en production.
       - run: npx eslint src --quiet
       - run: npm test -- src/features src/utils src/components tests
-      - run: npm run build
+      - run: sh construire.sh && tar -C dist -czf interface-prete.tar.gz .
+      - name: Fabriquer l'image du serveur avec cette interface
+        run: docker build -q --build-arg SOURCE=pret .
+      # L'interface est fabriquée ICI, plus sur le serveur : il ralentissait toute l'appli à chaque mise à jour (25/12/2026).
+      # Si l'envoi échoue, le serveur la fabrique lui-même (deploy/mise-a-jour-auto.sh).
+      - name: Publier l'interface pour le serveur
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          f="interface-${GITHUB_SHA}.tar.gz"; mv interface-prete.tar.gz "$f"
+          gh release view interface > /dev/null 2>&1 || gh release create interface --prerelease --latest=false --title "Interface du serveur" --notes "Fabriquée à chaque version de main, téléchargée par deploy/mise-a-jour-auto.sh. Les 5 dernières sont gardées."
+          gh release upload interface "$f" --clobber
+          gh release view interface --json assets --jq '.assets | sort_by(.createdAt) | reverse | .[5:][].name' | while read -r v; do gh release delete-asset interface "$v" --yes; done

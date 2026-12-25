@@ -46,6 +46,8 @@ Thumbs.db
 # Build artifacts
 frontend/dist/
 frontend/dist-static/
+frontend/dist-mobile/
+frontend/interface-prete.tar.gz
 backend/staticfiles/
 *.tgz
 
