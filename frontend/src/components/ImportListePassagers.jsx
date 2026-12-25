@@ -108,7 +108,7 @@ export default function ImportListePassagers({ convoi, personnel, dejaIds, libre
           </div>
           <textarea value={texte} onChange={e => { setTexte(e.target.value); setExclus({}) }} rows={5}
             placeholder={`Colle la liste ici : un(e) ${CLES[cle].label.toLowerCase()} par ligne\n(ex. ${CLES[cle].exemple})`}
-            style={{ ...inp, width: '100%', fontFamily: 'monospace', resize: 'vertical' }} />
+            style={{ ...inp, width: '100%', fontFamily: 'Icones, monospace', resize: 'vertical' }} />
 
           {lignes.length > 0 && (
             <div style={{ border: '1px solid #e2e8f0', borderRadius: 10, overflow: 'hidden' }}>
@@ -126,7 +126,7 @@ export default function ImportListePassagers({ convoi, personnel, dejaIds, libre
                         <td style={{ padding: '5px 8px' }}>
                           {l.statut === 'ok' && <input type="checkbox" checked={!exclus[l.i]} onChange={e => setExclus(x => ({ ...x, [l.i]: !e.target.checked }))} />}
                         </td>
-                        <td style={{ padding: '5px 8px', fontFamily: 'monospace' }}>{l.v}</td>
+                        <td style={{ padding: '5px 8px', fontFamily: 'Icones, monospace' }}>{l.v}</td>
                         <td style={{ padding: '5px 8px' }}>
                           {l.p ? <><b>{l.p.nom} {l.p.prenom}</b> <span style={{ color: '#64748b' }}>· {l.p.societe || '—'}</span></> : '—'}
                           {l.statut === 'ambigu' && <div style={{ color: '#d97706', fontSize: 11 }}>{l.candidats.map(c => `${c.nom} ${c.prenom}`).join(' / ')}</div>}

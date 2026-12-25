@@ -352,7 +352,7 @@ function EtapeQuiz({ etape, wf, onValider, onEchec }) {
     return (
       <div style={{textAlign:'center',padding:20}}>
         <div style={{fontSize:64,marginBottom:12}}>{score>=etape.score_min?'🎉':'😔'}</div>
-        <div style={{fontFamily:'monospace',fontSize:48,fontWeight:900,
+        <div style={{fontFamily:'Icones, monospace',fontSize:48,fontWeight:900,
           color:score>=etape.score_min?'#16a34a':'#dc2626'}}>
           {score}%
         </div>
@@ -1040,7 +1040,7 @@ function InductionPageInner() {
                     })()}
                   </div>
                   <div style={{textAlign:'right'}}>
-                    <div style={{fontFamily:'monospace',fontSize:18,fontWeight:900,
+                    <div style={{fontFamily:'Icones, monospace',fontSize:18,fontWeight:900,
                       color:prog===100?'#16a34a':prog>0?'#f59e0b':'var(--rzc-text-4)'}}>
                       {prog}%
                     </div>
@@ -1447,7 +1447,7 @@ function InductionPageInner() {
                                   {/* Quiz */}
                                   {e.key==='quiz' && (
                                     <div style={{display:'flex',alignItems:'center',gap:10}}>
-                                      <div style={{fontFamily:'monospace',fontSize:24,fontWeight:900,
+                                      <div style={{fontFamily:'Icones, monospace',fontSize:24,fontWeight:900,
                                         color:'#16a34a'}}>{info.score||'—'}%</div>
                                       <div style={{fontSize:12,color:'var(--rzc-text-3)'}}>Score quiz QHSE</div>
                                     </div>

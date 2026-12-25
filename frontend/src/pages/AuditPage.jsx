@@ -24,19 +24,19 @@ export default function AuditPage() {
           <thead>
             <tr style={{ background:'var(--surface2)' }}>
               {['Horodatage','Utilisateur','Action','Module','Détail','IP'].map(h => (
-                <th key={h} style={{ padding:'10px 12px', textAlign:'left', fontSize:10, fontFamily:'monospace', color:'var(--text-dim)', letterSpacing:1, textTransform:'uppercase', fontWeight:400 }}>{h}</th>
+                <th key={h} style={{ padding:'10px 12px', textAlign:'left', fontSize:10, fontFamily:'Icones, monospace', color:'var(--text-dim)', letterSpacing:1, textTransform:'uppercase', fontWeight:400 }}>{h}</th>
               ))}
             </tr>
           </thead>
           <tbody>
             {data.map(a => (
               <tr key={a.id} style={{ borderTop:'1px solid var(--border)' }}>
-                <td style={{ padding:'10px 12px', fontFamily:'monospace', fontSize:10, color:'var(--text-dim)' }}>{new Date(a.timestamp).toLocaleString('fr-FR')}</td>
+                <td style={{ padding:'10px 12px', fontFamily:'Icones, monospace', fontSize:10, color:'var(--text-dim)' }}>{new Date(a.timestamp).toLocaleString('fr-FR')}</td>
                 <td style={{ padding:'10px 12px', fontWeight:600 }}>{a.utilisateur_nom}</td>
-                <td style={{ padding:'10px 12px', fontFamily:'monospace', fontSize:11, color:'var(--accent)' }}>{a.action}</td>
+                <td style={{ padding:'10px 12px', fontFamily:'Icones, monospace', fontSize:11, color:'var(--accent)' }}>{a.action}</td>
                 <td style={{ padding:'10px 12px' }}>{a.module}</td>
                 <td style={{ padding:'10px 12px', color:'var(--text-dim)', fontSize:11 }}>{a.detail}</td>
-                <td style={{ padding:'10px 12px', fontFamily:'monospace', fontSize:10, color:'var(--text-dim)' }}>{a.ip}</td>
+                <td style={{ padding:'10px 12px', fontFamily:'Icones, monospace', fontSize:10, color:'var(--text-dim)' }}>{a.ip}</td>
               </tr>
             ))}
           </tbody>

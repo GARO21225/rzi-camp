@@ -124,8 +124,8 @@ export default function EquipementsEPI() {
                     <tr key={e.id} style={{ borderTop:'1px solid #e2e8f0', background: idx%2?'#f8fafc':'#fff' }}>
                       <td style={{ padding:'9px 12px', fontWeight:600 }}>{e.personnel_nom}</td>
                       <td style={{ padding:'9px 12px' }}>{e.type_epi_label}</td>
-                      <td style={{ padding:'9px 12px', fontFamily:'monospace', fontSize:11 }}>{e.date_remise ? new Date(e.date_remise).toLocaleDateString('fr-FR') : '—'}</td>
-                      <td style={{ padding:'9px 12px', fontFamily:'monospace', fontSize:11 }}>{e.date_expiration ? new Date(e.date_expiration).toLocaleDateString('fr-FR') : '—'}</td>
+                      <td style={{ padding:'9px 12px', fontFamily:'Icones, monospace', fontSize:11 }}>{e.date_remise ? new Date(e.date_remise).toLocaleDateString('fr-FR') : '—'}</td>
+                      <td style={{ padding:'9px 12px', fontFamily:'Icones, monospace', fontSize:11 }}>{e.date_expiration ? new Date(e.date_expiration).toLocaleDateString('fr-FR') : '—'}</td>
                       <td style={{ padding:'9px 12px' }}>
                         {st ? <span style={{ background:st.bg, color:st.color, padding:'3px 10px', borderRadius:20, fontSize:11, fontWeight:700 }}>{st.label}</span> : '—'}
                       </td>

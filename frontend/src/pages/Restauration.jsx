@@ -422,7 +422,7 @@ function QRScanner({ typeRepas, onSuccess, onError }) {
     <div style={{ borderRadius: 16, overflow: 'hidden', border: `3px solid ${cfg.bg}`, background: '#0f172a' }}>
       {/* Status bar */}
       <div style={{ background: cfg.bg, padding: '10px 14px', display: 'flex', alignItems: 'center', gap: 10 }}>
-        <span style={{ fontSize: 24 }}>{cfg.icon}</span>
+        <span style={{ color: '#fff', fontSize: 24 }}>{cfg.icon}</span>
         <div>
           <div style={{ color: '#fff', fontWeight: 700, fontSize: 13 }}>{cfg.text}</div>
           {cfg.sub && <div style={{ color: 'rgba(255,255,255,.6)', fontSize: 11, marginTop: 3 }}>{cfg.sub}</div>}
@@ -470,7 +470,7 @@ function QRScanner({ typeRepas, onSuccess, onError }) {
         )}
         {phase === 'nocam' && (
           <div style={{ position: 'absolute', inset: 0, background: '#1e1e2e', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
-            <span style={{ fontSize: 64 }}>📵</span>
+            <span style={{ fontSize: 64, color: '#fff' }}>📵</span>
             <div style={{ color: '#fff', fontWeight: 700, fontSize: 16, marginTop: 16, textAlign: 'center' }}>Caméra indisponible</div>
             <div style={{ color: 'rgba(255,255,255,.7)', fontSize: 13, marginTop: 8, textAlign: 'center' }}>
               Pour scanner les codes QR, veuillez autoriser l'accès à la caméra dans les paramètres de votre navigateur.
@@ -491,7 +491,7 @@ function StatsCard({ count, title, color, icon }) {
   return (
     <div style={{ background: 'var(--rzc-charcoal-l1)', border: `2px solid ${color}`, borderRadius: 14, padding: 16, textAlign: 'center', position: 'relative', overflow: 'hidden' }}>
       <div style={{ position: 'absolute', top: 8, right: 8, fontSize: 18, opacity: 0.3 }}>{icon}</div>
-      <div style={{ fontFamily: 'monospace', fontSize: 36, fontWeight: 900, color, lineHeight: 1 }}>{count}</div>
+      <div style={{ fontFamily: 'Icones, monospace', fontSize: 36, fontWeight: 900, color, lineHeight: 1 }}>{count}</div>
       <div style={{ fontSize: 10, color: 'var(--rzc-text-3)', marginTop: 6, textTransform: 'uppercase', letterSpacing: 1 }}>{title}</div>
     </div>
   )
@@ -519,7 +519,7 @@ function LastScanCard({ scan, isMobile, repasLabel }) {
       <div style={{ fontSize: 10, color: '#16a34a', textTransform: 'uppercase', letterSpacing: 1, marginBottom: 6 }}>Dernier scan</div>
       <div style={{ fontWeight: 700, fontSize: 16, color: '#16a34a' }}>{scan.resident}</div>
       <div style={{ fontSize: 12, color: 'var(--rzc-text-3)', marginTop: 2 }}>{scan.societe}</div>
-      <div style={{ fontFamily: 'monospace', fontSize: 13, color: '#7c3aed', marginTop: 6 }}>
+      <div style={{ fontFamily: 'Icones, monospace', fontSize: 13, color: '#7c3aed', marginTop: 6 }}>
         {dt.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}
       </div>
     </div>
@@ -654,7 +654,7 @@ function HistoriqueList({ data, onRefresh, loading, isMobile, peutSupprimer, onS
                     </div>
                     <div style={{ textAlign: 'right', marginLeft: 8 }}>
                       {peutSupprimer && <button onClick={() => onSupprimer(r)} title="Supprimer ce repas (super utilisateur)" style={{ float: 'right', marginLeft: 8, background: '#fef2f2', color: '#dc2626', border: '1px solid #fecaca', borderRadius: 6, padding: '1px 7px', fontSize: 12, cursor: 'pointer' }}>🗑️</button>}
-                      <div style={{ fontFamily: 'monospace', fontSize: 12, color: '#7c3aed', fontWeight: 600 }}>
+                      <div style={{ fontFamily: 'Icones, monospace', fontSize: 12, color: '#7c3aed', fontWeight: 600 }}>
                         {dt?.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) || '—'}
                       </div>
                       <div style={{ fontSize: 10, color: 'var(--rzc-text-3)' }}>{itemDate === today ? 'Auj.' : itemDate === hier ? 'Hier' : ''}</div>
@@ -878,12 +878,12 @@ export default function Restauration() {
           <div style={{ background: 'linear-gradient(135deg, var(--rzc-navy), #1E3A8A)', borderRadius: 16, padding: '18px 24px', marginBottom: 10, display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
             <div>
               <div style={{ fontSize: 11, color: 'rgba(255,255,255,.65)', textTransform: 'uppercase', letterSpacing: 1, marginBottom: 4 }}>📅 Aujourd'hui — Total</div>
-              <div style={{ fontFamily: 'monospace', fontSize: 52, fontWeight: 900, color: '#fff', lineHeight: 1 }}>{stats.today}</div>
+              <div style={{ fontFamily: 'Icones, monospace', fontSize: 52, fontWeight: 900, color: '#fff', lineHeight: 1 }}>{stats.today}</div>
               <div style={{ fontSize: 11, color: 'rgba(255,255,255,.6)', marginTop: 4 }}>repas validés ce jour</div>
             </div>
             <div style={{ textAlign: 'right' }}>
               <div style={{ fontSize: 10, color: 'rgba(255,255,255,.55)', textTransform: 'uppercase', letterSpacing: 1, marginBottom: 4 }}>Cette semaine</div>
-              <div style={{ fontFamily: 'monospace', fontSize: 28, fontWeight: 800, color: 'rgba(255,255,255,.9)' }}>{stats.semaine}</div>
+              <div style={{ fontFamily: 'Icones, monospace', fontSize: 28, fontWeight: 800, color: 'rgba(255,255,255,.9)' }}>{stats.semaine}</div>
             </div>
           </div>
           )}
@@ -972,7 +972,7 @@ export default function Restauration() {
                   {/* Compteur */}
                   <div style={{ padding: '10px 14px', textAlign: 'center', borderBottom: platsRepas.length>0 ? `1px solid ${t.border}` : 'none' }}>
                     <div style={{ fontSize: 20, marginBottom: 4 }}>{t.icon}</div>
-                    <div style={{ fontFamily: 'monospace', fontSize: 24, fontWeight: 900, color: t.color }}>{stats.byType?.[t.key] || 0}</div>
+                    <div style={{ fontFamily: 'Icones, monospace', fontSize: 24, fontWeight: 900, color: t.color }}>{stats.byType?.[t.key] || 0}</div>
                     <div style={{ fontSize: 10, color: '#64748b', textTransform: 'uppercase', letterSpacing: .8, marginTop: 2 }}>{t.label}</div>
                   </div>
                   {/* Plats du menu + gestion (ajout/modif/suppr) — réservés au
@@ -1129,7 +1129,7 @@ export default function Restauration() {
                   <div key={q.id} style={{display:'flex',alignItems:'center',gap:10,flexWrap:'wrap'}}>
                     <span style={{fontSize:12,fontWeight:600,color:'var(--rzc-text-2)',minWidth:160}}>{q.label}</span>
                     {q.type === 'etoiles' && q.moyenne != null && (
-                      <span style={{fontSize:13,fontWeight:800,color:'#7c3aed',fontFamily:'monospace'}}>{q.moyenne}/5 ⭐</span>
+                      <span style={{fontSize:13,fontWeight:800,color:'#7c3aed',fontFamily:'Icones, monospace'}}>{q.moyenne}/5 ⭐</span>
                     )}
                     {q.type === 'oui_non' && (
                       <span style={{fontSize:12,color:'var(--rzc-text-3)'}}>
@@ -1150,7 +1150,7 @@ export default function Restauration() {
             ) : (
               <div style={{display:'flex',alignItems:'center',gap:16,flexWrap:'wrap'}}>
                 <div style={{display:'flex',alignItems:'baseline',gap:6}}>
-                  <span style={{fontSize:28,fontWeight:900,color:'#7c3aed',fontFamily:'monospace'}}>{avisStats.moyenne}</span>
+                  <span style={{fontSize:28,fontWeight:900,color:'#7c3aed',fontFamily:'Icones, monospace'}}>{avisStats.moyenne}</span>
                   <span style={{fontSize:12,color:'var(--rzc-text-3)'}}>/5 ⭐</span>
                 </div>
                 <div style={{display:'flex',gap:10,fontSize:11,color:'var(--rzc-text-3)'}}>
@@ -1180,7 +1180,7 @@ export default function Restauration() {
                   {avisStats.par_menu.slice(0,8).map(m => (
                     <div key={m.plat} style={{display:'flex',alignItems:'center',gap:8,fontSize:12}}>
                       <span style={{flex:1,color:'var(--rzc-text-2)'}}>{m.plat}</span>
-                      <span style={{fontWeight:800,fontFamily:'monospace',
+                      <span style={{fontWeight:800,fontFamily:'Icones, monospace',
                         color: m.moyenne>=4?'#16a34a':m.moyenne>=3?'#eab308':'#dc2626'}}>
                         {m.moyenne!=null ? `${m.moyenne}/5` : '—'}
                       </span>
@@ -1356,7 +1356,7 @@ export default function Restauration() {
                 <span>{r.emoji}</span>
                 <span style={{ fontSize: 13 }}>{r.label}</span>
               </div>
-              <span style={{ fontFamily: 'monospace', fontSize: 11, color: 'var(--rzc-text-3)' }}>{heureRepas(r)}</span>
+              <span style={{ fontFamily: 'Icones, monospace', fontSize: 11, color: 'var(--rzc-text-3)' }}>{heureRepas(r)}</span>
             </div>
           ))}
         </div>

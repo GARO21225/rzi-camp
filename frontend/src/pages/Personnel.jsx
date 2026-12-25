@@ -1444,7 +1444,7 @@ export default function Personnel() {
                 </div>
                 {qrModal.login_genere && (
                   <div style={{marginTop:8,background:'rgba(15,26,46,.04)',borderRadius:8,padding:'8px 12px',
-                    fontFamily:'monospace',fontSize:12,color:'#7A5200'}}>
+                    fontFamily:'Icones, monospace',fontSize:12,color:'#7A5200'}}>
                     Login: {qrModal.login_genere}
                   </div>
                 )}
@@ -1587,8 +1587,8 @@ export default function Personnel() {
                           {(masseResult.agents||[]).map((a,i)=>(
                             <tr key={i} style={{borderTop:'1px solid var(--rzc-border)',background:i%2?'rgba(15,26,46,.02)':'transparent'}}>
                               <td style={{padding:'7px 12px',color:'var(--rzc-text-4)'}}>{i+1}</td>
-                              <td style={{padding:'7px 12px',fontFamily:'monospace',fontWeight:700,color:'#7A5200'}}>{a.login}</td>
-                              <td style={{padding:'7px 12px',fontFamily:'monospace',color:'#DC2626'}}>{a.pwd}</td>
+                              <td style={{padding:'7px 12px',fontFamily:'Icones, monospace',fontWeight:700,color:'#7A5200'}}>{a.login}</td>
+                              <td style={{padding:'7px 12px',fontFamily:'Icones, monospace',color:'#DC2626'}}>{a.pwd}</td>
                             </tr>
                           ))}
                         </tbody>
@@ -1685,12 +1685,12 @@ export default function Personnel() {
             )}
             <div style={{display:'flex',flexDirection:'column',gap:10,marginBottom:18}}>
               <div style={{background:'rgba(15,26,46,.04)',borderRadius:8,padding:'10px 14px',
-                fontFamily:'monospace',fontSize:15,fontWeight:700,color:'var(--rzc-navy,#0F2A5C)',
+                fontFamily:'Icones, monospace',fontSize:15,fontWeight:700,color:'var(--rzc-navy,#0F2A5C)',
                 display:'flex',justifyContent:'space-between',alignItems:'center'}}>
                 <span>👤 {credentialsModal.login}</span>
               </div>
               <div style={{background:'rgba(15,26,46,.04)',borderRadius:8,padding:'10px 14px',
-                fontFamily:'monospace',fontSize:15,fontWeight:700,color:'#7A5200',
+                fontFamily:'Icones, monospace',fontSize:15,fontWeight:700,color:'#7A5200',
                 display:'flex',justifyContent:'space-between',alignItems:'center'}}>
                 <span>🔒 {credentialsModal.password}</span>
               </div>
@@ -1719,7 +1719,7 @@ export default function Personnel() {
           onClick={e=>e.target===e.currentTarget&&setRoleModal(null)}>
           <div style={{background:'var(--rzc-charcoal-l1)',border:'1px solid var(--rzc-border-light)',borderRadius:16,width:'100%',maxWidth:380,
             overflow:'hidden',boxShadow:'var(--rzc-shadow-lg)'}}>
-            <div style={{background:'linear-gradient(135deg,#7c3aed,#6d28d9)',color:'#fff',
+            <div style={{background:'linear-gradient(135deg,#0F2A5C,#33408b)',color:'#fff',
               padding:'14px 20px',display:'flex',justifyContent:'space-between',alignItems:'center'}}>
               <div style={{fontWeight:700}}>👤 Changer le profil</div>
               <button onClick={()=>setRoleModal(null)}

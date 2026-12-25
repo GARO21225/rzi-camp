@@ -24,7 +24,7 @@ export function useTheme() {
         if (byKey.theme_succes && byKey.theme_succes.toUpperCase() !== '#16A34A') root.setProperty('--rzc-green', byKey.theme_succes)
         if (byKey.theme_danger)   root.setProperty('--rzc-red', byKey.theme_danger)
         if (byKey.theme_info)     root.setProperty('--rzc-blue', byKey.theme_info)
-        if (byKey.theme_police)   root.setProperty('--rzc-font', `'${byKey.theme_police}', system-ui, sans-serif`)
+        if (byKey.theme_police)   root.setProperty('--rzc-font', `'${byKey.theme_police}', Icones, system-ui, sans-serif`)
         if (['Roboto', 'Poppins'].includes(byKey.theme_police)) chargerPolice(byKey.theme_police)
         if (byKey.theme_fond_induction) root.setProperty('--rzc-fond-induction', byKey.theme_fond_induction)
         if (byKey.theme_fond_app) root.setProperty('--rzc-fond-app', byKey.theme_fond_app)

@@ -117,7 +117,7 @@ export default function Presences() {
           { label:'Taux Présence',   v:`${counts.total?Math.round(counts.present/counts.total*100):0}%`, color:'#7c3aed' },
         ].map(k => (
           <div key={k.label} style={{ background:'var(--rzc-white)', border:'1px solid #e2e8f0', borderRadius:14, padding:'16px', boxShadow:'0 1px 4px rgba(0,0,0,.06)' }}>
-            <div style={{ fontFamily:'monospace', fontSize:30, fontWeight:900, color:k.color }}>{k.v}</div>
+            <div style={{ fontFamily:'Icones, monospace', fontSize:30, fontWeight:900, color:k.color }}>{k.v}</div>
             <div style={{ fontSize:10, fontWeight:700, letterSpacing:1, textTransform:'uppercase', color:'var(--rzc-text-4)', marginTop:4 }}>{k.label}</div>
           </div>
         ))}

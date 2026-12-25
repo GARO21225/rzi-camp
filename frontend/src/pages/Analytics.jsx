@@ -17,7 +17,7 @@ function StatBlock({ label, value, sub, color, icon }) {
   return (
     <div style={{ background:'var(--rzc-white)', border:'1px solid #e2e8f0', borderRadius:14, padding:'16px 18px', borderTop:`3px solid ${color}`, boxShadow:'0 1px 4px rgba(0,0,0,.06)' }}>
       <div style={{ display:'flex', justifyContent:'space-between', alignItems:'flex-start' }}>
-        <div style={{ fontFamily:'monospace', fontSize:34, fontWeight:900, color }}>{value ?? '—'}</div>
+        <div style={{ fontFamily:'Icones, monospace', fontSize:34, fontWeight:900, color }}>{value ?? '—'}</div>
         <span style={{ fontSize:24, opacity:.5 }}>{icon}</span>
       </div>
       <div style={{ fontSize:10, color:'var(--rzc-text-4)', textTransform:'uppercase', letterSpacing:1.2, marginTop:5, fontWeight:700 }}>{label}</div>

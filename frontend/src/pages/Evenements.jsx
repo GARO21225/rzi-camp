@@ -115,7 +115,7 @@ function EvtQRScanner({ evenementId, onResult }) {
   return (
     <div style={{ borderRadius:12, overflow:'hidden', border:`2px solid ${cfg.bg}`, marginBottom:14 }}>
       <div style={{ background:cfg.bg, padding:'8px 12px', display:'flex', alignItems:'center', gap:8 }}>
-        <span style={{ fontSize:18 }}>{cfg.icon}</span>
+        <span style={{ color: '#fff', fontSize:18 }}>{cfg.icon}</span>
         <span style={{ color:'#fff', fontWeight:700, fontSize:12 }}>{cfg.text}</span>
       </div>
       <div style={{ background:'#000', position:'relative', minHeight:180 }}>
@@ -374,7 +374,7 @@ export default function Evenements() {
           [alertes.length,'Alertes actives','#dc2626','⚠️'],
         ].map(([v,l,c,ic])=>(
           <div key={l} style={{ background:'var(--rzc-white)', border:'1px solid var(--border)', borderRadius:10, padding:'12px 14px', borderTop:`3px solid ${c}`, boxShadow:'var(--shadow)' }}>
-            <div style={{ fontFamily:'monospace', fontSize:24, fontWeight:700, color:c }}>{v}</div>
+            <div style={{ fontFamily:'Icones, monospace', fontSize:24, fontWeight:700, color:c }}>{v}</div>
             <div style={{ fontSize:11, color:'var(--text-dim)', marginTop:4, textTransform:'uppercase', letterSpacing:1 }}>{ic} {l}</div>
           </div>
         ))}
@@ -626,7 +626,7 @@ export default function Evenements() {
                 ['Description','description','textarea','1 / -1'],
               ].map(([l,k,t,gc])=>(
                 <div key={k} style={{ gridColumn:gc||'auto' }}>
-                  <label style={{ display:'block', fontSize:11, color:'var(--text-dim)', marginBottom:4, fontFamily:'monospace', textTransform:'uppercase', letterSpacing:1 }}>{l}</label>
+                  <label style={{ display:'block', fontSize:11, color:'var(--text-dim)', marginBottom:4, fontFamily:'Icones, monospace', textTransform:'uppercase', letterSpacing:1 }}>{l}</label>
                   {t==='textarea'
                     ? <textarea value={form[k]} onChange={e=>setForm({...form,[k]:e.target.value})} rows={3} style={{ ...inp, resize:'vertical' }}/>
                     : t==='select-type'
@@ -640,7 +640,7 @@ export default function Evenements() {
                 </div>
               ))}
               <div style={{ gridColumn:'1 / -1' }}>
-                <label style={{ display:'block', fontSize:11, color:'var(--text-dim)', marginBottom:4, fontFamily:'monospace', textTransform:'uppercase', letterSpacing:1 }}>
+                <label style={{ display:'block', fontSize:11, color:'var(--text-dim)', marginBottom:4, fontFamily:'Icones, monospace', textTransform:'uppercase', letterSpacing:1 }}>
                   📷 Image (facultatif)
                 </label>
                 {form.image_base64 ? (
@@ -655,7 +655,7 @@ export default function Evenements() {
                 <div style={{ fontSize:10.5, color:'var(--text-dim)', marginTop:3 }}>Affichée dans la liste et dans la notification du téléphone.</div>
               </div>
               <div style={{ gridColumn:'1 / -1', border:'1px solid var(--border)', borderRadius:10, padding:'10px 12px', background:'var(--surface2)' }}>
-                <label style={{ display:'block', fontSize:11, color:'var(--text-dim)', marginBottom:6, fontFamily:'monospace', textTransform:'uppercase', letterSpacing:1 }}>
+                <label style={{ display:'block', fontSize:11, color:'var(--text-dim)', marginBottom:6, fontFamily:'Icones, monospace', textTransform:'uppercase', letterSpacing:1 }}>
                   🎟️ Tickets papier (personnes non inscrites)
                 </label>
                 <div style={{ display:'grid', gridTemplateColumns:'repeat(3,minmax(0,1fr))', gap:8 }}>
@@ -691,7 +691,7 @@ export default function Evenements() {
                 <div style={{ fontSize:10.5, color:'var(--text-dim)', marginTop:3 }}>Un code rescanné trop tôt est refusé (et non compté) : évite les doubles « flash » par erreur.</div>
               </div>
               <div style={{ gridColumn:'1 / -1' }}>
-                <label style={{ display:'block', fontSize:11, color:'var(--text-dim)', marginBottom:4, fontFamily:'monospace', textTransform:'uppercase', letterSpacing:1 }}>
+                <label style={{ display:'block', fontSize:11, color:'var(--text-dim)', marginBottom:4, fontFamily:'Icones, monospace', textTransform:'uppercase', letterSpacing:1 }}>
                   Qui reçoit la notification ?
                 </label>
                 <select value={form.groupe_diffusion} onChange={e=>setForm({...form,groupe_diffusion:e.target.value})} style={inp}>
@@ -753,7 +753,7 @@ export default function Evenements() {
             </div>
             <div style={{ padding:'18px 20px' }}>
               <div style={{ marginBottom:12 }}>
-                <label style={{ display:'block', fontSize:11, color:'var(--text-dim)', marginBottom:4, fontFamily:'monospace', textTransform:'uppercase', letterSpacing:1 }}>Type</label>
+                <label style={{ display:'block', fontSize:11, color:'var(--text-dim)', marginBottom:4, fontFamily:'Icones, monospace', textTransform:'uppercase', letterSpacing:1 }}>Type</label>
                 <div style={{ display:'flex', gap:8 }}>
                   {[['info','ℹ️ Info','var(--rzc-blue)'],['warning','⚠️ Attention','#d08800'],['danger','🚨 Urgent','#dc2626'],['success','✅ OK','#16a34a']].map(([v,l,c])=>(
                     <button key={v} onClick={()=>setAlerteForm({...alerteForm,type_alerte:v})}
@@ -764,7 +764,7 @@ export default function Evenements() {
                 </div>
               </div>
               <div>
-                <label style={{ display:'block', fontSize:11, color:'var(--text-dim)', marginBottom:4, fontFamily:'monospace', textTransform:'uppercase', letterSpacing:1 }}>Message *</label>
+                <label style={{ display:'block', fontSize:11, color:'var(--text-dim)', marginBottom:4, fontFamily:'Icones, monospace', textTransform:'uppercase', letterSpacing:1 }}>Message *</label>
                 <textarea value={alerteForm.message} onChange={e=>setAlerteForm({...alerteForm,message:e.target.value})} rows={3}
                   style={{ ...inp, resize:'vertical' }} placeholder="Message visible en temps réel par tous les utilisateurs connectés..."/>
               </div>

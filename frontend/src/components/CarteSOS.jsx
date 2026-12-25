@@ -122,7 +122,7 @@ export default function CarteSOS({ zone, alertes, focusId, onChoisir, hauteur = 
         {[['satellite', '🛰️'], ['plan', '🗺️']].map(([k, ic]) => (
           <button key={k} onClick={() => setFond(k)} aria-label={k === 'plan' ? 'Fond plan' : 'Fond satellite'}
             style={{ width: 36, height: 36, borderRadius: 8, border: 'none', cursor: 'pointer', fontSize: 16,
-              background: fond === k ? '#0f2a5c' : 'rgba(255,255,255,.92)', boxShadow: '0 1px 4px rgba(0,0,0,.3)' }}>{ic}</button>
+              background: fond === k ? '#0f2a5c' : 'rgba(255,255,255,.92)', color: fond === k ? '#fff' : '#0F1A2E', boxShadow: '0 1px 4px rgba(0,0,0,.3)' }}>{ic}</button>
         ))}
       </div>
       {visibles.length === 0 && (

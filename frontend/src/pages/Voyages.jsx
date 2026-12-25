@@ -523,7 +523,7 @@ export default function Voyages() {
           ['Retours',   '🏠', stats.retours||0,          '#16a34a'],
         ].map(([l,ic,v,c]) => (
           <div key={l} style={{ background:'var(--rzc-white)', border:`2px solid ${c}30`, borderTop:`3px solid ${c}`, borderRadius:12, padding:'14px 16px', boxShadow:'0 1px 4px rgba(0,0,0,.06)' }}>
-            <div style={{ fontFamily:'monospace', fontSize:28, fontWeight:900, color:c }}>{v}</div>
+            <div style={{ fontFamily:'Icones, monospace', fontSize:28, fontWeight:900, color:c }}>{v}</div>
             <div style={{ fontSize:10, color:'var(--rzc-text-4)', textTransform:'uppercase', letterSpacing:1, marginTop:3 }}>{ic} {l}</div>
           </div>
         ))}
@@ -639,9 +639,9 @@ export default function Voyages() {
                           {v.motif || 'repos'}
                         </span>
                       </td>
-                      <td style={{ padding:'11px 13px', fontFamily:'monospace', fontSize:12, color:'#334155', whiteSpace:'nowrap' }}>{fmtJour(v.date_depart)}</td>
-                      <td style={{ padding:'11px 13px', fontFamily:'monospace', fontSize:12, color:'#7c3aed' }}>{v.heure_depart || '—'}</td>
-                      <td style={{ padding:'11px 13px', fontFamily:'monospace', fontSize:12, whiteSpace:'nowrap' }}>{fmtJour(v.date_retour_prevue)}</td>
+                      <td style={{ padding:'11px 13px', fontFamily:'Icones, monospace', fontSize:12, color:'#334155', whiteSpace:'nowrap' }}>{fmtJour(v.date_depart)}</td>
+                      <td style={{ padding:'11px 13px', fontFamily:'Icones, monospace', fontSize:12, color:'#7c3aed' }}>{v.heure_depart || '—'}</td>
+                      <td style={{ padding:'11px 13px', fontFamily:'Icones, monospace', fontSize:12, whiteSpace:'nowrap' }}>{fmtJour(v.date_retour_prevue)}</td>
                       <td style={{ padding:'11px 13px' }}>
                         <span style={{ background:sc.bg, color:sc.color, padding:'4px 12px', borderRadius:20, fontSize:11, fontWeight:700, whiteSpace:'nowrap' }}>
                           {sc.label}

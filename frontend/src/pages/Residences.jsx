@@ -519,7 +519,7 @@ export default function Residences() {
               <tr style={{ background:'var(--rzc-navy)' }}>
                 {isAdmin && selectMode && <th style={{ padding:'10px 12px', width:30 }}><input type="checkbox" checked={data.length>0 && selection.size===data.length} onChange={toutSelectionner}/></th>}
                 {['Résidence','Bloc','Statut','Occupant','Société','Arrivée','Départ','Actions'].map(h=>(
-                  <th key={h} style={{ padding:'10px 12px', textAlign:'left', fontSize:10, fontFamily:'monospace', color:'rgba(255,255,255,.85)', letterSpacing:1, textTransform:'uppercase', fontWeight:500 }}>{h}</th>
+                  <th key={h} style={{ padding:'10px 12px', textAlign:'left', fontSize:10, fontFamily:'Icones, monospace', color:'rgba(255,255,255,.85)', letterSpacing:1, textTransform:'uppercase', fontWeight:500 }}>{h}</th>
                 ))}
               </tr>
             </thead>
@@ -529,7 +529,7 @@ export default function Residences() {
                 : data.map((b,i)=>(
                   <tr key={b.id} style={{ borderTop:'1px solid var(--rzc-border-light)', background:i%2?'var(--rzc-charcoal-l2)':'transparent' }}>
                     {isAdmin && selectMode && <td style={{ padding:'9px 12px' }}><input type="checkbox" checked={selection.has(b.id)} onChange={()=>toggleSel(b.id)}/></td>}
-                    <td style={{ padding:'9px 12px', fontFamily:'monospace', fontWeight:700, color:'var(--rzc-navy)' }}>{b.residence}</td>
+                    <td style={{ padding:'9px 12px', fontFamily:'Icones, monospace', fontWeight:700, color:'var(--rzc-navy)' }}>{b.residence}</td>
                     <td style={{ padding:'9px 12px', fontSize:11, color:'var(--rzc-text-3)' }}>{b.bloc}{b.etage>0 && <span style={{ marginLeft:6, background:'#ede9fe', color:'#6d28d9', borderRadius:10, padding:'1px 7px', fontWeight:700 }}>É{b.etage}</span>}</td>
                     <td style={{ padding:'9px 12px' }}>
                       <span style={{ background:`${bcolor[b.statut]}18`, color:bcolor[b.statut], padding:'3px 9px', borderRadius:20, fontSize:11, fontWeight:700 }}>{b.statut}</span>
@@ -538,8 +538,8 @@ export default function Residences() {
                       {b.personnel_detail?`${b.personnel_detail.nom} ${b.personnel_detail.prenom}`:(b.occupant||'—')}
                     </td>
                     <td style={{ padding:'9px 12px', fontSize:11, color:'var(--rzc-text-3)' }}>{b.personnel_detail?.societe||b.societe||'—'}</td>
-                    <td style={{ padding:'9px 12px', fontFamily:'monospace', fontSize:11, color:'var(--rzc-text-3)' }}>{b.date_arrivee||'—'}</td>
-                    <td style={{ padding:'9px 12px', fontFamily:'monospace', fontSize:11, color:b.date_depart?'var(--rzc-red)':'var(--rzc-text-3)' }}>{b.date_depart||'—'}</td>
+                    <td style={{ padding:'9px 12px', fontFamily:'Icones, monospace', fontSize:11, color:'var(--rzc-text-3)' }}>{b.date_arrivee||'—'}</td>
+                    <td style={{ padding:'9px 12px', fontFamily:'Icones, monospace', fontSize:11, color:b.date_depart?'var(--rzc-red)':'var(--rzc-text-3)' }}>{b.date_depart||'—'}</td>
                     <td style={{ padding:'9px 12px' }}>
                       <div style={{ display:'flex', gap:5 }}>
                         {isAdmin && <button onClick={()=>setRenameRoom({id:b.id,residence:b.residence,bloc:b.bloc,etage:b.etage||0,groupe_chambre:b.groupe_chambre||'',residents_principaux_max:b.residents_principaux_max||1})} style={{background:'#7c3aed',color:'#fff',border:'none',borderRadius:6,padding:'4px 8px',cursor:'pointer',fontSize:11}} title="Renommer la chambre / changer de bloc">🏷️</button>}
@@ -650,7 +650,7 @@ export default function Residences() {
             <div style={{ padding:'18px 20px' }}>
               {/* Statut */}
               <div style={{ marginBottom:14 }}>
-                <label style={{ display:'block', fontSize:11, color:'var(--rzc-text-3)', marginBottom:6, fontFamily:'monospace', textTransform:'uppercase', letterSpacing:1 }}>Statut</label>
+                <label style={{ display:'block', fontSize:11, color:'var(--rzc-text-3)', marginBottom:6, fontFamily:'Icones, monospace', textTransform:'uppercase', letterSpacing:1 }}>Statut</label>
                 <div style={{ display:'flex', gap:6 }}>
                   {['Libre','Occupé','Réservé','Maintenance'].map(s=>(
                     <button key={s} onClick={()=>setForm({...form,statut:s})}
@@ -665,7 +665,7 @@ export default function Residences() {
 
               {/* Personnel */}
               <div style={{ marginBottom:14 }}>
-                <label style={{ display:'block', fontSize:11, color:'var(--rzc-text-3)', marginBottom:5, fontFamily:'monospace', textTransform:'uppercase', letterSpacing:1 }}>Personnel déclaré</label>
+                <label style={{ display:'block', fontSize:11, color:'var(--rzc-text-3)', marginBottom:5, fontFamily:'Icones, monospace', textTransform:'uppercase', letterSpacing:1 }}>Personnel déclaré</label>
                 <SelectRecherche value={form.personnel} onChange={e=>setForm({...form,personnel:e.target.value})} style={inp}>
                   <option value="">— Saisie manuelle —</option>
                   {personnelList.map(p=><option key={p.id} value={p.id}>{p.nom} {p.prenom} · {p.societe} ({p.type_label})</option>)}
@@ -675,11 +675,11 @@ export default function Residences() {
               {!form.personnel && (
                 <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit,minmax(220px,1fr))', gap:10, marginBottom:14 }}>
                   <div>
-                    <label style={{ display:'block', fontSize:11, color:'var(--rzc-text-3)', marginBottom:4, fontFamily:'monospace', textTransform:'uppercase', letterSpacing:1 }}>Occupant</label>
+                    <label style={{ display:'block', fontSize:11, color:'var(--rzc-text-3)', marginBottom:4, fontFamily:'Icones, monospace', textTransform:'uppercase', letterSpacing:1 }}>Occupant</label>
                     <input value={form.occupant} onChange={e=>setForm({...form,occupant:e.target.value})} style={inp} placeholder="Nom occupant"/>
                   </div>
                   <div>
-                    <label style={{ display:'block', fontSize:11, color:'var(--rzc-text-3)', marginBottom:4, fontFamily:'monospace', textTransform:'uppercase', letterSpacing:1 }}>Société</label>
+                    <label style={{ display:'block', fontSize:11, color:'var(--rzc-text-3)', marginBottom:4, fontFamily:'Icones, monospace', textTransform:'uppercase', letterSpacing:1 }}>Société</label>
                     <input value={form.societe} onChange={e=>setForm({...form,societe:e.target.value})} style={inp} placeholder="Société"/>
                   </div>
                 </div>
@@ -688,7 +688,7 @@ export default function Residences() {
               <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit,minmax(220px,1fr))', gap:10 }}>
                 {[["Date d'arrivée",'date_arrivee'],["Date de départ",'date_depart']].map(([l,k])=>(
                   <div key={k}>
-                    <label style={{ display:'block', fontSize:11, color:'var(--rzc-text-3)', marginBottom:4, fontFamily:'monospace', textTransform:'uppercase', letterSpacing:1 }}>{l}</label>
+                    <label style={{ display:'block', fontSize:11, color:'var(--rzc-text-3)', marginBottom:4, fontFamily:'Icones, monospace', textTransform:'uppercase', letterSpacing:1 }}>{l}</label>
                     <input type="date" value={form[k]} onChange={e=>setForm({...form,[k]:e.target.value})} style={inp}/>
                   </div>
                 ))}
@@ -715,7 +715,7 @@ export default function Residences() {
             <div style={{ padding:'20px' }}>
               {/* Résumé */}
               <div style={{ background:'var(--rzc-charcoal-l2)', borderRadius:10, padding:'14px 16px', marginBottom:16 }}>
-                <div style={{ fontSize:12, color:'var(--rzc-text-3)', fontFamily:'monospace', textTransform:'uppercase', letterSpacing:1, marginBottom:10 }}>Récapitulatif</div>
+                <div style={{ fontSize:12, color:'var(--rzc-text-3)', fontFamily:'Icones, monospace', textTransform:'uppercase', letterSpacing:1, marginBottom:10 }}>Récapitulatif</div>
                 <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit,minmax(220px,1fr))', gap:10, fontSize:13 }}>
                   {[
                     ['Résidence', confirmModal.batiment.residence],
@@ -836,7 +836,7 @@ export default function Residences() {
                   <thead>
                     <tr style={{ background:'var(--rzc-charcoal-l2)', position:'sticky', top:0 }}>
                       {['Occupant','Société','Arrivée','Départ','Durée','Motif',isAdmin?'Action':''].filter(Boolean).map(h=>(
-                        <th key={h} style={{ padding:'9px 14px', textAlign:'left', fontSize:10, fontFamily:'monospace', color:'var(--rzc-text-3)', letterSpacing:1, textTransform:'uppercase', fontWeight:500 }}>{h}</th>
+                        <th key={h} style={{ padding:'9px 14px', textAlign:'left', fontSize:10, fontFamily:'Icones, monospace', color:'var(--rzc-text-3)', letterSpacing:1, textTransform:'uppercase', fontWeight:500 }}>{h}</th>
                       ))}
                     </tr>
                   </thead>
@@ -848,11 +848,11 @@ export default function Residences() {
                         <tr key={h.id} style={{ borderTop:'1px solid var(--rzc-border-light)', background:i%2?'var(--rzc-charcoal-l2)':'transparent' }}>
                           <td style={{ padding:'9px 14px', fontWeight:600 }}>{h.occupant}</td>
                           <td style={{ padding:'9px 14px', fontSize:11, color:'var(--rzc-text-3)' }}>{h.societe||'—'}</td>
-                          <td style={{ padding:'9px 14px', fontFamily:'monospace', fontSize:11 }}>{h.date_arrivee}</td>
-                          <td style={{ padding:'9px 14px', fontFamily:'monospace', fontSize:11 }}>
+                          <td style={{ padding:'9px 14px', fontFamily:'Icones, monospace', fontSize:11 }}>{h.date_arrivee}</td>
+                          <td style={{ padding:'9px 14px', fontFamily:'Icones, monospace', fontSize:11 }}>
                             {h.date_depart || <span style={{ color:'var(--rzc-green)', fontWeight:700 }}>En cours</span>}
                           </td>
-                          <td style={{ padding:'9px 14px', fontFamily:'monospace', fontSize:11, fontWeight:700, color:'var(--rzc-navy)' }}>{days}j</td>
+                          <td style={{ padding:'9px 14px', fontFamily:'Icones, monospace', fontSize:11, fontWeight:700, color:'var(--rzc-navy)' }}>{days}j</td>
                           <td style={{ padding:'9px 14px', fontSize:11, color:'var(--rzc-text-3)' }}>{h.motif_depart||'—'}</td>
                           {isAdmin && (
                             <td style={{ padding:'9px 14px' }}>
