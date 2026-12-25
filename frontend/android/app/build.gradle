@@ -17,6 +17,9 @@ android {
         // Construction GitHub (.github/workflows/android.yml) : -PversionCode / -PversionName.
         versionCode((project.findProperty('versionCode') ?: '1') as Integer)
         versionName((project.findProperty('versionName') ?: '1.0.0') as String)
+        // Version Play Store (-Pmagasin=play, .aab) ou lien direct (APK) : lu par NatifPlugin.infos(). Google interdit à une appli
+        // de son magasin de proposer une APK venue d'ailleurs (src/utils/appliAndroid.js).
+        buildConfigField 'boolean', 'PLAY_STORE', (project.findProperty('magasin') == 'play').toString()
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -24,6 +27,7 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    buildFeatures { buildConfig = true }
     signingConfigs {
         release {
             if (keystoreFile.exists()) {

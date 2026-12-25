@@ -464,6 +464,7 @@ urlpatterns = [
     path('api/backup-complet/', backup_complet, name='backup_complet'),
     path('api/appli/android/', appli_views.telecharger_android, name='telecharger_android'),
     path('api/appli/android/info/', appli_views.info_android, name='info_android'),
+    path('api/image-qr/', appli_views.image_qr, name='image_qr'),
     path('api/backup-status/', backup_status, name='backup_status'),
     path('api/diagnostic/', diagnostic, name='diagnostic'),
     path('api/version/', version, name='version'),
