@@ -41,7 +41,7 @@ export default function PushActivation() {
       ? "Notifications bloquées : autorisez-les dans les réglages du navigateur / de l'application pour recevoir sons et alertes."
       : 'Recevez les événements et alertes du camp avec le son, même application fermée.'
   return (
-    <div role="dialog" aria-label="Activer les notifications" style={base}>
+    <div className="push-invite" role="dialog" aria-label="Activer les notifications" style={base}>
       <div style={{ fontSize: 26 }}>🔔</div>
       <div style={{ flex: 1, fontSize: 12.5, lineHeight: 1.4 }}>{msg}</div>
       {etat === 'proposer' && <button disabled={envoi} onClick={activer} style={{ background: '#c9972b', color: '#0f2a5c', border: 'none', borderRadius: 10, padding: '9px 14px', fontWeight: 800, cursor: 'pointer', fontSize: 12.5 }}>{envoi ? '…' : 'Activer'}</button>}

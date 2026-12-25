@@ -226,7 +226,7 @@ def soumettre(pk, donnees, user):
 @transaction.atomic
 def valider(pk, donnees, user):
     d = _ouvrir(pk, user, "valider")
-    choix, reduites = donnees.get("quantites") or {}, []
+    choix, changees = donnees.get("quantites") or {}, []
     if not isinstance(choix, dict):
         raise MouvementRefuse("Quantités invalides.")
     lignes = list(d.lignes.select_related("article"))
@@ -235,16 +235,14 @@ def valider(pk, donnees, user):
         if str(l.pk) in choix:
             v = choix[str(l.pk)]
             l.validee = Decimal(0) if str(v).strip() in ("0", "") else _quantite(l.article, "entree", v)
-            if l.validee > l.quantite:
-                raise MouvementRefuse(f"« {l.article.nom} » : la quantité validée ne peut pas dépasser la quantité demandée.")
         if l.validee != l.quantite:
-            reduites.append(f"{l.article.nom} : {texte(l.validee)} au lieu de {texte(l.quantite)}")
+            changees.append(f"{l.article.nom} : {texte(l.validee)} au lieu de {texte(l.quantite)}")
     if not any(l.validee for l in lignes):
         raise MouvementRefuse("Aucune quantité validée : rejetez plutôt la demande.")
     LigneDemandeAchatGH.objects.bulk_update(lignes, ["validee"])
     d.statut = "validee"
     d.save()
-    detail = "Quantités réduites. " + " ; ".join(reduites) if reduites else ""
+    detail = "Quantités modifiées. " + " ; ".join(changees) if changees else ""
     _etape("validee", user, detail, demande=d)
     _prevenir([d.demandeur] if d.demandeur_id != user.pk else [], d, "Achat validé :", f"Par {_nom(user)}.\n{detail or _resume(d)}")
     _prevenir([u for u in comptes_ayant("approvisionner") if u.pk not in (d.demandeur_id, user.pk)], d, "À commander :", _resume(d))

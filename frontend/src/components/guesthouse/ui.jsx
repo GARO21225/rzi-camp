@@ -26,6 +26,7 @@ export const STYLE_GH = `
 .ghx-btn[data-genre=danger] { color: ${C.rouge}; }
 .ghx-btn[data-genre=lien] { border-color: transparent; background: transparent; color: ${C.marque}; padding: 0 8px; }
 .ghx-btn[aria-pressed=true] { background: ${C.marqueClair}; border-color: ${C.marque}; color: ${C.marque}; }
+.ghx-pied > .ghx-btn { flex-basis: auto !important; flex-shrink: 0 !important; max-width: 100%; }
 .ghx-btn[data-petit] { min-height: 34px; padding: 0 11px; font-size: 13px; }
 .ghx-champ { display: grid; gap: 5px; font-size: 13px; font-weight: 600; color: ${C.texte}; min-width: 0; }
 .ghx-in { width: 100%; min-width: 0; max-width: 100%; min-height: 40px; padding: 0 11px; border: 1px solid #c3cadc; border-radius: 9px; background: #fff; color: ${C.encre}; font: inherit; font-size: 14px; font-weight: 400; }
@@ -92,7 +93,7 @@ export function Fenetre({ titre, sous, onClose, largeur = 480, panneau = false, 
           <button type="button" className="ghx-btn" onClick={onClose} aria-label="Fermer" style={{ width: 40, padding: 0 }}><Ico n="fermer" /></button>
         </div>
         <div style={{ padding: 18, overflowY: 'auto', flex: 1, overscrollBehavior: 'contain' }}>{children}</div>
-        {pied && <div style={{ padding: '12px 18px', borderTop: `1px solid ${C.filet}`, display: 'flex', gap: 8, flexWrap: 'wrap', background: '#fff', borderRadius: panneau ? 0 : '0 0 14px 14px' }}>{pied}</div>}
+        {pied && <div className="ghx-pied" style={{ padding: '12px 18px', borderTop: `1px solid ${C.filet}`, display: 'flex', gap: 8, flexWrap: 'wrap', background: '#fff', borderRadius: panneau ? 0 : '0 0 14px 14px' }}>{pied}</div>}
       </div>
     </div>
   )

@@ -2,7 +2,7 @@
 
 Edgar : « lui-même par défaut [l'Admin Guest House valide], il aura son assistant qui peut demander », réglable dans le
 Paramétrage. Sans réglage : Super Admin et Admin Guest House ont toutes les fonctions, les autres aucune. Personne ne
-valide SA PROPRE demande, quel que soit son rôle (guesthouse/demandes_stock.py)."""
+valide SA PROPRE demande, sauf un Super Admin (`valide_la_sienne`)."""
 from django.contrib.auth.models import User
 from rest_framework import permissions
 
@@ -47,7 +47,7 @@ def equipe_suffisante():
     ont = lambda f: {k for k, x in d.items() if f in x}
     d3 = personnes_sortie() == 3
     seuls = {u.pk for u in comptes if valide_la_sienne(u)}
-    sortie = any((v != a or a in seuls) and r != a and (not d3 or r != v) for a in ont("demander") for v in ont("valider") for r in ont("delivrer"))
+    sortie = any((v != a or a in seuls) and (r in seuls or (r != a and (not d3 or r != v))) for a in ont("demander") for v in ont("valider") for r in ont("delivrer"))
     achat = any(x != y for x in ont("approvisionner") for y in ont("autoriser"))
     return [*([] if sortie else [f"Aucune sortie de stock n'est possible : il faut {personnes_sortie()} personnes différentes pour demander, valider et remettre."]),
             *([] if achat else ["Aucun achat n'est possible : la personne qui autorise doit être différente de celle qui commande."])]
@@ -66,7 +66,8 @@ def droits_de(user):
 
 def valide_la_sienne(user):
     """Un Super Admin valide aussi ses propres demandes de stock et d'achat (Edgar, 25/12/2026 : « je suis superadmin donc je dois
-    pouvoir valider »). Tout autre compte a besoin d'une autre personne. La remise et l'accord d'achat restent à quelqu'un d'autre."""
+    pouvoir valider ») et remet les articles qu'il a demandés ou validés (« ça s'arrête à bon de préparation »). Tout autre compte a
+    besoin d'une autre personne. L'accord d'achat, les inventaires et les réformes restent à quelqu'un d'autre."""
     return est_super_admin(user)
 
 

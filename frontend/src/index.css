@@ -1000,6 +1000,8 @@ input:focus, select:focus, textarea:focus {
 /* L'invitation « Installer l'application » se pose AU-DESSUS de la barre
    d'onglets au lieu de la recouvrir (elle bloquait la navigation). */
 body:has(.bottom-tab-bar) .pwa-invite { bottom: calc(92px + var(--zone-bas)) !important; }
+/* Fenêtre ouverte : les invitations (notifications, installation) s'effacent, elles couvraient « Valider » et « Remettre » (25/12/2026) */
+body:has(div[style*="position: fixed"][style*="inset: 0"][style*="z-index"]) :is(.pwa-invite, .push-invite) { display: none !important; }
 /* Libellé de l'onglet central : jamais tronqué (« Résidences », « Conduite ») */
 .tb-centre .tb-label { overflow: visible; max-width: none; letter-spacing: 0; }
 

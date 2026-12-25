@@ -4,7 +4,8 @@ Sortie : brouillon → en attente → validée (ou rejetée) → en préparation
 Correction d'inventaire : brouillon → en attente → délivrée (appliquée dès la validation) ou rejetée.
 
 - Le demandeur ne valide pas sa propre demande, sauf un Super Admin (`valide_la_sienne`, 25/12/2026).
-- Celui qui remet les articles n'est ni le demandeur, ni celui qui a validé (`empechement`, étape 5 du plan validé, 23/12/2026).
+- Celui qui remet les articles n'est ni le demandeur, ni celui qui a validé (`empechement`, 23/12/2026), sauf un Super Admin (25/12/2026).
+- Celui qui valide change la quantité en plus ou en moins, dans la limite du disponible (Edgar, 25/12/2026) ; le changement est noté.
 - Le stock ne bouge qu'à la délivrance, par warehouse.enregistrer().
 - Disponible = stock − quantités validées pas encore remises : deux demandes ne se promettent pas le même article.
 - Modifier une demande validée annule sa validation.
@@ -62,6 +63,8 @@ def _resume(d):
 
 def empechement(d, user, personnes=None):
     """Pourquoi ce compte ne peut pas remettre CETTE demande, ou ''. Le contrôle de la remise est la seconde validation."""
+    if user.pk in (d.demandeur_id, d.valide_par_id) and valide_la_sienne(user):
+        return ""
     if d.demandeur_id == user.pk:
         return "Vous avez fait cette demande : une autre personne doit vous remettre les articles."
     if d.valide_par_id == user.pk and (personnes or personnes_sortie()) == 3:
@@ -244,26 +247,24 @@ def valider(pk, donnees, user):
         d.statut = "delivree"
         detail = "Stock corrigé"
     else:
-        pris, reduites, perdus = reserves(arts), [], inutilisables(arts) if d.motif != "perte" else {}
+        pris, changees, perdus = reserves(arts), [], inutilisables(arts) if d.motif != "perte" else {}
         for l in lignes:
             a = arts[l.article_id]
             q = l.quantite
             if str(l.pk) in choix:
                 q = Decimal(0) if str(choix[str(l.pk)]).strip() in ("0", "") else _quantite(a, "sortie", choix[str(l.pk)])
-                if q > l.quantite:
-                    raise MouvementRefuse(f"« {a.nom} » : la quantité validée ne peut pas dépasser la quantité demandée.")
             dispo = a.stock - pris.get(a.pk, Decimal(0)) - perdus.get(a.pk, Decimal(0))      # périmé ou isolé : ne se consomme pas
             if q > dispo:
                 raise MouvementRefuse(f"« {a.nom} » : {texte(max(dispo, Decimal(0)))} {a.unite} disponible(s) pour {texte(q)} demandé(s). "
                                       "Réduisez la quantité ou rejetez la demande.")
             if q != l.quantite:
-                reduites.append(f"{a.nom} : {texte(q)} au lieu de {texte(l.quantite)}")
+                changees.append(f"{a.nom} : {texte(q)} au lieu de {texte(l.quantite)}")
             l.validee = q
         if not any(l.validee for l in lignes):
             raise MouvementRefuse("Aucune quantité validée : rejetez plutôt la demande.")
         LigneDemandeStockGH.objects.bulk_update(lignes, ["validee"])
         d.statut, d.valide_par = "validee", user
-        detail = "Quantités réduites. " + " ; ".join(reduites) if reduites else ""
+        detail = "Quantités modifiées. " + " ; ".join(changees) if changees else ""
     d.save()
     _etape(d, "validee", user, detail)
     _prevenir([d.demandeur] if d.demandeur_id != user.pk else [], d, "Validée :", f"Par {_nom(user)}.\n{detail or _resume(d)}")
