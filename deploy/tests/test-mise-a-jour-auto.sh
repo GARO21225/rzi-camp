@@ -9,7 +9,7 @@ export HOME="$T/home" PATH="$T/bin:$PATH" T RZI_MAJ_ESSAIS=2 RZI_MAJ_PAUSE=0 RZI
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 cat > "$T/bin/docker" <<'E'
 #!/bin/bash
-echo "docker $*" >> "$T/appels"
+echo "docker $* ${RZI_INTERFACE:-}" >> "$T/appels"
 case "$*" in
   "compose ps -q"*) echo "id-${*: -1}" ;;
   "inspect -f {{.Image}}"*) echo "sha256:ancienne" ;;
@@ -27,6 +27,7 @@ cat > "$T/bin/curl" <<'E'
 case "$*" in
   *check_name=backend*) sed -n 1p "$T/ci.json" ;;
   *check_name=frontend*) sed -n 2p "$T/ci.json" ;;
+  */interface-*) [ -f "$T/interface.tgz" ] && while [ $# -gt 1 ]; do [ "$1" = -o ] && cp "$T/interface.tgz" "$2"; shift; done ;;
   *) [ ! -f "$T/appli_ko" ] ;;
 esac
 E
@@ -41,7 +42,7 @@ KO=0; ok() { if eval "$2"; then echo "  ok   $1"; else echo "  ÉCHEC $1"; KO=1;
 E() { cat "$HOME/.rzi-camp-maj/$1" 2>/dev/null; }
 
 git init -q --bare -b main "$T/origine"; git clone -q "$T/origine" "$T/dev" 2>/dev/null
-mkdir -p "$T/dev/deploy" "$T/dev/backups"; touch "$T/dev/backups/.g"; cp "$SCRIPT" "$T/dev/deploy/"; (cd "$T/dev" && git checkout -q -B main && git add -A && git commit -qm v1 && git push -q origin main)
+mkdir -p "$T/dev/deploy" "$T/dev/backups" "$T/dev/frontend"; touch "$T/dev/backups/.g" "$T/dev/frontend/.g"; echo frontend/interface-prete.tar.gz > "$T/dev/.gitignore"; cp "$SCRIPT" "$T/dev/deploy/"; (cd "$T/dev" && git checkout -q -B main && git add -A && git commit -qm v1 && git push -q origin main)
 git clone -q "$T/origine" "$T/rzi-camp"; S="$T/rzi-camp/deploy/mise-a-jour-auto.sh"
 publier() { (cd "$T/dev" && echo "# $1" >> deploy/mise-a-jour-auto.sh && git commit -qam "$1" && git push -q origin main && git rev-parse HEAD); }
 auto() { : > "$T/appels"; ${SH_ESSAI:-sh} "$S" "$@" > /dev/null 2>&1; }
@@ -66,6 +67,9 @@ touch -d '-2 hours' "$T/home/.rzi-camp-maj/reessai"; touch "$T/svg_ko" "$T/up_ko
 ok "1 h après, sauvegarde arrêtée + image disparue + 1re bascule ratée : installée" '[ "$(E deploye)" = "$D" ] && [ -f "$T/rzi-camp/backups/avant_mise_a_jour.dump" ]'
 rm "$T/svg_ko" "$T/image_ko"; B=$D
 V=$(publier v6b); echo "$V" > "$T/home/.rzi-camp-maj/refuse"; auto; ok "écart de l'ancien script oublié : version installée" '[ "$(E deploye)" = "$V" ]'; B=$V
+mkdir -p "$T/i/mobile"; : > "$T/i/index.html"; : > "$T/i/mobile/version.json"; tar -C "$T/i" -czf "$T/interface.tgz" .
+V=$(publier v6c); auto; ok "interface fabriquée par GitHub : téléchargée et utilisée" '[ "$(E deploye)" = "$V" ] && grep -q "compose build pret" "$T/appels" && ! grep -q "compose build fabrique" "$T/appels"'
+echo abime > "$T/interface.tgz"; V=$(publier v6d); auto; ok "téléchargement abîmé : fabriquée sur place" '[ "$(E deploye)" = "$V" ] && grep -q "compose build fabrique" "$T/appels" && [ ! -f "$T/rzi-camp/frontend/interface-prete.tar.gz" ]'; B=$V
 publier v7 > /dev/null; echo "à la main" >> "$S"; auto; ok "fichier modifié à la main : arrêt, modification gardée" '[ "$(E deploye)" = "$B" ] && grep -q "à la main" "$S" && [ ! -s "$T/appels" ]'
 auto --arreter; ok "arrêt : ligne retirée, autres tâches gardées" '! grep -q mise-a-jour-auto "$T/cron" && grep -q autre-tache "$T/cron"'
 [ $KO = 0 ] && echo "TOUT EST BON" || { cat "$HOME/.rzi-camp-maj/journal.log"; exit 1; }

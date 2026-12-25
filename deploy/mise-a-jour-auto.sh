@@ -86,6 +86,23 @@ completer() {   # $1 = option de docker compose
   docker compose up -d --no-build ${1:-} >> "$ETAT/journal.log" 2>&1 || { log "ATTENTION : un service annexe ne démarre pas (sauvegarde ?)"; raison; }
 }
 
+# Interface fabriquée par GitHub pour CETTE version : la fabriquer ici occupe toute la machine plusieurs minutes. Certificat
+# vérifié (c'est du code). Absente ou incomplète : RZI_INTERFACE=fabrique, le serveur la fabrique comme avant.
+interface_prete() {
+  local f=frontend/interface-prete.tar.gz u="${RZI_MAJ_INTERFACE:-https://github.com/$DEPOT/releases/download/interface}/interface-$1.tar.gz"
+  rm -f "$f"; RZI_INTERFACE=fabrique; export RZI_INTERFACE
+  if command -v curl > /dev/null; then curl -fsSL -m 600 -o "$f" "$u"; else wget -q -T 60 -O "$f" "$u"; fi 2>> "$ETAT/journal.log"
+  if [ "$(tar -tzf "$f" 2> /dev/null | grep -cxE '(\./)?(index\.html|mobile/version\.json)')" = 2 ]; then RZI_INTERFACE=pret; log "Interface téléchargée"
+  else rm -f "$f"; log "Interface pas disponible sur GitHub : fabriquée ici (plus long, l'appli peut ralentir)"; fi
+}
+
+construire() {
+  docker compose build >> "$ETAT/journal.log" 2>&1 && return 0
+  [ "$RZI_INTERFACE" = pret ] || return 1
+  RZI_INTERFACE=fabrique      # l'interface téléchargée n'a pas convenu : dernier essai, tout sur place
+  docker compose build >> "$ETAT/journal.log" 2>&1
+}
+
 deployer() {   # $1 = version ; retour 2 = rien n'a été changé, on pourra réessayer
   local sha="$1" s c n images=""
   log "Déploiement de la version $(court "$sha")"
@@ -107,7 +124,8 @@ deployer() {   # $1 = version ; retour 2 = rien n'a été changé, on pourra ré
     fi
   done
 
-  if ! docker compose build >> "$ETAT/journal.log" 2>&1; then
+  interface_prete "$sha"
+  if ! construire; then
     log "ÉCHEC de la construction : l'ancienne version continue de tourner"; raison; return 2
   fi
   if basculer && { completer; repond; }; then

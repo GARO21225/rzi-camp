@@ -87,6 +87,8 @@ services:
   frontend:
     build:
       context: ./frontend
+      args:
+        SOURCE: ${RZI_INTERFACE:-fabrique}   # « pret » : interface déjà fabriquée par GitHub (deploy/mise-a-jour-auto.sh)
       # PAS de VITE_API_URL codé en dur ici volontairement (ça a cassé
       # l'accès par nom de domaine : l'app appelait toujours l'IP en dur,
       # peu importe l'adresse utilisée pour charger la page). Le Dockerfile

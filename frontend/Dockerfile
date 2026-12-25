@@ -1,4 +1,5 @@
-FROM node:22-alpine AS build
+ARG SOURCE=fabrique
+FROM node:22-alpine AS fabrique
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
@@ -12,19 +13,16 @@ COPY . .
 # l'API est un jour servie depuis un hôte VRAIMENT différent du frontend.
 ARG VITE_API_URL=
 ENV VITE_API_URL=$VITE_API_URL
-RUN npm run build
-# Interface de l'APPLICATION INSTALLÉE (Android / iOS), publiée pour sa mise à jour automatique
-# (src/utils/miseAJourAppli.js) : /mobile/version.json + /mobile/bundle-<version>.zip.
-RUN apk add --no-cache zip \
- && export BUNDLE_VERSION=$(date -u +%Y%m%d%H%M%S) \
- && env -u VITE_API_URL npx vite build --mode mobile --outDir dist-mobile \
- && mkdir -p dist/mobile \
- && (cd dist-mobile && zip -qr ../dist/mobile/bundle-$BUNDLE_VERSION.zip .) \
- && SHA=$(sha256sum dist/mobile/bundle-$BUNDLE_VERSION.zip | cut -d' ' -f1) \
- && NATIF_MIN=$(node -p "require('./natif-min.json').natif_min") \
- && printf '{"version":"%s","url":"/mobile/bundle-%s.zip","sha256":"%s","natif_min":%s}\n' \
-      "$BUNDLE_VERSION" "$BUNDLE_VERSION" "$SHA" "$NATIF_MIN" > dist/mobile/version.json \
- && cat dist/mobile/version.json
+RUN apk add --no-cache zip && sh construire.sh
+
+# Interface déjà fabriquée par GitHub (25/12/2026) : la fabriquer ici demande 2 Go de mémoire, deux fois, sur un serveur qui en a
+# 3,7 : toute l'appli ralentissait à chaque mise à jour. deploy/mise-a-jour-auto.sh la télécharge et choisit « pret » ; sans
+# elle, « fabrique » (ci-dessus) prend le relais. BuildKit n'exécute que l'étape choisie.
+FROM alpine AS pret
+COPY interface-prete.tar.gz /
+RUN mkdir -p /app/dist && tar -xzf /interface-prete.tar.gz -C /app/dist && test -f /app/dist/index.html && test -f /app/dist/mobile/version.json
+
+FROM ${SOURCE} AS build
 
 FROM nginx:alpine
 RUN apk add --no-cache openssl
