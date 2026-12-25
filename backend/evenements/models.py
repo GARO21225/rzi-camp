@@ -106,6 +106,7 @@ class Evenement(models.Model):
                  help_text="Secondes minimum entre deux scans du même QR / ticket (0 = aucun)")
     propose_boisson = models.BooleanField(default=False,
                  help_text="Proposer un choix alcool/sucrerie a la generation du QR de chaque personne, pour la logistique de l'evenement")
+    guesthouse = models.BooleanField(default=False, help_text="Créé depuis l'espace Guest House (sinon : événement du camp)")
     groupe_diffusion = models.ForeignKey(GroupeDiffusion, on_delete=models.SET_NULL, null=True, blank=True,
                  related_name="evenements", help_text="Qui recoit la notification - configure dans Parametrage. Vide = comportement historique (residents actifs uniquement)")
     # Personnes désignées pour scanner les QR / tickets de CET événement (22/12/2026, demande d'Edgar).

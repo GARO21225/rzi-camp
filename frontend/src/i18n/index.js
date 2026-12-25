@@ -19,15 +19,42 @@ const norm = (s) => s.replace(/\s+/g, ' ').trim()
 // Dictionnaire chargé à la demande (chunk séparé) : un utilisateur en
 // français ne télécharge jamais les ~3 700 traductions.
 const D = new Map()
+
+// Phrases à trous (25/12/2026, Guest House) : « Les articles doivent être remis par §. ». § = un nom, un nombre, une date ;
+// en anglais § reprend le trou suivant, §2 le deuxième. Les plus précises d'abord. `repere` : le plus long morceau fixe,
+// cherché avant l'expression régulière (des centaines de phrases, un texte affiché n'en concerne qu'une).
+let PHRASES = []
+const MEMOIRE = new Map()
+export function phrases(entrees) {
+  return entrees.filter(([fr, en]) => en && fr.includes('§')).map(([fr, en]) => {
+    const fixes = norm(fr).split('§'), poids = fixes.join('').length
+    return { en, poids, repere: fixes.reduce((a, b) => (b.trim().length > a.length ? b.trim() : a), ''),
+      // Trou collé à un mot (« objet§ ») : un « s », ou la suite de la phrase ; jamais d'autres lettres (« commande§ » ≠ « commander »)
+      re: new RegExp(`^${fixes.map((x, i) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + (i === fixes.length - 1 ? '' : /[a-zà-ÿ]$/i.test(x) ? '([sx]?(?![a-zà-ÿ])[^\\n]*?)' : '([^\\n]*?)')).join('')}$`) }
+  }).sort((a, b) => b.poids - a.poids)
+}
+export function traduirePhrase(n, liste, mot = x => x) {
+  for (const p of liste) {
+    if (!n.includes(p.repere)) continue
+    const m = p.re.exec(n)
+    if (!m) continue
+    let i = 0
+    return p.en.replace(/§(\d?)/g, (_, k) => { const x = m[k ? Number(k) : ++i] || ''; return x ? x.replace(x.trim(), () => mot(x.trim())) : '' })
+  }
+  return null
+}
 let chargement = null
 function chargerDico() {
   if (!chargement) chargement = import('./en.json').then((m) => {
     const entrees = Object.entries(m.default || m)
-    for (const [fr, en] of entrees) if (en) D.set(norm(fr), en)
+    for (const [fr, en] of entrees) if (en && !fr.includes('§')) D.set(norm(fr), en)
+    PHRASES = phrases(entrees)
+    MEMOIRE.clear()
     // Variantes sans ponctuation de bord (« Passer le quiz ( » → « Passer le quiz ») :
     // permet de traduire les morceaux d'un texte construit avec un nombre.
     const bord = /^[\s(:·—–\-"«»,.]+|[\s(:·—–\-"«»,.)]+$/g
     for (const [fr, en] of entrees) {
+      if (fr.includes('§')) continue
       const f = norm(fr).replace(bord, ''), e = (en || '').replace(bord, '')
       if (f && e && f.length > 2 && !D.has(f)) D.set(f, e)
     }
@@ -82,12 +109,29 @@ const MOTIFS = [
 ]
 
 function traduireTexte(brut) {
+  if (MEMOIRE.has(brut)) return MEMOIRE.get(brut)
+  const res = calculer(brut)
+  if (MEMOIRE.size > 5000) MEMOIRE.clear()
+  if (D.size) MEMOIRE.set(brut, res)
+  return res
+}
+// Contenu d'un trou : une valeur connue (« drap », « Étage 2 ») est traduite, un nom propre reste tel quel
+const trou = (x) => D.get(x) ?? (x.length > 3 && x.length < 200 ? calculer(x) : null) ?? x
+
+function calculer(brut) {
   const n = norm(brut)
   if (!n) return null
   const direct = D.get(n)
   if (direct) return entourer(brut, direct)
   for (const [re, en] of MOTIFS) if (re.test(n)) return entourer(brut, n.replace(re, en))
-  if (n.length > 400) return null
+  // Message sur plusieurs lignes (notifications) : ligne par ligne
+  if (/\S\s*\n\s*\S/.test(brut)) {
+    const l = brut.split('\n'), tr = l.map(x => (x.trim() ? calculer(x) : null))
+    if (tr.some(Boolean)) return l.map((x, i) => tr[i] ?? x).join('\n')
+  }
+  if (n.length > 600) return null
+  const phrase = traduirePhrase(n, PHRASES, trou)
+  if (phrase) return entourer(brut, phrase)
   const morceaux = n.split(SEP)
   if (morceaux.length < 2) return null
   let change = false
@@ -110,13 +154,19 @@ function ignore(el) {
   return false
 }
 
+// Mot à double sens : `data-trad="stock"` sur un écran choisit « stock|Entrée » (Stock in) avant « Entrée » (Starter, repas)
+const selonContexte = (el, v) => {
+  const c = el?.closest?.('[data-trad]')?.getAttribute('data-trad'), tr = c && D.get(`${c}|${norm(v)}`)
+  return tr ? entourer(v, tr) : traduireTexte(v)
+}
+
 function traiterTexte(node) {
   const rec = node.__rzcI18n
   const val = node.nodeValue
   if (rec && val === rec.a) return              // déjà traduit par nous
   if (!val || !/[A-Za-zÀ-ÿ]/.test(val)) return
   if (ignore(node.parentElement)) return
-  const tr = traduireTexte(val)
+  const tr = selonContexte(node.parentElement, val)
   if (tr && tr !== val) { node.__rzcI18n = { o: val, a: tr }; node.nodeValue = tr }
   else if (rec) delete node.__rzcI18n
 }
@@ -127,7 +177,7 @@ function traiterAttributs(el) {
     if (!v) continue
     const rec = el.__rzcI18nA?.[a]
     if (rec && v === rec.a) continue
-    const tr = traduireTexte(v)
+    const tr = selonContexte(el, v)
     if (tr && tr !== v) {
       el.__rzcI18nA = { ...(el.__rzcI18nA || {}), [a]: { o: v, a: tr } }
       el.setAttribute(a, tr)

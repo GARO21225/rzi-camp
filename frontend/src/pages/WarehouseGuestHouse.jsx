@@ -149,7 +149,7 @@ export default function WarehouseGuestHouse() {
     ['Articles sortis sur 30 jours', nombre(actifs.filter(a => a.sorties_30j > 0).length), `sur ${nombre(actifs.length)}`],
   ]
   return (
-    <div className="ghx">
+    <div data-trad="stock" className="ghx">
       <style>{STYLE_GH + STYLE}</style>
       <header className="ghx-tete" style={{ marginBottom: 18 }}>
         <div style={{ flex: '1 1 220px' }}><h1>Warehouse</h1><div className="ghx-doux" style={{ marginTop: 3 }}>Entrepôt de la Guest House, séparé du bar du camp</div></div>

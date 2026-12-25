@@ -120,7 +120,7 @@ export default function Maintenance() {
     const params = new URLSearchParams(window.location.search)
     const residence = params.get('residence')
     if (residence) {
-      setForm(f => ({ ...f, residence, categorie: params.get('categorie') || f.categorie }))
+      setForm(f => ({ ...f, residence, bloc: params.get('bloc') || f.bloc, categorie: params.get('categorie') || f.categorie }))
       setShowNew(true)
       window.history.replaceState({}, '', window.location.pathname)
     }

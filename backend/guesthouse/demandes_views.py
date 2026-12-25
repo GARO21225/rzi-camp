@@ -8,7 +8,7 @@ from rest_framework.response import Response
 
 from accounts.perimetres import comptes_admin_guesthouse, est_super_admin
 
-from .demandes_stock import ACTIONS, RESERVENT, PasLeDroit, actions_possibles, creer, empechement, peuvent_remettre, reserves
+from .demandes_stock import ACTIONS, RESERVENT, PasLeDroit, actions_possibles, attend, creer, empechement, peuvent_remettre, reserves
 from .droits_warehouse import CLE_DEMARRAGE, CLE_PERSONNES, CODES, FONCTIONS, SENSIBLES, demarrage_termine, droits_de, equipe_suffisante, exiger, personnes_sortie
 from .lots import candidats, inutilisables
 from .models import DemandeStockGH, FonctionWarehouseGH, MouvementStockGH
@@ -28,6 +28,7 @@ def _json(d, user, droits, detail=False, pris=None, personnes=None):
     if detail:
         out["etapes"] = [{"id": e.id, "action": e.action, "par": e.par_nom, "le": e.le,
                           "detail": e.detail.split("] ", 1)[1] if e.detail.startswith("[") and "] " in e.detail else e.detail} for e in d.etapes.all()]
+        out["attend"] = attend(d)
         # Remise bloquée pour ce compte : pourquoi, et qui peut la faire
         bloque = empechement(d, user, personnes) if d.genre == "sortie" and d.statut in RESERVENT and "delivrer" in droits else ""
         out["remise_bloquee"] = {"raison": bloque, "par": [u.get_full_name() or u.username for u in peuvent_remettre(d)][:6]} if bloque else None

@@ -72,6 +72,14 @@ def comptes_ayant(fonction, sauf=None, exclus=()):
     return l or [u for u in comptes_super_admin() if u.pk not in exclu]
 
 
+def qui_peut(fonction, exclus=()):
+    """Affiché au demandeur : qui peut faire l'étape suivante. `super_admin` : un Super Admin non cité le peut aussi."""
+    comptes = comptes_ayant(fonction, exclus=exclus)
+    cites = {u.pk for u in comptes}
+    return {"par": [u.get_full_name() or u.username for u in comptes][:6],
+            "super_admin": any(u.pk not in cites and u.pk not in exclus for u in comptes_super_admin())}
+
+
 def exiger(*fonctions):
     """Permission DRF : au moins une de ces fonctions."""
     class Droit(permissions.BasePermission):

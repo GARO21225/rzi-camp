@@ -76,6 +76,17 @@ def liste_guesthouse(user):
     return est_admin_guesthouse_seul(user) or espace_de(user) == "guesthouse"
 
 
+def q_evenements(user):
+    """Événements de l'espace affiché (25/12/2026 : l'espace Guest House comptait les 7 événements du camp). Un Admin GH garde
+    en plus ceux où il est invité ou désigné pour scanner ; hors espace (agents), rien n'est filtré."""
+    from evenements.models import Evenement, Notification
+    if est_admin_guesthouse_seul(user):
+        return (Q(guesthouse=True) | Q(pk__in=Evenement.scanneurs.through.objects.filter(user=user).values("evenement"))
+                | Q(pk__in=Notification.objects.filter(personnel__user=user).values("evenement")))
+    espace = espace_de(user)
+    return Q(guesthouse=espace == "guesthouse") if espace else Q()
+
+
 def q_demandes_guesthouse():
     """Voyages des expatriés + leurs demandes d'hébergement à la Guest House."""
     return Q(demandeur__personnel__est_expatrie=True) & (

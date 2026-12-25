@@ -1130,6 +1130,10 @@ def historique(request):
             p = v.personnel
             lignes.append({"date": v.date_depart, "type": "voyage", "titre": f"{(p.nom + ' ' + p.prenom).strip() if p else '—'} · {v.origine or '—'} → {v.destination or '—'}",
                            "detail": "", "statut": v.get_statut_display() if hasattr(v, "get_statut_display") else v.statut})
+    if t in ("", "evenement"):
+        from evenements.models import Evenement
+        for e in Evenement.objects.filter(guesthouse=True, statut__in=("termine", "annule"), date_debut__date__range=(debut, fin)).only("id", "titre", "lieu", "statut", "type_event", "date_debut"):
+            lignes.append({"date": e.date_debut.date(), "type": "evenement", "titre": e.titre, "detail": " · ".join(x for x in (e.get_type_event_display(), e.lieu) if x), "statut": e.get_statut_display()})
     if t in ("", "plainte"):
         from accounts.perimetres import q_plaintes_guesthouse
         from residences.models import Plainte
