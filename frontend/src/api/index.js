@@ -45,6 +45,19 @@ api.interceptors.request.use(cfg => {
 // (une page comme Demandes charge 4 sources a la fois) ne declenchent
 // chacune leur propre tentative de rafraichissement.
 let _refreshPromise = null
+/** Le serveur a répondu et refuse la session ; un serveur muet (502, délai, réseau) ne dit rien sur elle. */
+export const sessionRefusee = e => { const s = e?.response?.status; return s >= 400 && s < 500 && ![408, 429].includes(s) }
+/** Renouvelle la session (jeton de 24 h) et renvoie le nouveau jeton. Un seul appel à la fois, partagé par axios et par fetch(). */
+export function renouvelerSession() {
+  const refresh = localStorage.getItem('refresh_token')
+  if (!refresh) return Promise.reject(new Error('session'))
+  if (!_refreshPromise) {
+    _refreshPromise = axios.post(`${BASE}/api/auth/refresh/`, { refresh }, { timeout: 30000 })
+      .then(({ data }) => { localStorage.setItem('access_token', data.access); return data.access })
+      .finally(() => { _refreshPromise = null })
+  }
+  return _refreshPromise
+}
 
 api.interceptors.response.use(r => r, async err => {
   const url = err.config?.url || ''
@@ -58,15 +71,10 @@ api.interceptors.response.use(r => r, async err => {
         // Un seul rafraichissement en vol a la fois : les requetes
         // paralleles qui arrivent ici pendant qu'un rafraichissement est
         // deja en cours attendent CE MEME appel au lieu d'en relancer un.
-        if (!_refreshPromise) {
-          _refreshPromise = axios.post(`${BASE}/api/auth/refresh/`, { refresh })
-            .finally(() => { _refreshPromise = null })
-        }
-        const { data } = await _refreshPromise
-        localStorage.setItem('access_token', data.access)
-        err.config.headers.Authorization = `Bearer ${data.access}`
-        return api(err.config)
-      } catch {
+        err.config.headers.Authorization = `Bearer ${await renouvelerSession()}`
+      } catch (e) {
+        // Serveur qui redémarre ou réseau coupé pendant le renouvellement : la session reste bonne, on ne déconnecte personne
+        if (!sessionRefusee(e) && e.message !== 'session') return Promise.reject(err)
         // Session definitivement invalide. IMPORTANT : on ne fait PAS de
         // window.location.href ici (rechargement complet du navigateur) -
         // ca avait cree un risque reel de boucle de rechargement quand
@@ -81,7 +89,9 @@ api.interceptors.response.use(r => r, async err => {
         // boucle possible meme si plusieurs requetes echouent ensemble.
         useStore.getState().logout()
         toast.error('Votre session a expiré — merci de vous reconnecter.')
+        return Promise.reject(err)
       }
+      return api(err.config)
     } else if (localStorage.getItem('access_token') || localStorage.getItem('refresh_token')) {
       // Pas de refresh_token disponible (deja consomme, jamais eu, ou deja
       // retente et toujours 401) : la session est definitivement invalide.

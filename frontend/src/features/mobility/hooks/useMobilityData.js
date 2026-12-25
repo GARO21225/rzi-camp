@@ -1,7 +1,7 @@
 import { useSurPulse } from '../../../hooks/useSurPulse'
 // État + rafraîchissement des données du Centre de Mobilité (30 s, uniquement onglet visible).
 import { useState, useEffect, useCallback } from 'react'
-import { chargerCentreMobilite } from '../services/mobilityApi'
+import { chargerCentreMobilite, toutEnEchec } from '../services/mobilityApi'
 
 const VIDE = {
   voyages: [], stats: {}, personnel: [], rotations: [], rappels: [], flotte: [],
@@ -26,6 +26,8 @@ export function useMobilityData(intervalMs = 60000) {
   }, [])
 
   useEffect(() => { load() }, [load])
+  // Serveur muet : on n'attend pas la minute suivante
+  useEffect(() => { if (!toutEnEchec(echecs)) return; const t = setTimeout(() => load(true), 6000); return () => clearTimeout(t) }, [echecs, load])
   useSurPulse(['demandes', 'notifs'], () => load(true))
   useEffect(() => {
     const iv = setInterval(() => { if (!document.hidden) load() }, intervalMs)

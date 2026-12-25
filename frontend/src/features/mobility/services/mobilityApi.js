@@ -24,6 +24,14 @@ const RESSOURCES = {
   demandesVoyageEnAttente: '/api/demandes/?type_demande=voyage&statut=en_attente&page_size=1000',
 }
 
+const LIBELLES = { voyages: 'voyages', stats: 'chiffres', personnel: 'personnel', rotations: 'convois', rappels: 'rappels', flotte: 'véhicules', retoursAnticipes: 'retours anticipés',
+  demandesAOrganiser: 'demandes à organiser', itineraires: 'itinéraires', demandesVoyageEnAttente: 'demandes à valider' }
+export const toutEnEchec = echecs => echecs.length === Object.keys(RESSOURCES).length
+/** Ce qui manque, en clair. Tout manque = le serveur ne répond pas (souvent un redémarrage après une mise à jour). */
+export const messageEchecs = echecs => (toutEnEchec(echecs)
+  ? 'Le serveur ne répond pas. Il redémarre peut-être après une mise à jour. Nouvel essai automatique dans quelques secondes.'
+  : `Pas encore à jour : ${echecs.map(e => LIBELLES[e] || e).join(', ')}. Les dernières valeurs connues sont affichées.`)
+
 const liste = (v) => v?.results || v || []
 
 // Normalisation de chaque ressource vers la forme utilisée par l'interface.

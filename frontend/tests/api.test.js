@@ -33,3 +33,13 @@ describe('API exports (V2 — fidele au V1)', () => {
     expect(typeof evenements.create).toBe('function')
   })
 })
+
+describe('serveur muet ou session refusée', () => {
+  it('seul un refus du serveur met fin à la session', async () => {
+    const { sessionRefusee } = await import('../src/api/index.js')
+    const vu = s => sessionRefusee({ response: { status: s } })
+    expect([401, 403, 404].map(vu)).toEqual([true, true, true])
+    expect([500, 502, 503, 504, 429, 408].some(vu)).toBe(false)
+    expect(sessionRefusee(new Error('Network Error'))).toBe(false)
+  })
+})

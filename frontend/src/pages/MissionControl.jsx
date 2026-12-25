@@ -3,7 +3,7 @@ import { toast, confirmDialog } from '../toast'
 import LieuInput from '../components/LieuInput'
 import SelectRecherche from '../components/SelectRecherche'
 import { useMotifsMobilite, libelleMotif } from '../hooks/useMotifsMobilite'
-import { BASE, tok, hdrs, api } from '../features/mobility/services/mobilityApi'
+import { BASE, tok, hdrs, api, messageEchecs, toutEnEchec } from '../features/mobility/services/mobilityApi'
 import { useMobilityData } from '../features/mobility/hooks/useMobilityData'
 import { useActionsMobilite } from '../features/mobility/hooks/useActionsMobilite'
 import MobilityValidations from '../features/mobility/components/MobilityValidations'
@@ -834,10 +834,10 @@ export default function MissionControl({ guesthouse = false }) {
 
         <MobilitySubNav view={view} setView={setView} isAdmin={isAdmin} badges={badgesNav}/>
 
-        {erreurGH && <div role="alert" style={{margin:'0 0 12px',background:'#FEF2F2',border:'1px solid #FECACA',borderRadius:10,padding:'8px 12px',fontSize:12,color:'#991B1B'}}>Chambres et vols non chargés. <button onClick={load} style={{background:'#991B1B',color:'#fff',border:'none',borderRadius:6,padding:'4px 10px',fontWeight:700,cursor:'pointer'}}>Réessayer</button></div>}
+        {erreurGH && !toutEnEchec(echecs) && <div role="alert" style={{margin:'0 0 12px',background:'#FEF2F2',border:'1px solid #FECACA',borderRadius:10,padding:'8px 12px',fontSize:12,color:'#991B1B'}}>Chambres et vols non chargés. <button onClick={load} style={{background:'#991B1B',color:'#fff',border:'none',borderRadius:6,padding:'4px 10px',fontWeight:700,cursor:'pointer'}}>Réessayer</button></div>}
         {echecs.length > 0 && (
           <div style={{margin:'0 0 12px',background:'#FEF2F2',border:'1px solid #FECACA',borderRadius:10,padding:'8px 12px',fontSize:12,color:'#991B1B',display:'flex',gap:10,alignItems:'center',flexWrap:'wrap'}}>
-            ⚠️ Données incomplètes ({echecs.join(', ')}) — les dernières valeurs connues sont affichées.
+            ⚠️ {messageEchecs(echecs)}
             <button onClick={load} style={{background:'#991B1B',color:'#fff',border:'none',borderRadius:6,padding:'4px 10px',fontWeight:700,cursor:'pointer'}}>Réessayer</button>
           </div>
         )}
@@ -884,7 +884,7 @@ export default function MissionControl({ guesthouse = false }) {
         )}
 
         {/* ══ VUE D'ENSEMBLE (features/mobility) ══════════════════ */}
-        {view==='aeroport' && guesthouse && <OngletAeroport {...aeroport} />}
+        {view==='aeroport' && guesthouse && <OngletAeroport {...aeroport} panne={aeroport.panne && !toutEnEchec(echecs)} />}
         {view==='apercu' && (
           <MobilityOverview voyages={voyages} rotations={rotations} demandesAOrganiser={demandesAOrganiser}
             demandesVoyageEnAttente={demandesVoyageEnAttente} rappels={rappels} isAdmin={isAdmin} loading={loading}

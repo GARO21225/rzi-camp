@@ -74,6 +74,7 @@ export function useTransferts(actif) {
   const [t, setT] = useState(null), [panne, setPanne] = useState(false)
   const charger = useCallback(() => (actif ? guesthouseAPI.transferts.liste().then(r => { setT(r.data); setPanne(false) }).catch(() => setPanne(true)) : Promise.resolve()), [actif])
   useEffect(() => { if (!actif) return; charger(); const i = setInterval(() => { if (!document.hidden) charger() }, 60000); return () => clearInterval(i) }, [actif, charger])
+  useEffect(() => { if (!panne) return; const i = setInterval(charger, 6000); return () => clearInterval(i) }, [panne, charger])      // serveur qui redémarre : on réessaie vite
   return { t, panne, charger }
 }
 
@@ -81,7 +82,7 @@ export function useTransferts(actif) {
 export function OngletAeroport({ t, panne, charger }) {
   return (
     <div><style>{STYLE_GH + STYLE_PARCOURS}</style>
-      {panne && <div role="alert" className="ghx-carte ghx-tete" style={{ background: C.rougeClair, borderColor: '#f0c4bf', marginBottom: 12 }}><span style={{ flex: 1, color: C.rouge, fontWeight: 600 }}>Les trajets n'ont pas pu être chargés.</span><Btn petit onClick={charger}>Réessayer</Btn></div>}
+      {panne && <div role="alert" className="ghx-carte ghx-tete" style={{ background: C.rougeClair, borderColor: '#f0c4bf', marginBottom: 12 }}><span style={{ flex: 1, color: C.rouge, fontWeight: 600 }}>Les trajets ne sont pas encore chargés. Nouvel essai automatique.</span><Btn petit onClick={charger}>Réessayer</Btn></div>}
       <TransfertsAeroport t={t} panne={panne} charger={charger} /></div>
   )
 }
