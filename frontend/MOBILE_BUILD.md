@@ -42,13 +42,23 @@ Sans Firebase, l'appli fonctionne mais ne reçoit rien quand elle est fermée (l
 Sécurité : la clé privée du point 4 ne va QUE dans .env du serveur (jamais dans GitHub ni dans le dépôt).
 
 ## 1. Android — Google Play
+**Méthode recommandée (25/12/2026), sans PC :**
+1. Compte Play Console **organisation** (numéro D-U-N-S, site web, pièce d'identité d'une personne autorisée).
+2. GitHub → Actions → « Android — construire l'application » → Run workflow (numéro de version). Télécharger l'artefact et en sortir `app-release.aab`.
+   Ce `.aab` est la **version Play Store** (`-Pmagasin=play`) : elle renvoie vers le Play Store pour se mettre à jour, jamais vers une APK (règle de Google). L'APK du lien direct, faite en même temps, garde son fonctionnement.
+3. Play Console → Créer l'application → remplir avec `store-assets/FICHES-STORES.md`.
+4. Test interne d'abord (jusqu'à 100 adresses, disponible en quelques minutes), puis production.
+
+**Passer du lien direct au Play Store.** Google signe l'application avec SA clé : Android refuse alors d'installer la version Play Store par-dessus celle du lien direct. Chaque personne désinstalle donc l'ancienne une fois, puis installe celle du Play Store et se reconnecte. Rien n'est perdu : les données sont sur le serveur (envoyer d'abord les saisies faites hors ligne). Pour l'éviter, on peut donner NOTRE clé à Google à la création de l'application (« Play App Signing → utiliser une autre clé ») : à décider AVANT le premier envoi, ensuite c'est définitif.
+
+**Ancienne méthode, avec un PC :**
 1. Compte Play Console (25 $ une fois). Compte organisation (D-U-N-S) = pas de test fermé 12 testeurs / 14 jours.
 2. Générer la clé d'upload (une seule fois, à sauvegarder hors dépôt !) :
    `keytool -genkeypair -v -keystore rzi-upload.jks -alias rzi -keyalg RSA -keysize 2048 -validity 10000`
 3. `cp android/keystore.properties.example android/keystore.properties` et renseigner storeFile / mots de passe / alias (fichier ignoré par git).
 4. Incrémenter `versionCode` (et `versionName`) dans `android/app/build.gradle` à chaque envoi.
 5. Build (sur un PC avec Android Studio, PAS sur le serveur) : `npm install`, puis
-   `rm -rf dist && npm run build:mobile && cd android && ./gradlew bundleRelease`
+   `rm -rf dist && npm run build:mobile && cd android && ./gradlew bundleRelease -Pmagasin=play`
    → `android/app/build/outputs/bundle/release/app-release.aab` (JDK 21, Android SDK 36).
    Sous Windows : `gradlew.bat bundleRelease`. Avant l'envoi, tester un APK sur un vrai téléphone :
    `./gradlew assembleDebug` → `android/app/build/outputs/apk/debug/app-debug.apk` (connexion, QR, impression 🖨️, GPS « Ma conduite »).

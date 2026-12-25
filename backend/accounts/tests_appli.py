@@ -52,3 +52,15 @@ class TelechargementAndroidTests(TestCase):
         with mock.patch("accounts.appli_views.derniere_version",
                         return_value={"tag": "android-v1.4.0-build23", "url": "x", "taille": 9775245, "date": "2026-12-02"}):
             self.assertEqual(self.client.get("/api/appli/android/info/").json()["version"], "1.4.0")
+
+
+class ImageQRTests(TestCase):
+    def test_qr_fabrique_par_notre_serveur(self):
+        from django.contrib.auth.models import User
+        from rest_framework.test import APIClient
+        c = APIClient()
+        self.assertEqual(c.post("/api/image-qr/", {"texte": "x"}, format="json").status_code, 401)
+        c.force_authenticate(User.objects.create_user("agent-qr"))
+        self.assertTrue(c.post("/api/image-qr/", {"texte": "véhicule 12"}, format="json").json()["image"].startswith("data:image/png;base64,iVBOR"))
+        for t in ("", "x" * 1001):
+            self.assertEqual(c.post("/api/image-qr/", {"texte": t}, format="json").status_code, 400)

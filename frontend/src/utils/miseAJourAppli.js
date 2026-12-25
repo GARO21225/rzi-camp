@@ -46,7 +46,7 @@ export async function verifierMiseAJour(base = import.meta.env.VITE_API_URL || '
     const info = await App.getInfo().catch(() => null)
     if (info && Number(info.build) < Number(m.natif_min || 0)) {   // appli trop ancienne : nouvelle APK nécessaire
       const { proposerNouvelleAppli } = await import('./appliAndroid')
-      proposerNouvelleAppli()
+      await proposerNouvelleAppli()
       return
     }
     const { CapacitorUpdater } = await import('@capgo/capacitor-updater')

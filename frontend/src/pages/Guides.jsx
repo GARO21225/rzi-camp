@@ -2,7 +2,7 @@
 // d'administration réservées aux admins (elles citent des noms de secrets et des commandes du serveur). Le lien partagé au
 // personnel pour installer l'appli est celui de NOTRE serveur (/telecharger/android), jamais GitHub.
 import React, { useEffect, useState } from 'react'
-import { URL_APK_ANDROID } from '../utils/appliAndroid'
+import { URL_APK_ANDROID, URL_PLAY_STORE, duPlayStore } from '../utils/appliAndroid'
 import { toast } from '../toast'
 import api, { tutos as tutosAPI, API_BASE } from '../api'
 import { useStore } from '../store'
@@ -135,7 +135,10 @@ export default function Guides() {
   const { user } = useStore()
   const admin = isAdminUser(user)
   useEffect(() => { api.get('/api/appli/android/info/').then(r => setVersion(r.data)).catch(() => {}) }, [])
-  const copierLien = () => navigator.clipboard?.writeText(URL_APK_ANDROID).then(() => toast.success('Lien copié : collez-le dans WhatsApp / SMS'), () => {})
+  const [play, setPlay] = useState(false)      // appli venue du Play Store : on partage sa fiche, pas l'APK (règle de Google)
+  useEffect(() => { duPlayStore().then(setPlay) }, [])
+  const lien = play ? URL_PLAY_STORE : URL_APK_ANDROID
+  const copierLien = () => navigator.clipboard?.writeText(lien).then(() => toast.success('Lien copié : collez-le dans WhatsApp / SMS'), () => {})
 
   return (
     <div style={{ maxWidth: 760, margin: '0 auto', padding: '20px 16px 40px' }}>
@@ -148,12 +151,13 @@ export default function Guides() {
 
       <Guide icone="📲" titre="Installer l'appli (à envoyer au personnel)" resume="Lien de téléchargement, Android et iPhone" ouvert>
         <p style={{ margin: '0 0 6px' }}>Lien à partager (WhatsApp, SMS, affiche) — toujours la dernière version{version?.version ? ` (actuellement ${version.version})` : ''} :</p>
-        <Commande>{URL_APK_ANDROID}</Commande>
+        <Commande>{lien}</Commande>
         <button onClick={copierLien} style={{ background: OR, color: '#000', border: 'none', borderRadius: 10, padding: '9px 14px', fontWeight: 800, cursor: 'pointer' }}>📋 Copier le lien</button>
         <p style={{ margin: '12px 0 4px', fontWeight: 700 }}>Android</p>
         <Etapes>
+          {play ? <li>Ouvrir le lien sur le téléphone : la fiche s'ouvre dans le Play Store.</li> : <>
           <li>Ouvrir le lien sur le téléphone → le fichier <b>SiteLife.apk</b> se télécharge.</li>
-          <li>L'ouvrir ; si demandé, autoriser « Installer des applis inconnues » pour le navigateur.</li>
+          <li>L'ouvrir ; si demandé, autoriser « Installer des applis inconnues » pour le navigateur.</li></>}
           <li>Installer, ouvrir, se connecter, puis <b>Autoriser</b> les notifications.</li>
         </Etapes>
         <p style={{ margin: '8px 0 4px', fontWeight: 700 }}>iPhone</p>
