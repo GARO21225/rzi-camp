@@ -88,7 +88,7 @@ export function FormDemande({ initial, lieux = [], articles: catalogue, onClose,
     } catch (e) { toast.error(messageErreur(e)); setOccupe(false) }
   }
   return (
-    <Fenetre titre={f.id ? `Modifier ${f.numero}` : sortie ? 'Demander une sortie' : 'Signaler un écart de stock'} sous="Une autre personne valide avant que le stock change." onClose={onClose} largeur={560}
+    <Fenetre titre={f.id ? `Modifier ${f.numero}` : sortie ? 'Demander une sortie' : 'Signaler un écart de stock'} sous="La demande est validée, puis le stock change à la remise." onClose={onClose} largeur={560}
       pied={<><Btn genre="plein" disabled={occupe || !pret} onClick={() => envoyer(true)} style={{ flex: 1 }}>Envoyer la demande</Btn>
         {(!f.id || f.statut === 'brouillon') && <Btn disabled={occupe || !f.lignes.every(bonne)} onClick={() => envoyer(false)}>Garder en brouillon</Btn>}</>}>
       <div style={{ display: 'grid', gap: 14 }}>
@@ -123,7 +123,7 @@ export function FormDemande({ initial, lieux = [], articles: catalogue, onClose,
 
 /** Demande → Validation → Remise → Réception, puis qui doit agir et quand le stock baisse. */
 function Avancement({ d }) {
-  const { user } = useStore(), etapes = etapesSortie(d), qui = quiDoitAgir(d.attend), effet = effetStock(d), seul = d.a_moi && d.actions.includes('valider'), personne = !seul && d.attend && !d.attend.par.length && !d.attend.super_admin
+  const { user } = useStore(), etapes = etapesSortie(d), qui = quiDoitAgir(d.attend), effet = effetStock(d), remet = d.actions.includes('delivrer'), seul = remet || (d.a_moi && d.actions.includes('valider')), personne = !seul && d.attend && !d.attend.par.length && !d.attend.super_admin
   return <>
     {d.genre === 'sortie' && etapes.length > 0 && <ol aria-label="Avancement de la demande" style={{ listStyle: 'none', margin: '16px 0 0', padding: 0, display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' }}>{etapes.map((e, i) => (
       <li key={e.nom} aria-current={e.etat === 'en_cours' ? 'step' : undefined} style={{ position: 'relative', textAlign: 'center', fontSize: 12.5, fontWeight: e.etat === 'en_cours' ? 700 : 500, color: e.etat === 'fait' ? C.vert : e.etat === 'en_cours' ? C.marque : C.doux }}>
@@ -131,13 +131,14 @@ function Avancement({ d }) {
         <span aria-hidden="true" style={{ display: 'flex', width: 28, height: 28, margin: '0 auto 5px', borderRadius: 99, alignItems: 'center', justifyContent: 'center', color: e.etat === 'vide' ? C.doux : '#fff', background: e.etat === 'fait' ? C.vert : e.etat === 'en_cours' ? C.marque : '#fff', border: e.etat === 'vide' ? `2px solid ${C.filet}` : 0 }}>{e.etat === 'fait' ? <Ico n="coche" /> : i + 1}</span>
         {e.nom}{e.etat === 'fait' && <span style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clipPath: 'inset(50%)' }}>, fait</span>}</li>))}</ol>}
     {(qui || effet) && <div style={{ margin: '14px 0 0', padding: '10px 12px', borderRadius: 9, lineHeight: 1.5, background: personne ? C.rougeClair : C.fond, color: C.texte }}>
-      {seul ? <div style={{ fontWeight: 600, color: C.encre }}>À valider : vous pouvez le faire vous-même.</div> : qui && <div style={{ fontWeight: 600, color: personne ? C.rouge : C.encre, overflowWrap: 'anywhere' }}>{qui}</div>}
+      {seul ? <div style={{ fontWeight: 600, color: C.encre }}>{remet ? 'À remettre : vous pouvez le faire vous-même.' : 'À valider : vous pouvez le faire vous-même.'}</div> : qui && <div style={{ fontWeight: 600, color: personne ? C.rouge : C.encre, overflowWrap: 'anywhere' }}>{qui}</div>}
       {d.a_moi && d.statut === 'en_attente' && !personne && !seul && <div>Vous ne pouvez pas valider votre propre demande. Vous serez prévenu de la réponse.</div>}
       {d.a_moi && d.statut === 'en_attente' && !seul && accesGuestHouse(user) && <Link to="/parametrage?onglet=gh-warehouse" style={{ color: C.marque, fontWeight: 600, display: 'inline-block', padding: '6px 0' }}>Désigner une autre personne pour valider</Link>}
       {effet && <div>{effet}</div>}</div>}
   </>
 }
 
+const aValider = d => Object.fromEntries(d.lignes.map(l => [l.id, virgule(Math.max(0, Math.min(l.quantite, l.disponible)))]))
 const MODES = {
   valider: { titre: 'Quantités à valider', bouton: 'Valider', fait: 'Demande validée.' },
   delivrer: { titre: 'Quantités remises', bouton: 'Confirmer la remise', fait: 'Remise enregistrée, stock mis à jour.' },
@@ -147,7 +148,8 @@ const MODES = {
 export function FicheDemande({ id, onClose, onModifier, onChange }) {
   const [d, setD] = useState(null), [mode, setMode] = useState(null), [q, setQ] = useState({}), [raison, setRaison] = useState('')
   const [occupe, setOccupe] = useState(false), [cle, setCle] = useState(nouvelleCle), [ou, setOu] = useState({}), [parts, setParts] = useState({})   // parts : quantité prise dans chaque lot, si on change la proposition
-  const charger = useCallback(() => D.get(id).then(r => setD(r.data)).catch(e => { toast.error(messageErreur(e)); onClose() }), [id])   // eslint-disable-line react-hooks/exhaustive-deps
+  const recevoir = x => { setD(x); setQ(aValider(x)) }
+  const charger = useCallback(() => D.get(id).then(r => recevoir(r.data)).catch(e => { toast.error(messageErreur(e)); onClose() }), [id])   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { charger() }, [charger])
   if (!d) return <Fenetre panneau titre="Demande" onClose={onClose} largeur={500}><div role="status" className="ghx-doux">Chargement…</div></Fenetre>
   const peut = a => d.actions.includes(a), sortie = d.genre === 'sortie'
@@ -156,25 +158,28 @@ export function FicheDemande({ id, onClose, onModifier, onChange }) {
     setMode(m); setRaison(''); setCle(nouvelleCle()); setParts({})
     // Remise : l'emplacement le plus fourni d'abord ; modifiable ligne par ligne
     setOu(Object.fromEntries(d.lignes.map(l => [l.id, [...l.emplacements].sort((a, b) => b.quantite - a.quantite)[0]?.id])))
-    setQ(Object.fromEntries(d.lignes.map(l => [l.id, virgule(m === 'valider' ? Math.max(0, Math.min(l.quantite, l.disponible)) : reste(l))])))
+    setQ(Object.fromEntries(d.lignes.map(l => [l.id, virgule(reste(l))])))
   }
   const agir = async (action, corps = {}, message) => {
     setOccupe(true)
-    try { const r = await D.agir(id, action, corps); setD(r.data); setMode(null); toast.success(message); onChange() } catch (e) { toast.error(messageErreur(e)); charger() }
+    try { const r = await D.agir(id, action, corps); recevoir(r.data); setMode(null); toast.success(message); onChange() } catch (e) { toast.error(messageErreur(e)); charger() }
     setOccupe(false)
   }
-  const m = MODES[mode], saisie = mode === 'delivrer' || (mode === 'valider' && sortie)
-  const maximum = l => (mode === 'valider' ? l.quantite : reste(l))
+  // À valider : les quantités se changent directement dans la fiche, sans bouton à toucher avant (25/12/2026)
+  const direct = !mode && sortie && peut('valider'), acte = direct ? 'valider' : mode
+  const m = MODES[mode], saisie = direct || mode === 'delivrer'
+  const maximum = l => (direct ? Math.max(0, l.disponible) : reste(l))
   const lisible = l => { const n = enNombre(q[l.id]); return n !== null && n <= maximum(l) && (l.fractionnable || Number.isInteger(n)) }
-  const pret = m && (m.raison ? raison.trim() || d.statut === 'brouillon' : !saisie || (d.lignes.every(lisible) && d.lignes.some(l => enNombre(q[l.id]) > 0)))
+  const saisieBonne = !saisie || (d.lignes.every(lisible) && d.lignes.some(l => enNombre(q[l.id]) > 0))
+  const pret = m && (m.raison ? raison.trim() || d.statut === 'brouillon' : saisieBonne)
   // Lots : la proposition suit la quantité tant qu'on ne l'a pas changée à la main
   const partsDe = l => parts[l.id] || Object.fromEntries(Object.entries(repartirLots(l.lots, enNombre(q[l.id]))).map(([k, n]) => [k, n ? virgule(n) : '']))
   const choisis = l => l.lots.map((x, i) => ({ lot: x.lot, emplacement: x.emplacement, quantite: enNombre(partsDe(l)[i] || '0') })).filter(x => x.quantite !== 0)
   const lotsBons = l => !l.lots?.length || mode !== 'delivrer' || (choisis(l).every((x) => x.quantite !== null) && Math.abs(choisis(l).reduce((n, x) => n + x.quantite, 0) - enNombre(q[l.id])) < 1e-6)
-  const confirmer = () => agir(mode, m.raison ? { raison } : { cle, ...(mode === 'delivrer' ? { emplacements: ou, lots: Object.fromEntries(d.lignes.filter(l => l.lots?.length && enNombre(q[l.id]) > 0).map(l => [l.id, choisis(l)])) } : {}), ...(saisie ? { quantites: Object.fromEntries(d.lignes.map(l => [l.id, enNombre(q[l.id])])) } : {}) }, mode === 'valider' && !sortie ? 'Stock corrigé.' : m.fait)
+  const confirmer = () => agir(acte, m?.raison ? { raison } : { cle, ...(mode === 'delivrer' ? { emplacements: ou, lots: Object.fromEntries(d.lignes.filter(l => l.lots?.length && enNombre(q[l.id]) > 0).map(l => [l.id, choisis(l)])) } : {}), ...(saisie ? { quantites: Object.fromEntries(d.lignes.map(l => [l.id, enNombre(q[l.id])])) } : {}) }, acte === 'valider' && !sortie ? 'Stock corrigé.' : MODES[acte].fait)
   const solder = async () => { if (await confirmDialog(`Clôturer ${d.numero} sans remettre le reste ? Les quantités restantes redeviennent disponibles.`)) agir('solder', {}, 'Demande clôturée.') }
   const pied = m ? <><Btn genre="plein" disabled={occupe || !pret || !d.lignes.every(lotsBons)} onClick={confirmer} style={{ flex: 1 }}>{m.bouton}</Btn><Btn disabled={occupe} onClick={() => setMode(null)}>Retour</Btn></> : (
-    <>{peut('valider') && <Btn genre="plein" ico="coche" onClick={() => ouvrir('valider')} style={{ flex: 1 }}>Valider</Btn>}
+    <>{peut('valider') && <Btn genre="plein" ico="coche" disabled={occupe || (direct && !saisieBonne)} onClick={direct ? confirmer : () => ouvrir('valider')} style={{ flex: 1 }}>Valider</Btn>}
       {peut('delivrer') && <Btn genre="plein" ico="sortie" onClick={() => ouvrir('delivrer')} style={{ flex: 1 }}>Remettre les articles</Btn>}
       {peut('soumettre') && <Btn genre="plein" disabled={occupe} onClick={() => agir('soumettre', {}, 'Demande envoyée pour validation.')} style={{ flex: 1 }}>Envoyer la demande</Btn>}
       {peut('recevoir') && <Btn genre="plein" ico="coche" disabled={occupe} onClick={() => agir('recevoir', {}, 'Réception confirmée.')} style={{ flex: 1 }}>J'ai bien reçu</Btn>}
@@ -191,15 +196,16 @@ export function FicheDemande({ id, onClose, onModifier, onChange }) {
       {!m && <Avancement d={d} />}
       {d.remise_bloquee && <p style={{ margin: '12px 0 0', padding: '10px 12px', borderRadius: 9, background: C.fond, color: C.texte }}>{d.remise_bloquee.raison}</p>}
       {m?.raison && <div style={{ marginTop: 16 }}><Champ label={m.raison}><textarea className="ghx-in" rows={2} autoFocus value={raison} onChange={e => setRaison(e.target.value)} /></Champ></div>}
-      <h2 style={{ fontSize: 14, margin: '20px 0 2px' }}>{(saisie && m.titre) || (sortie ? 'Articles' : 'Quantités comptées')}</h2>
+      <h2 style={{ fontSize: 14, margin: '20px 0 2px' }}>{(saisie && MODES[acte].titre) || (sortie ? 'Articles' : 'Quantités comptées')}</h2>
       {d.lignes.map(l => (
         <div key={l.id} style={{ display: 'flex', gap: 12, alignItems: 'center', padding: '11px 0', borderTop: '1px solid #eceff6' }}>
           <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontWeight: 600, overflowWrap: 'anywhere' }}>{l.nom}{l.lot_code && <span className="ghx-doux"> lot {l.lot_code}, {jourLot(l.peremption)}</span>}</div>
-            <div className="ghx-doux ghx-num">{!sortie ? (l.theorique == null ? `${nombre(l.stock)} dans l'application` : `${nombre(l.theorique)} dans l'application au moment du comptage, écart de ${l.quantite === l.theorique ? '0' : ecart(l.quantite, l.theorique)}`) : mode === 'valider' ? `${nombre(l.quantite)} demandé${l.quantite >= 2 ? 's' : ''}, ${nombre(Math.max(0, l.disponible))} disponible${l.disponible >= 2 ? 's' : ''}`
+            <div className="ghx-doux ghx-num">{!sortie ? (l.theorique == null ? `${nombre(l.stock)} dans l'application` : `${nombre(l.theorique)} dans l'application au moment du comptage, écart de ${l.quantite === l.theorique ? '0' : ecart(l.quantite, l.theorique)}`) : direct ? `${nombre(l.quantite)} demandé${l.quantite >= 2 ? 's' : ''}, ${nombre(Math.max(0, l.disponible))} disponible${l.disponible >= 2 ? 's' : ''}`
               : [l.validee != null && l.validee !== l.quantite && `${nombre(l.quantite)} demandé${l.quantite >= 2 ? 's' : ''}`, l.delivree > 0 && `${nombre(l.delivree)} remis`, l.validee != null && reste(l) > 0 && `reste ${nombre(reste(l))}`].filter(Boolean).join(', ') || `${nombre(l.stock)} en stock`}</div>
+            {direct && enNombre(q[l.id]) > maximum(l) && <div role="alert" style={{ color: C.rouge }}>Pas plus que le disponible.</div>}
             {mode === 'delivrer' && maximum(l) > 0 && !l.par_lot && l.emplacements.length > 1 && <select className="ghx-in" style={{ marginTop: 6 }} aria-label={`Pris dans : ${l.nom}`} value={ou[l.id]} onChange={e => { setOu({ ...ou, [l.id]: Number(e.target.value) }); setCle(nouvelleCle()) }}>{l.emplacements.map(x => <option key={x.id} value={x.id}>Pris dans : {x.nom} ({nombre(x.quantite)})</option>)}</select>}
             {mode === 'delivrer' && maximum(l) > 0 && l.par_lot && <div style={{ marginTop: 8, display: 'grid', gap: 6 }}>{!l.lots.length && <div style={{ color: C.rouge }}>Aucun lot utilisable : tout est périmé ou isolé.</div>}{l.lots.map((x, i) => <label key={i} style={{ display: 'flex', gap: 8, alignItems: 'center' }}><input className="ghx-in ghx-num" style={{ width: 70, textAlign: 'right' }} inputMode="decimal" aria-label={`Pris dans le lot ${x.code || 'sans date'} : ${l.nom}`} value={partsDe(l)[i] ?? ''} placeholder="0" onChange={e => { setParts({ ...parts, [l.id]: { ...partsDe(l), [i]: e.target.value } }); setCle(nouvelleCle()) }} /><span className="ghx-doux ghx-num" style={{ minWidth: 0, overflowWrap: 'anywhere', color: x.perime || x.isole ? C.rouge : undefined }}>{x.lot ? `lot ${x.code}, ${x.perime ? 'périmé le' : 'péremption'} ${jourLot(x.peremption)}` : 'sans date'}, {nombre(x.quantite)} {x.emplacement_nom}</span></label>)}{!lotsBons(l) && l.lots.length > 0 && <div role="alert" style={{ color: C.rouge }}>Les lots doivent faire {q[l.id]} au total.</div>}</div>}</div>
-          {saisie && maximum(l) > 0 ? <label style={{ display: 'flex', alignItems: 'center', gap: 7 }}><input className="ghx-in ghx-num" style={{ width: 84, textAlign: 'right' }} aria-label={`${m.titre} : ${l.nom}`} inputMode={l.fractionnable ? 'decimal' : 'numeric'} value={q[l.id] ?? ''} aria-invalid={!lisible(l) || undefined} onChange={e => { setQ({ ...q, [l.id]: e.target.value }); setParts(({ [l.id]: _, ...p }) => p); setCle(nouvelleCle()) }} /><span className="ghx-doux">{unite(2, l.unite)}</span></label>
+          {saisie && (direct || maximum(l) > 0) ? <label style={{ display: 'flex', alignItems: 'center', gap: 7 }}><input className="ghx-in ghx-num" style={{ width: 84, textAlign: 'right' }} aria-label={`${MODES[acte].titre} : ${l.nom}`} inputMode={l.fractionnable ? 'decimal' : 'numeric'} value={q[l.id] ?? ''} aria-invalid={!lisible(l) || undefined} onChange={e => { setQ({ ...q, [l.id]: e.target.value }); setParts(({ [l.id]: _, ...p }) => p); setCle(nouvelleCle()) }} /><span className="ghx-doux">{unite(2, l.unite)}</span></label>
             : <b className="ghx-num" style={{ whiteSpace: 'nowrap' }}>{nombre(l.validee ?? l.quantite)} {unite(l.validee ?? l.quantite, l.unite)}</b>}
         </div>))}
       {!m && <><h2 style={{ fontSize: 14, margin: '20px 0 8px' }}>Suivi</h2>

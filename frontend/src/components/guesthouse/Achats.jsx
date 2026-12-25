@@ -102,7 +102,7 @@ export function FormAchat({ initial, articles, onClose, onFait }) {
     try { const r = f.id ? await A.agir(f.id, 'modifier', d) : await A.create(d); toast.success(r.data.statut === 'brouillon' ? `${r.data.numero} gardée en brouillon.` : `${r.data.numero} envoyée pour validation.`); onFait(r.data) } catch (e) { toast.error(messageErreur(e)); setOccupe(false) }
   }
   return (
-    <Fenetre titre={f.id ? `Modifier ${f.numero}` : 'Demander un achat'} sous="Une autre personne valide avant la commande." onClose={onClose} largeur={600}
+    <Fenetre titre={f.id ? `Modifier ${f.numero}` : 'Demander un achat'} sous="La demande est validée avant la commande." onClose={onClose} largeur={600}
       pied={<><Btn genre="plein" disabled={occupe || !f.lignes.every(bonne) || !f.motif.trim()} onClick={() => envoyer(true)} style={{ flex: 1 }}>Envoyer la demande</Btn>{(!f.id || f.statut === 'brouillon') && <Btn disabled={occupe || !f.lignes.every(bonne)} onClick={() => envoyer(false)}>Garder en brouillon</Btn>}</>}>
       <div style={{ display: 'grid', gap: 14 }}>
         <div><h2 style={{ fontSize: 14, marginBottom: 8 }}>Articles à acheter</h2>
@@ -127,17 +127,17 @@ export function FormAchat({ initial, articles, onClose, onFait }) {
 const RAISONS = { rejeter: ['Pourquoi cette demande est-elle rejetée ?', 'Rejeter la demande', 'Demande rejetée.'], annuler: ['Pourquoi annuler ?', 'Annuler', 'Annulée.'], cloturer: ['Pourquoi le reste ne sera-t-il pas commandé ?', 'Clôturer la demande', 'Demande clôturée.'] }
 export function FicheAchat({ id, articles, onClose, onModifier, onChange, onCommande }) {
   const [d, setD] = useState(null), [mode, setMode] = useState(null), [q, setQ] = useState({}), [raison, setRaison] = useState(''), [occupe, setOccupe] = useState(false), [commander, setCommander] = useState(false)
-  const charger = useCallback(() => A.get(id).then(r => setD(r.data)).catch(e => { toast.error(messageErreur(e)); onClose() }), [id])   // eslint-disable-line react-hooks/exhaustive-deps
+  const recevoir = x => { setD(x); setQ(Object.fromEntries(x.lignes.map(l => [l.id, virgule(l.quantite)]))) }
+  const charger = useCallback(() => A.get(id).then(r => recevoir(r.data)).catch(e => { toast.error(messageErreur(e)); onClose() }), [id])   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { charger() }, [charger])
   if (!d) return <Fenetre panneau titre="Demande d'achat" onClose={onClose} largeur={520}><div role="status" className="ghx-doux">Chargement…</div></Fenetre>
-  const peut = a => d.actions.includes(a), m = RAISONS[mode]
-  const agir = async (faire, message) => { setOccupe(true); try { const r = await faire(); setD(r.data); setMode(null); setRaison(''); toast.success(message); onChange() } catch (e) { toast.error(messageErreur(e)); charger() } setOccupe(false) }
-  const valable = l => { const n = enNombre(q[l.id]); return n !== null && n <= l.quantite && (l.fractionnable || Number.isInteger(n)) }
+  const peut = a => d.actions.includes(a), m = RAISONS[mode], direct = !mode && peut('valider')      // les quantités se changent directement dans la fiche
+  const agir = async (faire, message) => { setOccupe(true); try { const r = await faire(); recevoir(r.data); setMode(null); setRaison(''); toast.success(message); onChange() } catch (e) { toast.error(messageErreur(e)); charger() } setOccupe(false) }
+  const valable = l => { const n = enNombre(q[l.id]); return n !== null && (l.fractionnable || Number.isInteger(n)) }
   const joindre = e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) agir(() => A.joindre(id, f), 'Pièce ajoutée.') }
   const telecharger = async p => { try { const r = await A.piece(id, p.id); const a = document.createElement('a'); a.href = URL.createObjectURL(r.data); a.download = p.nom; document.body.appendChild(a); a.click(); a.remove() } catch (e) { toast.error('Cette pièce n’a pas pu être ouverte.') } }
   const pied = m ? <><Btn genre="plein" disabled={occupe || (!raison.trim() && d.statut !== 'brouillon')} onClick={() => agir(() => A.agir(id, mode, { raison }), m[2])} style={{ flex: 1 }}>{m[1]}</Btn><Btn onClick={() => setMode(null)}>Retour</Btn></>
-    : mode === 'valider' ? <><Btn genre="plein" disabled={occupe || !d.lignes.every(valable) || !d.lignes.some(l => enNombre(q[l.id]) > 0)} onClick={() => agir(() => A.agir(id, 'valider', { quantites: Object.fromEntries(d.lignes.map(l => [l.id, enNombre(q[l.id])])) }), 'Achat validé.')} style={{ flex: 1 }}>Valider l'achat</Btn><Btn onClick={() => setMode(null)}>Retour</Btn></>
-      : <>{peut('valider') && <Btn genre="plein" ico="coche" onClick={() => { setQ(Object.fromEntries(d.lignes.map(l => [l.id, virgule(l.quantite)]))); setMode('valider') }} style={{ flex: 1 }}>Valider</Btn>}
+      : <>{direct && <Btn genre="plein" ico="coche" disabled={occupe || !d.lignes.every(valable) || !d.lignes.some(l => enNombre(q[l.id]) > 0)} onClick={() => agir(() => A.agir(id, 'valider', { quantites: Object.fromEntries(d.lignes.map(l => [l.id, enNombre(q[l.id])])) }), 'Achat validé.')} style={{ flex: 1 }}>Valider l'achat</Btn>}
         {peut('commander') && <Btn genre="plein" onClick={() => setCommander(true)} style={{ flex: 1 }}>Préparer la commande</Btn>}
         {peut('soumettre') && <Btn genre="plein" disabled={occupe} onClick={() => agir(() => A.agir(id, 'soumettre'), 'Demande envoyée pour validation.')} style={{ flex: 1 }}>Envoyer la demande</Btn>}
         {peut('modifier') && <Btn ico="crayon" onClick={() => onModifier(d)}>Modifier</Btn>}{peut('cloturer') && <Btn onClick={() => setMode('cloturer')}>Ne pas commander le reste</Btn>}
@@ -147,11 +147,11 @@ export function FicheAchat({ id, articles, onClose, onModifier, onChange, onComm
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}><Badge ton={TON[d.statut]}>{d.statut_label}</Badge>{d.priorite !== 'normale' && <Badge ton={d.priorite === 'urgente' ? 'rouge' : 'gris'}>Priorité {d.priorite_label.toLowerCase()}</Badge>}{d.date_souhaitee && <span className="ghx-doux">Pour le {jour(d.date_souhaitee)}</span>}</div>
       {d.a_moi && d.statut === 'en_attente' && !peut('valider') && <p style={{ margin: '12px 0 0', padding: '10px 12px', borderRadius: 9, background: C.fond, color: C.texte }}>{quiDoitAgir(d.attend)} Vous ne pouvez pas valider votre propre demande.</p>}
       {m && <div style={{ marginTop: 16 }}><Champ label={m[0]}><textarea className="ghx-in" rows={2} autoFocus value={raison} onChange={e => setRaison(e.target.value)} /></Champ></div>}
-      <h2 style={{ fontSize: 14, margin: '20px 0 2px' }}>{mode === 'valider' ? 'Quantités à valider' : 'Articles'}</h2>
+      <h2 style={{ fontSize: 14, margin: '20px 0 2px' }}>{direct ? 'Quantités à valider' : 'Articles'}</h2>
       {d.lignes.map(l => (
         <div key={l.id} style={{ display: 'flex', gap: 12, alignItems: 'center', padding: '11px 0', borderTop: '1px solid #eceff6' }}>
-          <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontWeight: 600, overflowWrap: 'anywhere' }}>{l.nom}</div><div className="ghx-doux ghx-num">{[`${nombre(l.stock)} en stock`, l.validee != null && l.validee !== l.quantite && `${nombre(l.quantite)} demandés`, l.commandee > 0 && `${nombre(l.commandee)} commandés`, l.commandee > 0 && l.a_commander > 0 && `reste ${nombre(l.a_commander)}`].filter(Boolean).join(', ')}</div></div>
-          {mode === 'valider' ? <label style={{ display: 'flex', alignItems: 'center', gap: 7 }}><input className="ghx-in ghx-num" style={{ width: 84, textAlign: 'right' }} aria-label={`Quantité validée : ${l.nom}`} inputMode="decimal" value={q[l.id] ?? ''} aria-invalid={!valable(l) || undefined} onChange={e => setQ({ ...q, [l.id]: e.target.value })} /><span className="ghx-doux">{unite(2, l.unite)}</span></label>
+          <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontWeight: 600, overflowWrap: 'anywhere' }}>{l.nom}</div><div className="ghx-doux ghx-num">{[`${nombre(l.stock)} en stock`, direct && `${nombre(l.quantite)} demandés`, l.validee != null && l.validee !== l.quantite && `${nombre(l.quantite)} demandés`, l.commandee > 0 && `${nombre(l.commandee)} commandés`, l.commandee > 0 && l.a_commander > 0 && `reste ${nombre(l.a_commander)}`].filter(Boolean).join(', ')}</div></div>
+          {direct ? <label style={{ display: 'flex', alignItems: 'center', gap: 7 }}><input className="ghx-in ghx-num" style={{ width: 84, textAlign: 'right' }} aria-label={`Quantité validée : ${l.nom}`} inputMode="decimal" value={q[l.id] ?? ''} aria-invalid={!valable(l) || undefined} onChange={e => setQ({ ...q, [l.id]: e.target.value })} /><span className="ghx-doux">{unite(2, l.unite)}</span></label>
             : <b className="ghx-num" style={{ whiteSpace: 'nowrap' }}>{qte(l, l.validee ?? l.quantite)}</b>}</div>))}
       {!mode && <>
         {d.commandes.length > 0 && <><h2 style={{ fontSize: 14, margin: '20px 0 4px' }}>Commandes</h2>{d.commandes.map(c => <button key={c.id} type="button" className="ghx-ligne-l" onClick={() => onCommande(c.id)} style={{ ...ligneListe, padding: '10px 0', borderTop: '1px solid #eceff6' }}><span style={{ flex: 1, minWidth: 0 }}>{c.fournisseur_nom} <span className="ghx-doux">{c.numero}</span></span><Badge ton={TON[c.statut]}>{c.statut_label}</Badge><Ico n="chevron" /></button>)}</>}
