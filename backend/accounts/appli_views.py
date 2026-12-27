@@ -2,15 +2,21 @@
 partagé au personnel ne montre plus la provenance (GitHub). Le serveur récupère la dernière APK
 publiée par la construction (Release GitHub), la garde en cache dans media/appli/ et la sert sous
 le nom SiteLife.apk. Lien public : /telecharger/android (nginx → /api/appli/android/)."""
+import base64
+import io
 import os
 import tempfile
 from pathlib import Path
 
+import qrcode
 import requests
 from django.conf import settings
 from django.core.cache import cache
 from django.http import FileResponse, JsonResponse, HttpResponse
 from django.views.decorators.http import require_GET
+from rest_framework.decorators import api_view, permission_classes
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
 
 DEPOT = os.environ.get("APK_DEPOT_GITHUB", "GARO21225/rzi-camp")
 NOM_ASSET = "RoxgoldSiteLife.apk"
@@ -103,3 +109,16 @@ def info_android(request):
     tag = info.get("tag", "")
     version = tag.replace("android-v", "").split("-build")[0] if tag else ""
     return JsonResponse({"version": version, "taille": info.get("taille"), "date": info.get("date")})
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def image_qr(request):
+    """Image d'un QR code fabriquée ICI (25/12/2026) : l'écran Réservations envoyait le nom du chauffeur et les horaires à un site
+    extérieur pour l'obtenir."""
+    texte = str(request.data.get("texte") or "")
+    if not texte or len(texte) > 1000:
+        return Response({"error": "Texte vide ou trop long."}, status=400)
+    f = io.BytesIO()
+    qrcode.make(texte, box_size=6, border=2).save(f, "PNG")
+    return Response({"image": "data:image/png;base64," + base64.b64encode(f.getvalue()).decode()})

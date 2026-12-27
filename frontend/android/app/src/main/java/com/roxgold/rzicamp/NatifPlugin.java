@@ -84,6 +84,7 @@ public class NatifPlugin extends Plugin {
         r.put("firebase", id != 0);
         r.put("reglages", true);   // cette APK sait contrôler / ouvrir les réglages de notification
         r.put("voix", true);       // cette APK sait parler (guidage SOS, 07/12/2026)
+        r.put("magasin", BuildConfig.PLAY_STORE ? "play" : "direct");   // d'où vient cette appli (25/12/2026)
         call.resolve(r);
     }
 

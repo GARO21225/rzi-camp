@@ -6937,5 +6937,9 @@
 "Turquie": "Turkey",
 "Viêt Nam": "Vietnam",
 "Yémen": "Yemen",
-"Zambie": "Zambia"
+"Zambie": "Zambia",
+"L'application vient d'être mise à jour. Recharger la page maintenant ? Ce qui est en cours de saisie dans la fenêtre ouverte sera perdu.": "The app has just been updated. Reload the page now? Anything being typed in the open window will be lost.",
+"Nouvelle version": "New version",
+"L'application a été mise à jour, ou le réseau s'est coupé. Rechargez la page.": "The app has been updated, or the network dropped. Reload the page.",
+"Recharger la page": "Reload the page"
 }

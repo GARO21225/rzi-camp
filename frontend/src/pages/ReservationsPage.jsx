@@ -7,6 +7,20 @@ import { API_BASE } from '../api'
 
 const BASE = API_BASE
 const hdrs = () => ({'Content-Type':'application/json','Authorization':`Bearer ${localStorage.getItem('access_token')||''}`})
+/** QR code fabriqué par NOTRE serveur : jamais par un site extérieur (nom du chauffeur, horaires). */
+function ImageQR({ texte }) {
+  const [src, setSrc] = useState(null), [erreur, setErreur] = useState(false)
+  useEffect(() => {
+    let vivant = true
+    fetch(`${BASE}/api/image-qr/`, { method: 'POST', headers: hdrs(), body: JSON.stringify({ texte }) })
+      .then(r => (r.ok ? r.json() : Promise.reject(r)))
+      .then(d => vivant && setSrc(d.image)).catch(() => vivant && setErreur(true))
+    return () => { vivant = false }
+  }, [texte])
+  const cadre = { width: 200, height: 200, borderRadius: 12, marginBottom: 16, border: '3px solid #e2e8f0' }
+  if (src) return <img src={src} alt="QR Code" style={cadre} />
+  return <div role="status" style={{ ...cadre, margin: '0 auto 16px', display: 'grid', placeItems: 'center', fontSize: 13, color: '#475569' }}>{erreur ? 'QR code indisponible : vérifiez la connexion.' : 'Chargement…'}</div>
+}
 const STORAGE_KEY = 'rzi_reservations_v3'
 const FLEET_KEY   = 'rzi_fleet_v1'
 
@@ -776,23 +790,16 @@ export default function ReservationsPage() {
             <div style={{fontSize:12,color:'var(--rzc-text-3)',marginBottom:16}}>
               {qrModal.date} · {qrModal.heure_debut}–{qrModal.heure_fin} · {qrModal.demandeur}
             </div>
-            {/* QR généré via API publique */}
-            <img
-              src={`https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(
-                JSON.stringify({
-                  type:'rzi_vehicule_depart',
-                  reservation_id: qrModal.id,
-                  vehicule: qrModal.ressource_label,
-                  immat: qrModal.immat||'',
-                  chauffeur: qrModal.demandeur,
-                  date: qrModal.date,
-                  heure_depart: qrModal.heure_debut,
-                  heure_retour: qrModal.heure_fin,
-                })
-              )}`}
-              alt="QR Code"
-              style={{width:200,height:200,borderRadius:12,marginBottom:16,border:'3px solid #e2e8f0'}}
-            />
+            <ImageQR texte={JSON.stringify({
+              type:'rzi_vehicule_depart',
+              reservation_id: qrModal.id,
+              vehicule: qrModal.ressource_label,
+              immat: qrModal.immat||'',
+              chauffeur: qrModal.demandeur,
+              date: qrModal.date,
+              heure_depart: qrModal.heure_debut,
+              heure_retour: qrModal.heure_fin,
+            })} />
             <div style={{background:'#f0f9ff',border:'1px solid #bae6fd',borderRadius:10,
               padding:'10px 14px',marginBottom:16,fontSize:12,color:'#0369a1',textAlign:'left'}}>
               <b>Instructions chauffeur :</b><br/>

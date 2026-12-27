@@ -124,10 +124,12 @@ jobs:
         working-directory: frontend/android
         run: |
           chmod +x gradlew
-          TACHES="assembleDebug bundleRelease"
+          VERSION="-PversionCode=${{ github.run_number }} -PversionName=${{ inputs.version_name || '0.0.0-test' }}"
+          TACHES="assembleDebug"
           if [ "$SIGNE" = "1" ]; then TACHES="$TACHES assembleRelease"; fi
-          ./gradlew --no-daemon $TACHES \
-            -PversionCode=${{ github.run_number }} -PversionName=${{ inputs.version_name || '0.0.0-test' }}
+          ./gradlew --no-daemon $TACHES $VERSION
+          # Le .aab sait qu'il vient du Play Store : il n'y propose jamais de télécharger une APK ailleurs (règle de Google)
+          ./gradlew --no-daemon bundleRelease -Pmagasin=play $VERSION
       - name: APK de distribution directe (signée)
         if: env.SIGNE == '1'
         run: cp android/app/build/outputs/apk/release/app-release.apk RoxgoldSiteLife.apk
