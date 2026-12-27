@@ -10,6 +10,7 @@ import { confirmerInterface, demarrerMisesAJour } from './utils/miseAJourAppli'
 import { installerTelechargementsNatifs } from './utils/fichiersNatifs'
 import { installerEspaceFetch } from './utils/espace'
 import { API_BASE, renouvelerSession } from './api'
+import { surveillerNouvelleVersion } from './utils/nouvelleVersion'
 
 // Appli installée : confirme TOUT DE SUITE que cette interface démarre (sinon le module de mise à
 // jour revient à la version précédente), puis cherche une interface plus récente sur le serveur.
@@ -17,6 +18,7 @@ confirmerInterface()
 // Appli installée : exports CSV / PDF / JMP… -> menu « Partager » du téléphone (sinon rien ne se passe)
 installerTelechargementsNatifs()
 installerEspaceFetch(API_BASE, renouvelerSession)
+surveillerNouvelleVersion()
 
 initI18n()
 
